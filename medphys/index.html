@@ -10168,7 +10168,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-11-22.91';
+const PAGE_VERSION = '2026-11-22.92';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -10640,7 +10640,7 @@ function localStore() {
     hdrOrder: async req => {   // .72: เหมือน Code.gs hdrOrder (API 148)
       const R = req || {}, act = str(R.act), id = str(R.id), now = nowISO(), me = str(state.user.name || 'ผู้ใช้ตัวอย่าง');
       if (!['save', 'sign', 'unsign'].includes(act)) throw new Error('คำสั่งของ HDR Order ไม่ถูกต้อง');
-      if (!hdroCan()) throw new Error('ตำแหน่งนี้บันทึก HDR Order ไม่ได้');
+      if (!hdroCan()) throw new Error(`ตำแหน่ง ${str(state.user.role) || '–'} บันทึก HDR Order ไม่ได้ (บันทึกได้: ${HDRO_FILL.join(' · ')} หรือผู้มีสิทธิ์แก้ในแถบนัดคิวใส่แร่)`);
       if (!Array.isArray(db.hdro)) db.hdro = [];
       let cur = db.hdro.find(x => x.id === id);
       if (!cur) {
@@ -13459,13 +13459,19 @@ const bqJ = v => { try { const o = JSON.parse(str(v) || '{}'); return o && typeo
 const bqCn = a => bqJ(a && a.cn), bqEv = a => bqJ(a && a.ev);
 const bqPut = rec => { const i = state.bq.findIndex(x => x.id === rec.id); if (i >= 0) state.bq[i] = rec; else state.bq.push(rec); return rec; };
 const hdroSee = () => hdroOn() && HDRO_VIEWS.some(v => accessOf(v));
-const hdroCan = () => hdroOn() && HDRO_VIEWS.some(v => accessOf(v) === 'edit');
+// .92 (Code.gs API 160): RO / Nurse / RTT / MP กรอกและบันทึก HDR Order ได้เสมอเมื่อเห็นใบสั่ง (ไม่ต้องมีสิทธิ์แก้ในแถบ) · Code.gs เดิม = ต้องมีสิทธิ์แก้ในแถบเหมือนเดิม
+const HDRO_FILL = ['RO', 'Nurse', 'RTT', 'MP'];
+const HDRO_FILL_API = 160;
+const hdroFillRole = () => HDRO_FILL.includes(str(state.user.role)) && (store.mode !== 'sheet' || serverHas(HDRO_FILL_API));
+const hdroCan = () => hdroOn() && (HDRO_VIEWS.some(v => accessOf(v) === 'edit') || (hdroFillRole() && hdroSee()));
 const normHdro = o => { const x = o || {}; return { id: str(x.id), hn: str(x.hn), name: str(x.name), date: str(x.date).slice(0, 10), doc: str(x.doc).toUpperCase(), f: bqJ(x.f), sig: bqJ(x.sig), by: str(x.by), at: str(x.at) }; };
 const hdroOf = id => (state.hdro || []).find(o => o.id === id) || null;
+// .92: ผู้แก้ล่าสุดตามชื่อในตั้งค่า (ผู้แก้คนเดียวกับผู้ลงนาม = ใช้บัญชีของผู้ลงนาม)
+const hdroBy = o => { const s = Object.values((o && o.sig) || {}).find(x => x && x.user && x.by === o.by); return hubName(o && o.by, s && s.user); };
 function hdroBtn(a) {
   if (!hdroSee() || !a) return '';
   const o = hdroOf(a.id), ro = o && o.sig.RO;
-  return `<button type="button" class="btn ghost sm hdro-btn${ro ? ' ok' : o ? ' draft' : ''}" data-hdro="${esc(a.id)}" title="${esc(o ? `HDR Order · แก้ล่าสุด ${o.by} ${whenText(o.at)}${ro ? ` · RO ลงนามแล้ว (${ro.by})` : ''}` : 'HDR Order (Brachytherapy process form)')}">HDR Order${ro ? ' ✓' : o ? ' · ร่าง' : ''}</button>`;
+  return `<button type="button" class="btn ghost sm hdro-btn${ro ? ' ok' : o ? ' draft' : ''}" data-hdro="${esc(a.id)}" title="${esc(o ? `HDR Order · แก้ล่าสุด ${hdroBy(o)} ${whenText(o.at)}${ro ? ` · RO ลงนามแล้ว (${hubName(ro.by, ro.user)})` : ''}` : 'HDR Order (Brachytherapy process form)')}">HDR Order${ro ? ' ✓' : o ? ' · ร่าง' : ''}</button>`;
 }
 // ---- Contouring กลุ่ม HDR: นัดใส่แร่ที่บันทึก CT / Re-CT ในแถบนัดคิวใส่แร่แล้ว · Contour เสร็จต่อรอบ ----
 function cnHdrList(words) {
@@ -13573,7 +13579,7 @@ function hdroDrawDec(t) {
 // ข้อมูลอัตโนมัติของนัดใส่แร่
 const hdroMpText = v => { const k = str(v), s = k ? state.config.staff[staffIdx(k)] : null; return s && s.name ? `${k} · ${s.name}` : k; };
 function hdroAuto(a) {
-  const out = { rx: '', rxNote: '', rtts: [], rttNote: '', nurse: str(a && a.chkBy), rtt: str(a && a.rtt), rc: hdroMpText(a && a.rc), c: null };
+  const out = { rx: '', rxNote: '', rtts: [], rttNote: '', nurse: hubName(a && a.chkBy), rtt: hubName(a && a.rtt), rc: hdroMpText(a && a.rc), c: null };   // .92: ชื่อตามตั้งค่า
   if (!a) return out;
   const c = bqRtCase(a), st = c ? bqRtSt(c, a) : null;
   if (c) {   // ทั้งคอร์ส: กำลังฉาย Hold ฉายครบ หรือ Complete course ก็เติมให้
@@ -13587,7 +13593,7 @@ function hdroAuto(a) {
   const pairs = bqCtPairs(a).filter(p => p.room).sort((x, y) => bqCtRank(y.t) - bqCtRank(x.t)), p = pairs[0];
   if (p) {
     const du = dutyOfRoom(a.date, 'CT:' + p.room);
-    out.rtts = du.rtt.slice(0, 3);
+    out.rtts = crewUniq(du.rtt.map(n => hubName(n))).slice(0, 3);   // .92: ชื่อตามตั้งค่า ไม่ซ้ำคน
     out.rttNote = `${bqCtLabel(p)} · ${fmtDay(a.date)}${out.rtts.length ? '' : ' · ยังไม่ลงผู้ปฏิบัติงานประจำวันของห้องนี้'}`;
   } else out.rttNote = 'ยังไม่บันทึก CT / Re-CT ในแถบนัดคิวใส่แร่';
   return out;
@@ -13611,6 +13617,7 @@ function openHdro(id) {
   if (!a && !o) return toast('ไม่พบนัดใส่แร่นี้', { err: true });
   const f = o ? clone(o.f) : hdroPrefill(a);
   if (o && a) { const p = hdroPrefill(a); for (const k of ['extDose', 'ebt', 'rtt1', 'rtt2', 'rtt3']) if (!str(f[k]) && p[k]) f[k] = p[k]; }   // ใบสั่งเดิมที่ยังว่าง = เติมข้อมูลอัตโนมัติให้
+  for (const k of ['rtt1', 'rtt2', 'rtt3']) if (str(f[k])) f[k] = hubName(f[k]);   // .92: ชื่อที่บันทึกไว้แบบอื่น = แสดงชื่อตามตั้งค่า
   Object.assign(hdroUi, { id, f, dirty: !o });
   renderHdro();
   if (!hdroDlg.open) hdroDlg.showModal();
@@ -13625,6 +13632,7 @@ function renderHdro() {
   // .77: วันที่ = ช่องเลือกวันที่ + วันที่ภาษาไทยข้างช่อง · ค่าเดิมที่พิมพ์เองไว้ (ไม่ใช่วันที่) = ช่องพิมพ์เหมือนเดิม
   const dtIn = (k, l) => { const x = hdroV(k); return !x || isDay(x) ? `<input type="date" data-hdf="${k}" value="${esc(x)}"${dis} aria-label="${esc(l)}"><small class="hdd-thd">${esc(thDate(x))}</small>` : tx(k, 'วันที่', '8em'); };
   const tx = (k, ph = '', w = '') => `<input data-hdf="${k}" value="${esc(hdroV(k))}" placeholder="${esc(ph)}"${w ? ` style="width:${w}"` : ''}${dis} aria-label="${esc(ph || k)}">`;
+  const rl = (k, ph) => `<input data-hdf="${k}" list="hdro-rtt-dl" value="${esc(hdroV(k))}" placeholder="${esc(ph)}" style="width:12em"${dis} aria-label="${esc(ph)}" autocomplete="off">`;   // .92: เลือกจากรายชื่อ RTT ในตั้งค่า
   const rd = (k, vals, lab = v => v, tip = () => '') => `<div class="chips">${vals.map(v => `<label${tip(v) ? ` title="${esc(tip(v))}"` : ''}><input type="radio" name="hdr-${k}" data-hdr="${k}" value="${esc(v)}"${hdroV(k) === v ? ' checked' : ''}${dis}><span>${esc(lab(v))}</span></label>`).join('')}</div>`;
   const ck = (k, l, extra = '') => `<label><input type="checkbox" data-hdc="${k}"${hdroV(k) === '1' ? ' checked' : ''}${dis}><span>${esc(l)}${extra}</span></label>`;
   const row = (l, html, sub = '') => `<div class="hdd-row"><span class="hdr-l">${esc(l)}</span><div class="hdd-v">${html}${sub}</div></div>`;
@@ -13632,13 +13640,13 @@ function renderHdro() {
   const cols = Array.isArray(hdroUi.f.col) ? hdroUi.f.col : [];
   const pens = HDRO_PENS.map(([c, l, col, exo]) => `<tr><th>${esc(l)}</th>${['i', 'e'].map(s => (s === 'e' && !exo ? '<td></td>' : `<td><button type="button" class="hdd-sw ${s}" data-hdpen="${c}" data-s="${s}" style="--c:${col}" aria-pressed="${hdroPen.tool === 'pen' && hdroPen.c === c && hdroPen.s === s}" aria-label="${esc(`${l} ${s === 'i' ? 'Infiltrative' : 'Exophytic'}`)}"${dis}></button></td>`)).join('')}</tr>`).join('');
   const who = (l, v, src, none) => `<div class="hdr-sig"><b>${esc(l)}</b>${v ? `<span>${esc(v)}</span>` : `<small class="muted">${esc(none)}</small>`}<small class="hdd-src">อัตโนมัติ: ${esc(src)}</small></div>`;
-  const signs = HDRO_SIGN.map(([r, l]) => { const s = sig[r]; return `<div class="hdr-sig"><b>${esc(l)}</b>${s ? `<span>${esc(s.by)}</span><small>${esc(whenText(s.at))}</small>${can && (me === r || state.user.isAdmin) ? `<button type="button" class="linkish" data-hdract="unsign" data-role="${r}">ยกเลิก</button>` : ''}` : can && (me === r || state.user.isAdmin || state.user.via === 'google') ? `<button type="button" class="btn sm" data-hdract="sign" data-role="${r}"${o ? '' : ' disabled title="บันทึกใบสั่งก่อนลงนาม"'}>ลงนาม ${esc(r)}</button>` : '<small class="muted">ยังไม่ลงนาม</small>'}</div>`; }).join('');
+  const signs = HDRO_SIGN.map(([r, l]) => { const s = sig[r]; return `<div class="hdr-sig"><b>${esc(l)}</b>${s ? `<span>${esc(hubName(s.by, s.user))}</span><small>${esc(whenText(s.at))}</small>${can && (me === r || state.user.isAdmin) ? `<button type="button" class="linkish" data-hdract="unsign" data-role="${r}">ยกเลิก</button>` : ''}` : can && (me === r || state.user.isAdmin || state.user.via === 'google') ? `<button type="button" class="btn sm" data-hdract="sign" data-role="${r}"${o ? '' : ' disabled title="บันทึกใบสั่งก่อนลงนาม"'}>ลงนาม ${esc(r)}</button>` : '<small class="muted">ยังไม่ลงนาม</small>'}</div>`; }).join('');
   $('#hdro-title').textContent = `HDR Order · HN ${hn}`;
   $('#hdro-body').innerHTML = `<div class="hdr-hd"><div><div class="txo-kick">BRACHYTHERAPY PROCESS FORM</div><div class="txo-name">${esc(name || '—')}</div><div class="txo-sub">นัดใส่แร่ ${esc(fmtDay(a.date || (o && o.date)) || '–')}${a.fx ? ` · Fx ${esc(a.fx)}/${esc(a.total)}` : ''}${a.tech ? ` · ${esc(a.tech)}` : ''}${o ? ` · แก้ล่าสุด ${esc(firstName(o.by))} ${esc(whenText(o.at))}` : ' · ยังไม่บันทึก'}</div></div><div class="txo-hn">HN ${esc(hn)}</div></div>
   <div class="hdd-grid"><div class="hdd-col">
   <section class="hdr-sec"><h3>แพทย์ / CT sim</h3>
     ${row('Doctor', rd('doc', hdroDocs(), c => c, c => docName(c) || c))}
-    ${row('CT sim RTT', `<div class="hdd-rtt">${tx('rtt1', 'RTT1', '12em')} ${tx('rtt2', 'RTT2', '12em')} ${tx('rtt3', 'RTT3', '12em')}</div>`, `<div>${auto(`ห้อง CT: ${au.rttNote}`, au.rtts.length)}</div>`)}
+    ${row('CT sim RTT', `<div class="hdd-rtt">${rl('rtt1', 'RTT1')} ${rl('rtt2', 'RTT2')} ${rl('rtt3', 'RTT3')}<datalist id="hdro-rtt-dl">${crewUniq(crewNames('rtt')).filter(n => !crewOff().has(nameKey(n))).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>`, `<div>${auto(`ห้อง CT: ${au.rttNote}`, au.rtts.length)}</div>`)}
     ${row('No. of Treatment', `${rd('no', ['1', '2', '3', '4', '5'])}<span class="hdd-date">Date <input type="date" data-hdf="date" value="${esc(hdroV('date'))}"${dis} aria-label="วันที่"><small class="hdd-thd">${esc(thDate(hdroV('date')))}</small></span>`)}</section>
   <section class="hdr-sec"><h3>Equipment and Patient prepare</h3>
     ${row('Applicator', `${rd('app', HDRO_APP)} ${tx('appOt', 'อื่นๆ ระบุ', '11em')}`)}
@@ -13665,7 +13673,7 @@ function renderHdro() {
       <div class="hdd-acts"><button type="button" class="btn ghost sm" data-hdtool="erase" aria-pressed="${hdroPen.tool === 'erase'}">ยางลบ</button><button type="button" class="btn ghost sm" data-hddo="undo">ย้อนกลับ</button><button type="button" class="btn ghost sm danger" data-hddo="clear">ล้างทั้งหมด</button></div>
       <small class="muted" id="hdd-n">${hdroUi.strokes.length} เส้น · เลือกสีแล้วลากบนรูป (เมาส์ ปากกา หรือนิ้ว)</small></div>` : ''}</div>
     <div class="hdd-wrap${hdroPen.tool === 'erase' ? ' erase' : ''}"><img src="${HDRO_DIAG}" alt="แผนภาพมะเร็งปากมดลูก: มุมมองจากถ่างช่องคลอด ภาพตัดขวาง ภาพด้านข้าง และภาพด้านหน้า" draggable="false"><canvas id="hdro-cv" aria-label="พื้นที่วาด"></canvas></div></section>
-  <section class="hdr-sec"><h3>ผู้ปฏิบัติงาน / ลงนาม</h3><div class="hdr-sigs">${who('Nurse', au.nurse, 'คนที่กด ตรวจสอบแล้ว', 'ยังไม่กดตรวจสอบแล้ว')}${who('RTT', au.rtt, 'คอลัมน์ RTT ของนัด', 'ยังไม่ลง RTT')}${who('MP Recheck', au.rc, 'ปุ่ม RC ของนัด', 'ยังไม่ลง RC')}${signs}</div><p class="muted">MP และ RO ลงนามได้เฉพาะช่องของตำแหน่งตัวเอง</p></section>
+  <section class="hdr-sec"><h3>ผู้ปฏิบัติงาน / ลงนาม</h3><div class="hdr-sigs">${who('Nurse', au.nurse, 'คนที่กด ตรวจสอบแล้ว', 'ยังไม่กดตรวจสอบแล้ว')}${who('RTT', au.rtt, 'คอลัมน์ RTT ของนัด', 'ยังไม่ลง RTT')}${who('MP Recheck', au.rc, 'ปุ่ม RC ของนัด', 'ยังไม่ลง RC')}${signs}</div><p class="muted">RO · Nurse · RTT · MP กรอกและบันทึกได้ · MP และ RO ลงนามได้เฉพาะช่องของตำแหน่งตัวเอง · ชื่อตามรายชื่อใน ตั้งค่า</p></section>
   </div></div>
   <div class="txo-foot">${hdroUi.dirty ? '<span class="txo-dirty">มีการแก้ที่ยังไม่บันทึก</span>' : '<span class="muted">บันทึกแล้ว</span>'}<span class="txo-sp"></span>${can ? '<button type="button" class="btn primary sm" data-hdract="save">บันทึก</button>' : '<span class="muted">ดูอย่างเดียว</span>'}</div>`;
   hdroCanvas(can);
@@ -13673,6 +13681,7 @@ function renderHdro() {
 function hdroRead() {
   const f = { ...(hdroUi.f || {}) };
   for (const el of $$('#hdro-body [data-hdf]')) f[el.dataset.hdf] = str(el.value);
+  for (const k of ['rtt1', 'rtt2', 'rtt3']) if (str(f[k])) f[k] = hubName(f[k]);   // .92: บันทึกเป็นชื่อตามตั้งค่า
   for (const el of $$('#hdro-body [data-hdc]')) f[el.dataset.hdc] = el.checked ? '1' : '';
   for (const k of ['doc', 'no', 'app', 'dx', 'when']) { const r = $(`#hdro-body [data-hdr="${k}"]:checked`); f[k] = r ? r.value : ''; }
   f.col = $$('#hdro-body [data-hdcol]').filter(x => x.checked).map(x => x.dataset.hdcol);
@@ -13803,7 +13812,7 @@ function hdroPrintHtml() {
   const id = hdroUi.id, a = (state.bq || []).find(x => x.id === id) || {}, o = hdroOf(id), f = hdroUi.f || {}, sig = o ? o.sig : {}, au = hdroAuto(a.id ? a : null);
   const v = k => str(f[k]), on = k => v(k) === '1', cols = Array.isArray(f.col) ? f.col : [], G = '<span class="hp-g"></span>';
   const hn = str((o && o.hn) || a.hn), name = str((o && o.name) || a.name), dt = str(a.date || (o && o.date));
-  const sg = r => (sig[r] ? [str(sig[r].by), thDate(localDay(sig[r].at))] : ['', '']);
+  const sg = r => (sig[r] ? [hubName(sig[r].by, sig[r].user), thDate(localDay(sig[r].at))] : ['', '']);   // .92: ชื่อตามตั้งค่า
   const [mpBy, mpAt] = sg('MP'), [roBy, roAt] = sg('RO');
   const sc = (lab, by, at) => `<td class="hp-sgc">${lab} ${hpLn(by, '26mm')}${at ? `<small>${esc(at)}</small>` : ''}</td>`;
   const V = (t, rs) => `<td class="hp-v"${rs ? ` rowspan="${rs}"` : ''}><span>${t}</span></td>`;
@@ -15222,6 +15231,19 @@ function crewCanon(n) {
 }
 // รายชื่อไม่ซ้ำคน (ลำดับเดิม · ชื่อของ RT Hub แทนชื่อแบบอื่น)
 const crewUniq = list => { const seen = new Set(), out = []; for (const n of list) { const v = crewCanon(n), k = nameKey(v); if (!k || seen.has(k)) continue; seen.add(k); out.push(v); } return out; };
+// .92: ชื่อคนตามรายชื่อใน ตั้งค่า (RTT, RA และบุคลากรอื่น · นักฟิสิกส์ · แพทย์) · ชื่อบัญชี LPCH หรือชื่อที่มีคำนำหน้า → ชื่อในตั้งค่า
+// user = บัญชี LPCH ที่บันทึกไว้ (ถ้ามี) · ไม่มี = หาบัญชีจากรายชื่อสมาชิกที่ชื่อตรงกันคนเดียว · ไม่พบ = ชื่อเดิม
+function hubName(n, user) {
+  const v = str(n).replace(/\s+/g, ' ').trim(), low = x => str(x).trim().toLowerCase(), cfg = state.config || {};
+  const lists = ['crew', 'staff', 'doctors'].map(k => (Array.isArray(cfg[k]) ? cfg[k] : []).filter(x => x && str(x.name).trim()));
+  const nm = x => str(x.name).replace(/\s+/g, ' ').trim(), k = nameKey(v);
+  let u = low(user);
+  if (!u && k) { const hits = (dutyDir.who || []).filter(x => x.user && nameKey(x.name) === k); if (hits.length === 1) u = low(hits[0].user); }
+  if (u) for (const xs of lists) { const x = xs.find(y => low(y.user) === u); if (x) return nm(x); }
+  if (!k) return v;
+  for (const xs of lists) { const x = xs.find(y => nameKey(y.name) === k); if (x) return nm(x); }
+  return v;
+}
 // ชื่อที่ตั้งไม่ปฏิบัติงาน: ไม่เสนอให้เลือก (ที่บันทึกไว้แล้วยังแสดง)
 const crewOff = () => new Set((state.config.crew || []).filter(x => !x.active).map(x => nameKey(x.name)));
 // ฟอร์มลงนัด (ช่องตาม ตั้งค่า → ลงนัด) · ช่องที่ไม่แสดงยังเก็บค่าเดิมไว้เมื่อแก้ · ลงนัดใหม่: แพทย์เริ่มที่ผู้ใช้ที่เข้าระบบ (ถ้าเป็นแพทย์และช่องแพทย์แสดงอยู่)
@@ -20672,7 +20694,7 @@ const HDRO_ICO = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="t
 function hdroIcon(a) {
   if (!hdroSee() || !a) return '';
   const o = hdroOf(a.id), ro = o && o.sig.RO, st = ro ? 'ok' : o ? 'draft' : 'none';
-  const tip = o ? `HDR Order · แก้ล่าสุด ${o.by} ${whenText(o.at)}${ro ? ` · RO ลงนามแล้ว (${ro.by})` : ' · ร่าง (RO ยังไม่ลงนาม)'}` : 'HDR Order · ยังไม่มีใบสั่ง (กดเพื่อเขียน)';
+  const tip = o ? `HDR Order · แก้ล่าสุด ${hdroBy(o)} ${whenText(o.at)}${ro ? ` · RO ลงนามแล้ว (${hubName(ro.by, ro.user)})` : ' · ร่าง (RO ยังไม่ลงนาม)'}` : 'HDR Order · ยังไม่มีใบสั่ง (กดเพื่อเขียน)';
   return `<button type="button" class="hdro-ico ${st}" data-hdro="${esc(a.id)}" title="${esc(tip)}" aria-label="${esc(`HDR Order ${a.hn}`)}">${HDRO_ICO}${ro ? '<i aria-hidden="true">✓</i>' : ''}</button>`;
 }
 function bqBtnOk(k) {
