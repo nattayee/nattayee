@@ -10149,7 +10149,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-11-22.87';
+const PAGE_VERSION = '2026-11-22.88';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -12848,7 +12848,8 @@ const rmemo = (k, fn) => { if (!rDepth) return fn(); if (!rMemo.has(k)) rMemo.se
 const inMemo = fn => { rDepth++; try { return fn(); } finally { if (!--rDepth) rMemo.clear(); } };
 function render() { esigCache.clear(); inMemo(render0); }   // .39: ลายเซ็นในฟอร์มขอใหม่หลังข้อมูลเปลี่ยน
 function render0() {
-  const gated = state.gate != null;
+  const gated = state.gate != null, keepView = skipViewOnce && !!state.view && !gated;   // .88: รีเฟรชที่ไม่มีอะไรเปลี่ยน
+  skipViewOnce = false;
   renderPractice();
   if (calBox && !calBox.getClientRects().length) closeCal();
   renderTheme();
@@ -12926,6 +12927,8 @@ function render0() {
   $$('.month-label').forEach(el => { el.textContent = fmtMonth(state.month); });
   if (!intakeTouched && intakeSig !== defaultsSig()) resetIntake();
   if (!state.view) return pinTop();
+  if (keepView && !$(`#view-${state.view}`).hidden && $(`#view-${state.view}`).childElementCount) return pinTop();   // .88: หน้าแถบเดิมยังถูกต้อง (ส่วนหัวอาจสูงเปลี่ยน)
+  viewDrawnAt = Date.now();
   if (state.view === 'work') renderWork();
   else if (state.view === 'logs') renderLogs();
   else if (state.view === 'p4p') renderP4P();
@@ -19611,7 +19614,8 @@ $('#view-settings').addEventListener('change', e => {   // 20 พ.ย.: พล�
  * หน่วยงานภายนอกดูสรุปการรักษาของผู้ป่วยกำลังฉาย (On treatment) และ Complete course · มุมมองทั่วไปแสดงชื่อผู้ป่วยแบบย่อ
  * พิมพ์ได้เฉพาะหน่วยงานที่ตั้ง "ดูและพิมพ์ได้" (ศูนย์ refer · ผู้ป่วยที่ส่งต่อ) และแอดมิน · เอกสารที่พิมพ์มีชื่อเต็ม (Code.gs ส่งให้ตอนพิมพ์) · ลายน้ำ "ใช้ภายในเท่านั้น"
  * ทุกการดู พิมพ์ และการปฏิเสธ บันทึกใน TxsLog ของ Code.gs (เพิ่มอย่างเดียว) · แอดมิน: ผู้ป่วยที่ส่งต่อ · ประวัติการเข้าถึง · หน่วยงานและสิทธิ์ */
-const txsUi = { tab: 'list', st: 'all', kind: 'all', pf: 'all', q: '', log: null, logErr: '', logBusy: false, logF: { act: '', unit: '', q: '' }, cur: null, pdf: null, draft: null, members: null, memBusy: false };
+const TXS_PAGE = 150;   // .88: รายการแสดงทีละ 150 แถว (กดแสดงเพิ่ม) · ตัวกรอง / ค้นหายังใช้ทั้งหมด
+const txsUi = { tab: 'list', st: 'all', kind: 'all', pf: 'all', q: '', n: TXS_PAGE, log: null, logErr: '', logBusy: false, logF: { act: '', unit: '', q: '' }, cur: null, pdf: null, draft: null, members: null, memBusy: false };
 const TXS_ACT = { pub: 'ตรวจสอบและเผยแพร่', unpub: 'ไม่เผยแพร่', login: 'เข้าสู่ระบบ', open: 'เปิดหน้าเว็บ', view: 'ดูเอกสาร', print: 'พิมพ์', pdf: 'เปิด PDF ที่จัดเก็บ', deny: 'ปฏิเสธ', 'refer+': 'เพิ่มผู้ป่วยที่ส่งต่อ', 'refer-': 'ลบผู้ป่วยที่ส่งต่อ', cfg: 'ตั้งค่าหน่วยงาน' };
 const TXS_LOG_HEAD = ['เวลา', 'การทำ', 'หน่วยงาน', 'ตำแหน่ง', 'ผู้ใช้', 'ชื่อผู้ใช้', 'เลขที่เอกสาร', 'HN', 'รายละเอียด'];
 const TXS_TITLE_RE = /^(?:นางสาว|นาง|นาย|เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.|น\.ส\.|mrs\.?|mr\.?|ms\.?|miss)\s{0,9}/i;
@@ -19718,6 +19722,7 @@ function txsDocs() {
   let early = 0;   // คอร์สที่เริ่มก่อนวันที่ตั้ง (ไม่แสดง)
   for (const c of state.cases) {
     if (!ok(c.hn) || preRow(c) || !inCourse(c) || !planReady(c)) continue;   // 24 พ.ย.: รวม Cancel RT (ฉายไปแล้วอย่างน้อย 1 ครั้ง)
+    if (txsFin(c.rt) && isDay(c.rtDate) && c.rtDate < cut) continue;   // .88: จบก่อนช่วงวัน (วันฉายสุดท้ายไม่เกินวันที่บันทึกจบ) = ไม่ต้องคำนวณตาราง
     const sc = txsSched(c, hol);
     if (!sc || !sc.fx.size || sc.start > td || (sc.off && !c.rt)) continue;
     const st = c.rt === 'complete' || c.rt === 'cancel' ? c.rt : 'on', k = txsRtCalc(c, sc, st);
@@ -19888,10 +19893,10 @@ function txsListHtml(me) {
   const note = me.scope === 'refer' ? `แสดงเฉพาะผู้ป่วยที่ส่งต่อ (${refer.size} ราย) · ` : '';
   const head = `<p class="txs-sum">${!me.outer && txsPubOn() ? '<b>หน่วยงานภายนอกเห็นเฉพาะเอกสารที่เผยแพร่แล้ว</b> · ' : ''}${esc(note)}${rows.length} รายการ${rows.length !== all.length ? ` จาก ${all.length}` : ''} · On treatment · Complete course · Cancel RT ย้อนหลัง ${state.config.txs.days} วัน${txsCut() ? ` · <b>${esc(txsFromText())}</b>${all.early ? ` <span class="muted">(ไม่แสดง ${all.early} รายที่เริ่มก่อนวันนั้น)</span>` : ''}` : txsFrom() ? ` · <b>แอดมินเห็นทุกคอร์ส</b> <span class="muted">(ตำแหน่งอื่นเห็นเฉพาะที่${esc(txsFromText())})</span>` : ''} · ชื่อผู้ป่วยแบบย่อ${me.print ? ' (เอกสารที่พิมพ์มีชื่อเต็ม)' : ''}</p>`;
   if (!rows.length) return head + `<p class="empty-state">${all.length ? 'ไม่พบผู้ป่วยที่ตรงกับตัวกรอง' : txsCut() && (all.early || txsCut() > today()) ? `ยังไม่มีผู้ป่วยที่${esc(txsFromText())} · ผู้ป่วยที่เริ่มก่อนวันนั้นไม่แสดง เพราะข้อมูลของผู้ป่วยที่เพิ่งเข้าระบบยังไม่ครบ` : me.scope === 'refer' ? 'ยังไม่มีผู้ป่วยที่ส่งต่อที่กำลังฉายหรือ Complete course (แอดมินเพิ่มรายชื่อผู้ป่วยที่ส่งต่อ)' : 'ยังไม่มีผู้ป่วยกำลังฉายหรือ Complete course'}</p>`;
-  return head + `<div class="txs-wrap"><table class="txs-tbl"><thead><tr><th>HN</th><th>ชื่อ (ย่อ)</th><th>ประเภท</th><th>สถานะ</th><th>ห้อง</th><th>แพทย์</th><th>ช่วงวันที่</th><th>ครั้ง</th><th>เลขที่เอกสาร</th>${me.outer ? '' : '<th>การเผยแพร่</th>'}${me.admin ? '<th>ส่งต่อ</th>' : ''}<th></th></tr></thead><tbody>${rows.map(d => `<tr>
+  return head + `<div class="txs-wrap"><table class="txs-tbl"><thead><tr><th>HN</th><th>ชื่อ (ย่อ)</th><th>ประเภท</th><th>สถานะ</th><th>ห้อง</th><th>แพทย์</th><th>ช่วงวันที่</th><th>ครั้ง</th><th>เลขที่เอกสาร</th>${me.outer ? '' : '<th>การเผยแพร่</th>'}${me.admin ? '<th>ส่งต่อ</th>' : ''}<th></th></tr></thead><tbody>${rows.slice(0, txsUi.n).map(d => `<tr>
     <td class="txs-hn">${esc(d.hn)}</td><td>${esc(txsShort(d.name) || '—')}</td><td class="nw">${d.kind === 'rt' ? `ฉายรังสี<small>${esc(catOf(d.c.cat).label)}</small>` : `ใส่แร่<small>${esc(d.tech || '')}</small>`}</td>
     <td>${txsStPill(d)}</td><td>${esc(d.room || '–')}</td><td class="nw">${esc(d.doc || '–')}<small>${esc(docName(d.doc))}</small></td><td class="nw">${esc(txsRange(d.from, d.to))}</td><td class="num">${esc(d.fx)}</td><td class="nw"><small>${esc(d.no)}</small></td>${me.outer ? '' : `<td class="txs-pubc">${txsPubCell(d)}</td>`}
-    ${me.admin ? `<td><input type="checkbox" data-txsref="${esc(hnKey(d.hn))}"${refer.has(hnKey(d.hn)) ? ' checked' : ''} aria-label="ผู้ป่วยที่ส่งต่อ HN ${esc(d.hn)}"></td>` : ''}<td><button type="button" class="btn sm" data-txsopen="${esc(d.key)}">เปิดเอกสาร</button></td></tr>`).join('')}</tbody></table></div>`;
+    ${me.admin ? `<td><input type="checkbox" data-txsref="${esc(hnKey(d.hn))}"${refer.has(hnKey(d.hn)) ? ' checked' : ''} aria-label="ผู้ป่วยที่ส่งต่อ HN ${esc(d.hn)}"></td>` : ''}<td><button type="button" class="btn sm" data-txsopen="${esc(d.key)}">เปิดเอกสาร</button></td></tr>`).join('')}</tbody></table></div>${rows.length > txsUi.n ? `<p class="txs-more"><button type="button" class="btn ghost sm" data-txsmore="1">แสดงเพิ่ม (อีก ${rows.length - txsUi.n} รายการ)</button></p>` : ''}`;
 }
 // ---- แอดมิน: ผู้ป่วยที่ส่งต่อ ----
 function txsReferHtml() {
@@ -20105,16 +20110,17 @@ function txsOpenLog() {
   if (!txsFresh) call('txsLog', 'open', { detail: 'เข้าสู่ระบบค้างไว้ (ไม่ได้กรอกรหัสผ่านใหม่)' }).catch(() => {});
 }
 // ---- เหตุการณ์ของแถบ ----
-$('#txs-q').addEventListener('input', e => { txsUi.q = str(e.target.value); renderTxs(); });
+$('#txs-q').addEventListener('input', e => { txsUi.q = str(e.target.value); txsUi.n = TXS_PAGE; renderTxs(); });
 $('#view-txsum').addEventListener('click', e => {
   const t = e.target.closest('button, input');
   if (!t) return;
   const ds = t.dataset;
   if (ds.txstab) { txsUi.tab = ds.txstab; renderTxs(); }
-  else if (ds.txsst) { txsUi.st = ds.txsst; renderTxs(); }
-  else if (ds.txskind) { txsUi.kind = ds.txskind; renderTxs(); }
+  else if (ds.txsst) { txsUi.st = ds.txsst; txsUi.n = TXS_PAGE; renderTxs(); }
+  else if (ds.txskind) { txsUi.kind = ds.txskind; txsUi.n = TXS_PAGE; renderTxs(); }
+  else if (ds.txsmore) { txsUi.n += TXS_PAGE * 2; renderTxs(); }
   else if (ds.txsopen) openTxsDoc(ds.txsopen);
-  else if (ds.txspf) { txsUi.pf = ds.txspf; renderTxs(); }
+  else if (ds.txspf) { txsUi.pf = ds.txspf; txsUi.n = TXS_PAGE; renderTxs(); }
   else if (ds.txspub) txsPubDo(ds.txskey, ds.txspub, t);
   else if (ds.txsrefdel) { if (confirm(`ลบ HN ${ds.txsrefdel} ออกจากผู้ป่วยที่ส่งต่อ?`)) txsReferDo(ds.txsrefdel, false, ''); }
   else if (ds.txslog === 'reload') { txsUi.log = null; txsUi.logErr = ''; txsLoadLog(); renderTxs(); }
@@ -36484,8 +36490,14 @@ let movedOnce = false;
 // ข้อมูลจาก Code.gs API 61: ตารางแบบย่อ { c: คีย์, r: แถว } · ตารางรุ่นเดิม (same) ใช้ของที่มี · Cases / Logs ที่เปลี่ยน (delta) = แทน/เพิ่มเฉพาะแถวนั้น
 // เทียบรหัสทั้งตารางกับเซิร์ฟเวอร์: ไม่ตรง (มีแถวถูกลบ) = ขอทั้งตารางใหม่ทันที · ขอทั้งหมดใหม่ทุก FULL_EVERY (กันแก้ในชีตโดยตรง)
 const VER_API = 61;
-const FULL_EVERY = 60 * 60000;   // ทั้งหมดทุก 1 ชั่วโมง (และตอนเปิดหน้าเว็บ / กด F5) · ระหว่างนั้นได้เฉพาะที่เปลี่ยน
-let lastFull = 0, fixAsk = 0, preData = null;   // preData = ข้อมูลที่มากับผลเข้าสู่ระบบ (ใช้ครั้งเดียว)
+const FULL_EVERY = 60 * 60000;
+// .88: Code.gs API 159 ตรวจการแก้ในชีตโดยตรงเอง (เปลี่ยนรุ่นของตาราง) = ขอทั้งหมดทุก 6 ชั่วโมงเป็นทางสำรองเท่านั้น (ไม่ต้องโหลดทุกชั่วโมง)
+const EXT_API = 159, FULL_EVERY_EXT = 6 * 60 * 60000;   // ทั้งหมดทุก 1 ชั่วโมง (และตอนเปิดหน้าเว็บ / กด F5) · ระหว่างนั้นได้เฉพาะที่เปลี่ยน
+let lastFull = 0, fixAsk = 0, preData = null;
+// .88: รีเฟรชเบื้องหลังที่ผลเหมือนครั้งก่อนทุกอย่าง (ทุกตารางรุ่นเดิม · ตั้งค่า · ผู้ใช้ · ข้อความ) = วาดเฉพาะส่วนหัว ไม่วาดหน้าแถบใหม่
+// (หน้าแถบใหญ่ เช่น ห้องฉาย ใช้เวลาวาดมาก ทุก 1 นาที) · วาดเต็มอย่างน้อยทุก VIEW_REDRAW_MS (ข้อความที่ขึ้นกับเวลา) / วันใหม่
+const VIEW_REDRAW_MS = 5 * 60000;
+let quietSig = '', viewDrawnAt = 0, skipViewOnce = false, quietSame = false;   // preData = ข้อมูลที่มากับผลเข้าสู่ระบบ (ใช้ครั้งเดียว)
 const unpackRows = x => (x && Array.isArray(x.c) && Array.isArray(x.r) ? x.r.map(a => { const o = {}; x.c.forEach((k, i) => { o[k] = i < a.length ? a[i] : ''; }); return o; }) : Array.isArray(x) ? x : []);
 function idsHash(list) {   // เหมือน idsHash_ ใน Code.gs
   const t = list.map(x => str(x.id)).filter(Boolean).sort().join('|');
@@ -36495,13 +36507,17 @@ function idsHash(list) {   // เหมือน idsHash_ ใน Code.gs
 }
 async function refresh(quiet) {
   let advCleared = 0;
+  quietSame = false;
   try {
     const api = state.loaded ? state.api : +window.MEDPHYS_API || 0, vOk = store.mode === 'sheet' && api >= VER_API;
-    const part = vOk && state.loaded && quiet && Date.now() - lastFull < FULL_EVERY;
+    const part = vOk && state.loaded && quiet && Date.now() - lastFull < (api >= EXT_API ? FULL_EVERY_EXT : FULL_EVERY);
     const pre = !state.loaded && vOk && preData ? preData : null;
     preData = null;
     const d = pre || await store.load(vOk ? (part ? { pack: 1, v: state.tv, t: state.tt, ib: state.inboxV || '' } : { pack: 1, ib: state.inboxV || '' }) : null);
     if (!part) lastFull = Date.now();
+    const sig = part && !pre ? today() + '|' + JSON.stringify(d, (k, v) => (k === 'now' ? undefined : v)) : '';
+    quietSame = !!sig && sig === quietSig && Date.now() - viewDrawnAt < VIEW_REDRAW_MS;
+    quietSig = sig;
     const same = new Set(d.same || []), delta = d.delta || {};
     let bad = '';
     // ตาราง k: รุ่นเดิม = รายการเดิม · delta = แทนแถวเดิม (id เดียวกัน) / เพิ่มต่อท้าย · อื่นๆ = ทั้งตารางใหม่
@@ -36606,7 +36622,10 @@ async function refresh(quiet) {
   visitDupClean();   // 24 พ.ย.: รายการพบแพทย์ที่ลงซ้ำ
   if (PRACTICE.on && state.practice && !PRACTICE.seedTried && practiceEmpty()) { PRACTICE.seedTried = true; practiceSeedNow(false); }   // ไฟล์ฝึกใหม่: ใส่ผู้ป่วยตัวอย่างให้ครั้งแรก
   if (quiet && state.view === 'settings') { if (!draft && !settingsEl.contains(document.activeElement)) renderSettings(); return; }
+  skipViewOnce = quiet && quietSame;   // ตั้งก่อนวาดทันที (ไม่ค้างไปถึงการวาดจากปุ่มอื่น)
+  quietSame = false;
   render();
+  skipViewOnce = false;
 }
 // ดึงจากระบบอื่น (Brachytherapy, TDF): เปิดหน้าเว็บแล้วดึงครั้งล่าสุดเกิน 10 นาที = ขอให้ Code.gs ดึง (เบื้องหลัง ไม่รอ) · มีเพิ่ม/แก้/ลบ = โหลดข้อมูลใหม่
 const srcAsk = {};
