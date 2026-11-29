@@ -680,6 +680,14 @@ dialog.txo-dlg{width:min(1180px,calc(100vw - 16px))}
 .txo-sig{padding-top:6px;border-top:1px solid var(--fg);font-size:12.5px;overflow-wrap:anywhere}
 .txo-sig b{display:block;font-size:13px}
 .txo-foot{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 20px;border-top:1px solid var(--line);background:var(--surface)}
+.txo-ev{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 10px;margin-bottom:2px;border:1px solid var(--accent);border-radius:10px;background:var(--accent-soft)}
+.txo-ev-h{font-size:14px}
+.txo-ev-p{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
+.txo-ev-l{font-size:13px}
+.txo-ev input{flex:1 1 260px;min-width:0}
+.ev-txo{margin-left:6px}
+.ev-txo small{margin-left:6px;font-weight:600;opacity:.85}
+.ev-txo.warn{border-color:var(--warn);color:var(--warn)}
 .txo-dirty{color:var(--warn);font-size:13px;font-weight:600}
 @media (max-width:560px){.txo-sec,.txo-steps,.txo-form,.txo-sigs,.txo-foot{padding-left:12px;padding-right:12px}.txo-hd{padding:14px 12px}}
 /* .64: แถบ Chart check (TG-275) */
@@ -10149,7 +10157,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-11-22.88';
+const PAGE_VERSION = '2026-11-22.89';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -14112,7 +14120,7 @@ function renderEvaluate() {
       <input class="cn-note" data-evlnote="1" maxlength="300" value="${esc(evAsk.note)}" placeholder="สิ่งที่ให้แก้ (บังคับ) เช่น ลด dose ที่ spinal cord, เพิ่ม margin PTV" aria-label="สิ่งที่ให้แก้ในแผน">
       <button type="button" class="btn primary sm" data-evlsend="${esc(k)}"${dis}>ส่งกลับให้แก้แผน</button><button type="button" class="btn ghost sm" data-evlno="1">ไม่ทำ</button></div>`) : '';
     return `<li class="cn-row ev-row${p.st === 'ok' ? ' done' : ''}" data-evlk="${esc(k)}"><span class="cn-who"><button type="button" class="hn hn-btn" data-edit="${esc(c.id)}" title="ดูรายละเอียดเคส"><b>${esc(c.hn || '—')}</b></button> ${c.doc ? docChip(c.doc) + ' ' : ''}${pnm(c.name)}</span>
-      <span class="ev-plan">${(n => (n ? `<b class="ev-pname" title="ชื่อแผน (จากแถบ Planning)">${esc(n)}</b> ` : '<span class="ev-pname none" title="MP ยังไม่ได้ตั้งชื่อแผนในแถบ Planning">ยังไม่ตั้งชื่อแผน</span> '))(pnameOf(c, p.sid))}${esc(plan)}</span>${txoTag(c)}${si ? `<span class="sim ${si.cls}">Start RT <b>${esc(si.date)}</b>${si.rel ? ` <small>${esc(si.rel)}</small>` : ''}</span>` : ''}
+      <span class="ev-plan">${(n => (n ? `<b class="ev-pname" title="ชื่อแผน (จากแถบ Planning)">${esc(n)}</b> ` : '<span class="ev-pname none" title="MP ยังไม่ได้ตั้งชื่อแผนในแถบ Planning">ยังไม่ตั้งชื่อแผน</span> '))(pnameOf(c, p.sid))}${esc(plan)}</span>${evTxoBtn(c, k)}${si ? `<span class="sim ${si.cls}">Start RT <b>${esc(si.date)}</b>${si.rel ? ` <small>${esc(si.rel)}</small>` : ''}</span>` : ''}
       <span class="cn-meta">MP ${esc(c.mp || '–')}${p.r.fin ? ` · Finish ${esc(fmtStamp(p.r.fin))}${p.r.finBy ? ' · ' + esc(firstName(p.r.finBy)) : ''}` : ''}</span>${prev}
       <span class="cn-acts">${acts}</span>${ask}</li>`;
   };
@@ -14540,17 +14548,30 @@ function txoBtn(r) {
 }
 // ป้ายในงาน / งานรอ / Evaluation
 function txoTag(c) {
-  if (!txoSee() || !c || isSimple(c)) return '';
+  const t = txoTagOf(c);
+  return t ? `<button type="button" class="txo-tag${t.warn ? ' warn' : ''}" data-txo="${esc(t.o.id)}" title="${esc(t.tip)}">${esc(t.txt)}</button>` : '';
+}
+function txoTagOf(c) {
+  if (!txoSee() || !c || isSimple(c)) return null;
   const o = txoForCase(c);
-  if (!o) return '';
+  if (!o) return null;
   const st = txoConStat(o), diff = txoCaseDiff(o, c), re = txoReEval(o, c), n = txoOpen(o), warn = !o.rxAt || !!diff || re || st.bad > 0;
   const txt = `Order ${o.rxAt ? `v${o.ver} ✓` : `v${o.ver} รอลงนาม`}${o.form === 'full' && st.n ? ` · ${st.ok}/${st.n}` : ''}${n ? ` · note ${n}` : ''}`;
   const tip = ['Treatment Order', txoState(o), diff && `Rx ไม่ตรงกับเคส: ${diff}`, re && `Rx v${o.ver} ลงนามหลัง Approved · ต้องประเมินใหม่`, st.n && `constraint ผ่าน ${st.ok}/${st.n}${st.bad ? ` · ไม่ผ่าน ${st.bad}` : ''}${st.soft ? ` · ไม่ถึงเป้า ${st.soft}` : ''}`, n && `note รอตอบ ${n}`].filter(Boolean).join(' · ');
-  return `<button type="button" class="txo-tag${warn ? ' warn' : ''}" data-txo="${esc(o.id)}" title="${esc(tip)}">${esc(txt)}</button>`;
+  return { o, txt, tip, warn };
+}
+// .89: รายการ CT-SIM ของเคส (ใบสั่งใหม่เปิดจากรายการนี้)
+const txoCtOf = c => { const p = rpOf(c), ids = [c.id, p && p.of].filter(Boolean); return state.ct.find(x => splitList(x.took).some(t => ids.includes(t))) || null; };
+// .89: ปุ่ม Treatment Order ในแถบ Evaluation (ทุกแถว) · มีใบ = สถานะของใบ · ยังไม่มี = เปิดใบใหม่จาก CT-SIM · k = แผนที่เปิดมา (Approved ในหน้าต่างได้)
+function evTxoBtn(c, k) {
+  if (!txoSee() || !c || isSimple(c)) return '';
+  const t = txoTagOf(c), r = t ? null : txoCtOf(c);
+  if (!t && !r) return '';
+  return `<button type="button" class="btn sm ev-txo${t && !t.warn ? ' ok' : ' warn'}" data-txo="${esc(t ? t.o.id : r.id)}" data-txoev="${esc(k)}" title="${esc(t ? t.tip : 'ยังไม่มี Treatment Order ของ CT-SIM นี้ · กดเพื่อเปิดดู / กรอก')}">Treatment Order <small>${esc(t ? t.txt.replace(/^Order /, '') : 'ยังไม่มีใบ')}</small></button>`;
 }
 /* ---------- หน้าต่างใบสั่ง ---------- */
 const txoDlg = $('#txo-dlg');
-const txoUi = { id: '', ed: null, ro: false, mp: false, warned: false };   // ro / mp = มีการแก้ที่ยังไม่บันทึก
+const txoUi = { id: '', ed: null, ro: false, mp: false, warned: false, evk: '', evNote: '' };   // ro / mp = มีการแก้ที่ยังไม่บันทึก
 // .72: แถว Prescription ตาม Examination Part ของ CT Order (หนึ่ง Site ต่อแถว · แถวแรกได้ขนาดรังสีจาก CT-SIM)
 function txoNewRx(r) {
   const ap = typeof apOfCt === 'function' ? apOfCt(r) : null, sites = txoSites(), parts = ap ? (parseOrder(ap.order).exam || []).filter(x => sites.includes(x)) : [];
@@ -14562,8 +14583,9 @@ function txoNew(r) {
   return normTxo({ id: r.id, hn: r.hn, name: r.name, ctDate: r.date, doc: r.doc, form: short ? 'short' : 'full', ver: 1,
     rx: txoNewRx(r), dlv: { tech: str(r.tech), aim: /^(Curative|Palliative)$/.test(str(r.aim)) ? str(r.aim) : '', freq: str(r.freq) }, con: [] });
 }
-function openTxo(id) {
+function openTxo(id, evk = '') {
   if (!txoOn()) return toast(TXO_OLD, { err: true });
+  txoUi.evk = evk;   // .89: เปิดจากแถบ Evaluation (แผนนี้อยู่บนสุดของส่วน Evaluation)
   const o = txoOf(id), r = state.ct.find(x => x.id === id);
   if (!o && !r) return toast('ไม่พบรายการ CT-SIM ของใบสั่งนี้ (อาจเก่ากว่า 400 วัน)', { err: true });
   const ed = clone(o || txoNew(r));
@@ -14691,11 +14713,33 @@ function renderTxo() {
   const sig = (t, by, at) => `<div class="txo-sig"><b>${esc(t)}</b>${at ? `${esc(by)}<br><small>${esc(at)}</small>` : '<small class="muted">ยังไม่ลงนาม</small>'}</div>`;
   const sigs = `<div class="txo-sigs">${sig('แพทย์ผู้สั่ง (Rx)', e.rxBy, whenText(e.rxAt))}${sig('นักฟิสิกส์ผู้วางแผน', c && c.finBy, c && fmtStamp(c.fin))}${sig('แพทย์ผู้ประเมินแผน', c && c.evalBy, c && fmtStamp(c.eval))}${sig('Recheck', rc && rcl.map(x => x.by).join(', '), rc && (rc.day || whenText(rc.at)))}${sig('Plan complete', c && c.pcBy, c && fmtStamp(c.pc))}${sig('RTT รับทราบ', e.rttBy, whenText(e.rttAt))}</div>`;
   const dirty = txoUi.ro || txoUi.mp, dis = txoOn() ? '' : ` disabled title="${esc(TXO_OLD)}"`;
-  const foot = `<div class="txo-foot">${dirty ? '<span class="txo-dirty">มีการแก้ที่ยังไม่บันทึก</span>' : '<span class="muted">บันทึกแล้ว</span>'}<span class="txo-sp"></span><button type="button" class="btn ghost sm" data-txact="print">พิมพ์แบบฟอร์ม</button>
+  const foot = `<div class="txo-foot">${txoEvHtml(plans)}${dirty ? '<span class="txo-dirty">มีการแก้ที่ยังไม่บันทึก</span>' : '<span class="muted">บันทึกแล้ว</span>'}<span class="txo-sp"></span><button type="button" class="btn ghost sm" data-txact="print">พิมพ์แบบฟอร์ม</button>
     ${ro ? `<button type="button" class="btn sm" data-txact="save"${dis}>บันทึก (แพทย์)</button><button type="button" class="btn primary sm" data-txact="sign"${dis}>${e.rxAt && !txoUi.ro ? `ลงนาม Rx v${e.ver} อีกครั้ง` : 'บันทึกและลงนาม Rx'}</button>` : ''}
     ${mp && full && e.con.length ? `<button type="button" class="btn${ro ? '' : ' primary'} sm" data-txact="mp"${dis}>บันทึกค่า (MP)</button>` : ''}${!ro && !mp ? '<span class="muted">ดูอย่างเดียว · เขียน note ใต้แต่ละส่วนได้</span>' : ''}</div>`;
   $('#txo-title').textContent = `Treatment Order · HN ${e.hn}`;
   $('#txo-body').innerHTML = head + D + E + F + RM + H + I + OLD + sigs + foot;
+}
+// .89: ส่วน Evaluation ในหน้าต่าง Treatment Order (แถบล่างที่ค้างอยู่) · แผนที่รอแพทย์ประเมินของใบนี้ · ผู้ที่บันทึกในแถบ Evaluation ได้
+// ✓ Approved (มีหมายเหตุ = Approved + หมายเหตุ ส่งถึง MP) · Edit = ส่งกลับไปวางแผนเดิม (ต้องมีหมายเหตุ) · เหมือนปุ่มในแถบ Evaluation
+const txoEvKey = p => `${p.c.id}|${p.sid}`;
+function txoEvHtml(plans) {
+  if (accessOf('evaluate') !== 'edit') return '';
+  const wait = plans.filter(p => !p.c.rt && !isSimple(p.c) && evStOf(p) === 'wait').sort((a, b) => Number(txoEvKey(b) === txoUi.evk) - Number(txoEvKey(a) === txoUi.evk));
+  if (!wait.length) return '';
+  const dis = evalOn() ? '' : ` disabled title="${esc(EVAL_OLD)}"`;
+  return `<div class="txo-ev" role="group" aria-label="Evaluation"><b class="txo-ev-h">Evaluation</b>${wait.map(p => `<span class="txo-ev-p"><span class="txo-ev-l">${p.name ? `<b class="ev-pname">${esc(p.name)}</b> ` : ''}${esc(p.lbl)} <small class="muted">MP ${esc(p.c.mp || '–')}${p.r.fin ? ` · Finish ${esc(fmtStamp(p.r.fin))}` : ''}</small></span>
+      <button type="button" class="btn primary sm" data-txev="ok" data-k="${esc(txoEvKey(p))}"${dis}>✓ Approved</button><button type="button" class="btn ghost sm" data-txev="edit" data-k="${esc(txoEvKey(p))}"${dis}>Edit · ส่งกลับแก้แผน</button></span>`).join('')}
+    <input id="txo-ev-note" maxlength="300" value="${esc(txoUi.evNote)}" placeholder="หมายเหตุถึง MP · Approved: ไม่บังคับ (มี = Approved + หมายเหตุ) · Edit: บังคับ (สิ่งที่ให้แก้)" aria-label="หมายเหตุของ Evaluation"></div>`;
+}
+async function txoEvDo(b) {
+  const k = b.dataset.k, act = b.dataset.txev, note = str(txoUi.evNote).trim();
+  if (txoUi.ro || txoUi.mp) return toast('ใบสั่งมีการแก้ที่ยังไม่บันทึก · กดบันทึกก่อน แล้วค่อย Approved / ส่งกลับแก้แผน', { err: true });
+  if (act === 'edit' && !note) { toast('กรอกหมายเหตุสิ่งที่ให้แก้ก่อนส่งกลับ', { err: true }); const f = $('#txo-ev-note'); if (f) f.focus(); return; }
+  Object.assign(evAsk, { k, note, mode: act });
+  await evDo(k, act, b, act === 'ok' && !!note);
+  if (!evAsk.k) txoUi.evNote = '';   // บันทึกแล้ว (evDo ล้างหมายเหตุ)
+  else Object.assign(evAsk, { k: '', note: '', mode: '' });
+  if (txoDlg.open && txoUi.ed) renderTxo();
 }
 // ค่าในช่อง → ใบที่กำลังแก้ (ตัวเลข = number · ว่าง = null)
 function txoSet(path, v) {
@@ -14752,6 +14796,7 @@ async function txoDo(act, btn, extra) {
 }
 let txoDcT = 0;
 txoDlg.addEventListener('input', ev => {
+  if (ev.target.id === 'txo-ev-note') { txoUi.evNote = ev.target.value; return; }   // .89: หมายเหตุของ Evaluation (ไม่ใช่การแก้ใบสั่ง)
   const p = ev.target.dataset.txf;
   if (p) txoSet(p, ev.target.value);
   if (ev.target.id === 'txo-dc-q' && txoUi.dc) { txoUi.dc.q = ev.target.value; clearTimeout(txoDcT); txoDcT = setTimeout(() => txoDcRedraw(true), 160); }
@@ -14773,6 +14818,7 @@ txoDlg.addEventListener('click', ev => {
   if (!b) return;
   if (b.matches('[data-close]') && (txoUi.ro || txoUi.mp) && !txoUi.warned) { ev.stopImmediatePropagation(); ev.preventDefault(); txoUi.warned = true; toast('มีการแก้ที่ยังไม่บันทึก · กดปิดอีกครั้งเพื่อทิ้ง', { err: true }); return; }
   const a = b.dataset.txact, e = txoUi.ed;
+  if (b.dataset.txev) return txoEvDo(b);   // .89: Approved / ส่งกลับแก้แผน
   if (b.dataset.txgo) { const hn = e ? e.hn : ''; txoDlg.close(); return flowGo(b.dataset.txgo, hn); }
   if (b.dataset.txdn) return txoDo('done', b, { nid: b.dataset.txdn });
   if (!a || !e) return;
@@ -14796,9 +14842,9 @@ txoDlg.addEventListener('submit', ev => {
   txoDo('note', f.querySelector('button'), { sec: f.dataset.txnt, to: f.elements.to.value, text }).then(okd => { if (okd) { const n = $(`#txo-nt-${f.dataset.txnt}`); if (n) n.focus(); } });
 });
 txoDlg.addEventListener('cancel', ev => { if ((txoUi.ro || txoUi.mp) && !txoUi.warned) { ev.preventDefault(); txoUi.warned = true; toast('มีการแก้ที่ยังไม่บันทึก · กด Esc อีกครั้งเพื่อทิ้ง', { err: true }); } });
-txoDlg.addEventListener('close', () => { txoUi.ed = null; txoUi.ro = txoUi.mp = false; });
+txoDlg.addEventListener('close', () => { txoUi.ed = null; txoUi.ro = txoUi.mp = false; txoUi.evk = txoUi.evNote = ''; });
 // ปุ่ม / ป้าย Treatment Order ทุกแถบ (ก่อนตัวจัดการคลิกของแถว)
-document.addEventListener('click', ev => { const b = ev.target.closest('[data-txo]'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); openTxo(b.dataset.txo); }, true);
+document.addEventListener('click', ev => { const b = ev.target.closest('[data-txo]'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); openTxo(b.dataset.txo, b.dataset.txoev || ''); }, true);
 $('#view-contour').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
