@@ -3,7 +3,8 @@
 กติกาการวาด: กล่องทุกแถวอยู่บนตาราง 5 คอลัมน์เดียวกัน · ช่องว่างระหว่างกล่อง 64px ให้ลูกศรมีก้านชัด
   เส้นเริ่มห่างกล่องต้นทาง 3px · ปลายหัวลูกศรห่างกล่องปลายทาง 4px · มุมเลี้ยวโค้งรัศมี 8px
   ป้ายเงื่อนไข (ไม่พบแพทย์ / Hold …) อยู่เหนือก้านลูกศรหรือข้างเส้นตั้ง ไม่ทับเส้นและไม่แตะกล่อง
-  เส้นประสีส้ม = ย้อนกลับไปพบแพทย์ (เส้นเดียว) · ชื่อแถบเมนูเขียนเป็น {nav:view}"""
+  เส้นประสีส้ม = ย้อนกลับไปพบแพทย์ (เส้นเดียว) · ชื่อแถบเมนูเขียนเป็น {nav:view}
+30 พ.ย.: ตามเว็บปัจจุบัน · Contouring / Evaluation ในผู้ป่วยใหม่ · HDR ลงนัดจากห้องตรวจ · ขั้นตอนวันใส่แร่ (HDR Order · CT · Contour · วางแผน · Approved)"""
 import json, sys
 from html import escape
 
@@ -85,35 +86,40 @@ def sec(x, y, text):
 
 STUB = (TR + CX[1]) / 2 - 1          # กึ่งกลางก้านของทางแยก (วางป้ายเงื่อนไข)
 
-# ---------- 1) ผู้ป่วยใหม่: แถวบนซ้าย→ขวา · แถวล่างขวา→ซ้าย ----------
+# ---------- 1) ผู้ป่วยใหม่: แถวบนซ้าย→ขวา · แถวกลางขวา→ซ้าย · แล้วลงไปวันแรก ----------
+# 30 พ.ย.: ตามเว็บปัจจุบัน · Consult = ฟอร์ม CT Order ฉบับเต็ม · ลง CT-SIM ได้หลัง Nurse ยืนยัน · Contouring (ลงนาม Rx + Contour เสร็จ) · Evaluation (แพทย์ Approved)
 y1 = 32
 y2 = y1 + BH + RG
+y3 = y2 + BH + RG
 sec(L, 20, 'ผู้ป่วยใหม่ · ตั้งแต่ลงทะเบียนจนฉายครั้งแรก')
 a = [box('g-reg', CX[0], y1, 'ลงทะเบียน', 'ห้องบัตร'), box('g-dq', CX[1], y1, 'แจกงานแพทย์', 'Call center'),
-     box('g-doc-consult', CX[2], y1, 'ลงนัด CT+RT', 'แพทย์ · ห้องตรวจ → Consult'), box('g-doc-co', CX[3], y1, 'ออก CT Order', 'แพทย์ · ยืนยันด้วย PIN'),
-     box('g-nurse-ct', CX[4], y1, 'ยืนยัน CT Order', 'พยาบาล · Nurse → CT Order')]
-b = [box('g-fx', CX[0], y2, 'ฉายครั้งแรก', 'RTT · แถบ {nav:course}'), box('g-nurse-today', CX[1], y2, 'Start RT วันแรก', 'พยาบาล · นัดวันนี้'),
-     box('g-mp-steps', CX[2], y2, 'วางแผน → Plan complete', 'MP · ปุ่มขั้นตอนบนการ์ด'), box('g-mp-intake', CX[3], y2, 'แจกเคส', 'MP · แถบ {nav:work}'),
-     box('g-ctsim', CX[4], y2, 'ลงข้อมูล CT-SIM', 'RTT ห้อง CT')]
+     box('g-doc-consult', CX[2], y1, 'ลงนัด CT+RT', 'แพทย์ · Consult · CT Order'), box('g-nurse-ct', CX[3], y1, 'ยืนยัน CT Order', 'พยาบาล · Nurse → CT Order'),
+     box('g-ctsim', CX[4], y1, 'ลงข้อมูล CT-SIM', 'RTT ห้อง CT · หลังยืนยัน')]
+b = [box('g-mp-steps', CX[0], y2, 'Plan complete', 'MP · Recheck แล้ว'), box('g-mp-steps', CX[1], y2, 'Evaluation', 'แพทย์ · Approved แผน'),
+     box('g-mp-steps', CX[2], y2, 'วางแผน → Finish', 'MP · ปุ่มขั้นตอนบนการ์ด'), box('g-mp-intake', CX[3], y2, 'แจกเคส', 'MP · แถบ {nav:work}'),
+     box('g-contour', CX[4], y2, 'Contour เสร็จ', 'แพทย์ · ลงนาม Rx · Contouring')]
+start = box('g-nurse-today', CX[0], y3, 'Start RT วันแรก', 'พยาบาล · นัดวันนี้')
 for i in range(4):
     right(a[i], a[i + 1])
 down(a[4], b[4])
 for i in range(4, 0, -1):
     left(b[i], b[i - 1])
+down(b[0], start)
 
-# ---------- 2) ระหว่างฉาย: บันทึกสถานะ fraction แล้วแยก 3 ทาง ----------
-yF = y2 + BH + 56          # ไม่พบแพทย์
+# ---------- 2) ระหว่างฉาย: บันทึกสถานะ fraction แล้วแยก 3 ทาง · แพทย์ในห้องตรวจลงนัดใส่แร่ HDR ได้ ----------
+yF = y3 + BH + 56          # ไม่พบแพทย์ (+ HDR จากห้องตรวจ)
 yA = yF + BH + RG          # พบแพทย์
 yB = yA + BH + RG          # Hold
 yR = yB + BH + RG          # Re-CT
-fx = box('g-fx', L, yA + BH / 2 - 52, ['บันทึกสถานะ', 'fraction'], ['RTT ห้องฉาย', 'กดช่องวันนี้'], w=NW, h=104, cls='st hl')
-down(b[0], fx, x=fx['cx'])
-sec(fx['cx'] + 22, y2 + BH + 36, 'ระหว่างฉาย · ทุกวันที่ผู้ป่วยมาฉาย ห้องฉายบันทึกสถานะ fraction แล้วเลือกทาง')
+fx = box('g-fx', L, yA + BH / 2 - 52, ['บันทึกสถานะ', 'fraction'], ['RTT · แถบ {nav:course}', 'ฉายครั้งแรก · ทุกวัน'], w=NW, h=104, cls='st hl')
+down(start, fx, x=fx['cx'])
+sec(fx['cx'] + 22, y3 + BH + 36, 'ระหว่างฉาย · ทุกวันที่ผู้ป่วยมาฉาย ห้องฉายบันทึกสถานะ fraction แล้วเลือกทาง')
 norm = box('g-fx', CX[1], yF, 'ฉายต่อตามปกติ', 'Complete Fraction')
 see = box('c-see', CX[1], yA, 'ส่งพบแพทย์', 'พยาบาล · นัดวันนี้')
 doc = box('g-doc-ontx', CX[2], yA, 'สั่ง Continue / Hold', 'แพทย์ · ห้องตรวจ')
 conf = box('g-nurse-confirm', CX[3], yA, 'ยืนยันคำสั่งแพทย์', 'พยาบาล · รับคำสั่งแพทย์')
 cont = box('c-see', CX[4], yA, 'ฉายได้ → ฉายต่อ', 'ช่องวันนี้ขึ้น ฉายได้')
+hdr = [box('g-bq-book', CX[3], yF, 'ลงนัดใส่แร่ HDR', 'แพทย์ · วันนี้ / เลือกวัน'), box('g-bq-book', CX[4], yF, 'ตารางวันฉายขึ้น HDR', 'วันนั้นเลื่อน EBRT · ดูใส่แร่')]
 hold = box('c-hold', CX[3], yB, 'Hold RT', 'พักฉาย · พยาบาลติดตาม')
 back = box('g-nurse-hold', CX[2], yB, 'ส่งพบแพทย์ / ยกเลิก', 'Nurse → Hold RT')
 rect = [box('c-rect', CX[1], yR, 'CT Order (Re-CT#)', 'แพทย์ · กล่อง รอ CT Order'), box('g-ctsim', CX[2], yR, 'ลงข้อมูล CT-SIM', 'RTT ห้อง CT'),
@@ -126,6 +132,10 @@ right(see, doc)
 right(doc, conf)
 right(conf, cont)
 lbl((conf['r'] + cont['x']) / 2, conf['cy'] - 8, 'Continue')
+# HDR: จากการ์ดระหว่างฉายในห้องตรวจ (ไม่ต้องรอพยาบาลยืนยัน) → นัดคิวใส่แร่ · ตารางวันฉายขึ้น HDR วันนั้น
+ln('M%s %s V%s Q%s %s %s %s H%s' % (f(doc['cx']), f(doc['y'] - SG), f(hdr[0]['cy'] + R), f(doc['cx']), f(hdr[0]['cy']), f(doc['cx'] + R), f(hdr[0]['cy']), f(hdr[0]['x'] - CL - HL)))
+lbl(doc['cx'] + 10, (hdr[0]['b'] + doc['y']) / 2 + 4, 'HDR', 'start')
+right(hdr[0], hdr[1])
 down(conf, hold)
 lbl(conf['cx'] + 10, (conf['b'] + hold['y']) / 2 + 4, 'Hold', 'start')
 left(hold, back)
@@ -148,20 +158,27 @@ lbl(STUB, miss[0]['cy'] - 8, 'ไม่มา')
 right(miss[0], miss[1])
 right(miss[1], miss[2])
 
-# ---------- 4) ใส่แร่ ----------
+# ---------- 4) ใส่แร่: ลงนัด (ห้องตรวจ / ทีมใส่แร่) → วันใส่แร่ → HDR Order → CT → Contour → วางแผน → Approved → ใส่แร่ ----------
 yQ1 = yN2 + BH + 50
 yQ2 = yQ1 + BH + RG
-sec(L, yQ1 - 14, 'ใส่แร่ · แถบ {nav:bq}')
-q = [box('g-bq-book', CX[0], yQ1, 'ลงนัดใส่แร่', 'ทีมใส่แร่ · แพทย์ (ปุ่ม HDR)'), box('g-bq-day', CX[1], yQ1, 'วันใส่แร่', 'ตรวจสอบ · มาแล้ว / ไม่มา'),
-     box('g-bq-day', CX[2], yQ1, 'ลงชื่อผู้ทำ', 'RTT · CT · US · MP · RC')]
-mv = [box('g-bq-move', CX[2], yQ2, 'เลื่อนนัด / ยกเลิก', 'ทีมใส่แร่ · เลือกวันใหม่'), box('g-nurse-mv', CX[3], yQ2, 'แจ้งผู้ป่วย', 'พยาบาล · Nurse → เลื่อนนัด')]
-right(q[0], q[1])
-right(q[1], q[2])
+yQ3 = yQ2 + BH + RG
+sec(L, yQ1 - 14, 'ใส่แร่ · แถบ {nav:bq} · ลงนัดได้ทั้งจากห้องตรวจ (ปุ่ม HDR) และทีมใส่แร่')
+q = [box('g-bq-book', CX[0], yQ1, 'ลงนัดใส่แร่', 'ห้องตรวจ (HDR) / ทีมใส่แร่'), box('g-bq-day', CX[1], yQ1, 'วันใส่แร่', 'Nurse ตรวจสอบ · มาแล้ว'),
+     box('g-bq-day', CX[2], yQ1, 'HDR Order', 'RO สั่ง · Nurse RTT MP กรอก'), box('g-bq-day', CX[3], yQ1, 'CT / Re-CT', 'RTT · แจ้ง RO, MP อัตโนมัติ'),
+     box('g-contour', CX[4], yQ1, 'Contour HDR เสร็จ', 'แพทย์ · Contouring')]
+q2 = [box('g-bq-day', CX[4], yQ2, 'วางแผน HDR', 'MP · กด + MP'), box('g-bq-day', CX[3], yQ2, 'Approved แผน HDR', 'แพทย์ · Evaluation'),
+      box('g-bq-day', CX[2], yQ2, 'ใส่แร่ · ลงชื่อผู้ทำ', 'RTT · US · RC')]
+mv = [box('g-bq-move', CX[2], yQ3, 'เลื่อนนัด / ยกเลิก', 'ทีมใส่แร่ · เลือกวันใหม่'), box('g-nurse-mv', CX[3], yQ3, 'แจ้งผู้ป่วย', 'พยาบาล · Nurse → เลื่อนนัด')]
+for i in range(4):
+    right(q[i], q[i + 1])
+down(q[4], q2[0])
+left(q2[0], q2[1])
+left(q2[1], q2[2])
 ln('M%s %s V%s Q%s %s %s %s H%s' % (f(q[1]['cx']), f(q[1]['b'] + SG), f(mv[0]['cy'] - R), f(q[1]['cx']), f(mv[0]['cy']), f(q[1]['cx'] + R), f(mv[0]['cy']), f(mv[0]['x'] - CL - HL)))
 lbl((q[1]['cx'] + mv[0]['x']) / 2, mv[0]['cy'] - 8, 'เลื่อน')
 right(mv[0], mv[1])
 
-H = yQ2 + BH + 14
+H = yQ3 + BH + 14
 marker = ('<marker id="%s" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" viewBox="0 0 9 9" refX="1" refY="4.5" orient="auto">'
           '<path class="ah%s" d="M1 1.4L7.6 4.5L1 7.6z"/></marker>')
 svg = ('<svg viewBox="0 0 %d %d" role="img" aria-label="ภาพรวมทางเดินผู้ป่วยใน RT Hub กดกล่องเพื่อเปิดคู่มือของขั้นนั้น"><defs>%s%s</defs>%s%s%s</svg>'
@@ -169,6 +186,6 @@ svg = ('<svg viewBox="0 0 %d %d" role="img" aria-label="ภาพรวมทา
 
 d = json.load(open(G_PATH, encoding='utf-8'))
 d['flow']['svg'] = svg
-d['flow']['desc'] = 'กดกล่องเพื่อเปิดคู่มือของขั้นนั้น · ลูกศรประสีส้ม = ย้อนกลับไปพบแพทย์ · ส่วนล่างสุด = ผู้ป่วยใส่แร่'
+d['flow']['desc'] = 'กดกล่องเพื่อเปิดคู่มือของขั้นนั้น · ลูกศรประสีส้ม = ย้อนกลับไปพบแพทย์ · ส่วนล่างสุด = ผู้ป่วยใส่แร่ (แพทย์ลงนัด HDR จากห้องตรวจได้)'
 json.dump(d, open(G_PATH, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print('flow svg', W, 'x', H, len(svg), 'chars ·', len(out), 'boxes ·', len(lines), 'arrows ·', len(texts), 'labels')
