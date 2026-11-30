@@ -10179,7 +10179,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-11-22.96';
+const PAGE_VERSION = '2026-11-22.97';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -22910,7 +22910,7 @@ function openFx(id, day, away, lane = '') {
   const addIds = hnGroup(c).filter(x => planReady(x) && (x.id === id || lastOf(x) === day || parseAdds(x).some(a => a.date === day))).map(x => x.id);
   pinCtx = { mode: 'fx', id, ids: hnGroup(c).filter(planReady).map(x => x.id), date, day, cur, num, lane, laneLbl, forgot: false, auto: false, n0: list ? (list.find(v => v.site === 0 || v.boost) || list[0]).from : 0, mvCur, mvDay, fromRoom, addCur, addIds, last: sc0 ? sc0.planned : 0, ret, retNum };
   // 23 พ.ย. (.22): Verify image ของวันนั้น · ค่าเริ่มต้น = ตามแนวทาง (หรือที่บันทึกไว้)
-  pinCtx.cont = fxContOld() && fxContHolds(lane || !pinCtx.ids.length ? [id] : pinCtx.ids, date).length > 0;   // .96
+  pinCtx.cont = fxContNeed(lane || !pinCtx.ids.length ? [id] : pinCtx.ids, date);   // .96 · .97
   pinCtx.ig = num ? igrtAt(c, num, fromRoom || roomOf(c)) : null;
   pinCtx.imgDef = pinCtx.ig ? { ...pinCtx.ig.def } : {};
   pinCtx.img = igImgParse(cur && cur.date === date ? cur.img : '') || { ...pinCtx.imgDef };
@@ -22928,7 +22928,7 @@ function openFx(id, day, away, lane = '') {
   if (addCur) $('#pin-what').innerHTML += `<br>${esc(addTip(addCur))}`;
   if (lane) $('#pin-what').innerHTML += `<br><b>ฉายแล้ว</b> บันทึกเฉพาะแถวนี้${laneLbl ? ` (${esc(laneLbl)})` : ''} · สถานะอื่น (Hold, Off RT ฯลฯ) ใช้กับทุกแถวของผู้ป่วย`;
   if (pinCtx.ids.length > 1) $('#pin-what').innerHTML += `<br>บันทึกให้ทุกเทคนิคของผู้ป่วยนี้ (${pinCtx.ids.length} เคส)`;
-  if (pinCtx.cont) $('#pin-what').innerHTML += `<br><span class="fx-auto">${esc(fxContHolds([id], date).map(x => `${x.h.label} ตั้งแต่ ${fmtDay(x.h.date)}`).join(' · ') || 'Hold')} จบแล้ว (แพทย์สั่ง Continue RT · พยาบาลยืนยันแล้ว) · Code.gs รุ่นที่ใช้อยู่ยังไม่ได้ใส่วันกลับมาฉายให้ = ใส่ PIN เพื่อบันทึกวันกลับมาฉายให้ก่อน แล้วจึงบันทึกวันนี้</span>`;
+  if (pinCtx.cont) $('#pin-what').innerHTML += `<br><span class="fx-auto">${esc(fxContHolds([id], date).map(x => `${x.h.label} ตั้งแต่ ${fmtDay(x.h.date)}`).join(' · ') || 'Hold')} จบแล้ว (แพทย์สั่ง Continue RT · พยาบาลยืนยันแล้ว) · ${fxContOld() ? 'Code.gs รุ่นที่ใช้อยู่ยังไม่ได้ใส่วันกลับมาฉายให้' : 'ข้อมูล Hold ยังไม่มีวันกลับมาฉาย'} = ใส่ PIN เพื่อบันทึกวันกลับมาฉายให้ก่อน แล้วจึงบันทึกวันนี้</span>`;
   $('#pin-val-field').hidden = true;
   const base = (state.config.fxTypes || []).filter(t => t.act !== 'given' || fx2On());   // Code.gs รุ่นเก่ายังเก็บ "ฉายแล้ว" ไม่ได้
   if (cur && !base.some(t => t.id === cur.type)) base.push({ id: cur.type, label: cur.label, title: '', act: cur.act, reasons: cur.reason ? [cur.reason] : [], need: false });
@@ -30180,7 +30180,7 @@ async function submitPin(e, clear) {
     }
     if (ctx.mode === 'set') { pinDlg.close(); toast('บันทึกรหัส PIN แล้ว'); return; }
     if (ctx.mode === 'fx' && !clear && ctx.ret && fxAct(fxSelType()) !== 'skip') await fxReturn(ctx, pin);   // กลับมาฉายระหว่างช่วง Hold ฯลฯ
-    if (ctx.mode === 'fx' && !clear && fxAct(fxSelType()) !== 'skip' && fxContOld()) await fxContFix(ctx, pin);   // .96: Hold ที่จบด้วย Continue RT แล้ว = ใส่วันกลับมาฉายให้ก่อน (Code.gs ก่อน API 163)
+    if (ctx.mode === 'fx' && !clear && fxAct(fxSelType()) !== 'skip' && (ctx.cont || fxContOld())) await fxContFix(ctx, pin);   // .96: Hold ที่จบด้วย Continue RT แล้ว = ใส่วันกลับมาฉายให้ก่อน (Code.gs ก่อน API 163)
     if (ctx.mode === 'edit') { await store.editCase(ctx.rec, pin); caseSaved(ctx.rec); pinDlg.close(); await addSiteJobs(ctx.rec); return; }
     if (ctx.mode === 'del') { await store.removeCase(ctx.id, pin); caseDeleted(ctx.id); pinDlg.close(); return; }
     if (ctx.mode === 'ptadd') { const rec = normCase(await store.courseAdd(ctx.rec, pin)); patientSaved(rec, ctx.isNew); pinDlg.close(); return; }
@@ -30395,16 +30395,21 @@ const CONT_API = 163;
 const fxContHolds = (ids, date) => (ids || []).map(id => state.cases.find(x => x.id === id)).filter(Boolean)
   .flatMap(c => parseFx(c).filter(e => e.cont && e.date < date && e.back && e.back <= date).map(h => ({ id: c.id, h })));
 const fxContOld = () => store.mode === 'sheet' && !serverHas(CONT_API);
+// .97: บันทึกทางลัดไม่สำเร็จ "อยู่ในช่วง Hold" ทั้งที่หน้าเว็บเห็น Continue RT ที่พยาบาลยืนยันแล้ว (เซิร์ฟเวอร์หาคำสั่งไม่เจอ ฯลฯ)
+// = กดช่องนั้นอีกครั้ง → ทางปกติ ใส่ PIN แล้วใส่วันกลับมาฉายให้ Hold ก่อน (เหมือน Code.gs เดิม) · ไม่ต้องรอแก้ที่เซิร์ฟเวอร์
+const fxContFail = new Set();
+const fxContNeed = (ids, date) => fxContHolds(ids, date).length > 0 && (fxContOld() || ids.some(id => fxContFail.has(id)));
 async function fxContFix(ctx, pin) {
   for (const { id, h } of fxContHolds(ctx.ids || [ctx.id], ctx.date)) {
     const rec = normCase(await store.fraction(id, h.date, { type: h.type, label: h.label, act: 'skip', back: h.back, reason: h.reason, note: h.note }, pin));
     const i = state.cases.findIndex(x => x.id === id);
     if (i >= 0) state.cases[i] = rec;
+    fxContFail.delete(id);
   }
 }
 function fxQuickOk(ctx) {
   const ev = fxDraft();
-  if (ev && ev.act !== 'skip' && fxContOld() && fxContHolds(ctx.lane ? [ctx.id] : ctx.ids || [ctx.id], ctx.date).length) return false;   // .96: Code.gs เดิม = ทางปกติ (ใส่วันกลับมาฉายให้ Hold ก่อน)
+  if (ev && ev.act !== 'skip' && fxContNeed(ctx.lane ? [ctx.id] : ctx.ids || [ctx.id], ctx.date)) return false;   // .96: Code.gs เดิม = ทางปกติ (ใส่วันกลับมาฉายให้ Hold ก่อน)
   if (store.mode !== 'sheet' || !state.loaded || !ev || ev.act !== 'given' || (fxTypeOf(ev.type) || {}).replan || ctx.ret || ctx.cur || fxAdding() || fxMoving()) return false;
   const ids = ctx.lane ? [ctx.id] : ctx.ids || [ctx.id];
   return !state.cases.some(c => { const m = rpOf(c); return m && ids.includes(m.of) && m.date === ctx.date; });   // มีงานวางแผนใหม่ของวันนี้ = ทางปกติ (ลบงานที่ยังไม่เริ่ม)
@@ -30426,7 +30431,9 @@ function fxQuickSave(ctx) {
     render();
     if (!fail) return toast(`${hn} · ${what}`);
     const stale = fail.includes('PINNEED|');   // มีคนบันทึกวันนี้ไว้แล้ว (เครื่องอื่น): โหลดข้อมูลล่าสุดมาแสดง
-    saveFail(`บันทึกไม่สำเร็จ: HN ${hn} · ${what} · ${stale ? 'มีการบันทึกของวันนี้อยู่แล้วจากเครื่องอื่น (โหลดข้อมูลล่าสุดให้แล้ว) กดช่องนั้นเพื่อดูหรือแก้ไข' : fail.replace('PIN|', '') + ' · กดช่องนั้นเพื่อบันทึกอีกครั้ง'}`);
+    const cont = !stale && /อยู่ในช่วง/.test(fail) && fxContHolds(ids, date).length > 0;   // .97: Hold ที่จบด้วย Continue RT = ครั้งต่อไปใส่วันกลับมาฉายให้ก่อน
+    if (cont) ids.forEach(id => fxContFail.add(id));
+    saveFail(`บันทึกไม่สำเร็จ: HN ${hn} · ${what} · ${stale ? 'มีการบันทึกของวันนี้อยู่แล้วจากเครื่องอื่น (โหลดข้อมูลล่าสุดให้แล้ว) กดช่องนั้นเพื่อดูหรือแก้ไข' : cont ? 'Hold จบแล้วด้วย Continue RT แต่ข้อมูลยังไม่มีวันกลับมาฉาย · กดช่องนั้นอีกครั้งแล้วใส่ PIN ระบบจะใส่วันกลับมาฉายให้ Hold แล้วบันทึกวันนี้' : fail.replace('PIN|', '') + ' · กดช่องนั้นเพื่อบันทึกอีกครั้ง'}`);
     if (store.mode === 'sheet') refresh(true);
   })();
 }
