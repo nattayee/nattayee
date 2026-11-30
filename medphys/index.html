@@ -776,6 +776,14 @@ dialog.txo-dlg{width:min(1180px,calc(100vw - 16px))}
 .cn-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:9px 14px;border-top:1px solid var(--line)}
 .cn-row:first-child{border-top:0}
 .cn-row.done{background:var(--ok-soft,rgba(26,127,55,.06))}
+.cn-done{border-top:1px solid var(--line)}
+.cn-done>summary{display:flex;align-items:center;gap:6px;padding:8px 14px;font-size:14px;font-weight:600;color:var(--ok,#1a7f37);cursor:pointer;list-style:none}
+.cn-done>summary::-webkit-details-marker{display:none}
+.cn-done>summary::before{content:'▸';display:inline-block;width:1em;color:var(--muted);transition:transform .15s}
+.cn-done[open]>summary::before{transform:rotate(90deg)}
+.cn-done>summary:focus-visible{outline:2px solid var(--accent,#2563eb);outline-offset:-2px}
+.cn-done:not(:has(.cn-row:not(.flt-x))){display:none}
+@media (prefers-reduced-motion:reduce){.cn-done>summary::before{transition:none}}
 .cn-who{flex:0 1 auto;min-width:0;font-size:15px}
 .cn-who .hn{font-size:16px}
 .cn-sim{font-size:13.5px;white-space:nowrap}
@@ -10168,7 +10176,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-11-22.92';
+const PAGE_VERSION = '2026-11-22.93';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -13481,6 +13489,20 @@ function cnHdrList(words) {
     .map(a => { const cn = bqCn(a), rounds = bqCtPairs(a).map(p => ({ t: p.t, room: p.room, done: cn[p.t] || null })); return { a, rounds, done: rounds.length > 0 && rounds.every(r => r.done) }; })
     .sort((x, y) => x.a.date.localeCompare(y.a.date) || str(x.a.hn).localeCompare(str(y.a.hn)));
 }
+// .93: แถบ Contouring · ที่ contour แล้วรวมเป็นกลุ่มย่อย "Contour แล้ว" ด้านล่าง (ที่ยังไม่ contour อยู่บน) · พับ / กางได้ (จำต่อเครื่อง · กรองสถานะ contour แล้ว = กางเสมอ)
+let cnDoneOpen = null;
+const cnDoneIsOpen = () => (cnDoneOpen === null ? (cnDoneOpen = pref.get('cnDoneOpen', true) !== false) : cnDoneOpen);
+function cnSplitHtml(items, isDone, row) {
+  const todo = items.filter(x => !isDone(x)), done = items.filter(isDone), open = cnDoneIsOpen() || cnUi.st === 'done';
+  return (todo.length ? `<ul class="cn-list">${todo.map(row).join('')}</ul>` : '')
+    + (done.length ? `<details class="cn-done" data-cndonegrp${open ? ' open' : ''}><summary>✓ Contour แล้ว <small class="muted">${done.length}</small></summary><ul class="cn-list">${done.map(row).join('')}</ul></details>` : '');
+}
+document.addEventListener('toggle', e => {
+  const d = e.target;
+  if (!(d instanceof HTMLDetailsElement) || !d.hasAttribute('data-cndonegrp') || cnUi.st === 'done') return;
+  cnDoneOpen = d.open;
+  pref.set('cnDoneOpen', d.open);
+}, true);
 function cnHdrHtml(xs, can) {
   if (!xs.length) return '';
   const dis = hdroOn() ? '' : ` disabled title="${esc(HDRO_OLD)}"`, me = myDoctor();
@@ -13489,7 +13511,8 @@ function cnHdrHtml(xs, can) {
     <span class="cn-sim">ใส่แร่ <b>${esc(fmtDay(a.date))}</b> · Fx ${esc(a.fx)}/${esc(a.total)}</span><span class="cn-meta">${bqTech(a.tech)}</span>
     <span class="cn-acts">${hdroBtn(a)}${x.rounds.map(r => (r.done ? `<span class="cn-ok" title="${esc(`${r.t} · ${ctLabel(r.room)} · Contour เสร็จ ${r.done.by} ${whenText(r.done.at)}`)}">✓ ${esc(r.t)} · ${esc(firstName(r.done.by))}</span>${can ? `<button type="button" class="btn ghost sm" data-cnhdr="${esc(a.id)}" data-round="${esc(r.t)}" data-on="0"${dis}>ยกเลิก</button>` : ''}`
       : can ? `<button type="button" class="btn primary sm" data-cnhdr="${esc(a.id)}" data-round="${esc(r.t)}" data-on="1"${dis}>✓ Contour ${esc(r.t)} เสร็จ</button>` : `<span class="muted">รอ contour ${esc(r.t)}</span>`)).join('')}</span></li>`; };
-  return `<section class="cn-grp cn-hdr"><h3 class="cn-h"><span class="hdr-tag">HDR</span> Brachytherapy <small class="muted">${xs.length} นัด · กด CT / Re-CT ในแถบ${esc(navLabel('bq'))}แล้วขึ้นที่นี่</small></h3><ul class="cn-list">${xs.map(row).join('')}</ul></section>`;
+  const nTodo = xs.filter(x => !x.done).length;
+  return `<section class="cn-grp cn-hdr"><h3 class="cn-h"><span class="hdr-tag">HDR</span> Brachytherapy <small class="muted">${xs.length} นัด · รอ contour ${nTodo} · กด CT / Re-CT ในแถบ${esc(navLabel('bq'))}แล้วขึ้นที่นี่</small></h3>${cnSplitHtml(xs, x => x.done, row)}</section>`;
 }
 async function cnHdrMark(id, round, on, btn) {
   if (!hdroOn()) return toast(HDRO_OLD, { err: true });
@@ -14049,7 +14072,7 @@ function renderContour() {
       + `</span>${can && cnAsk.id === r.id ? cnActForm(r) : ''}</li>`;
   $('#cn-body').innerHTML = cnHdrHtml(hList, can) + docs.map(d => {
     const xs = list.filter(r => (r.doc || '') === d).sort((a, b) => simKey(a).localeCompare(simKey(b)) || a.date.localeCompare(b.date));
-    return `<section class="cn-grp"><h3 class="cn-h">${d ? `${docChip(d)} ${esc(docName(d) || d)}` : 'ไม่ระบุแพทย์'} <small class="muted">${xs.length} คน · contour เสร็จ ${xs.filter(r => r.cdone).length}</small></h3><ul class="cn-list">${xs.map(row).join('')}</ul></section>`;
+    return `<section class="cn-grp"><h3 class="cn-h">${d ? `${docChip(d)} ${esc(docName(d) || d)}` : 'ไม่ระบุแพทย์'} <small class="muted">${xs.length} คน · contour เสร็จ ${xs.filter(r => r.cdone).length}</small></h3>${cnSplitHtml(xs, r => !!r.cdone, row)}</section>`;
   }).join('');
 }
 async function cnMark(id, on, btn) {
