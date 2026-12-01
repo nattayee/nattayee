@@ -10216,7 +10216,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-01.4';
+const PAGE_VERSION = '2026-12-01.5';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -20498,16 +20498,17 @@ function renderSeeWeek(words) {
 }
 // 18 พ.ย. (R11): ผู้ป่วยระหว่างฉายวันนี้ (แถบห้องฉาย) แยกแพทย์ → ห้องฉาย · นัดพบแพทย์วันถัดไป / วันที่เลือก (วันนั้นไปรอที่ห้องตรวจ → ระหว่างฉาย)
 // รายชื่อคำนวณจากสถานะการฉายของวันนี้ทุกครั้ง (ข้ามวันแล้วไม่ค้างรายชื่อเดิม) · นัดที่ลงไว้ = รายการพบแพทย์ Note "นัดพบแพทย์"
+// 2026-12-01.5: ปุ่มนัดถัดไป = วันทำการที่ 2 นับจากวันนี้ (มะรืนนี้ · ข้ามเสาร์-อาทิตย์และวันหยุด)
 function seeApptHtml(words, vedit) {
-  const td = today(), nx = nextWorkday(plusDays(td, 1), holidayMap()), me = myDoctor(), order = dqAllDocs(), at = c => (order.includes(c) ? order.indexOf(c) : 999);
+  const td = today(), hol = holidayMap(), nx = nextWorkday(plusDays(nextWorkday(plusDays(td, 1), hol), 1), hol), me = myDoctor(), order = dqAllDocs(), at = c => (order.includes(c) ? order.indexOf(c) : 999);
   const hit = c => !words.length || wordsIn(words, `${c.hn} ${c.name} ${c.doc} ${docName(c.doc)}`.toLowerCase());
   const rows = txCasesOn(td).filter(x => hit(x.c)).map(x => ({ ...x, doc: str(x.c.doc).toUpperCase(), room: roomOnDay(x.c, td) }));
   const appts = hn => (state.visit || []).filter(v => hnKey(v.hn) === hnKey(hn) && v.date >= td).sort((a, b) => a.date.localeCompare(b.date));
-  const nxLbl = nx === plusDays(td, 1) ? 'พรุ่งนี้' : 'วันทำการถัดไป';
+  const nxLbl = 'นัดถัดไป';
   const row = x => {
     const c = x.c, ap = appts(c.hn), hasNx = ap.some(v => v.date === nx), can = vedit && !!x.doc;
     const chips = ap.map(v => `<span class="see-ap${v.seen ? ' seen' : ''}" title="${esc(`${visitTag(v)} · แพทย์ ${v.doc} · ${v.by ? 'โดย ' + v.by : ''}`)}">${v.seen ? '✓ ' : ''}นัด ${esc(fmtDay(v.date))}${vedit && !v.seen ? `<button type="button" class="icon-btn" data-vsdel="${esc(v.id)}" aria-label="ยกเลิกนัดพบแพทย์ ${esc(fmtDay(v.date))}">×</button>` : ''}</span>`).join('');
-    const btns = can ? `<span class="see-apbtn"><button type="button" class="btn primary sm see-nx" data-seeappt="${esc(c.id)}" data-d="${nx}"${hasNx ? ' disabled title="นัดวันนี้ไว้แล้ว"' : ''}>${hasNx ? '✓ นัดแล้ว' : nxLbl} · ${esc(fmtDay(nx))}</button>`
+    const btns = can ? `<span class="see-apbtn"><button type="button" class="btn primary sm see-nx" data-seeappt="${esc(c.id)}" data-d="${nx}"${hasNx ? ' disabled title="นัดวันนั้นไว้แล้ว"' : ` title="${esc(`นัดพบแพทย์ ${fmtDay(nx)} (วันทำการที่ 2 นับจากวันนี้)`)}"`}>${hasNx ? '✓ นัดแล้ว' : nxLbl} · ${esc(fmtDay(nx))}</button>`
       + `<input type="date" data-seeapd="${esc(c.id)}" min="${td}" value="" aria-label="เลือกวันนัดพบแพทย์ HN ${esc(c.hn)}"><button type="button" class="btn ghost sm" data-seeappt="${esc(c.id)}" data-pick="1">นัดวันที่เลือก</button></span>` : '';
     const rx = rxText(c), hold = x.st && x.st.k === 'hold';
     return `<li><span class="nurse-who"><b class="hn">${esc(c.hn)}</b> ${pnmH(c)}${stPill(x.st, hold ? `${x.st.t} · ${x.st.days || 0} วัน` : '')}${hold ? hold30Tag(x.st) : ''}${x.doc ? '' : '<span class="st bad">ไม่ได้ระบุแพทย์ (นัดไม่ได้)</span>'}${rx ? `<small class="see-rx"><b>Rx</b> ${esc(rx)}</small>` : ''}</span>${chips}${btns}</li>`;
