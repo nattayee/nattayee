@@ -691,6 +691,17 @@ dialog.txo-dlg{width:min(1180px,calc(100vw - 16px))}
 .txo-ev-h{font-size:14px}
 .txo-ev-p{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
 .txo-ev-l{font-size:13px}
+.txo-tp{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+.txo-tp-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 8px}
+.txo-tp-h h4{margin:0;font-size:15.5px}
+.txo-tp-t th,.txo-tp-t td{text-align:left}
+.txo-tp-t th.num,.txo-tp-t td.num{text-align:right;white-space:nowrap}
+.txo-tp-ok{color:var(--ok-ink,#0f6b4b);font-weight:600;white-space:nowrap}
+.txo-tp-act{display:inline-flex;flex-wrap:wrap;gap:4px}
+.txo-tp-cur td{background:var(--accent-soft)}
+.txo-tp-sum{margin:8px 0 0;font-size:13.5px}
+.txo-tp-ev{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px}
+.txo-tp-ev input{flex:1 1 260px;min-width:0}
 .txo-ev input{flex:1 1 260px;min-width:0}
 .ev-txo{margin-left:6px}
 .ev-txo small{margin-left:6px;font-weight:600;opacity:.85}
@@ -1734,6 +1745,7 @@ dialog.hdro-dlg{width:min(1080px,calc(100vw - 16px))}
 .fp2-t td small{display:block;font-size:8pt;color:#555}
 .fp2-t tr.fp2-blank td{height:1.6em}
 .fp2-empty{color:#777;text-align:center}
+.fp2-tp{margin:4px 0 6px;font-size:10pt}
 .fp2-muted{color:#888}
 .fp2-sgs{display:grid;grid-template-columns:repeat(5,1fr);border:.75pt solid #8d99a6}
 .fp2-sg{display:flex;flex-direction:column;gap:2px;min-height:58px;padding:5px 7px;border-left:.75pt solid #8d99a6}
@@ -10204,7 +10216,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-01.2';
+const PAGE_VERSION = '2026-12-01.3';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -14079,13 +14091,13 @@ function txoPrintHtml(e) {
   const R = tbl(['Date', 'Time', 'Remark', 'Sign'], [...remRows.map(x => { const t = t2(x.at); return `<tr><td>${t ? esc(thDate(iso(t))) : ''}</td><td>${t ? hm(t) : ''}</td><td>${esc(x.text)}</td><td>${esc(x.by)}</td></tr>`; }),
     ...Array.from({ length: Math.max(0, 3 - remRows.length) }, () => '<tr class="fp2-blank"><td></td><td></td><td></td><td></td></tr>')], '');
   const pnote = str(e.plan.note) || (c ? str(c.note) : '');
-  const PL = tbl(['Site', 'Plan Name', 'แผน', 'MP', 'Finish', 'RO Approval'], plans.map(p => `<tr><td>${esc(planSite(p.c, p.sid))}</td><td>${p.name ? `<b>${esc(p.name)}</b>` : '<span class="fp2-muted">–</span>'}</td><td>${esc(p.lbl)}</td><td>${esc(p.r.finBy || p.c.mp || '')}</td><td>${esc(day(p.r.fin))}</td><td>${p.r.eval ? esc(`${p.r.evalBy || ''} · ${day(p.r.eval)}`) : ''}</td></tr>`), 'ยังไม่แจกงานฟิสิกส์')
-    + kv([[['Planning Remark', esc(pnote)]]]);
+  const PL = tbl(['Site', 'Plan Name', 'แผน', 'cGy / Fx', 'Fx', 'Fx ที่', 'Total (cGy)', 'MP', 'Finish', 'RO Approval'], plans.map(p => `<tr><td>${esc(planSite(p.c, p.sid))}</td><td>${p.name ? `<b>${esc(p.name)}</b>` : '<span class="fp2-muted">–</span>'}</td><td>${esc(p.lbl)}</td>${txoTpCells(txoTpRx(p))}<td>${esc(p.r.finBy || p.c.mp || '')}</td><td>${esc(day(p.r.fin))}</td><td>${p.r.eval ? esc(`${p.r.evalBy || ''} · ${day(p.r.eval)}`) : ''}</td></tr>`), 'ยังไม่แจกงานฟิสิกส์')
+    + txoTpSum(cs, true) + kv([[['Planning Remark', esc(pnote)]]]);   // 2026-12-01.3: Prescription รวมจากแถบ Planning
   const sg = (t, by, at) => `<div class="fp2-sg"><b>${esc(t)}</b><span class="fp2-sn">${esc(by || '')}</span><small>Date ${at ? esc(at) : '....................'}</small></div>`;
   const S = `<div class="fp2-sgs">${sg('MP (Planner)', c && (c.finBy || c.mp), c && day(c.fin))}${sg('Recheck', rc && rc.by, rc && rc.day)}${sg('RO Approval', c && c.eval ? c.evalBy : '', c && c.eval ? day(c.eval) : '')}${sg('Plan complete', c && c.pc ? c.pcBy : '', c && c.pc ? day(c.pc) : '')}${sg('RTT รับทราบ', e.rttBy, e.rttAt ? thDate(localDay(e.rttAt)) : '')}</div>`;
   const rect = txoReCtTag(r);   // .91: ตรา Re-CT
   return `<div class="fp-page fp2"><div class="fp2-hd"><img src="${TXS_LOGO}" alt=""><div class="fp2-ttl"><b>DEPARTMENT OF RADIATION ONCOLOGY</b><span>External Radiation Process Form</span></div><div class="fp2-id">${rect ? `<span class="fp2-rect">${esc(rect)}</span>` : ''}HN<b>${esc(e.hn)}</b><small>Rx v${e.ver}${e.form === 'short' ? ' · ใบย่อ' : ''}</small></div></div>`
-    + sec('Patient · CT Simulation Order', P) + sec('Treatment Order', T) + (e.form === 'full' || e.con.length || dv.tgt || dv.oar ? sec('Dose Constraint', D) : '') + sec('Treatment Remark', R) + sec('Planning', PL) + sec('Approval', S)
+    + sec('Patient · CT Simulation Order', P) + sec('Treatment Order', T) + (e.form === 'full' || e.con.length || dv.tgt || dv.oar ? sec('Dose Constraint', D) : '') + sec('Treatment Remark', R) + sec('Treatment Planning', PL) + sec('Approval', S)
     + `<div class="fp2-ft">พิมพ์จาก RT Hub · ${esc(thDate(today()))}</div></div>`;
 }
 document.addEventListener('change', e => {
@@ -14657,9 +14669,9 @@ function txoTagOf(c) {
   if (!txoSee() || !c || isSimple(c)) return null;
   const o = txoForCase(c);
   if (!o) return null;
-  const st = txoConStat(o), diff = txoCaseDiff(o, c), re = txoReEval(o, c), n = txoOpen(o), warn = !o.rxAt || !!diff || re || st.bad > 0;
+  const st = txoConStat(o), re = txoReEval(o, c), n = txoOpen(o), warn = !o.rxAt || re || st.bad > 0;   // 2026-12-01.3: ไม่เตือน Rx ไม่ตรงกับเคส (ดู Treatment planning ในใบสั่ง)
   const txt = `Order ${o.rxAt ? `v${o.ver} ✓` : `v${o.ver} รอลงนาม`}${o.form === 'full' && st.n ? ` · ${st.ok}/${st.n}` : ''}${n ? ` · note ${n}` : ''}`;
-  const tip = ['Treatment Order', txoState(o), diff && `Rx ไม่ตรงกับเคส: ${diff}`, re && `Rx v${o.ver} ลงนามหลัง Approved · ต้องประเมินใหม่`, st.n && `constraint ผ่าน ${st.ok}/${st.n}${st.bad ? ` · ไม่ผ่าน ${st.bad}` : ''}${st.soft ? ` · ไม่ถึงเป้า ${st.soft}` : ''}`, n && `note รอตอบ ${n}`].filter(Boolean).join(' · ');
+  const tip = ['Treatment Order', txoState(o), re && `Rx v${o.ver} ลงนามหลัง Approved · ต้องประเมินใหม่`, st.n && `constraint ผ่าน ${st.ok}/${st.n}${st.bad ? ` · ไม่ผ่าน ${st.bad}` : ''}${st.soft ? ` · ไม่ถึงเป้า ${st.soft}` : ''}`, n && `note รอตอบ ${n}`].filter(Boolean).join(' · ');
   return { o, txt, tip, warn };
 }
 // .91: ไอคอนใบสั่งในตารางงาน (คอลัมน์ Order หน้าขั้นตอน) แบบคอลัมน์ Order ของแถบ Brachytherapy · ยังไม่มีใบ = เส้นจาง (กดเปิดใบใหม่จาก CT-SIM) · ร่าง / รอลงนาม = ส้ม · ลงนาม Rx แล้ว = เขียว ✓
@@ -14806,7 +14818,7 @@ function renderTxo() {
   const e = txoUi.ed;
   if (!e) return;
   const r = state.ct.find(x => x.id === e.id) || null, cs = txoCases(e), c = cs[0] || null, ro = txoRO(), mp = txoMP(), rtt = txoRTT(), full = e.form === 'full', rect = txoReCtTag(r);
-  const src = r || c || {}, rcl = txoRc(cs, e), rc = rcl[rcl.length - 1] || null, st = txoConStat(e), diff = txoCaseDiff(e, c), re = txoReEval(e, c), plans = txoPlans(cs);
+  const src = r || c || {}, rcl = txoRc(cs, e), rc = rcl[rcl.length - 1] || null, st = txoConStat(e), re = txoReEval(e, c), plans = txoPlans(cs);
   const steps = [['Rx ลงนาม', e.rxAt], ['Contour เสร็จ', r && r.cdone], ['Finish', c && c.fin], ['Approved', c && c.eval && !re], ['Recheck', rc], ['Plan complete', c && c.pc], ['RTT รับทราบ', e.rttAt]];
   const head = `<div class="txo-hd"><div><div class="txo-kick">EXTERNAL BEAM · RADIOTHERAPY TREATMENT ORDER</div><div class="txo-name">${esc(e.name || '—')}</div>
       <div class="txo-sub">CT-Sim ${esc(fmtDay(e.ctDate) || '–')}${e.doc ? ` · แพทย์ ${esc(docName(e.doc) || e.doc)}` : ''} · Rx v${e.ver}${e.at ? ` · แก้ล่าสุด ${esc(firstName(e.by))} ${esc(whenText(e.at))}` : ''}</div></div>
@@ -14817,7 +14829,7 @@ function renderTxo() {
     + txoInfo(e, r, c, src);
   const D = txoSec('D', `${txoRxHtml(e, ro, src)}
       <div class="txo-row">${txoStamp(e.rxAt, `Rx v${e.ver} ลงนาม · ${e.rxBy} · ${whenText(e.rxAt)}`, e.ver > 1 ? `Rx v${e.ver} ยังไม่ลงนาม (แก้หลังลงนาม)` : 'ยังไม่ลงนาม Rx')}
-        ${diff ? `<span class="txo-warn">Rx ไม่ตรงกับเคส: ${esc(diff)}</span>` : ''}${re ? `<span class="txo-warn">Rx v${e.ver} ลงนามหลังแผนได้ Approved · ต้องประเมินแผนใหม่</span>` : ''}</div>`);
+        ${re ? `<span class="txo-warn">Rx v${e.ver} ลงนามหลังแผนได้ Approved · ต้องประเมินแผนใหม่</span>` : ''}</div>${txoTpHtml(plans, cs)}`);   // 2026-12-01.3: Treatment planning ใต้ Rx (ไม่มีข้อความ Rx ไม่ตรงกับเคส)
   const conRows = e.con.map((x, i) => { const p = txoPass(x); return `<tr><td>${txoIn(`con.${i}.s`, x.s, ro, 'Structure', ' aria-label="Structure" size="12"')}${x.ref ? `<small class="txo-ref"${x.txt ? ` title="${esc('เกณฑ์ตามต้นฉบับ: ' + x.txt)}"` : ''}>${esc(x.ref)}</small>` : ''}</td><td>${txoIn(`con.${i}.m`, x.m, ro, 'Dmax', ' aria-label="Metric" size="7"')}</td>
       <td>${txoSel(`con.${i}.op`, x.op, [['≤', '≤'], ['≥', '≥']], ro, 'เงื่อนไข')}</td><td class="num">${txoIn(`con.${i}.lim`, x.lim, ro, '', ' type="number" step="0.1" aria-label="เกณฑ์" class="txo-num"')}</td><td>${txoSel(`con.${i}.u`, x.u, [['Gy', 'Gy'], ['%', '%'], ['cc', 'cc'], ['cGy', 'cGy']], ro, 'หน่วย')}</td>
       <td>${txoSel(`con.${i}.pr`, x.pr, [['must', 'ต้องผ่าน'], ['want', 'ควรผ่าน']], ro, 'ความสำคัญ')}</td><td class="num">${txoIn(`con.${i}.got`, x.got, mp, '', ' type="number" step="0.1" aria-label="ค่าที่ได้" class="txo-num"')}</td>
@@ -14831,10 +14843,8 @@ function renderTxo() {
       ${txoFld('Bolus', txoIn('dlv.bolus', e.dlv.bolus, ro, 'เช่น 0.5 cm ทั้ง chest wall'))}${txoFld('Motion management', txoIn('dlv.motion', e.dlv.motion, ro, 'เช่น DIBH, 4DCT'))}${txoFld('คำสั่งพิเศษ', txoIn('dlv.special', e.dlv.special, ro, 'เช่น ตรวจ mask fit ทุกสัปดาห์'))}</div>
       <div class="txo-row">${txoStamp(e.rttAt, `RTT รับทราบ · ${e.rttBy} · ${whenText(e.rttAt)}`, 'RTT ยังไม่รับทราบคำสั่งการฉาย')}${rtt && e.rxAt && !e.rttAt ? '<button type="button" class="btn primary sm" data-txact="ack">รับทราบคำสั่งการฉาย</button>' : ''}${rtt && e.rttAt ? '<button type="button" class="btn ghost sm" data-txact="unack">ยกเลิกรับทราบ</button>' : ''}${rtt && !e.rxAt ? '<small class="muted">รับทราบได้หลังแพทย์ลงนาม Rx</small>' : ''}</div>`);
   const RM = txoRemHtml(e);   // .72: Treatment Remark
-  const plansTbl = plans.length ? `<div class="txo-tw"><table class="txo-t txo-plans"><thead><tr><th>Site</th><th>ชื่อแผน</th><th>แผน</th><th>Dose (cGy × Fx)</th><th>MP</th><th>Finish</th><th>Approved</th><th>Plan complete</th></tr></thead><tbody>${plans.map(p => `<tr><td>${esc(planSite(p.c, p.sid) || '–')}</td><td>${p.name ? `<b class="ev-pname">${esc(p.name)}</b>` : '<span class="ev-pname none">ยังไม่ตั้งชื่อแผน</span>'}</td><td>${esc(p.lbl)}</td><td>${planDose(p.c, p.sid) || '–'}</td><td>${esc(p.c.mp || '–')}</td><td>${p.r.fin ? esc(fmtStamp(p.r.fin)) : '–'}</td><td>${p.r.eval ? `✓ ${esc(firstName(p.r.evalBy))} ${esc(fmtStamp(p.r.eval))}` : '–'}</td><td>${p.r.pc ? `✓ ${esc(fmtStamp(p.r.pc))}` : '–'}</td></tr>`).join('')}</tbody></table></div>`
-    : '<p class="muted">ยังไม่แจกงานฟิสิกส์ (รายการ CT-SIM นี้ยังไม่ได้เป็นเคส)</p>';
   const ev = c ? evNotes(c).filter(x => !str(x.sid)) : [];
-  const H = txoSec('H', `${plansTbl}<div class="txo-row"><small class="muted">ชื่อแผนตั้งในแถบ Planning (ช่องหน้าปุ่มขั้นตอนของแต่ละแผน)</small> ${txoSrc('แถบ Planning')}</div>${ev.length ? `<div class="txo-thread">${ev.map(x => `<div class="txo-msg">${txoWho('RO')}<span class="meta">${esc(x.by)} · ${esc(x.at)} · ${x.act === 'edit' ? 'Edit (ส่งกลับแก้แผน)' : 'Approved'}</span><p>${esc(x.note || '–')}</p></div>`).join('')}</div>` : ''}
+  const H = txoSec('H', `<p class="muted txo-help">แผนแต่ละแผน (Prescription · Finish · Approved แยกแผน) อยู่ที่ D · Treatment planning</p>${ev.length ? `<div class="txo-thread">${ev.map(x => `<div class="txo-msg">${txoWho('RO')}<span class="meta">${esc(x.by)} · ${esc(x.at)} · ${x.act === 'edit' ? 'Edit (ส่งกลับแก้แผน)' : 'Approved'}</span><p>${esc(x.note || '–')}</p></div>`).join('')}</div>` : ''}
       <div class="txo-row">${c && c.eval ? txoStamp(true, `Approved · ${firstName(c.evalBy)} ${fmtStamp(c.eval)}`, '', re) : txoStamp(false, '', c && c.fin ? 'รอแพทย์ประเมินแผน' : 'รอ Planning')}${re ? '<span class="txo-warn">Approved ก่อน Rx เวอร์ชันล่าสุด · ต้องประเมินใหม่</span>' : ''} ${txoSrc('แถบ Evaluation')}${c && navOn('evaluate') ? ' <button type="button" class="btn ghost sm" data-txgo="evaluate">เปิดแถบ Evaluation</button>' : ''}</div>`);
   const I = txoSec('I', `<div class="txo-grid">${txoAuto('Rx ลงนาม', e.rxAt ? `✓ v${e.ver}` : '–', 'ใบนี้')}${full ? txoAuto('Constraint ต้องผ่าน', st.bad ? `ไม่ผ่าน ${st.bad}` : st.n ? '✓ ครบ' : '–', 'ใบนี้') : ''}${txoAuto('Recheck (RC)', rc ? `✓ ${esc(rcl.map(x => x.code || x.by).join(', '))}${rc.day ? ' · ' + esc(rc.day) : ''}` : '–', 'แถบ Planning (+ RC)')}${txoAuto('Plan complete', c && c.pc ? '✓' : '–', 'Planning')}</div>`);
   // note เดิมของส่วนที่ตัดออก (A · B · C · G · ก่อนรุ่น .84) ยังเห็นและปิดได้ · ไม่มี note = ไม่แสดง
@@ -14842,7 +14852,7 @@ function renderTxo() {
   const sig = (t, by, at) => `<div class="txo-sig"><b>${esc(t)}</b>${at ? `${esc(by)}<br><small>${esc(at)}</small>` : '<small class="muted">ยังไม่ลงนาม</small>'}</div>`;
   const sigs = `<div class="txo-sigs">${sig('แพทย์ผู้สั่ง (Rx)', e.rxBy, whenText(e.rxAt))}${sig('นักฟิสิกส์ผู้วางแผน', c && c.finBy, c && fmtStamp(c.fin))}${sig('แพทย์ผู้ประเมินแผน', c && c.evalBy, c && fmtStamp(c.eval))}${sig('Recheck', rc && rcl.map(x => x.by).join(', '), rc && (rc.day || whenText(rc.at)))}${sig('Plan complete', c && c.pcBy, c && fmtStamp(c.pc))}${sig('RTT รับทราบ', e.rttBy, whenText(e.rttAt))}</div>`;
   const dirty = txoUi.ro || txoUi.mp, dis = txoOn() ? '' : ` disabled title="${esc(TXO_OLD)}"`;
-  const foot = `<div class="txo-foot">${txoEvHtml(plans)}${dirty ? '<span class="txo-dirty">มีการแก้ที่ยังไม่บันทึก</span>' : '<span class="muted">บันทึกแล้ว</span>'}<span class="txo-sp"></span><button type="button" class="btn ghost sm" data-txact="print">พิมพ์แบบฟอร์ม</button>
+  const foot = `<div class="txo-foot">${txoEvJump(plans)}${dirty ? '<span class="txo-dirty">มีการแก้ที่ยังไม่บันทึก</span>' : '<span class="muted">บันทึกแล้ว</span>'}<span class="txo-sp"></span><button type="button" class="btn ghost sm" data-txact="print">พิมพ์แบบฟอร์ม</button>
     ${ro ? `<button type="button" class="btn sm" data-txact="save"${dis}>บันทึก (แพทย์)</button><button type="button" class="btn primary sm" data-txact="sign"${dis}>${e.rxAt && !txoUi.ro ? `ลงนาม Rx v${e.ver} อีกครั้ง` : 'บันทึกและลงนาม Rx'}</button>` : ''}
     ${mp && full && e.con.length ? `<button type="button" class="btn${ro ? '' : ' primary'} sm" data-txact="mp"${dis}>บันทึกค่า (MP)</button>` : ''}${!ro && !mp ? '<span class="muted">ดูอย่างเดียว · เขียน note ใต้แต่ละส่วนได้</span>' : ''}</div>`;
   $('#txo-title').textContent = `Treatment Order · HN ${e.hn}`;
@@ -14851,14 +14861,43 @@ function renderTxo() {
 // .89: ส่วน Evaluation ในหน้าต่าง Treatment Order (แถบล่างที่ค้างอยู่) · แผนที่รอแพทย์ประเมินของใบนี้ · ผู้ที่บันทึกในแถบ Evaluation ได้
 // ✓ Approved (มีหมายเหตุ = Approved + หมายเหตุ ส่งถึง MP) · Edit = ส่งกลับไปวางแผนเดิม (ต้องมีหมายเหตุ) · เหมือนปุ่มในแถบ Evaluation
 const txoEvKey = p => `${p.c.id}|${p.sid}`;
-function txoEvHtml(plans) {
+// 2026-12-01.3: Treatment planning ในใบสั่ง (ใต้ Rx ของแพทย์ ส่วน D) · Prescription ของแต่ละแผนจากแถบ Planning (แผนแรก · Plan 2… · Sequential boost)
+// Approved / Edit แยกแผน (ผู้ที่บันทึกในแถบ Evaluation ได้ · เหมือนปุ่มในแถบ Evaluation) · หมายเหตุถึง MP ช่องเดียวใต้ตาราง
+const txoWaitOf = plans => plans.filter(p => !p.c.rt && !isSimple(p.c) && evStOf(p) === 'wait');
+function txoTpRx(p) {
+  const d = planRx(p.c, p.sid), b = planBoost(p.c, p.sid), dpf = +d.dpf || (b ? +p.c.dpf || 0 : 0), fx = Math.floor(+d.fx) || 0;
+  return { dpf, fx, from: b ? +d.from || 0 : fx ? 1 : 0, to: b ? +d.to || 0 : fx, tot: +d.rx > 0 ? +d.rx : dpf * fx };
+}
+const txoTpCells = x => `<td class="num">${x.dpf ? esc(cGy(x.dpf)) : '–'}</td><td class="num">${x.fx || '–'}</td><td>${x.from && x.to ? `${x.from}–${x.to}` : '–'}</td><td class="num"><b>${x.tot > 0 ? esc(num(x.tot * 100, 2)) : '–'}</b></td>`;
+// Prescription รวมของคอร์ส = แผนแรก + Sequential boost ทุกบริเวณ (Plan 2… / Boost Plan 2… เป็นแผนทางเลือกของบริเวณเดียวกัน · ไม่นับซ้ำ)
+function txoTpSum(cs, plain) {
+  const list = cs.filter(c => !revisedBy(c) && !isSimple(c));
+  return list.map(c => {
+    const parts = [txoTpRx({ c, sid: '' }), ...boostList(c).map(b => txoTpRx({ c, sid: b.sid }))], tot = parts.reduce((t, x) => t + x.tot, 0), fx = parts.reduce((t, x) => t + x.fx, 0);
+    if (!(tot > 0)) return '';
+    const by = parts.length > 1 ? ` (${parts.map(x => num(x.tot * 100, 2)).join(' + ')})` : '';
+    return `<p class="${plain ? 'fp2-tp' : 'txo-tp-sum'}">${list.length > 1 ? `<b>${esc(catOf(c.cat).label)}</b> · ` : ''}Prescription รวมจากแถบ Planning <b>${esc(cGyText(tot))}</b> / ${fx} fx${plain ? esc(by) : `<span class="muted">${esc(by)}</span>`}</p>`;
+  }).join('');
+}
+function txoTpHtml(plans, cs) {
+  const hd = `<div class="txo-tp-h" id="txo-tp"><h4>Treatment planning</h4><small class="muted">Prescription ของแต่ละแผนจากแถบ Planning · ผู้วางแผน</small>${txoWho('MP')}${txoSrc('แถบ Planning')}</div>`;
+  if (!plans.length) return `<div class="txo-tp">${hd}<p class="muted">ยังไม่แจกงานฟิสิกส์ (รายการ CT-SIM นี้ยังไม่ได้เป็นเคส)</p></div>`;
+  const can = accessOf('evaluate') === 'edit', dis = evalOn() ? '' : ` disabled title="${esc(EVAL_OLD)}"`, wait = new Set(txoWaitOf(plans).map(txoEvKey));
+  const rows = plans.map(p => {
+    const k = txoEvKey(p), w = can && wait.has(k), nm = p.name ? `<b class="ev-pname">${esc(p.name)}</b>` : '<span class="ev-pname none">ยังไม่ตั้งชื่อแผน</span>';
+    const ev = p.r.eval ? `<span class="txo-tp-ok">✓ Approved</span> <small class="muted">${esc(firstName(p.r.evalBy))} ${esc(fmtStamp(p.r.eval))}</small>`
+      : w ? `<span class="txo-tp-act"><button type="button" class="btn primary sm" data-txev="ok" data-k="${esc(k)}"${dis}>✓ Approved</button><button type="button" class="btn ghost sm" data-txev="edit" data-k="${esc(k)}"${dis} title="ส่งกลับไปวางแผนเดิม (ต้องมีหมายเหตุ)">Edit</button></span>`
+      : `<small class="muted">${p.r.fin ? 'รอแพทย์ประเมิน' : 'รอ Finish'}</small>`;
+    return `<tr${k === txoUi.evk ? ' class="txo-tp-cur"' : ''}><td>${esc(planSite(p.c, p.sid) || '–')}</td><td>${nm}</td><td>${esc(p.lbl)}</td>${txoTpCells(txoTpRx(p))}<td>${esc(p.c.mp || '–')}</td><td>${p.r.fin ? esc(fmtStamp(p.r.fin)) : '–'}</td><td>${ev}</td><td>${p.r.pc ? `✓ ${esc(fmtStamp(p.r.pc))}` : '–'}</td></tr>`;
+  }).join('');
+  const note = can && wait.size ? `<div class="txo-tp-ev"><input id="txo-ev-note" maxlength="300" value="${esc(txoUi.evNote)}" placeholder="หมายเหตุถึง MP · Approved: ไม่บังคับ (มี = Approved + หมายเหตุ) · Edit: บังคับ (สิ่งที่ให้แก้)" aria-label="หมายเหตุของ Evaluation"></div>` : '';
+  return `<div class="txo-tp">${hd}<div class="txo-tw"><table class="txo-t txo-plans txo-tp-t"><thead><tr><th>Site</th><th>ชื่อแผน</th><th>แผน</th><th class="num">Dose/Fx (cGy)</th><th class="num">Fx</th><th>Fx ที่</th><th class="num">Prescription (cGy)</th><th>MP</th><th>Finish</th><th>Evaluation</th><th>Plan complete</th></tr></thead><tbody>${rows}</tbody></table></div>${txoTpSum(cs)}${note}</div>`;
+}
+// แถบล่าง: มีแผนรอ Approved = ปุ่มไปที่ Treatment planning
+function txoEvJump(plans) {
   if (accessOf('evaluate') !== 'edit') return '';
-  const wait = plans.filter(p => !p.c.rt && !isSimple(p.c) && evStOf(p) === 'wait').sort((a, b) => Number(txoEvKey(b) === txoUi.evk) - Number(txoEvKey(a) === txoUi.evk));
-  if (!wait.length) return '';
-  const dis = evalOn() ? '' : ` disabled title="${esc(EVAL_OLD)}"`;
-  return `<div class="txo-ev" role="group" aria-label="Evaluation"><b class="txo-ev-h">Evaluation</b>${wait.map(p => `<span class="txo-ev-p"><span class="txo-ev-l">${p.name ? `<b class="ev-pname">${esc(p.name)}</b> ` : ''}${esc(p.lbl)} <small class="muted">MP ${esc(p.c.mp || '–')}${p.r.fin ? ` · Finish ${esc(fmtStamp(p.r.fin))}` : ''}</small></span>
-      <button type="button" class="btn primary sm" data-txev="ok" data-k="${esc(txoEvKey(p))}"${dis}>✓ Approved</button><button type="button" class="btn ghost sm" data-txev="edit" data-k="${esc(txoEvKey(p))}"${dis}>Edit · ส่งกลับแก้แผน</button></span>`).join('')}
-    <input id="txo-ev-note" maxlength="300" value="${esc(txoUi.evNote)}" placeholder="หมายเหตุถึง MP · Approved: ไม่บังคับ (มี = Approved + หมายเหตุ) · Edit: บังคับ (สิ่งที่ให้แก้)" aria-label="หมายเหตุของ Evaluation"></div>`;
+  const n = txoWaitOf(plans).length;
+  return n ? `<button type="button" class="btn primary sm" data-txact="evgo">Evaluation · รอ Approved ${n} แผน ↑</button>` : '';
 }
 async function txoEvDo(b) {
   const k = b.dataset.k, act = b.dataset.txev, note = str(txoUi.evNote).trim();
@@ -14951,6 +14990,7 @@ txoDlg.addEventListener('click', ev => {
   if (b.dataset.txgo) { const hn = e ? e.hn : ''; txoDlg.close(); return flowGo(b.dataset.txgo, hn); }
   if (b.dataset.txdn) return txoDo('done', b, { nid: b.dataset.txdn });
   if (!a || !e) return;
+  if (a === 'evgo') { const t = $('#txo-tp'), f = $('#txo-tp [data-txev="ok"]:not([disabled])'); if (t) t.scrollIntoView({ block: 'start', behavior: 'smooth' }); if (f) f.focus({ preventScroll: true }); return; }   // 2026-12-01.3
   if (a === 'rx+') { e.rx.push({ ph: e.rx.length ? e.rx[e.rx.length - 1].ph : 'Phase 1', t: '', site: '', dpf: null, fx: e.rx.length ? e.rx[0].fx : null, freq: e.rx.length ? e.rx[0].freq : '', how: '' }); txoUi.ro = true; return renderTxo(); }
   if (a === 'rx-') { e.rx.splice(+b.dataset.i, 1); txoUi.ro = true; return renderTxo(); }
   if (a === 'con+') { e.con.push({ s: '', m: 'Dmax', op: '≤', lim: null, u: 'Gy', pr: 'want', got: null }); txoUi.ro = true; renderTxo(); const f = $(`#txo-f-con-${e.con.length - 1}-s`); if (f) f.focus(); return; }
@@ -25922,7 +25962,7 @@ function jobLeaveAdd() {
   const v = jobsCur;
   if (!v) return;
   const td = today(), d = td.slice(0, 7) === v.ym ? td : v.ym + '-01';
-  v.dr.leaves.push({ date: d, type: state.config.jobs.leaveTypes[0] || 'ลาพักผ่อน', half: false });
+  v.dr.leaves.push({ date: d, type: state.config.jobs.leaveTypes[0] || 'ลาพักผ่อน', half: false, at: td });   // at = วันที่บันทึก (ใบลา)
   v.dr.leaves.sort((a, b) => str(a.date).localeCompare(str(b.date)));
   v.dr.dirty = true;
   renderJobs();
@@ -31378,7 +31418,8 @@ $('#lv-form').addEventListener('submit', async e => {
   // RTT/RA: ทีละเดือน · เฉพาะวันทำการ
   if (from.slice(0, 7) !== to.slice(0, 7)) return toast('วันลา RTT/RA ลงได้ทีละเดือน (แบบฟอร์มรายเดือน)', { err: true });
   const ym = from.slice(0, 7), hol = holidayMap(), type = chipValue($('#lv-type')) || state.config.jobs.leaveTypes[0] || 'ลาพักผ่อน', half = $('#lv-half').checked;
-  const add = lvDays(from, to, ym).filter(d => isWorkday(d, hol)).map(date => ({ date, type, half }));
+  const o0 = c.id ? lvFind('rtt', c.id) : null, at = o0 && o0.l && isDay(dateStr(o0.l.at)) ? dateStr(o0.l.at) : today();   // 2026-12-01.3: วันที่บันทึกวันลา (แก้ = คงวันเดิม) · ใช้เป็นวันที่เขียนในใบลา
+  const add = lvDays(from, to, ym).filter(d => isWorkday(d, hol)).map(date => ({ date, type, half, at }));
   if (!add.length) return toast('ช่วงนี้ไม่มีวันทำการ', { err: true });
   const old = c.id ? lvFind('rtt', c.id) : null, r = jobRec(who, ym), base = (r ? r.leaves : []).filter((l, i) => !(old && nameKey(old.j.who) === nameKey(who) && old.j.ym === ym && i === old.i));
   if (old && (nameKey(old.j.who) !== nameKey(who) || old.j.ym !== ym)) return toast('ย้ายวันลาไปคนอื่นหรือเดือนอื่นไม่ได้ · ยกเลิกแล้วลงใหม่', { err: true });
@@ -31562,7 +31603,7 @@ function lfLeaveOf(kind, id) {
   if (kind === 'mp' || kind === 'ro') {
     if (kind === 'ro' && old.kind === 'off') return null;
     const who = kind === 'mp' ? old.mp : old.doc, type = old.ltype || LF_DEF;
-    return { src: kind, key: old.id, who, team: lfTeamOf(kind, who), from: old.from, to: old.to, type, days: wd(old.from, old.to), note: str(old.note), mine: kind === 'mp' ? myStaff() === who : myDoctor() === who };
+    return { src: kind, key: old.id, who, team: lfTeamOf(kind, who), from: old.from, to: old.to, type, days: wd(old.from, old.to), note: str(old.note), mine: kind === 'mp' ? myStaff() === who : myDoctor() === who, wd: localDay(old.created) };   // 2026-12-01.3: wd = วันที่บันทึกวันลา
   }
   // RTT/RA: วันลาประเภทเดียวกันที่ติดกัน (ข้ามวันหยุด) = ใบลาเดียว · รวมข้ามเดือน
   const who = old.j.who, k = nameKey(who), type = old.l.type, days = new Map();
@@ -31573,8 +31614,9 @@ function lfLeaveOf(kind, id) {
   for (let g = 0; g < 60 && same(step(from, -1)); g++) from = step(from, -1);
   for (let g = 0; g < 60 && same(step(to, 1)); g++) to = step(to, 1);
   let n = 0;
-  for (let d = from; d <= to; d = plusDays(d, 1)) if (same(d) && isWorkday(d, hol)) n += days.get(d).half ? 0.5 : 1;
-  return { src: 'rtt', key: `${k}|${from}|${to}|${type}`, who, team: lfTeamOf('rtt', who), from, to, type, days: n, note: '', mine: nameKey(jobMyName()) === k };
+  let at = '';   // 2026-12-01.3: วันที่บันทึกวันลา (วันแรกที่ลงไว้ของช่วงนี้ · วันลาที่ลงก่อนรุ่นนี้ไม่มี = วันแรกที่ลา)
+  for (let d = from; d <= to; d = plusDays(d, 1)) if (same(d)) { if (isWorkday(d, hol)) n += days.get(d).half ? 0.5 : 1; const a = dateStr(days.get(d).at); if (isDay(a) && (!at || a < at)) at = a; }
+  return { src: 'rtt', key: `${k}|${from}|${to}|${type}`, who, team: lfTeamOf('rtt', who), from, to, type, days: n, note: '', mine: nameKey(jobMyName()) === k, wd: at };
 }
 // 24 พ.ย. (.28): ชื่อในตรา = ชื่อ-นามสกุลจากรายชื่อบุคลากร (บัญชีที่เชื่อมกับผู้กดรับทราบ) · ไม่พบ = ชื่อที่บันทึกตอนกดรับทราบ
 const lfAckName = a => { const u = str(a.user).toLowerCase(), c = state.config, acc = x => (str(x.user) || str(x.email)).toLowerCase(); const x = u ? [...(c.staff || []), ...(c.doctors || []), ...(c.crew || [])].find(y => acc(y) === u && str(y.name)) : null; return x ? str(x.name) : str(a.by); };
@@ -31588,7 +31630,7 @@ function lfPerson(L) {
 }
 // ข้อมูลใบลา (f ของ leaveFormHtml) · หัวหน้ากลุ่มงานลาเอง หรือวันที่เขียนอยู่ในช่วงรักษาการ = ผู้รักษาการแทนลงนาม
 function lfData(L) {
-  const cfg = state.config.leave, p = lfPerson(L), k = lfFormOf(L.type), wdate = today(), g = cfg.group, a = cfg.acting, ack = lfAckOf(L);
+  const cfg = state.config.leave, p = lfPerson(L), k = lfFormOf(L.type), wdate = isDay(L.wd) ? L.wd : isDay(L.from) ? L.from : today(), g = cfg.group, a = cfg.acting, ack = lfAckOf(L);   // 2026-12-01.3: วันที่เขียน = วันที่บันทึกวันลา (ไม่ใช่วันที่เปิดดู / พิมพ์)
   const acting = !!a.name && ((!!g.name && nameKey(g.name) === nameKey(p.name)) || (isDay(a.from) && wdate >= a.from && wdate <= (a.to || a.from)));
   return { form: k.form, sub: k.sub, at: cfg.at, wd: wdate, dear: cfg.dear, name: p.name, pos: p.pos, unit: cfg.unit, mission: cfg.mission, from: L.from, to: L.to, days: L.days, phone: p.phone,
     reason: k.sub === 'กิจส่วนตัว' ? L.note : '', stamp: ack ? { by: lfAckName(ack), on: thDate(lfAckDay(ack)), user: str(ack.user) } : null, who: L.who,
@@ -34211,7 +34253,7 @@ function normEv(o) {
   v.id = v.id || uid();
   return v;
 }
-const normJl = o => ({ id: str(o.id), who: str(o.who), date: dateStr(o.date), type: str(o.type), half: o.half === true || o.half === 'true' || o.half === 1 || o.half === '1' });
+const normJl = o => ({ id: str(o.id), who: str(o.who), date: dateStr(o.date), type: str(o.type), half: o.half === true || o.half === 'true' || o.half === 1 || o.half === '1', at: dateStr(o.at) });
 // วันลา RTT/RA: Code.gs API 79 ส่งวันลาของทุกคน (jobLeaves · ไม่ส่งภาระงาน) · รุ่นเก่า = จากแบบฟอร์มที่โหลดมา (ของตัวเอง / แอดมินทุกคน)
 function dcRttLeaves(ym) {
   const own = new Map();
