@@ -10216,7 +10216,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-01.3';
+const PAGE_VERSION = '2026-12-01.4';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -26979,10 +26979,14 @@ function lpchLinkTag(u, d) {
   const s = d.staff.find(x => x.user === u.username), doc = d.doctors.find(x => x.user === u.username), c = d.crew.find(x => x.user === u.username);
   return s ? `MP ${s.code}` : doc ? `แพทย์ ${doc.code}` : c ? (c.role || 'รายชื่อ') + (c.active ? '' : ' · ไม่ปฏิบัติงาน') : '';
 }
+// 2026-12-01.4 (Code.gs API 166): อีเมลจาก RO Workspace ทุกตำแหน่ง · รายชื่อสมาชิกของ LPCH ไม่มีอีเมล = Code.gs ใช้อีเมลที่ LPCH ส่งมาตอนเจ้าตัวเข้าสู่ระบบ
+const LMAIL_API = 166;
+const dirMailOf = user => { const u = state.lpchDir && str(user) ? state.lpchDir.users.find(v => v.username === str(user)) : null; return u && /@/.test(str(u.email)) ? str(u.email) : ''; };
 function acctBar(list) {
   const dir = state.lpchDir, oldApi = dir && store.mode !== 'local' && !serverHas(MEMBER_EMAIL_API) && !dir.users.some(u => u.email);
   const why = store.mode === 'local' ? '' : !serverHas(ACCESS_API) ? 'ต้องใช้ Code.gs รุ่น 2026-10-18.3 ขึ้นไป' : state.user.via !== 'lpch' ? 'เข้าสู่ระบบด้วยบัญชี LPCH RO Workspace เพื่อดึงรายชื่อ' : '';
-  return `<div class="mem-bar acct-bar"><span class="muted">บัญชี RO Workspace (บรรทัดใต้ชื่อ): ${dir ? `เลือกจากสมาชิก ${dir.users.length} คน · ${list === 'staff' ? 'ตำแหน่ง MP' : list === 'crew' ? 'ตำแหน่งของคนนั้น' : 'ตำแหน่ง RO'} อยู่บนสุด` : 'กดดึงรายชื่อเพื่อเลือกบัญชีของแต่ละคน'} · อีเมลมาจาก RO Workspace หรือพิมพ์เอง</span>`
+  return `<div class="mem-bar acct-bar"><span class="muted">บัญชี RO Workspace (บรรทัดใต้ชื่อ): ${dir ? `เลือกจากสมาชิก ${dir.users.length} คน · ${list === 'staff' ? 'ตำแหน่ง MP' : list === 'crew' ? 'ตำแหน่งของคนนั้น' : 'ตำแหน่ง RO'} อยู่บนสุด` : 'กดดึงรายชื่อเพื่อเลือกบัญชีของแต่ละคน'} · อีเมลมาจาก RO Workspace อัตโนมัติ (ว่าง = เติมให้ · พิมพ์เองได้)</span>`
+    + `${dir ? (n => (n ? `<span class="acct-warn" title="รายชื่อสมาชิกของ RO Workspace ไม่ได้ส่งอีเมลของคนเหล่านี้มา · Code.gs รุ่น 2026-12-01.3 ขึ้นไปเก็บอีเมลที่ RO Workspace ส่งมาตอนเจ้าตัวเข้าสู่ระบบ RT Hub แล้วเติมให้เมื่อดึงรายชื่อครั้งถัดไป">ยังไม่มีอีเมลจาก RO Workspace ${n} คน · ได้เมื่อเจ้าตัวเข้าสู่ระบบ RT Hub${serverHas(LMAIL_API) || store.mode === 'local' ? '' : ' (ต้องใช้ Code.gs รุ่น 2026-12-01.3)'} หรือพิมพ์เอง</span>` : ''))((draft[list] || []).filter(x => str(x.user) && !/@/.test(str(x.email)) && !dirMailOf(x.user)).length) : ''}`
     + `${dir ? '' : `<button type="button" class="btn ghost" data-lpchdir${why ? ' disabled' : ''}>ดึงรายชื่อจาก LPCH RO Workspace</button>`}${why && !dir ? `<span class="muted">${esc(why)}</span>` : ''}`
     + `${dir && lpchMissing(list).length ? `<button type="button" class="btn ghost" data-lpchadd="${list}">+ เพิ่ม${list === 'crew' ? 'สมาชิกตำแหน่งอื่น' : list === 'staff' ? ' MP' : 'แพทย์ (RO)'} จาก LPCH ที่ยังไม่มี (${lpchMissing(list).length} คน)</button>` : ''}`
     + `${oldApi ? '<span class="acct-warn">Code.gs รุ่นนี้ยังไม่ส่งอีเมลมากับรายชื่อ (ต้องใช้รุ่น 2026-10-27.1 ขึ้นไป) · พิมพ์อีเมลเองได้</span>' : ''}</div>`;
@@ -35307,7 +35311,7 @@ const tgpKeys = x => [str(x && x.user), str(x && x.email)].map(v => v.trim().toL
 const tgpOf = x => { const m = tgpUi.map || {}; for (const k of tgpKeys(x)) if (m[k]) return m[k]; return null; };
 const leaveHeadAccs = d => { const L = (d && d.leave) || {}; return new Set([...Object.values(L.heads || {}), ...Object.values(L.hAct || {})].map(a => str(a).trim().toLowerCase()).filter(Boolean)); };
 function tgpChipInner(x, d) {
-  const keys = tgpKeys(x), head = keys.some(k => leaveHeadAccs(d).has(k)), mail = /@/.test(str(x && x.email)) || keys.some(k => /@/.test(k));
+  const keys = tgpKeys(x), head = keys.some(k => leaveHeadAccs(d).has(k)), mail = /@/.test(str(x && x.email)) || keys.some(k => /@/.test(k)) || !!dirMailOf(x && x.user);   // 2026-12-01.4: อีเมลจาก RO Workspace นับด้วย
   const warn = head && !mail ? '<span class="tgp warn" title="หัวหน้างาน / รักษาการแทนที่ไม่มีอีเมล = ไม่ได้รับอีเมลใบลา · ใส่อีเมลในช่องอีเมล">หัวหน้างาน · ไม่มีอีเมล</span>' : '';
   if (!keys.length || !tgpOn()) return warn;
   if (!tgpUi.map) return warn + `<span class="tgp wait">${tgpUi.err ? 'Telegram: อ่านสถานะไม่ได้' : 'Telegram …'}</span>`;
