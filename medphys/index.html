@@ -2493,6 +2493,20 @@ dialog.dlg-wide.ntf-dlg{width:min(880px,calc(100vw - 16px))}
 .tab-q.on{border-color:var(--accent);background:var(--accent-soft)}
 /* 20 พ.ย.: ตัวกรองรายละเอียดของทุกแถบ (ปุ่ม กรอง ต่อจากช่องค้นหา) */
 .flt-x{display:none !important}
+.acc-ppl{min-width:180px;text-align:left}
+.nppl{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.nppl-chip{display:inline-flex;align-items:baseline;gap:4px;max-width:100%;padding:1px 8px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:12px}
+.nppl-chip small{color:var(--muted);font-size:11px}
+.nppl-chip.edit{border-color:var(--accent);background:var(--accent-soft)}
+#nppl-dlg{width:min(560px,calc(100vw - 16px))}
+#nppl-dlg .dlg-body{display:grid;gap:8px}
+.nppl-list{display:grid;gap:2px;max-height:min(55vh,460px);overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px}
+.nppl-row{display:flex;align-items:center;gap:10px;padding:5px 8px;border-radius:8px}
+.nppl-row:hover{background:var(--hover)}
+.nppl-row.on{background:var(--accent-soft)}
+.nppl-nm{flex:1 1 auto;min-width:0;display:grid}
+.nppl-row select{flex:0 0 auto;width:auto;min-width:9.5em}
+.nppl-nm small{color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
 .srt-btn{flex:none;white-space:nowrap}
 .srt-btn.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
 .srt-list{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 8px 10px;display:grid;align-content:start;gap:2px}
@@ -8979,7 +8993,22 @@ const NAV_LIKE = { pchart: 'reg', evaluate: 'contour', contour: 'appt', reg: 'ap
 // ยังไม่รู้ผู้ใช้ (กำลังโหลด): เห็นแถบเดียวกับ MP แต่ยังไม่มีฟอร์มและปุ่มบันทึก
 // ตำแหน่งที่ยังไม่อยู่ในรายการ: แบบเดิม (MP บันทึกได้ · ตำแหน่งอื่นดูได้แถบที่ติ๊ก "ตำแหน่งอื่น") · "ตั้งค่า" MP แอดมิน และโหมดตัวอย่างเห็นเสมอ
 // Code.gs รุ่นเก่า (ก่อน API 23) บันทึกได้เฉพาะ MP: ตำแหน่งอื่นที่ตั้ง "บันทึกได้" ใช้เป็นดูได้ (asSet = ค่าที่แอดมินตั้งไว้ ก่อนลดสิทธิ์)
-function accessOf(view, asSet) {
+// 2026-12-02.5 (Code.gs API 167): สิทธิ์รายบุคคลต่อแถบ (ตั้งค่า → แถบเมนู → คอลัมน์ รายบุคคล · nav[i].people = { บัญชี: view | edit })
+// ใช้สิทธิ์ที่สูงกว่าระหว่างตำแหน่งกับรายบุคคล · ตั้งค่า / ประกาศ ไม่ใช้ · Treatment Summary / Patient chart ดูได้อย่างมาก (เหมือน navPerson_ ใน Code.gs)
+const NAV_PPL_API = 167, NAV_RANK = { '': 0, view: 1, edit: 2 };
+const navPplKeys = () => { const u = state.user || {}; return [u.username, u.me, u.email].map(v => str(v).trim().toLowerCase()).filter(Boolean); };
+function navPplOf(view, asSet) {
+  const u = state.user || {};
+  if (u.via === 'google' || u.pending || view === 'settings' || view === 'notify' || !VIEWS.includes(view)) return '';
+  if (!asSet && store.mode === 'sheet' && !serverHas(NAV_PPL_API)) return '';
+  const x = (state.config.nav || []).find(n => n.view === view), p = x && x.people;
+  if (!p) return '';
+  let best = '';
+  for (const k of navPplKeys()) { const a = p[k]; if ((a === 'edit' || a === 'view') && NAV_RANK[a] > NAV_RANK[best]) best = a; }
+  return best && (view === TXS_VIEW || view === 'pchart') ? 'view' : best;
+}
+function accessOf(view, asSet) { const a = accessOf0(view, asSet) || '', b = navPplOf(view, asSet); return NAV_RANK[b] > NAV_RANK[a] ? b : a; }
+function accessOf0(view, asSet) {
   const u = state.user;
   if (!VIEWS.includes(view)) return '';
   const full = u.via === 'google', x = (state.config.nav || []).find(n => n.view === view);
@@ -10168,7 +10197,8 @@ function mergeConfig(c) {
     access[SUB_ROLE] = x.view === 'settings' ? 'view' : ACC_SET.includes(src[SUB_ROLE]) ? src[SUB_ROLE] : 'role';   // ยังไม่ตั้ง = ตามตำแหน่ง
     const vals = Object.entries(access).filter(([, v]) => v !== 'role');
     const lbl = x.view === 'appt' && /^ลงนัด( CT\+RT)?$/.test(str(x.label).trim()) ? '' : x.view === 'consult' && /^consult$/i.test(str(x.label).trim()) ? '' : str(x.label).slice(0, 30);   // ชื่อเดิม Consult = ห้องตรวจ (18 พ.ย.)   // ชื่อเดิมของแถบลงนัด = CT Order
-    return { view: x.view, label: lbl, on: x.view === 'settings' || vals.some(([, v]) => v), guest: vals.some(([r, v]) => r !== 'MP' && r !== ADMIN_ROLE && r !== SUB_ROLE && v), access, parent: x.view === 'notify' || x.view === 'pchart' ? '' : str(x.parent) };   // ประกาศ = ไอคอนกระดิ่ง (ไม่อยู่ใต้แถบ)
+    const ppl = navPplNorm(x);
+    return { view: x.view, label: lbl, on: x.view === 'settings' || vals.some(([, v]) => v), guest: vals.some(([r, v]) => r !== 'MP' && r !== ADMIN_ROLE && r !== SUB_ROLE && v), access, parent: x.view === 'notify' || x.view === 'pchart' ? '' : str(x.parent), ...(Object.keys(ppl).length ? { people: ppl } : {}) };   // ประกาศ = ไอคอนกระดิ่ง (ไม่อยู่ใต้แถบ)
   });
   // รวมแถบ (ตั้งค่า → แถบเมนู → อยู่ใต้แถบ): แถบย่อยอยู่ในเมนู ▾ ของแถบหลัก · ไม่ซ้อนเกิน 1 ชั้น · ตั้งค่า อยู่ใต้แถบอื่นไม่ได้และมีแถบย่อยไม่ได้
   // ยังไม่เคยตั้ง (navGrouped): แจกงาน (งาน) ตารางแจกเคส RC และกิจกรรม สรุป P4P อยู่ใต้แถบ Planning (ชื่อที่ตั้ง หรือแถบงานรอ)
@@ -10246,7 +10276,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-02.4';
+const PAGE_VERSION = '2026-12-02.5';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -18440,7 +18470,7 @@ function navDeskCells(d, k) {
     return `<select class="acc-sel" data-navdesk="${k}" data-deskrole="${esc(r)}" data-v="${on ? 'view' : ''}" aria-label="${esc(`${l} · ${r}`)}"${lock ? ' disabled' : ''}>${opt('on', 'เห็น', on)}${opt('', 'ไม่เห็น', on)}</select>`;
   };
   return `<td></td><td class="nav-name nav-sub">└ ${esc(subDefName('dq', k, d))}</td><td>${subNameIn(d, 'dq', k, subTabs().length > 0 && !subTabs().includes('sys'))}</td><td class="nav-subnote">แถบย่อยของ ${esc(str(x.label) || VIEW_LABEL.dq)}${k === 'call' ? ' · แถบเดิม · ดึงรายงาน HIS' : ''}</td>`
-    + `${d.roles.map(r => `<td>${cell(r)}</td>`).join('')}<td class="acc-admin">${(x.access || {})[ADMIN_ROLE] ? '<span class="acc-fixed" title="แอดมินเห็นทุกแถบย่อย">เห็น</span>' : '<span class="acc-fixed">–</span>'}</td><td class="acc-admin">${subAdmCell(x)}</td><td></td>`;
+    + `${d.roles.map(r => `<td>${cell(r)}</td>`).join('')}<td class="acc-admin">${(x.access || {})[ADMIN_ROLE] ? '<span class="acc-fixed" title="แอดมินเห็นทุกแถบย่อย">เห็น</span>' : '<span class="acc-fixed">–</span>'}</td><td class="acc-admin">${subAdmCell(x)}</td><td class="acc-ppl">${NPPL_SUB}</td><td></td>`;
 }
 const syncNavDesks = () => { for (const tr of $$('[data-navsub]', settingsEl)) tr.innerHTML = navDeskCells(draft, tr.dataset.navsub); };
 let dqSkipYm = '';   // เดือนที่แสดงในตาราง หักคิวรายเดือนของแพทย์ (ว่าง = เดือนนี้)
@@ -27306,6 +27336,77 @@ function defField(f, d) {
   return `<input${f.type === 'number' ? ' type="number" step="any" inputmode="decimal"' : ''} data-k="${path}" value="${esc(v)}" placeholder="ไม่มี" aria-label="ค่าเริ่มต้น ${esc(label)}">`;
 }
 // ช่องสิทธิ์ของแถบต่อตำแหน่ง: ไม่เห็น / ดูได้ / บันทึกได้ · "ตั้งค่า" มีแค่ ไม่เห็น / ดูได้ (MP เห็นเสมอ)
+// 2026-12-02.5: คอลัมน์ "รายบุคคล" ในตั้งค่า → แถบเมนู · ชิปชื่อคน (ดู / บันทึก) + ปุ่มเลือก (หน้าต่างรายชื่อ)
+const NPPL_SUB = '<span class="acc-fixed" title="คนที่ได้สิทธิ์รายบุคคลของแถบหลักเห็นทุกแถบย่อย">ตามแถบหลัก</span>';
+function navPplNorm(x) {
+  if (!x || x.view === 'settings' || x.view === 'notify' || !x.people || typeof x.people !== 'object' || Array.isArray(x.people)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(x.people).slice(0, 200)) {
+    const key = str(k).trim().toLowerCase();
+    if (/^[a-z0-9._@+-]{2,80}$/.test(key) && (v === 'view' || v === 'edit')) out[key] = x.view === TXS_VIEW || x.view === 'pchart' ? 'view' : v;
+  }
+  return out;
+}
+function npplPeople(d, extra) {
+  const m = new Map(), add = (acc, name, role) => { const k = str(acc).trim().toLowerCase(); if (!k || m.has(k)) return; m.set(k, { k, name: str(name).trim() || k, role: str(role) }); };
+  for (const x of d.staff || []) add(x.user, x.name || x.code, 'MP');
+  for (const x of d.doctors || []) add(x.user, x.name || x.code, 'RO');
+  for (const x of d.crew || []) add(x.user, x.name, x.role);
+  for (const u of state.lpchDir ? state.lpchDir.users : []) add(u.username, u.name, u.role);
+  for (const k of extra || []) add(k, k, '');
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'th'));
+}
+const npplName = (d, k) => (npplPeople(d).find(p => p.k === k) || { name: k }).name;
+function navPplCell(x, i) {
+  if (x.view === 'settings' || x.view === 'notify') return '<span class="acc-fixed" title="ตั้งค่า / ประกาศ ใช้สิทธิ์ตามตำแหน่งเท่านั้น">–</span>';
+  const p = x.people || {}, ks = Object.keys(p);
+  return `<div class="nppl">${ks.map(k => `<span class="nppl-chip ${p[k]}" title="${esc(`${k} · ${p[k] === 'edit' ? 'บันทึกได้' : 'ดูได้'}`)}">${esc(npplName(draft || state.config, k))}<small>${p[k] === 'edit' ? 'บันทึก' : 'ดู'}</small></span>`).join('')}<button type="button" class="btn ghost sm" data-nppl="${i}" aria-label="สิทธิ์รายบุคคลของแถบ ${esc(VIEW_LABEL[x.view] || x.view)}">${ks.length ? 'แก้' : '+ เลือก'}</button></div>`;
+}
+let npplAt = -1;
+function npplRender() {
+  const dlg = $('#nppl-dlg'), x = draft && draft.nav[npplAt];
+  if (!dlg || !x) return;
+  const p = x.people || {}, q = str($('#nppl-q', dlg).value).trim().toLowerCase(), viewOnly = x.view === TXS_VIEW || x.view === 'pchart';
+  const all = npplPeople(draft, Object.keys(p)), list = all.filter(r => !q || `${r.name} ${r.k} ${r.role}`.toLowerCase().includes(q));
+  $('#nppl-title', dlg).textContent = `สิทธิ์รายบุคคล · ${str(x.label) || VIEW_LABEL[x.view] || x.view}`;
+  $('#nppl-n', dlg).textContent = `ให้สิทธิ์ ${Object.keys(p).length} คน · รายชื่อ ${all.length} คน`;
+  $('#nppl-list', dlg).innerHTML = list.length ? list.map(r => `<label class="nppl-row${p[r.k] ? ' on' : ''}"><span class="nppl-nm"><b>${esc(r.name)}</b><small>${esc([r.role, r.k].filter(Boolean).join(' · '))}</small></span><select data-npplk="${esc(r.k)}" aria-label="สิทธิ์ของ ${esc(r.name)}">${opt('', 'ตามตำแหน่ง', p[r.k] || '')}${opt('view', viewOnly && x.view === 'pchart' ? 'เปิดได้' : 'ดูได้', p[r.k] || '')}${viewOnly ? '' : opt('edit', 'บันทึกได้', p[r.k] || '')}</select></label>`).join('')
+    : `<p class="empty-state">${all.length ? 'ไม่พบชื่อที่ค้น' : 'ยังไม่มีรายชื่อที่เชื่อมบัญชี RO Workspace · ตั้งค่า → ทีมงาน → ดึงรายชื่อ / เลือกบัญชีของแต่ละคน'}</p>`;
+}
+function npplOpen(i) {
+  ensureDraft();
+  let dlg = $('#nppl-dlg');
+  if (!dlg) {
+    dlg = document.createElement('dialog');
+    dlg.id = 'nppl-dlg';
+    dlg.setAttribute('aria-labelledby', 'nppl-title');
+    dlg.innerHTML = '<div class="dlg"><header class="dlg-head"><h2 id="nppl-title">สิทธิ์รายบุคคล</h2><button type="button" class="icon-btn" data-npplclose aria-label="ปิด">×</button></header>'
+      + '<div class="dlg-body"><p class="muted" style="margin:0">เลือกคนที่ให้ดู / บันทึกแถบนี้ได้ เพิ่มจากสิทธิ์ตามตำแหน่งของตัวเอง (ใช้สิทธิ์ที่สูงกว่า) · กด "บันทึกการตั้งค่า" เพื่อเก็บ</p>'
+      + '<input type="search" id="nppl-q" placeholder="ค้นหาชื่อ ตำแหน่ง หรือบัญชี" autocomplete="off" aria-label="ค้นหารายชื่อ"><small class="muted" id="nppl-n"></small><div class="nppl-list" id="nppl-list"></div></div>'
+      + '<footer class="dlg-foot"><span class="spacer"></span><button type="button" class="btn primary" data-npplclose>เสร็จ</button></footer></div>';
+    document.body.appendChild(dlg);
+    dlg.addEventListener('input', e => { if (e.target.id === 'nppl-q') npplRender(); });
+    dlg.addEventListener('change', e => {
+      const el = e.target;
+      if (!(el instanceof HTMLSelectElement) || el.dataset.npplk === undefined || !draft) return;
+      const x = draft.nav[npplAt];
+      if (!x) return;
+      const p = { ...(x.people || {}) };
+      if (el.value) p[el.dataset.npplk] = el.value; else delete p[el.dataset.npplk];
+      if (Object.keys(p).length) x.people = p; else delete x.people;
+      el.closest('.nppl-row').classList.toggle('on', !!el.value);
+      $('#nppl-n', dlg).textContent = `ให้สิทธิ์ ${Object.keys(p).length} คน · รายชื่อ ${npplPeople(draft, Object.keys(p)).length} คน`;
+      updateSaveBar();
+    });
+    dlg.addEventListener('click', e => { if (e.target instanceof Element && e.target.closest('[data-npplclose]')) dlg.close(); });
+    dlg.addEventListener('close', () => { npplAt = -1; if (state.view === 'settings') renderSettings(); });
+  }
+  npplAt = i;
+  $('#nppl-q', dlg).value = '';
+  npplRender();
+  if (!dlg.open) dlg.showModal();
+}
+document.addEventListener('click', e => { const b = e.target instanceof Element ? e.target.closest('[data-nppl]') : null; if (b) npplOpen(+b.dataset.nppl); });
 function accSel(x, i, r) {
   if (x.view === 'settings' && r === 'MP') return '<span class="acc-fixed" title="MP เห็นตั้งค่าเสมอ แก้ได้เฉพาะแอดมิน">ดูได้</span>';
   if (x.view === 'settings' && r === ADMIN_ROLE) return '<span class="acc-fixed" title="แอดมินแก้การตั้งค่าได้เสมอ">แก้ได้</span>';
@@ -28317,12 +28418,13 @@ function renderSettings() {
       · <b>ประกาศ</b> (ไอคอนกระดิ่ง): <b>รับ</b> = เห็นแถบตัววิ่งของตำแหน่งตัวเองและกดรับทราบ · <b>ส่งได้</b> = ส่งประกาศได้ด้วย (ยังไม่ตั้ง = ทุกตำแหน่งส่งได้)
       · <b>Admin</b> = ผู้ที่เป็นแอดมิน (ตั้งค่า → แอดมิน) ใช้คอลัมน์นี้แทนตำแหน่งของตัวเอง (ยังไม่ตั้ง = เท่า MP)${store.mode === 'sheet' && !serverHas(ADMIN_API) ? ' · ต้องใช้ Code.gs รุ่น 2026-11-10.5 ขึ้นไป' : ''}
       · <b>แอดมินรอง</b> = ผู้ที่อยู่ในรายชื่อแอดมินรอง (ตั้งค่า → แอดมิน) ใช้คอลัมน์นี้แทนตำแหน่งของตัวเอง ("ตามตำแหน่ง" = ใช้คอลัมน์ตำแหน่งของตัวเอง) · แก้ตั้งค่าได้เฉพาะหมวดที่ได้รับสิทธิ์ และต้องรอแอดมินหลักอนุมัติ${store.mode === 'sheet' && !serverHas(SUB_NAV_API) ? ' · ต้องใช้ Code.gs รุ่น 2026-11-10.6 ขึ้นไป' : ''}</p></div>
+      · <b>รายบุคคล</b> = เลือกชื่อคนที่ให้ <b>ดูได้</b> / <b>บันทึกได้</b> ในแถบนั้นเพิ่มจากสิทธิ์ตามตำแหน่งของตัวเอง (เช่น คนที่ไม่ใช่แอดมิน · ใช้สิทธิ์ที่สูงกว่า ไม่ลดสิทธิ์ของตำแหน่ง · แถบย่อยเห็นทุกแถบ) · เลือกได้จากคนที่เชื่อมบัญชี RO Workspace ไว้ (ตั้งค่า → ทีมงาน) หรือรายชื่อที่ดึงจาก RO Workspace${store.mode === 'sheet' && !serverHas(NAV_PPL_API) ? ' · <b>ต้อง deploy Code.gs รุ่น 2026-12-02.1</b> จึงมีผล' : ''}
       ${store.mode === 'sheet' && !serverHas(ACCESS_API) ? `<p class="notice"><b>ต้องอัปเดต Code.gs</b><span>สิทธิ์ "บันทึกได้" ของตำแหน่งที่ไม่ใช่ MP และการดึงรายชื่อจาก LPCH ใช้ได้เมื่อวาง Code.gs รุ่น 2026-10-18.3 ขึ้นไป (ที่ใช้อยู่: รุ่น ${esc(state.codeVersion || 'เก่า')}) แล้ว Deploy เวอร์ชันใหม่ · ระหว่างนี้ตำแหน่งอื่นที่ตั้ง "บันทึกได้" จะดูได้อย่างเดียว</span></p>` : ''}
-      <div class="table-wrap set-table nav-acc"><table><thead><tr><th></th><th style="text-align:left">แถบ</th><th style="text-align:left">ชื่อที่แสดง</th><th style="text-align:left">อยู่ใต้แถบ</th>${d.roles.map(r => `<th>${esc(r)}</th>`).join('')}<th class="acc-admin" title="แอดมิน (ตั้งค่า → แอดมิน) ใช้คอลัมน์นี้แทนตำแหน่งของตัวเอง · ยังไม่ตั้ง = เท่า MP">Admin</th><th class="acc-admin" title="แอดมินรอง (ตั้งค่า → แอดมิน → แอดมินรอง) ใช้คอลัมน์นี้แทนตำแหน่งของตัวเอง · ตามตำแหน่ง = ใช้คอลัมน์ตำแหน่งของตัวเอง">แอดมินรอง</th><th></th></tr></thead><tbody>${d.nav.map((x, i) => `<tr class="navacc-row" data-navrow="${x.view}">
+      <div class="table-wrap set-table nav-acc"><table><thead><tr><th></th><th style="text-align:left">แถบ</th><th style="text-align:left">ชื่อที่แสดง</th><th style="text-align:left">อยู่ใต้แถบ</th>${d.roles.map(r => `<th>${esc(r)}</th>`).join('')}<th class="acc-admin" title="แอดมิน (ตั้งค่า → แอดมิน) ใช้คอลัมน์นี้แทนตำแหน่งของตัวเอง · ยังไม่ตั้ง = เท่า MP">Admin</th><th class="acc-admin" title="แอดมินรอง (ตั้งค่า → แอดมิน → แอดมินรอง) ใช้คอลัมน์นี้แทนตำแหน่งของตัวเอง · ตามตำแหน่ง = ใช้คอลัมน์ตำแหน่งของตัวเอง">แอดมินรอง</th><th class="acc-ppl" title="เลือกชื่อคนที่เห็น / บันทึกแถบนี้ได้ เพิ่มจากสิทธิ์ตามตำแหน่งของตัวเอง">รายบุคคล</th><th></th></tr></thead><tbody>${d.nav.map((x, i) => `<tr class="navacc-row" data-navrow="${x.view}">
         <td class="idx">${i + 1}</td><td class="nav-name">${esc(VIEW_LABEL[x.view] || x.view)}</td>
         <td><input class="nav-label" data-k="nav.${i}.label" value="${esc(x.label)}" maxlength="30" placeholder="${esc(VIEW_LABEL[x.view] || x.view)}" aria-label="ชื่อแถบ ${esc(VIEW_LABEL[x.view] || x.view)}"></td>
         <td>${x.view === 'settings' ? '<span class="muted">แถบหลัก</span>' : x.view === 'notify' ? '<span class="muted" title="ไม่เห็น = ไม่มีกระดิ่งและแถบตัววิ่ง · รับ = เห็นประกาศถึงตำแหน่งของตัวเองและกดรับทราบ · ส่งได้ = ส่งประกาศได้ด้วย">ไอคอนกระดิ่ง</span>' : x.view === 'pchart' ? '<span class="muted" title="เปิดได้ = มีไอคอน Patient chart ข้าง HN และปุ่มใน RT Workflow · ดูขั้นตอน ผู้ปฏิบัติ ประวัติการบันทึกของผู้ป่วย และพิมพ์ได้">ไอคอนข้าง HN</span>' : `<select data-k="nav.${i}.parent" data-navparent aria-label="${esc(VIEW_LABEL[x.view] || x.view)} อยู่ใต้แถบ">${opt('', '— แถบหลัก —', x.parent || '')}${d.nav.filter(p => p.view !== x.view && p.view !== 'settings' && p.view !== 'notify' && p.view !== 'pchart' && !p.parent).map(p => opt(p.view, `▾ ${str(p.label) || VIEW_LABEL[p.view] || p.view}`, x.parent || '')).join('')}</select>`}</td>
-        ${d.roles.map(r => `<td>${accSel(x, i, r)}</td>`).join('')}<td class="acc-admin">${accSel(x, i, ADMIN_ROLE)}</td><td class="acc-admin">${accSel(x, i, SUB_ROLE)}</td>
+        ${d.roles.map(r => `<td>${accSel(x, i, r)}</td>`).join('')}<td class="acc-admin">${accSel(x, i, ADMIN_ROLE)}</td><td class="acc-admin">${accSel(x, i, SUB_ROLE)}</td><td class="acc-ppl">${navPplCell(x, i)}</td>
         <td><button type="button" class="icon-btn" data-up="nav.${i}" aria-label="เลื่อน ${esc(VIEW_LABEL[x.view] || x.view)} ขึ้น"${i ? '' : ' disabled'}>↑</button></td>
       </tr>${x.view === 'dq' ? DQ_DESKS.map(([k]) => `<tr class="navacc-row navacc-sub" data-navsub="${k}">${navDeskCells(d, k)}</tr>`).join('') : ''}${SUB_VIEWS[x.view] ? subOrderOf(x.view, d).map(k => `<tr class="navacc-row navacc-sub" data-navsub2="${x.view}.${k}">${navSubCells(d, x.view, k)}</tr>`).join('') : ''}`).join('')}</tbody></table></div>
       <h3 class="sub-h">สมาชิกและตำแหน่งจาก LPCH RO Workspace</h3>
@@ -34314,7 +34416,7 @@ srtInit();
 // โหมดตัวอย่าง: สลับมุมมองแอดมิน / MP / ตำแหน่งอื่น (ดูอย่างเดียว) ได้ที่หน้าตั้งค่า
 function demoUser() {
   const r = pref.get('demoRole', 'admin'), sa = r === 'sub' ? state.config.subAdmins[0] : null;
-  return { via: 'demo', name: r === 'sub' ? 'แอดมินรอง ตัวอย่าง' : 'ผู้ใช้ตัวอย่าง', username: r === 'sub' ? (sa ? sa.user : 'demo.sub') : '', sub: sa ? (sa.all !== false ? [...Object.keys(CFG_TABS), SUB_ALL] : sa.tabs.slice()) : [], isSub: !!sa,
+  return { via: 'demo', name: r === 'sub' ? 'แอดมินรอง ตัวอย่าง' : 'ผู้ใช้ตัวอย่าง', username: r === 'sub' ? (sa ? sa.user : 'demo.sub') : str(pref.get('demoUser', '')), sub: sa ? (sa.all !== false ? [...Object.keys(CFG_TABS), SUB_ALL] : sa.tabs.slice()) : [], isSub: !!sa,
     role: r === 'viewer' ? 'RTT' : 'MP', me: '', owner: '', canEdit: r !== 'viewer', isAdmin: r === 'admin', demo: true, hasPin: !!demoPin.get() };   // canEdit ของจริงคิดรายแถบที่ accessOf
 }
 // บันทึกได้ในแถบที่เปิดอยู่ (ปุ่มและช่องกรอกของแต่ละแถบใช้ค่านี้)
@@ -37360,7 +37462,7 @@ function applyIcons() {
 /* ---------- 15 พ.ย.: แถบย่อยที่ตำแหน่งนี้เห็น (ตั้งค่า → แถบเมนู · แถว └) · แอดมิน / บัญชี Google เห็นทุกแถบย่อย · ซ่อนหมด = เห็นทั้งหมด (กันหน้าว่าง) ---------- */
 function subVisible(view) {
   const u = state.user, all = subOrderOf(view);   // 20 พ.ย.: เรียงตามลำดับที่ตั้งไว้ (ตั้งค่า → แถบเมนู)
-  if (u.via === 'google' || u.isAdmin || u.pending || subColOn(view)) return all;   // .44: แอดมินรอง (ตั้งคอลัมน์แอดมินรองไว้) = เหมือนแอดมินหลัก
+  if (u.via === 'google' || u.isAdmin || u.pending || subColOn(view) || (navPplOf(view) && !accessOf0(view))) return all;   // 2026-12-02.5: เห็นแถบนี้จากสิทธิ์รายบุคคล = ทุกแถบย่อย   // .44: แอดมินรอง (ตั้งคอลัมน์แอดมินรองไว้) = เหมือนแอดมินหลัก
   const hide = state.config.subHide || {}, mine = all.filter(k => !(hide[`${view}.${k}`] || []).includes(u.role));
   return mine.length ? mine : all;
 }
@@ -37373,7 +37475,7 @@ function navSubCells(d, view, k) {
     return `<select class="acc-sel" data-navsubv="${key}" data-subrole="${esc(r)}" data-v="${on ? 'view' : ''}" aria-label="${esc(`${l} · ${r}`)}"${lock ? ' disabled' : ''}>${opt('on', 'เห็น', on)}${opt('', 'ไม่เห็น', on)}</select>`;
   };
   return `<td></td><td class="nav-name nav-sub">└ ${esc(subDefName(view, k, d))}</td><td>${subNameIn(d, view, k, lock)}</td><td class="nav-subnote">${view === 'deptcal' ? 'ข้อมูลในปฏิทิน' : 'แถบย่อย'}ของ ${esc(name)}</td>`
-    + `${d.roles.map(r => `<td>${cell(r)}</td>`).join('')}<td class="acc-admin">${(x.access || {})[ADMIN_ROLE] ? '<span class="acc-fixed" title="แอดมินเห็นทุกแถบย่อย">เห็น</span>' : '<span class="acc-fixed">–</span>'}</td><td class="acc-admin">${subAdmCell(x)}</td><td><button type="button" class="icon-btn" data-subup="${key}" aria-label="เลื่อนแถบย่อย ${esc(l)} ขึ้น" title="เลื่อนแถบย่อยนี้ขึ้น (ลำดับใช้กับทุกคน)"${subOrderOf(view, d).indexOf(k) > 0 && !lock ? '' : ' disabled'}>↑</button></td>`;
+    + `${d.roles.map(r => `<td>${cell(r)}</td>`).join('')}<td class="acc-admin">${(x.access || {})[ADMIN_ROLE] ? '<span class="acc-fixed" title="แอดมินเห็นทุกแถบย่อย">เห็น</span>' : '<span class="acc-fixed">–</span>'}</td><td class="acc-admin">${subAdmCell(x)}</td><td class="acc-ppl">${NPPL_SUB}</td><td><button type="button" class="icon-btn" data-subup="${key}" aria-label="เลื่อนแถบย่อย ${esc(l)} ขึ้น" title="เลื่อนแถบย่อยนี้ขึ้น (ลำดับใช้กับทุกคน)"${subOrderOf(view, d).indexOf(k) > 0 && !lock ? '' : ' disabled'}>↑</button></td>`;
 }
 // .44: ช่องชื่อแถบย่อย (ว่าง = ชื่อเดิม) · คอลัมน์แอดมินรอง: ตั้งคอลัมน์แอดมินรองของแถบหลักไว้ = เห็นทุกแถบย่อยเหมือนแอดมินหลัก
 const subNameIn = (d, view, k, lock) => { const def = subDefName(view, k, d); return `<input type="text" class="nav-subname" data-subname="${view}.${k}" value="${esc(str((d.subName || {})[`${view}.${k}`]))}" maxlength="30" placeholder="${esc(def)}" aria-label="ชื่อแถบย่อย ${esc(def)}" title="ชื่อที่แสดงของแถบย่อยนี้ (ว่าง = ${esc(def)})"${lock ? ' disabled' : ''}>`; };
