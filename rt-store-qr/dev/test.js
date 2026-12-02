@@ -168,6 +168,19 @@ t('low-stock email sent once when crossing reorder point', () => {
   assert.strictEqual(mock.sentMail.length, sent0 + 1, 'no repeat while already low');
 });
 
+t('popularity and personal history', () => {
+  const who = 'ทดสอบประวัติ';
+  const w = run('withdraw', { lines: [{ code: A, qty: 1 }, { code: B, qty: 1 }], person: who, room: 'y', force: true });
+  const items = run('getBoot').items;
+  assert(items.find(i => i.code === A).pop >= 1, 'pop counted');
+  const h = run('myHistory', who);
+  assert.strictEqual(h[0].bill, w.bill);
+  assert.strictEqual(h[0].lines.length, 2);
+  assert.strictEqual(typeof h[0].time, 'string');
+  assert.deepStrictEqual(run('myHistory', ''), []);
+  assert.deepStrictEqual(run('myHistory', 'ไม่มีชื่อนี้'), []);
+});
+
 t('report grid shape and formulas', () => {
   const g = ctx.reportGrid_(2570, 250);
   assert.strictEqual(g.length, 255);

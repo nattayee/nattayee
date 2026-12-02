@@ -272,6 +272,30 @@ function adminOverview(adminToken) {
   return { low: low, recent: recent };
 }
 
+/** ประวัติการเบิกของผู้เบิกคนหนึ่ง (ใบล่าสุดก่อน สูงสุด 20 ใบ) */
+function myHistory(person) {
+  person = clean_(person);
+  if (!person) return [];
+  var sh = sheet_(SHEET.LOG);
+  var n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  var bills = {};
+  var order = [];
+  sh.getRange(2, 1, n, LOG_HEADERS.length).getValues().forEach(function (r) {
+    if (String(r[2]).trim() !== TYPE.OUT || String(r[8]).trim() !== person) return;
+    var b = String(r[1]);
+    if (!bills[b]) {
+      bills[b] = { bill: b, time: r[0] instanceof Date ? thaiDateTime_(r[0]) : String(r[0]), ts: r[0] instanceof Date ? r[0].getTime() : 0, room: String(r[7]), lines: [] };
+      order.push(b);
+    }
+    bills[b].lines.push({ code: String(r[3]), name: String(r[4]), qty: Number(r[5]) || 0, unit: String(r[6]) });
+  });
+  return order.map(function (b) { return bills[b]; })
+    .sort(function (a, b) { return b.ts - a.ts; })
+    .slice(0, 20)
+    .map(function (x) { return { bill: x.bill, time: x.time, room: x.room, lines: x.lines }; });
+}
+
 /* ------------------------------------------------------------------ */
 /* หน้าพิมพ์ป้าย QR                                                    */
 /* ------------------------------------------------------------------ */
@@ -533,13 +557,31 @@ function balances_() {
 
 function itemsWithBalance_() {
   var bal = balances_();
+  var pop = popularity_(180);
   return readItems_().map(function (it) {
     var b = bal[it.code] || 0;
     return {
       code: it.code, name: it.name, cat: it.cat, unit: it.unit, loc: it.loc, min: it.min,
-      bal: b, status: status_(b, it.min), color: catColor_(it.cat), short: catShort_(it.cat)
+      bal: b, status: status_(b, it.min), color: catColor_(it.cat), short: catShort_(it.cat),
+      pop: pop[it.code] || 0
     };
   });
+}
+
+/** จำนวนครั้งที่ถูกเบิกในช่วง days วันล่าสุด (ใช้แสดง "เบิกบ่อย") */
+function popularity_(days) {
+  var sh = sheet_(SHEET.LOG);
+  var n = sh.getLastRow() - 1;
+  var out = {};
+  if (n < 1) return out;
+  var since = new Date().getTime() - days * 86400000;
+  sh.getRange(2, 1, n, 4).getValues().forEach(function (r) { // A:D = วันเวลา เลขที่ ประเภท รหัส
+    if (String(r[2]).trim() !== TYPE.OUT) return;
+    if (!(r[0] instanceof Date) || r[0].getTime() < since) return;
+    var code = String(r[3]).trim().toUpperCase();
+    out[code] = (out[code] || 0) + 1;
+  });
+  return out;
 }
 
 function status_(bal, min) {
