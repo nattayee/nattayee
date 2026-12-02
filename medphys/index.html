@@ -10237,7 +10237,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-02.1';
+const PAGE_VERSION = '2026-12-02.2';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -27345,6 +27345,7 @@ async function fetchMembers(btn, auto) {
       roles: (dir.roles || []).map(str).filter(r => ROLE_RE.test(r)),
       users: (dir.users || []).map(u => ({ username: str(u.username), name: str(u.name) || str(u.username), role: str(u.role), email: str(u.email).trim().toLowerCase() })).filter(u => u.username),
     };
+    await dirMailFill();   // 2026-12-02.2
     const linked = autoLinkAccts();
     // ตำแหน่งใหม่จาก LPCH: เพิ่มเป็นคอลัมน์ เริ่มต้นแบบตำแหน่งอื่น (ดูได้แถบที่ติ๊ก "ตำแหน่งอื่น") แก้ได้ก่อนบันทึก
     const add = state.lpchDir.roles.filter(r => !draft.roles.includes(r));
@@ -27355,6 +27356,20 @@ async function fetchMembers(btn, auto) {
     renderSettings();
     if (!auto || linked) toast(`ดึงสมาชิก ${state.lpchDir.users.length} คน${add.length ? ` · เพิ่มตำแหน่ง ${add.join(', ')}` : ''}${linked ? ` · เชื่อมบัญชี/อีเมลให้ ${linked} คน` : ''}${add.length || linked ? ' แล้วกด "บันทึกการตั้งค่า"' : ''}`);
   } catch (e) { if (btn) btn.disabled = false; if (!auto) toast('ดึงรายชื่อไม่สำเร็จ: ' + errMsg(e), { err: true }); }
+}
+// 2026-12-02.2: รายชื่อสมาชิก (directory) ของ RO Workspace ไม่ส่งอีเมล = ขอรายชื่อจากหน้าจัดการสมาชิกของ RO Workspace (มีอีเมลของทุกคน · ต้องมีสิทธิ์ "จัดการสมาชิก")
+// ไม่มีสิทธิ์ / ดึงไม่ได้ = ข้าม (ใช้อีเมลที่ได้ตอนเจ้าตัวเข้าสู่ระบบ RT Hub · Code.gs API 166) · ไม่ต้อง deploy Code.gs (ใช้คำสั่งจัดการสมาชิก API 126 เดิม)
+async function dirMailFill() {
+  const dir = state.lpchDir;
+  if (!dir || !dir.users.some(u => !u.email) || (store.mode !== 'local' && !serverHas(ACCT_API))) return 0;
+  let n = 0;
+  try {
+    const r = await store.acctMembers(), m = new Map();
+    for (const u of (r && Array.isArray(r.users) ? r.users : [])) { const e = str(u.email).trim().toLowerCase(); if (str(u.username) && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) m.set(str(u.username).toLowerCase(), e); }
+    for (const u of dir.users) { const e = !u.email && m.get(u.username.toLowerCase()); if (e) { u.email = e; n++; } }
+    dir.mailErr = '';
+  } catch (e) { dir.mailErr = errMsg(e); }
+  return n;
 }
 // บัญชี RO Workspace ของนักฟิสิกส์ (ตำแหน่ง MP) และแพทย์ (RO): เลือกจากรายชื่อสมาชิกที่ดึงมา · อีเมลมาจากรายชื่อ (ถ้า LPCH ส่งมา) หรือพิมพ์เอง
 const ACCT_ROLE = { staff: 'MP', doctors: 'RO', crew: '' };
@@ -27495,7 +27510,7 @@ function acctBar(list) {
   const dir = state.lpchDir, oldApi = dir && store.mode !== 'local' && !serverHas(MEMBER_EMAIL_API) && !dir.users.some(u => u.email);
   const why = store.mode === 'local' ? '' : !serverHas(ACCESS_API) ? 'ต้องใช้ Code.gs รุ่น 2026-10-18.3 ขึ้นไป' : state.user.via !== 'lpch' ? 'เข้าสู่ระบบด้วยบัญชี LPCH RO Workspace เพื่อดึงรายชื่อ' : '';
   return `<div class="mem-bar acct-bar"><span class="muted">บัญชี RO Workspace (บรรทัดใต้ชื่อ): ${dir ? `เลือกจากสมาชิก ${dir.users.length} คน · ${list === 'staff' ? 'ตำแหน่ง MP' : list === 'crew' ? 'ตำแหน่งของคนนั้น' : 'ตำแหน่ง RO'} อยู่บนสุด` : 'กดดึงรายชื่อเพื่อเลือกบัญชีของแต่ละคน'} · อีเมลมาจาก RO Workspace อัตโนมัติ (ว่าง = เติมให้ · พิมพ์เองได้)</span>`
-    + `${dir ? (n => (n ? `<span class="acct-warn" title="รายชื่อสมาชิกของ RO Workspace ไม่ได้ส่งอีเมลของคนเหล่านี้มา · Code.gs รุ่น 2026-12-01.3 ขึ้นไปเก็บอีเมลที่ RO Workspace ส่งมาตอนเจ้าตัวเข้าสู่ระบบ RT Hub แล้วเติมให้เมื่อดึงรายชื่อครั้งถัดไป">ยังไม่มีอีเมลจาก RO Workspace ${n} คน · ได้เมื่อเจ้าตัวเข้าสู่ระบบ RT Hub${serverHas(LMAIL_API) || store.mode === 'local' ? '' : ' (ต้องใช้ Code.gs รุ่น 2026-12-01.3)'} หรือพิมพ์เอง</span>` : ''))((draft[list] || []).filter(x => str(x.user) && !/@/.test(str(x.email)) && !dirMailOf(x.user)).length) : ''}`
+    + `${dir ? (n => (n ? `<span class="acct-warn" title="${esc(`ไม่พบอีเมลของคนเหล่านี้ทั้งในรายชื่อสมาชิกและหน้าจัดการสมาชิกของ RO Workspace${dir.mailErr ? ` (หน้าจัดการสมาชิก: ${dir.mailErr})` : ''} · Code.gs รุ่น 2026-12-01.3 ขึ้นไปเก็บอีเมลที่ RO Workspace ส่งมาตอนเจ้าตัวเข้าสู่ระบบ RT Hub แล้วเติมให้เมื่อดึงรายชื่อครั้งถัดไป`)}">ยังไม่มีอีเมลจาก RO Workspace ${n} คน${dir.mailErr ? ' · ดึงอีเมลจากหน้าจัดการสมาชิกไม่ได้ (ต้องมีสิทธิ์จัดการสมาชิกใน RO Workspace)' : ''} · ได้เมื่อเจ้าตัวเข้าสู่ระบบ RT Hub${serverHas(LMAIL_API) || store.mode === 'local' ? '' : ' (ต้องใช้ Code.gs รุ่น 2026-12-01.3)'} หรือพิมพ์เอง</span>` : ''))((draft[list] || []).filter(x => str(x.user) && !/@/.test(str(x.email)) && !dirMailOf(x.user)).length) : ''}`
     + `${dir ? '' : `<button type="button" class="btn ghost" data-lpchdir${why ? ' disabled' : ''}>ดึงรายชื่อจาก LPCH RO Workspace</button>`}${why && !dir ? `<span class="muted">${esc(why)}</span>` : ''}`
     + `${dir && lpchMissing(list).length ? `<button type="button" class="btn ghost" data-lpchadd="${list}">+ เพิ่ม${list === 'crew' ? 'สมาชิกตำแหน่งอื่น' : list === 'staff' ? ' MP' : 'แพทย์ (RO)'} จาก LPCH ที่ยังไม่มี (${lpchMissing(list).length} คน)</button>` : ''}`
     + `${oldApi ? '<span class="acct-warn">Code.gs รุ่นนี้ยังไม่ส่งอีเมลมากับรายชื่อ (ต้องใช้รุ่น 2026-10-27.1 ขึ้นไป) · พิมพ์อีเมลเองได้</span>' : ''}</div>`;
@@ -27819,7 +27834,7 @@ function lfSetHtml(d) {
       <div class="table-wrap set-table"><table><thead><tr><th style="text-align:left">ทีมของผู้ลา</th><th style="text-align:left">บัญชีหัวหน้างาน</th><th style="text-align:left">รักษาการแทนหัวหน้างาน</th><th style="text-align:left">ช่วงรักษาการ <small class="muted">(ไม่ใส่ = ตลอด)</small></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 function renderSettings() {
-  if (!draft) { draft = clone(state.config); draftBase = JSON.stringify(draft); }
+  if (!draft) { draft = clone(state.config); draftBase = JSON.stringify(draft); if (state.lpchDir) autoLinkAccts(); }   // 2026-12-02.2: ร่างใหม่หลังดึงรายชื่อแล้ว = เชื่อมบัญชี / เติมอีเมลให้อีกครั้ง (เดิมหายไปเมื่อร่างถูกสร้างใหม่)
   lpchDirAutoLoad();   // 24 พ.ย.: อีเมลจาก RO Workspace
   tgpKick();   // 2026-12-01.2: สถานะ Telegram ส่วนตัวของทีม
   const d = draft, el = $('#view-settings');
