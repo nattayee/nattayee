@@ -2493,6 +2493,15 @@ dialog.dlg-wide.ntf-dlg{width:min(880px,calc(100vw - 16px))}
 .tab-q.on{border-color:var(--accent);background:var(--accent-soft)}
 /* 20 พ.ย.: ตัวกรองรายละเอียดของทุกแถบ (ปุ่ม กรอง ต่อจากช่องค้นหา) */
 .flt-x{display:none !important}
+.srt-btn{flex:none;white-space:nowrap}
+.srt-btn.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+.srt-list{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 8px 10px;display:grid;align-content:start;gap:2px}
+.srt-list button{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:1px solid transparent;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.srt-list button:hover,.srt-list button:focus-visible{background:var(--hover)}
+.srt-list button.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+.srt-list button span{flex:1;min-width:0;overflow-wrap:anywhere}
+.srt-list button small{color:var(--muted);font-weight:400;white-space:nowrap}
+.srt-note{flex:none;margin:0;padding:0 14px 10px;color:var(--muted);font-size:12px}
 .flt-btn{flex:none;white-space:nowrap}
 .flt-btn.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
 .flt-btn .n{margin-left:5px;min-width:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--accent-fg);font-size:12px;display:inline-block;text-align:center}
@@ -10237,7 +10246,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-02.2';
+const PAGE_VERSION = '2026-12-02.3';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -34117,17 +34126,196 @@ function fltInit() {
   // หน้าถูกวาดใหม่ (บันทึก เปลี่ยนแถบย่อย ค้นหา รีเฟรช) = กรองซ้ำ · เปลี่ยนแถบหลัก = ปิดหน้าต่างกรอง
   let raf = 0;
   new MutationObserver(ms => {
-    if (raf || ms.every(m => m.target instanceof Element && m.target.closest('.flt-btn'))) return;
+    if (raf || ms.every(m => m.target instanceof Element && m.target.closest('.flt-btn, .srt-btn'))) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
       if (fltOpenView && fltOpenView !== state.view) fltClose();
       const v = state.view;
       if (fltActive(v).length || $(`#view-${v} .flt-x`)) fltApply(v);
+      if (srtSel[v]) srtApply(v);   // 2026-12-02.3
       if (fltOpenView) fltRender();
+      if (srtOpenView) srtRender();
     });
   }).observe($('#view-reg').parentNode, { childList: true, subtree: true });
 }
+/* ---------- 2026-12-02.3: เรียงรายการของทุกแถบหลัก / แถบย่อย ----------
+ * ปุ่ม "⇅ เรียง" ต่อจากปุ่มกรอง · เรียงตาม HN ชื่อ (ไม่สนคำนำหน้า) ห้องฉาย แพทย์ และหัวข้ออื่นที่รายการในแถบนั้นมี (คอลัมน์ของตาราง / รายละเอียดของเคส)
+ * กดหัวข้อเดิมซ้ำ = กลับทิศ · ค่าเริ่มต้น = ลำดับเดิมของระบบ · ค่าว่างอยู่ท้ายเสมอ · เรียงภายในกลุ่มเดิม (เช่น กลุ่มแพทย์ / วันที่) ไม่ย้ายข้ามกลุ่ม
+ * ทำกับรายการที่แสดงอยู่ (ย้ายลำดับบนหน้า) ไม่แตะข้อมูล · หน้าถูกวาดใหม่ = เรียงให้อีกครั้ง · จำไว้จนกว่าจะโหลดหน้าใหม่ (เหมือนตัวกรอง) */
+const srtSel = {};   // แถบ → { k: หัวข้อ, d: 1 | -1 }
+let srtOpenView = '';
+const SRT_TOP = ['HN', 'ชื่อ', 'ห้องฉาย', 'แพทย์'];
+const SRT_SKIP = /^(|#|ที่|ลำดับ|no\.?|note|หมายเหตุ|จัดการ|action|เลขที่เอกสาร)$/i;
+const srtFxg = el => {   // แถวตารางวันฉาย → เคส / นัดของแถว (เหมือนตัวกรอง)
+  let row = el;
+  while (row && row.classList.contains('lane-sub')) row = row.previousElementSibling;
+  if (!row) return null;
+  for (const x of $$('[data-edit], [data-ptags], [data-fxc], [data-mqt]', row)) { const d = x.dataset, c = state.cases.find(k => k.id === (d.edit || d.ptags || d.fxc || d.mqt)); if (c) return c; }
+  const pa = $('[data-preap]', row);
+  return (pa && state.appt.find(k => k.id === pa.dataset.preap)) || null;
+};
+// รายการ / การ์ดของตัวกรอง (FLT_RECS) → ข้อมูลผู้ป่วยของรายการนั้น (hn name room doc)
+const SRT_REC = {
+  '[data-evlk]': el => (p => (p ? p.c : null))(evFind(el.dataset.evlk)),
+  '[data-nontx], [data-ontx], [data-hold]': el => state.cases.find(c => c.id === (el.dataset.nontx || el.dataset.ontx || el.dataset.hold)),
+  '[data-edit]': el => state.cases.find(c => c.id === el.dataset.edit),
+  '.fxg-row': srtFxg,
+  '#logs [data-logedit]': el => state.logs.find(x => x.id === el.dataset.logedit),
+  '[data-cnid]': el => state.ct.find(x => x.id === el.dataset.cnid),
+  '[data-dqopen]': el => state.dq.find(x => x.id === el.dataset.dqopen),
+  '[data-nurse^="appt|"]': el => state.appt.find(a => a.id === el.dataset.nurse.slice(5)),
+  '[data-att]': el => { const [what, ref] = el.dataset.att.split('|'); return what === 'ct' ? state.appt.find(a => a.id === ref) : what === 'see' ? state.visit.find(x => x.id === ref) : state.cases.find(c => c.id === ref); },
+};
+const srtHead = l => (/^hn$/i.test(l) ? 'HN' : /^(ชื่อ|ชื่อ-สกุล|ชื่อ-นามสกุล|ชื่อ \(ย่อ\)|ชื่อผู้ป่วย|ผู้ป่วย|name|patient)$/i.test(l) ? 'ชื่อ' : /^ห้อง(ฉาย)?$/.test(l) ? 'ห้องฉาย' : l);
+// รายการที่แสดงอยู่: { el, k: { หัวข้อ: ค่า } } · แถวย่อยของเลน (lane-sub) ไปกับแถวหลัก
+function srtScan(view) {
+  const root = fltRoot(view), items = [], seen = new Set();
+  if (!root) return items;
+  for (const t of $$('table', root)) {
+    if (!fltTableOk(t)) continue;
+    const heads = fltHeads(t).map(srtHead);
+    for (const body of t.tBodies) for (const tr of body.rows) {
+      if ([...tr.cells].some(c => c.colSpan > 1) || tr.cells.length < Math.min(2, heads.length) || tr.classList.contains('lane-sub')) continue;
+      const k = {};
+      [...tr.cells].forEach((td, i) => { const l = heads[i]; if (l === undefined || SRT_SKIP.test(l) || $('input:not([type="checkbox"]), select, textarea', td)) return; k[l] = fltText(td.textContent); });
+      const hn = $('.hn', tr);
+      if (hn && !k.HN) k.HN = fltText(hn.textContent);
+      items.push({ el: tr, k });
+      seen.add(tr);
+    }
+  }
+  for (const [sel, itemOf, facets] of FLT_RECS) for (const el of $$(sel, root)) {
+    const item = itemOf(el);
+    if (!item || seen.has(item) || item.closest('table') || item.closest('[hidden]') || item.classList.contains('lane-sub')) continue;
+    const r = SRT_REC[sel] ? SRT_REC[sel](el) : null, f = facets(el) || {};
+    if (!r && !Object.keys(f).length) continue;
+    seen.add(item);
+    const hn = $('.hn', item);
+    items.push({ el: item, k: { 'HN': str(r && r.hn) || (hn ? fltText(hn.textContent) : ''), 'ชื่อ': str(r && r.name), 'ห้องฉาย': r && r.room ? roomLabel(r.room) : str(f['ห้องฉาย']), 'แพทย์': str(r && r.doc) || str(f['แพทย์']), ...Object.fromEntries(Object.entries(f).filter(([l]) => !SRT_TOP.includes(l))) } });
+  }
+  return items;
+}
+// หัวข้อที่เรียงได้: มีค่าต่างกันอย่างน้อย 2 ค่า · HN ชื่อ ห้องฉาย แพทย์ ขึ้นก่อน
+function srtKeys(items) {
+  const m = new Map();
+  for (const it of items) for (const [l, v] of Object.entries(it.k)) { if (!v) continue; if (!m.has(l)) m.set(l, new Set()); m.get(l).add(v); }
+  const ok = [...m].filter(([, s]) => s.size >= 2).map(([l]) => l);
+  return [...SRT_TOP.filter(l => ok.includes(l)), ...ok.filter(l => !SRT_TOP.includes(l))].slice(0, 16);
+}
+// วันที่แบบไทยย่อ (2 ธ.ค. · 2 ธ.ค. 69 · 2 ธ.ค. 2569) = เรียงตามวันจริง (ไม่มีปี = ปีเดียวกัน)
+const SRT_TH_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+const srtDate = v => {
+  const m = /^(\d{1,2}) ?(ม\.ค\.|ก\.พ\.|มี\.ค\.|เม\.ย\.|พ\.ค\.|มิ\.ย\.|ก\.ค\.|ส\.ค\.|ก\.ย\.|ต\.ค\.|พ\.ย\.|ธ\.ค\.)(?: ?(\d{2,4}))?/.exec(v);
+  if (!m) return '';
+  let y = m[3] ? +m[3] : 0;
+  if (y && y < 100) y += 2500;
+  if (y > 2400) y -= 543;
+  return `${String(y).padStart(4, '0')}-${String(SRT_TH_M.indexOf(m[2]) + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}${v.slice(m[0].length)}`;
+};
+const srtVal = (l, v) => { const t = str(v).trim(); return l === 'ชื่อ' ? nmKey(t) : srtDate(t) || t; };
+// เรียงในแต่ละกล่อง (พ่อเดียวกัน) · ช่วงที่คั่นด้วยองค์ประกอบอื่น (หัวกลุ่ม) เรียงแยกกัน · ย้ายเฉพาะเมื่อลำดับต่างจากเดิม (ไม่วนกับตัวเฝ้าหน้า)
+function srtApply(view) {
+  const sel = srtSel[view];
+  if (!sel) return 0;
+  const items = srtScan(view), byEl = new Map(items.map(it => [it.el, it])), parents = new Set(items.map(it => it.el.parentElement).filter(Boolean));
+  let moved = 0;
+  for (const par of parents) {
+    const segs = [];
+    let seg = [], unit = null;
+    for (const ch of [...par.children]) {
+      const it = byEl.get(ch);
+      if (it) { unit = { it, els: [ch] }; seg.push(unit); }
+      else if (unit && ch.classList.contains('lane-sub')) unit.els.push(ch);
+      else { if (seg.length) segs.push({ units: seg, end: ch }); seg = []; unit = null; }
+    }
+    if (seg.length) segs.push({ units: seg, end: null });
+    for (const { units, end } of segs) {
+      if (units.length < 2) continue;
+      const val = u => srtVal(sel.k, u.it.k[sel.k]);
+      const sorted = units.map((u, i) => [u, i]).sort((a, b) => { const x = val(a[0]), y = val(b[0]); if (!x !== !y) return x ? -1 : 1; return (x && y ? sel.d * x.localeCompare(y, 'th', { numeric: true }) : 0) || a[1] - b[1]; }).map(r => r[0]);
+      if (sorted.every((u, i) => u === units[i])) continue;
+      for (const u of sorted) for (const el of u.els) par.insertBefore(el, end);
+      moved++;
+    }
+  }
+  return moved;
+}
+function srtBtnSync(view) {
+  const sel = srtSel[view];
+  for (const b of $$(`#view-${view} .srt-btn`)) {
+    const t = sel ? `⇅ ${sel.k} ${sel.d > 0 ? '↑' : '↓'}` : '⇅ เรียง';
+    b.classList.toggle('on', !!sel);
+    if (b.textContent !== t) b.textContent = t;
+    b.title = sel ? `เรียงตาม ${sel.k} (${sel.d > 0 ? 'น้อย → มาก / ก → ฮ' : 'มาก → น้อย / ฮ → ก'}) · กดเพื่อเปลี่ยน / กลับเป็นค่าเริ่มต้น` : 'เรียงรายการที่แสดงอยู่ เช่น ตาม HN ชื่อ ห้องฉาย';
+  }
+}
+function srtRender() {
+  const view = srtOpenView, pop = $('#srt-pop');
+  if (!view) return;
+  const items = srtScan(view), keys = srtKeys(items), sel = srtSel[view];
+  $('#srt-count').textContent = `${items.length} รายการ`;
+  $('#srt-list').innerHTML = `<button type="button" data-srtk=""${sel ? '' : ' class="on"'}><span>ค่าเริ่มต้น (ลำดับของระบบ)</span></button>`
+    + (keys.length ? keys.map(l => { const on = sel && sel.k === l; return `<button type="button" data-srtk="${esc(l)}"${on ? ' class="on" aria-pressed="true"' : ''}><span>${esc(l)}</span><small>${on ? (sel.d > 0 ? '↑ น้อย → มาก · กดอีกครั้ง = ↓' : '↓ มาก → น้อย · กดอีกครั้ง = ↑') : '↑'}</small></button>`; }).join('')
+      : `<p class="empty-state">${items.length ? 'รายการที่แสดงอยู่ไม่มีหัวข้อที่เรียงได้' : 'แถบนี้ยังไม่มีรายการให้เรียง'}</p>`);
+  srtBtnSync(view);
+}
+function srtOpen(btn) {
+  const view = fltView(btn), pop = $('#srt-pop');
+  if (!view) return;
+  if (!pop.hidden && srtOpenView === view) return srtClose();
+  fltClose();
+  srtOpenView = view;
+  pop.hidden = false;
+  srtRender();
+  const r = btn.getBoundingClientRect(), w = Math.min(320, innerWidth - 16);
+  pop.style.width = w + 'px';
+  pop.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+  pop.style.top = Math.min(r.bottom + 6, innerHeight - 120) + 'px';
+  pop.style.maxHeight = Math.max(160, innerHeight - Math.min(r.bottom + 6, innerHeight - 120) - 12) + 'px';
+  btn.setAttribute('aria-expanded', 'true');
+}
+function srtClose() { const pop = $('#srt-pop'); if (!pop || pop.hidden) return; pop.hidden = true; srtOpenView = ''; for (const b of $$('.srt-btn[aria-expanded="true"]')) b.setAttribute('aria-expanded', 'false'); }
+function srtPick(k) {
+  const view = srtOpenView;
+  if (!view) return;
+  const cur = srtSel[view];
+  if (!k) { if (!cur) return; delete srtSel[view]; render(); }   // ค่าเริ่มต้น = วาดแถบใหม่ตามลำดับของระบบ
+  else { srtSel[view] = { k, d: cur && cur.k === k ? -cur.d : 1 }; srtApply(view); }
+  srtRender();
+}
+function srtInit() {
+  const pop = document.createElement('div');
+  pop.className = 'flt-pop';
+  pop.id = 'srt-pop';
+  pop.hidden = true;
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', 'เรียงลำดับรายการ');
+  pop.innerHTML = '<div class="flt-head"><b>เรียงลำดับ</b><span class="muted" id="srt-count"></span><span class="spacer"></span><button type="button" class="icon-btn" data-srtclose aria-label="ปิด">×</button></div><div class="srt-list" id="srt-list"></div><p class="srt-note">เรียงรายการที่แสดงอยู่ภายในกลุ่มเดิม (เช่น กลุ่มแพทย์) · ค่าว่างอยู่ท้าย · ไม่เปลี่ยนข้อมูล</p>';
+  document.body.appendChild(pop);
+  for (const f of $$('.flt-btn')) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn ghost sm srt-btn';
+    b.setAttribute('aria-haspopup', 'dialog');
+    b.setAttribute('aria-expanded', 'false');
+    f.insertAdjacentElement('afterend', b);
+    srtBtnSync(fltView(b));
+  }
+  document.addEventListener('click', e => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t) return;
+    const b = t.closest('.srt-btn');
+    if (b) return srtOpen(b);
+    if (pop.hidden) return;
+    if (!t.closest('#srt-pop')) return srtClose();
+    if (t.closest('[data-srtclose]')) return srtClose();
+    const k = t.closest('[data-srtk]');
+    if (k) srtPick(k.dataset.srtk);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); srtClose(); } });
+}
 fltInit();
+srtInit();
 
 /* ---------- เริ่มต้น ---------- */
 // โหมดตัวอย่าง: สลับมุมมองแอดมิน / MP / ตำแหน่งอื่น (ดูอย่างเดียว) ได้ที่หน้าตั้งค่า
