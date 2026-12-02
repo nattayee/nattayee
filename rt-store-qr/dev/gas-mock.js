@@ -1,0 +1,249 @@
+/*
+ * จำลอง Google Apps Script (SpreadsheetApp, CacheService, ฯลฯ) แบบเก็บในหน่วยความจำ
+ * ใช้ทดสอบ Code.gs ใน Node และทำหน้าเดโมในเบราว์เซอร์ (google.script.run)
+ */
+(function (root) {
+  'use strict';
+
+  function isBlank(v) { return v === '' || v === null || v === undefined; }
+
+  function colNum(letters) {
+    var n = 0;
+    for (var i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64);
+    return n;
+  }
+
+  function Sheet(name) { this.name = name; this.data = []; this.formats = {}; }
+  Sheet.prototype.getName = function () { return this.name; };
+  Sheet.prototype.getLastRow = function () {
+    for (var i = this.data.length - 1; i >= 0; i--) {
+      var r = this.data[i];
+      if (r && r.some(function (v) { return !isBlank(v); })) return i + 1;
+    }
+    return 0;
+  };
+  Sheet.prototype.getLastColumn = function () {
+    var m = 0;
+    this.data.forEach(function (r) {
+      if (!r) return;
+      for (var i = r.length - 1; i >= 0; i--) if (!isBlank(r[i])) { m = Math.max(m, i + 1); break; }
+    });
+    return m;
+  };
+  Sheet.prototype.getRange = function (a, b, c, d) {
+    if (typeof a === 'string') {
+      var m = /^([A-Z]+)(\d+)?(?::([A-Z]+)(\d+)?)?$/.exec(a);
+      if (!m) throw new Error('mock: unsupported A1 ' + a);
+      var r1 = Number(m[2] || 1), c1 = colNum(m[1]);
+      var c2 = m[3] ? colNum(m[3]) : c1;
+      var r2 = m[4] ? Number(m[4]) : (m[3] ? Math.max(this.getLastRow(), r1) : r1);
+      return new Range(this, r1, c1, r2 - r1 + 1, c2 - c1 + 1);
+    }
+    return new Range(this, a, b, c || 1, d || 1);
+  };
+  Sheet.prototype.deleteRow = function (r) { this.data.splice(r - 1, 1); };
+  Sheet.prototype.setFrozenRows = function () {};
+  Sheet.prototype.setFrozenColumns = function () {};
+  Sheet.prototype.clear = function () { this.data = []; };
+  Sheet.prototype.cell = function (r, c) { var row = this.data[r - 1]; return row && !isBlank(row[c - 1]) ? row[c - 1] : ''; };
+  Sheet.prototype.put = function (r, c, v) {
+    while (this.data.length < r) this.data.push([]);
+    var row = this.data[r - 1];
+    while (row.length < c) row.push('');
+    row[c - 1] = v;
+  };
+
+  function Range(sh, r, c, nr, nc) { this.sh = sh; this.r = r; this.c = c; this.nr = nr; this.nc = nc; }
+  Range.prototype.getValues = function () {
+    var out = [];
+    for (var i = 0; i < this.nr; i++) {
+      var row = [];
+      for (var j = 0; j < this.nc; j++) row.push(this.sh.cell(this.r + i, this.c + j));
+      out.push(row);
+    }
+    return out;
+  };
+  Range.prototype.getValue = function () { return this.sh.cell(this.r, this.c); };
+  Range.prototype.setValues = function (v) {
+    if (v.length !== this.nr || v.some(function (row) { return row.length !== this.nc; }, this)) {
+      throw new Error('mock: setValues size mismatch ' + v.length + 'x' + (v[0] || []).length + ' vs ' + this.nr + 'x' + this.nc);
+    }
+    for (var i = 0; i < this.nr; i++) for (var j = 0; j < this.nc; j++) this.sh.put(this.r + i, this.c + j, v[i][j]);
+    return this;
+  };
+  Range.prototype.setFormulas = Range.prototype.setValues;
+  Range.prototype.setNumberFormat = function () { return this; };
+  Range.prototype.merge = function () { return this; };
+
+  function Spreadsheet() { this.sheets = []; }
+  Spreadsheet.prototype.getId = function () { return 'mock-spreadsheet'; };
+  Spreadsheet.prototype.getSheetByName = function (n) { return this.sheets.filter(function (s) { return s.name === n; })[0] || null; };
+  Spreadsheet.prototype.insertSheet = function (n) { var s = new Sheet(n); this.sheets.push(s); return s; };
+
+  var ss = new Spreadsheet();
+  var cache = {};
+  var props = {};
+  var sentMail = [];
+  var clock = { offset: 0 };
+  var webUrl = { url: 'https://script.google.com/macros/s/DEMO/exec' };
+
+  var G = {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: function () { return ss; },
+      openById: function () { return ss; },
+      getUi: function () {
+        var menu = { addItem: function () { return menu; }, addSeparator: function () { return menu; }, addToUi: function () {} };
+        return { createMenu: function () { return menu; }, alert: function () {}, showModalDialog: function () {} };
+      }
+    },
+    LockService: { getScriptLock: function () { return { waitLock: function () {}, releaseLock: function () {} }; } },
+    CacheService: {
+      getScriptCache: function () {
+        return {
+          get: function (k) { var e = cache[k]; return e && e.exp > Date.now() + clock.offset ? e.v : null; },
+          put: function (k, v, ttl) { cache[k] = { v: String(v), exp: Date.now() + clock.offset + (ttl || 600) * 1000 }; },
+          remove: function (k) { delete cache[k]; }
+        };
+      }
+    },
+    PropertiesService: {
+      getScriptProperties: function () {
+        return { getProperty: function (k) { return props[k] || null; }, setProperty: function (k, v) { props[k] = String(v); } };
+      }
+    },
+    Utilities: {
+      getUuid: function () {
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+          var r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16);
+        });
+      }
+    },
+    MailApp: { sendEmail: function (to, subject, body) { sentMail.push({ to: to, subject: subject, body: body }); } },
+    ScriptApp: { getService: function () { return { getUrl: function () { return webUrl.url; } }; } },
+    HtmlService: {}
+  };
+
+  /** ใส่ข้อมูลตัวอย่าง: data = { items:[{code,name,cat,unit,loc,min}], log:[[...10 cols]], staff:[], rooms:[], settings:[[k,v]] } */
+  function seed(data, codeApi) {
+    ss.sheets = [];
+    var items = ss.insertSheet('วัสดุ');
+    items.getRange(1, 1, 1, 9).setValues([['รหัส', 'ชื่อวัสดุ', 'หมวด', 'หน่วย', 'ที่เก็บ', 'จุดสั่งซื้อ', 'คงเหลือ', 'สถานะ', 'หมายเหตุ']]);
+    if (data.items.length) {
+      items.getRange(2, 1, data.items.length, 6).setValues(data.items.map(function (it) {
+        return [it.code, it.name, it.cat, it.unit, it.loc || '', it.min === null || it.min === undefined ? '' : it.min];
+      }));
+    }
+    var log = ss.insertSheet('บันทึก');
+    log.getRange(1, 1, 1, 10).setValues([['วันเวลา', 'เลขที่', 'ประเภท', 'รหัส', 'ชื่อวัสดุ', 'จำนวน', 'หน่วย', 'ห้อง', 'ผู้เบิก/ผู้บันทึก', 'หมายเหตุ']]);
+    if (data.log.length) {
+      log.getRange(2, 1, data.log.length, 10).setValues(data.log.map(function (r) {
+        var x = r.slice();
+        if (typeof x[0] === 'string') x[0] = new Date(x[0].replace(' ', 'T'));
+        return x;
+      }));
+    }
+    var st = ss.insertSheet('ตั้งค่า');
+    var n = Math.max(data.staff.length, data.rooms.length, (data.settings || []).length) + 1;
+    for (var i = 0; i < n; i++) {
+      if (i === 0) { st.getRange(1, 1, 1, 6).setValues([['ผู้เบิก', '', 'ห้อง', '', 'หัวข้อ', 'ค่า']]); continue; }
+      if (data.staff[i - 1]) st.put(i + 1, 1, data.staff[i - 1]);
+      if (data.rooms[i - 1]) st.put(i + 1, 3, data.rooms[i - 1]);
+      var kv = (data.settings || [])[i - 1];
+      if (kv) { st.put(i + 1, 5, kv[0]); st.put(i + 1, 6, kv[1]); }
+    }
+    if (codeApi && codeApi.itemFormulaRows_) {
+      items.getRange(2, 7, 250, 2).setFormulas(codeApi.itemFormulaRows_(250));
+    }
+  }
+
+  function hasDate(v) {
+    if (v instanceof Date) return true;
+    if (v && typeof v === 'object') return Object.keys(v).some(function (k) { return hasDate(v[k]); });
+    return false;
+  }
+
+  /** google.script.run / google.script.url สำหรับหน้าเดโม (เรียกฟังก์ชันใน Code.gs ที่โหลดไว้เป็น global) */
+  function installClient(win, opts) {
+    opts = opts || {};
+    var delay = opts.delay === undefined ? 350 : opts.delay;
+    function runner(ok, fail) {
+      var target = {};
+      return new Proxy(target, {
+        get: function (_, name) {
+          if (name === 'withSuccessHandler') return function (f) { return runner(f, fail); };
+          if (name === 'withFailureHandler') return function (f) { return runner(ok, f); };
+          return function () {
+            var args = JSON.parse(JSON.stringify(Array.prototype.slice.call(arguments)));
+            setTimeout(function () {
+              try {
+                var fn = win[name];
+                if (typeof fn !== 'function') throw new Error('mock: no server function ' + String(name));
+                var res = fn.apply(null, args);
+                if (hasDate(res)) throw new Error('mock: server function ' + String(name) + ' returned a Date (Apps Script would return null)');
+                res = res === undefined ? null : JSON.parse(JSON.stringify(res));
+                if (opts.persistKey) save(opts.persistKey);
+                if (ok) ok(res);
+              } catch (e) {
+                if (fail) fail({ message: e.message || String(e) }); else console.error(e);
+              }
+            }, delay);
+          };
+        }
+      });
+    }
+    win.google = {
+      script: {
+        run: runner(null, null),
+        url: {
+          getLocation: function (cb) {
+            var q = {};
+            (opts.query || win.location.search || '').replace(/^\?/, '').split('&').forEach(function (kv) {
+              if (!kv) return;
+              var p = kv.split('=');
+              q[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || '');
+            });
+            setTimeout(function () { cb({ parameter: q, hash: '' }); }, 0);
+          }
+        }
+      }
+    };
+  }
+
+  /* เก็บสถานะเดโมไว้ใน sessionStorage เพื่อให้รีโหลดหน้า (สแกนชิ้นถัดไป) แล้วข้อมูลไม่หาย */
+  function save(key) {
+    try {
+      var dump = {
+        sheets: ss.sheets.map(function (s) {
+          return { name: s.name, data: s.data.map(function (r) { return (r || []).map(function (v) { return v instanceof Date ? { $d: v.toISOString() } : v; }); }) };
+        }),
+        cache: cache, props: props
+      };
+      sessionStorage.setItem(key, JSON.stringify(dump));
+    } catch (e) {}
+  }
+  function restore(key) {
+    try {
+      var raw = sessionStorage.getItem(key);
+      if (!raw) return false;
+      var dump = JSON.parse(raw);
+      ss.sheets = dump.sheets.map(function (x) {
+        var s = new Sheet(x.name);
+        s.data = x.data.map(function (r) { return r.map(function (v) { return v && v.$d ? new Date(v.$d) : v; }); });
+        return s;
+      });
+      Object.keys(dump.cache || {}).forEach(function (k) { cache[k] = dump.cache[k]; });
+      Object.keys(dump.props || {}).forEach(function (k) { props[k] = dump.props[k]; });
+      return true;
+    } catch (e) { return false; }
+  }
+
+  var api = {
+    globals: G, seed: seed, ss: ss, sentMail: sentMail, clock: clock, webUrl: webUrl,
+    installClient: installClient, Sheet: Sheet, save: save, restore: restore
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else {
+    Object.keys(G).forEach(function (k) { root[k] = G[k]; });
+    root.GasMock = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
