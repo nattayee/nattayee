@@ -691,6 +691,24 @@ dialog.txo-dlg{width:min(1180px,calc(100vw - 16px))}
 .txo-ev-h{font-size:14px}
 .txo-ev-p{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
 .txo-ev-l{font-size:13px}
+.hdq{display:flex;flex-direction:column;gap:6px;width:100%}
+.hdq-sel{display:flex;flex-direction:column;gap:4px}
+.hdq-it{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.hdq-it b{font-size:13.5px;white-space:nowrap}
+.hdq-it span{flex:1;min-width:0;font-size:13px}
+.hdq-find{position:relative}
+.hdq-find input{width:100%}
+.hdq-res{display:flex;flex-direction:column;gap:2px;margin-top:4px;max-height:260px;overflow:auto}
+.hdq-res:empty{display:none}
+.hdq-res button{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:baseline;text-align:left;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:inherit;font:inherit;cursor:pointer}
+.hdq-res button:hover,.hdq-res button:focus-visible{border-color:var(--accent);background:var(--accent-soft)}
+.hdq-res button[disabled]{opacity:.5;cursor:default}
+.hdq-res button small{grid-column:2;color:var(--muted);font-size:11.5px}
+.hdq-old{margin-top:4px}
+@media (max-width:600px){.hdq-res button{grid-template-columns:1fr}.hdq-res button small{grid-column:1}.hdq-it{flex-wrap:wrap}.hdq-it span{order:3;flex-basis:100%}.hdq-it button{margin-left:auto}}
+.hdq-old summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+.hp-eq{font-size:9pt;line-height:1.35}
+.hp-eqi b{font-family:var(--mono)}
 .txo-tp{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
 .txo-tp-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 8px}
 .txo-tp-h h4{margin:0;font-size:15.5px}
@@ -10042,6 +10060,7 @@ function mergeConfig(c) {
   }
   out.reg.archiveDriveMonths = rg.archiveDriveMonths != null && ARCH_DRIVE.some(([m]) => m === +rg.archiveDriveMonths) ? +rg.archiveDriveMonths : d.reg.archiveDriveMonths;
   for (const [k] of REG_LISTS) out.reg[k] = Array.isArray(rg[k]) ? [...new Set(rg[k].map(x => str(x).replace(/,/g, ' ').trim()).filter(Boolean))] : d.reg[k].slice();   // ค่าเริ่มต้นของรุ่น 2026-10-29.3 (SRS/SRT ช่องเดียว) → กลับเป็นแยก SRS, SRT
+  out.hdrCat = (Array.isArray(c.hdrCat) ? c.hdrCat : []).map(x => ({ pn: str(x && x.pn).toUpperCase().replace(/\s+/g, '').slice(0, 40), item: str(x && x.item).replace(/\s+/g, ' ').trim().slice(0, 120) })).filter(x => /^[A-Z0-9][A-Z0-9.-]{2,39}$/.test(x.pn)).slice(0, 300);   // 2026-12-01.6: HDR Order อุปกรณ์ที่แอดมินเพิ่ม
   const bq = c.bq && typeof c.bq === 'object' ? c.bq : {};
   out.bq = { max: Math.min(50, Math.max(1, Math.floor(+bq.max) || d.bq.max)), techs: Array.isArray(bq.techs) ? [...new Set(bq.techs.map(x => str(x).replace(/,/g, ' ').trim()).filter(Boolean))] : d.bq.techs.slice(),
     signRoles: Array.isArray(bq.signRoles) ? [...new Set(bq.signRoles.map(str).filter(Boolean))] : d.bq.signRoles.slice(), signUsers: Array.isArray(bq.signUsers) ? [...new Set(bq.signUsers.map(x => str(x).toLowerCase()).filter(Boolean))] : [],
@@ -10216,7 +10235,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-01.5';
+const PAGE_VERSION = '2026-12-01.6';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -13695,6 +13714,440 @@ function hdroPrefill(a) {
   if (x.c) { const sc = caseSchedule(x.c, holidayMap()); if (sc && sc.last) f.extDate = sc.last; }
   return f;
 }
+// 2026-12-01.6: อุปกรณ์ใน HDR Order = รายการจาก catalog "HDR Applicators & Accessories" (Eckert & Ziegler BEBIG) · ค้นหาด้วย Part number หรือชื่อ · ใบสั่งเก็บ Part number (f.eq ไม่เกิน 12)
+// รายการตั้งต้น = ตาราง Set Content / Required / Optional ทุกชุดใน catalog Rev. 10 (หมวด A–F) + รหัสชุด SET จากสารบัญ · [Part number, Item, ชุดที่อยู่ (SET… = ในชุด · :R = Required · :O = Optional)]
+// แอดมินเพิ่ม / แก้ชื่อได้ที่ ตั้งค่า → นัดคิวใส่แร่ · HDR Order อุปกรณ์ (config.hdrCat)
+const HDRQ_SETS = {'SET0101': 'CT/MR Vaginal/Rectal Cylinder Applicator Set', 'SET0025': 'Vaginal/Rectal Cylinder Applicator Set Variable Shielding', 'SET0125': 'CT/MR Vaginal Cylinder Applicator Set', 'SET0108': 'CT/MR Portio Applicator Set', 'SETM1406': 'CT/MR Segmented Vaginal Applicator Set', 'SETM1410': 'CT/MR Miami Applicator Set', 'SET0117': 'CT/MR Adjustable Cervix Applicator Set', 'SET0109': 'CT/MR Fletcher Applicator Set', 'SETM1409': 'CT/MR Fletcher (FSD) Applicator Set', 'SETM1408': 'CT/MR Henschke Applicator Set', 'SET0140': 'CT/MR Ring Applicator Set (30°)', 'SET0141': 'CT/MR Ring Applicator Set (45°)', 'SET0142': 'CT/MR Ring Applicator Set (60°)', 'SETM1401': 'CT/MR Split-Ring Applicator Combo Set', 'SETM1401-30': 'CT/MR Split-Ring Applicator 30° Set', 'SETM1401-45': 'CT/MR Split-Ring Applicator 45° Set', 'SETM1401-60': 'CT/MR Split-Ring Applicator 60° Set', 'SETM0922': 'CT/MR Ring & Tandem Applicator Combo 32 mm Set', 'SETM1402': 'CT/MR Ring & Tandem Applicator Combo 26 mm Set', 'SET0121': 'CT/MR Endometrium Applicator Set (D = 5 mm)', 'SET0122': 'CT/MR Endometrium Applicator Set (D = 3.5 mm)', 'SETM1405': 'CT/MR 2/3 Channel Endometrial Applicator Combo Set', 'SETM1405-3': 'CT/MR 2/3 Channel Endometrial Applicator 3 cm Spread Set', 'SETM1405-5': 'CT/MR 2/3 Channel Endometrial Applicator 5 cm Spread Set', 'SET1101': 'CT/MR Intrauterine Tubes (D = 5 mm, titanium)', 'SET1102': 'CT/MR Intrauterine Tubes, thin (D = 3.5 mm, titanium)', 'SETM1506-EZ-17': 'CT/MR M.A.C. Interstitial GYN Template Set (needles 17G)', 'SETM1506-EZ-1.65': 'CT/MR M.A.C. Interstitial GYN Template Set (needles 1.65 mm)', 'SETM1507-EZ-17': 'CT/MR M.A.C. Interstitial GYN Template Set (needles 17G)', 'SETM1507-EZ-1.65': 'CT/MR M.A.C. Interstitial GYN Template Set (needles 1.65 mm)', 'SETM1204-02-EZ-17': 'CT/MR Contour Prostate Template Set (Small Matrix), for CIVCO Steppers, BK labeling scheme', 'SETM1204-02-EZ-1.65': 'CT/MR Contour Prostate Template Set (Small Matrix), for CIVCO Steppers, BK labeling scheme', 'SETM1204-04-EZ-17': 'CT/MR Contour Prostate Template Set (Small Matrix), for CIVCO Steppers, Siemens labeling scheme', 'SETM1204-04-EZ-1.65': 'CT/MR Contour Prostate Template Set (Small Matrix), for CIVCO Steppers, Siemens labeling scheme', 'SETM1206-02-EZ-17': 'CT/MR Contour Prostate Template Set (Large Matrix), for CIVCO Steppers, BK labeling scheme', 'SETM1206-02-EZ-1.65': 'CT/MR Contour Prostate Template Set (Large Matrix), for CIVCO Steppers, BK labeling scheme', 'SETM1206-04-EZ-17': 'CT/MR Contour Prostate Template Set (Large Matrix), for CIVCO Steppers, Siemens labeling scheme', 'SETM1206-04-EZ-1.65': 'CT/MR Contour Prostate Template Set (Large Matrix), for CIVCO Steppers, Siemens labeling scheme', 'SET0070': 'Prostate Set with Plastic Needles', 'SET0071': 'Prostate Set with Steel Needles', 'SET0080': 'Breast Bridge', 'SET0081': 'Breast Bridge with Fixation Buttons', 'SET0119': 'Esophagus Applicator Set', 'SET0020': 'Bronchus Intraluminal Set', 'SET0006': 'Tongue and Mouth Applicator Set', 'SET0147': 'Nasopharynx Applicator Set', 'SET0012': 'Plastic Needle Set', 'SET0152': 'Interstitial CT/MR Ring Applicator Set (60°)', 'SET0052': 'Disposable Steel Needle Set', 'SET0003': 'Interstitial Needle Set', 'SET0051': 'Flexible Catheters Single Leader', 'SET1503': 'Valencia Applicator Set', 'SET0030': 'Set of X-Ray Markers, L = 325 mm, Code = 01-02', 'SET0032': 'X-Ray Markers', 'SET0033': 'Set of X-Ray Markers with Ruler, L = 1230 mm', 'SET0034': 'Set of X-Ray Markers, L = 325 mm, Code = 01-20'};
+const HDRQ_BASE = [
+  ['LCZ07-01', 'CT/MR Vaginal Cylinder with variable length, D = 20 mm, L = 120 mm', 'SET0101'],
+  ['LCZ07-02', 'CT/MR Vaginal Cylinder with variable length, D = 25 mm, L = 125 mm', 'SET0101'],
+  ['LCZ07-03', 'CT/MR Vaginal Cylinder with variable length, D = 30 mm, L = 130 mm', 'SET0101'],
+  ['LAZ09-01', 'Screwdriver 1.5 mm', 'SET0101 SET0109'],
+  ['LAA1400-GYN', 'Universal Applicator incl. plug, D = 3 mm, L = 1400 mm', 'SET0101:R SET0025:R SET0125:R SET0108:R SET0117:R SET0122:R SET1102:R'],
+  ['SET1101', 'CT/MR Intrauterine Tubes (D = 5 mm, titanium)', 'SET0101:R SET0108:R SET0117:R'],
+  ['LLZ05-01', 'Sterilization Box, 381 x 254 x 38 mm', 'SET0101:O SET0025:O SET0125:O SET0109:O SET0142:O SET0122:O SETM1206-04-EZ-1.65:O SET0070:O SET0071:O SET0080:O SET0081:O'],
+  ['LCZ07-06', 'CT/MR Vaginal Cylinder with variable length, D = 12.5 mm, L = 120 mm', 'SET0101:O'],
+  ['LCZ07-07', 'CT/MR Vaginal Cylinder with variable length, D = 15 mm, L = 120 mm', 'SET0101:O'],
+  ['LCZ07-04', 'CT/MR Vaginal Cylinder with variable length, D = 35 mm, L = 135 mm', 'SET0101:O'],
+  ['LCZ07-05', 'CT/MR Vaginal Cylinder with variable length, D = 40 mm, L = 140 mm', 'SET0101:O'],
+  ['LCZ50-01', 'CT/MR Rectal Retractor', 'SET0101:O SET0109:O SET0142:O'],
+  ['LCZ51-01', 'CT/MR Perineal Bar', 'SET0101:O SET0109:O SET0142:O'],
+  ['LA320-64', 'Vaginal Cylinder, closed, D = 22 mm, L = 130 mm', 'SET0025 SET0125'],
+  ['LA320-74', 'Vaginal Cylinder, closed, D = 25 mm, L = 130 mm', 'SET0025 SET0125'],
+  ['LA320-84', 'Vaginal Cylinder, closed, D = 30 mm, L = 130 mm', 'SET0025 SET0125'],
+  ['LA320-89', 'Vaginal Cylinder, closed, D = 35 mm, L = 130 mm', 'SET0025 SET0125'],
+  ['LA320-90', 'Shielding Segment 90°', 'SET0025'],
+  ['LA320-180', 'Shielding Segment 180°', 'SET0025'],
+  ['LA313-25', 'Receptor for Shielding Segments', 'SET0025'],
+  ['LAR01-01', 'Intrauterine Tube, straight', 'SET0025'],
+  ['LAZ17-02', 'Sealing Caps for LARXX and LCRXX, (10 pcs)', 'SET0025 SET0125 SET0121 SET1101'],
+  ['LC313-21', 'Fixation Tube, D = 5 mm', 'SET0125 SET0108 SET0117'],
+  ['LC313-22', 'Adapter for Vaginal Cylinder', 'SET0125'],
+  ['LCR01-01', 'CT/MR Intrauterine Tube, straight', 'SET0125 SET1101'],
+  ['LCZ04-05', 'CT/MR Applicator for Portio Treatment, D = 25 mm, L =1 00 mm', 'SET0108'],
+  ['LCZ04-15', 'CT/MR Applicator for Portio Treatment, D = 30 mm, L = 100 mm', 'SET0108'],
+  ['LAA1400-RU', 'Universal Applicator incl. plug, D = 3 mm, L = 1400 mm (sterile)', 'SET0108:R'],
+  ['SET1102', 'CT/MR Intrauterine Tubes, thin (D = 3.5 mm, titanium)', 'SET0108:R SET0109:R'],
+  ['LCZ07-02-00', 'CT/MR Closed Cap, D = 25 mm', 'SET0108:O'],
+  ['LCZ07-03-00', 'CT/MR Closed Cap, D = 30 mm', 'SET0108:O'],
+  ['LCZ07-02-01', 'CT/MR Open Cap, D = 25 mm', 'SET0108:O'],
+  ['LCZ07-03-01', 'CT/MR Open Cap, D = 30 mm', 'SET0108:O'],
+  ['LCZ1406-ST-8', 'CT/MR Segmented Vaginal Applicator Intrauterine Tube, straight, L = 8 cm', 'SETM1406'],
+  ['LCZ1406-STUMP', 'CT/MR Stump Tube, straight', 'SETM1406'],
+  ['LCZ1406-15-4', 'CT/MR Segmented Vaginal Applicator Intrauterine Tube, curved, 15°, L = 4 cm', 'SETM1406'],
+  ['LCZ1406-30-6', 'CT/MR Segmented Vaginal Applicator Intrauterine Tube, curved, 30°, L = 6 cm', 'SETM1406'],
+  ['LCZ1406-45-8', 'CT/MR Segmented Vaginal Applicator Intrauterine Tube, curved, 45°, L = 8 cm', 'SETM1406'],
+  ['LCZ1004-23', 'Spacers, L = 1 cm, 2 cm & 3 cm', 'SETM1406'],
+  ['LCZ0804-02-2.0', 'Distal Dome Segment, D = 2.0 cm', 'SETM1406'],
+  ['LCZ0804-06-2.0', 'Proximal Segment, D = 2.0 cm', 'SETM1406'],
+  ['LCZ0804-05-2.0', 'Middle Cylinder Segments, D = 2.0 cm, (2 pcs)', 'SETM1406'],
+  ['LCZ0804-02-2.5', 'Distal Dome Segment, D = 2.5 cm', 'SETM1406'],
+  ['LCZ0804-06-2.5', 'Proximal Segment, D = 2.5 cm', 'SETM1406'],
+  ['LCZ0804-05-2.5', 'Middle Cylinder Segments, D = 2.5 cm, (2 pcs)', 'SETM1406'],
+  ['LCZ0804-02-3.0', 'Distal Dome Segment, D = 3.0 cm', 'SETM1406'],
+  ['LCZ0804-06-3.0', 'Proximal Segment, D = 3.0 cm', 'SETM1406'],
+  ['LCZ0804-05-3.0', 'Middle Cylinder Segments, D = 3.0 cm, (2 pcs)', 'SETM1406'],
+  ['LCZ0804-02-3.5', 'Distal Dome Segment, D = 3.5 cm', 'SETM1406'],
+  ['LCZ0804-06-3.5', 'Proximal Segment, D = 3.5 cm', 'SETM1406'],
+  ['LCZ0804-05-3.5', 'Middle Cylinder Segments, D = 3.5 cm, (2 pcs)', 'SETM1406'],
+  ['LCZ1004-21', 'Collet Sleeve', 'SETM1406'],
+  ['LCZ1004-22', 'Collet Lock Knob', 'SETM1406'],
+  ['LCZ0804-20', 'Perineal Retainer', 'SETM1406'],
+  ['LAZ17-03', 'Sealing Caps, (10 pcs)', 'SETM1406 SETM1410 SET0109 SETM1409 SETM1408 SET0140 SET0141 SET0142 SETM1401 SETM1401-30 SETM1401-45 SETM1401-60 SETM0922 SET0122 SETM1405 SETM1405-3 SETM1405-5 SET1102 SETM1506-EZ-17 SETM1506-EZ-1.65 SET0070 SET0012'],
+  ['LCZ96-1522A', 'Sterilization Box, 381 x 254 x 38 mm', 'SETM1406 SETM1409 SETM1408 SETM1405 SETM1405-3 SETM1405-5 SETM1506-EZ-17 SETM1506-EZ-1.65 SETM1507-EZ-17 SETM1507-EZ-1.65'],
+  ['LAF1000', 'Transfer Tube, D = 3 mm, L = 1000 mm', 'SETM1406:R SETM1410:R SET0142:R SET0122:R SET1102:R SETM1507-EZ-1.65:R SETM1206-04-EZ-1.65:R SET0071:R'],
+  ['LCZ0412-S', 'CT/MR Smit Sleeve Set, L = 20 mm - 100 mm (with 10 mm increments), (9 pcs)', 'SETM1406:O SETM1409:O SETM1408:O'],
+  ['LCZ1410-IU-30', 'CT/MR Miami Applicator Intrauterine Tube, 30°', 'SETM1410'],
+  ['LCZ1410-IU-ST', 'CT/MR Miami Applicator Intrauterine Tube, straight', 'SETM1410'],
+  ['LCZ1410-36', 'Docking Unit Assembly', 'SETM1410'],
+  ['LCZ0904-01', 'CT/MR Miami Applicator Body', 'SETM1410'],
+  ['LCZ0904-02-30', 'Build-Up Cap, D = 30 mm', 'SETM1410'],
+  ['LCZ0904-02-35', 'Build-Up Cap, D = 35 mm', 'SETM1410'],
+  ['LCZ0904-02-40', 'Build-Up Cap, D = 40 mm', 'SETM1410'],
+  ['LCZ0904-10', 'Tandem Lock Nut', 'SETM1410'],
+  ['LCZ0508-10', 'Cervical Stop', 'SETM1410 SETM1409 SETM1408 SETM1401 SETM1401-30 SETM1401-45 SETM1401-60 SETM1506-EZ-17 SETM1506-EZ-1.65'],
+  ['LCZ7311', 'Stainless Steel Allen Wrench', 'SETM1410 SETM1409 SETM1408 SETM1401 SETM1401-30 SETM1401-45 SETM1401-60 SETM1506-EZ-17 SETM1506-EZ-1.65'],
+  ['LCZ0104-30', 'Stump Plug', 'SETM1410'],
+  ['LCZ0104-29', 'Stump Plug Insertion Tool', 'SETM1410'],
+  ['LCZ00873000', 'Sterilization Tray', 'SETM1410'],
+  ['LCZ0904-40-25', 'Domed Build-Up Cap, D = 25 mm', 'SETM1410:O'],
+  ['LCZ0904-40-30', 'Domed Build-Up Cap, D = 30 mm', 'SETM1410:O'],
+  ['LCZ0904-40-35', 'Domed Build-Up Cap, D = 35 mm', 'SETM1410:O'],
+  ['LCZ0904-40-40', 'Domed Build-Up Cap, D = 40 mm', 'SETM1410:O'],
+  ['LCZ0904-02-25', 'Build-Up Cap, D = 25 mm', 'SETM1410:O'],
+  ['LC315-14', 'CT/MR Vaginal Cylinder, cervix, D = 25 mm, L = 130 mm', 'SET0117'],
+  ['LC315-24', 'CT/MR Vaginal Cylinder, cervix, D = 30 mm, L = 130 mm', 'SET0117'],
+  ['LC315-54', 'CT/MR Vaginal Cylinder, cervix, D = 20 mm, L = 130 mm', 'SET0117'],
+  ['LCT82-02', 'CT/MR Fletcher Ovoid Tubes, right and left', 'SET0109'],
+  ['LC330-01', 'Mini-Ovoid Pair, D = 15 mm, L = 30 mm, (2 pcs)', 'SET0109'],
+  ['LC330-02', 'Ovoid Pair, D = 20 mm, L = 30 mm, (2 pcs)', 'SET0109'],
+  ['LC330-03', 'Ovoid Pair, D = 25 mm, L = 30 mm, (2 pcs)', 'SET0109'],
+  ['LC330-04', 'Ovoid Pair, D = 30 mm, L = 30 mm, (2 pcs)', 'SET0109'],
+  ['LAF1000-1', 'Transfer Tube, D = 3 mm, L = 1000 mm, Color code: green, Channel: 1', 'SET0109:R SETM1409:R SETM1408:R SET0142:R SETM1401-60:R SETM0922:R SETM1405-5:R'],
+  ['LAF1000-2', 'Transfer Tube, D = 3 mm, L = 1000 mm, Color code: yellow, Channel: 2', 'SET0109:R SETM1409:R SETM1408:R SET0142:R SETM1401-60:R SETM0922:R SETM1405-5:R'],
+  ['LAF1000-3', 'Transfer Tube, D = 3 mm, L = 1000 mm, Color code: blue, Channel: 3', 'SET0109:R SETM1409:R SETM1408:R SET0142:R SETM1401-60:R'],
+  ['LAH05-03', 'Opening Forceps for Holding Discs', 'SET0109:O SET1102:O'],
+  ['LCZ03-03', 'CT/MR Holding Discs for Gyn. Applicators, d = 3.5 mm, D = 15 mm, (5 pcs)', 'SET0109:O SET1102:O'],
+  ['LCZ1409-R', 'CT/MR Fletcher-Suit-Delclos (FSD), right', 'SETM1409'],
+  ['LCZ1409-L', 'CT/MR Fletcher-Suit-Delclos (FSD), left', 'SETM1409'],
+  ['LCZ1409-2', 'CT/MR Fletcher-Suit-Delclos (FSD) Intrauterine Tube, L = 20 mm', 'SETM1409'],
+  ['LCZ1409-4', 'CT/MR Fletcher-Suit-Delclos (FSD) Intrauterine Tube, L = 40 mm', 'SETM1409'],
+  ['LCZ1409-6', 'CT/MR Fletcher-Suit-Delclos (FSD) Intrauterine Tube, L = 60 mm', 'SETM1409'],
+  ['LCZ1409-8', 'CT/MR Fletcher-Suit-Delclos (FSD) Intrauterine Tube, L = 80 mm', 'SETM1409'],
+  ['LCZ0612-12', 'Ovoid Pair, D = 20 mm, (2 pcs)', 'SETM1409'],
+  ['LCZ0612-11', 'Ovoid Pair, D = 25 mm, (2 pcs)', 'SETM1409'],
+  ['LCZ0612-10', 'Ovoid Pair, D = 30 mm, (2 pcs)', 'SETM1409'],
+  ['LCZ1209', 'CT/MR Universal Rectal Retractor', 'SETM1409 SETM1408 SETM1401 SETM1401-30 SETM1401-45 SETM1401-60'],
+  ['LCZ0702-16', 'Tandem Lock Knob', 'SETM1409'],
+  ['LCZ0702-17', 'Distal Bracket Lock Knob', 'SETM1409'],
+  ['LCZ0508-08', 'Spacing Lock Knob', 'SETM1409 SETM1408'],
+  ['LCZ0702-18', 'Tandem Clamp', 'SETM1409'],
+  ['LCZ7610', 'Stainless Steel Ruler, L = 15 cm', 'SETM1409 SETM1408 SETM1401 SETM1401-30 SETM1401-45 SETM1401-60 SETM1405 SETM1405-3 SETM1405-5'],
+  ['LCZ0612-16', 'Ovoid Pair, D = 15 mm, (2 pcs)', 'SETM1409:O'],
+  ['LCZ1408-R', 'CT/MR Henschke Applicator, right', 'SETM1408'],
+  ['LCZ1408-L', 'CT/MR Henschke Applicator, left', 'SETM1408'],
+  ['LCZ1408-S', 'CT/MR Henschke Intrauterine Tube, straight', 'SETM1408'],
+  ['LCZ1408-M', 'CT/MR Henschke Intrauterine Tube, med-curve', 'SETM1408'],
+  ['LCZ1408-MX', 'CT/MR Henschke Intrauterine Tube, max-curve', 'SETM1408'],
+  ['LCZ0508-13-2.0', 'Ovoid Pair, D = 20 mm, (2 pcs)', 'SETM1408'],
+  ['LCZ0508-13-2.5', 'Ovoid Pair, D = 25 mm, (2 pcs)', 'SETM1408'],
+  ['LCZ0508-13-3.0', 'Ovoid Pair, D = 30 mm, (2 pcs)', 'SETM1408'],
+  ['LCZ0508-16', 'Tandem Lock Knob', 'SETM1408'],
+  ['LCZ0508-17', 'Distal Bracket Lock Knob', 'SETM1408'],
+  ['LCZ0508-07', 'Tandem Clamp', 'SETM1408'],
+  ['LCT40-1', 'CT/MR 2-Channel Ring Applicator, 30°, D = 25 mm', 'SET0140'],
+  ['LCT40-2', 'CT/MR 2-Channel Ring Applicator, 30°, D = 30 mm', 'SET0140'],
+  ['LCT40-3', 'CT/MR 2-Channel Ring Applicator, 30°, D = 35 mm', 'SET0140'],
+  ['LCT40-6', 'CT/MR Intrauterine Tube for Ring Applicator, 30°, L = 20 mm', 'SET0140'],
+  ['LCT40-7', 'CT/MR Intrauterine Tube for Ring Applicator, 30°, L = 40 mm', 'SET0140'],
+  ['LCT40-8', 'CT/MR Intrauterine Tube for Ring Applicator, 30°, L = 60 mm', 'SET0140'],
+  ['LCT41-1', 'CT/MR 2-Channel Ring Applicator, 45°, D = 25 mm', 'SET0141'],
+  ['LCT41-2', 'CT/MR 2-Channel Ring Applicator, 45°, D = 30 mm', 'SET0141'],
+  ['LCT41-3', 'CT/MR 2-Channel Ring Applicator, 45°, D = 35 mm', 'SET0141'],
+  ['LCT41-6', 'CT/MR Intrauterine Tube for Ring Applicator, 45°, L = 20 mm', 'SET0141'],
+  ['LCT41-7', 'CT/MR Intrauterine Tube for Ring Applicator, 45°, L = 40 mm', 'SET0141'],
+  ['LCT41-8', 'CT/MR Intrauterine Tube for Ring Applicator, 45°, L = 60 mm', 'SET0141'],
+  ['LCT42-1', 'CT/MR 2-Channel Ring Applicator, 60°, D = 25 mm', 'SET0142'],
+  ['LCT42-2', 'CT/MR 2-Channel Ring Applicator, 60°, D = 30 mm', 'SET0142'],
+  ['LCT42-3', 'CT/MR 2-Channel Ring Applicator, 60°, D = 35 mm', 'SET0142'],
+  ['LCT42-6', 'CT/MR Intrauterine Tube for Ring Applicator, 60°, L = 20 mm', 'SET0142'],
+  ['LCT42-7', 'CT/MR Intrauterine Tube for Ring Applicator, 60°, L = 40 mm', 'SET0142'],
+  ['LCT42-8', 'CT/MR Intrauterine Tube for Ring Applicator, 60°, L = 60 mm', 'SET0142'],
+  ['LCT43-2', '2-Channel Ring Applicator, 60°, D = 30 mm; Type Vienna 0°', 'SET0142:O'],
+  ['LCT06-02', 'CT/MR Intrauterine Tube for Ring Applicator, 60°, D = 3.5 mm, L = 60 mm', 'SET0142:O'],
+  ['LLA300-K', 'Plastic Needle, sterile, D = 1.7 mm, L = 300 mm', 'SET0142:R'],
+  ['LLH02-300', 'CT/MR Obturator for Plastic Needles', 'SET0142:R'],
+  ['LAG1000', 'Easy Click Transfer Tube, D = 3 mm, L = 1000 mm', 'SET0142:R SETM1507-EZ-1.65:R SETM1206-04-EZ-1.65:R SET0070:R SET0080:R SET0081:R SET0006:R SET0147:R SET0012:R'],
+  ['LCT43-21', '2-Channel Ring Applicator, 60°, D = 30 mm; Type Vienna 5°', 'SET0142:O'],
+  ['LLZ06-01', 'Sterilization Box, 470 x 300 x 130 mm', 'SET0142:O'],
+  ['LAZ09-02', 'Screwdriver 2.0 mm', 'SET0142:O'],
+  ['LCZ52-01', 'CT/MR Needle Collector', 'SET0142:O'],
+  ['LCZ1401-30R', 'CT/MR Split Ring, 30°, right tube', 'SETM1401 SETM1401-30'],
+  ['LCZ1401-30L', 'CT/MR Split Ring, 30°, left tube', 'SETM1401 SETM1401-30'],
+  ['LCZ1401-30-2', 'CT/MR Split Ring Intrauterine Tube, 30°, L = 20 mm', 'SETM1401 SETM1401-30'],
+  ['LCZ1401-30-4', 'CT/MR Split Ring Intrauterine Tube, 30°, L = 40 mm', 'SETM1401 SETM1401-30'],
+  ['LCZ1401-30-6', 'CT/MR Split Ring Intrauterine Tube, 30°, L = 60 mm', 'SETM1401 SETM1401-30'],
+  ['LCZ1401-30-8', 'CT/MR Split Ring Intrauterine Tube, 30°, L = 80 mm', 'SETM1401 SETM1401-30'],
+  ['LCZ1401-45R', 'CT/MR Split Ring, 45°, right tube', 'SETM1401 SETM1401-45'],
+  ['LCZ1401-45L', 'CT/MR Split Ring, 45°, left tube', 'SETM1401 SETM1401-45'],
+  ['LCZ1401-45-2', 'CT/MR Split Ring Intrauterine Tube, 45°, L = 20 mm', 'SETM1401 SETM1401-45'],
+  ['LCZ1401-45-4', 'CT/MR Split Ring Intrauterine Tube, 45°, L = 40 mm', 'SETM1401 SETM1401-45'],
+  ['LCZ1401-45-6', 'CT/MR Split Ring Intrauterine Tube, 45°, L = 60 mm', 'SETM1401 SETM1401-45'],
+  ['LCZ1401-45-8', 'CT/MR Split Ring Intrauterine Tube, 45°, L = 80 mm', 'SETM1401 SETM1401-45'],
+  ['LCZ1401-60R', 'CT/MR Split Ring, 60°, right tube', 'SETM1401 SETM1401-60'],
+  ['LCZ1401-60L', 'CT/MR Split Ring, 60°, left tube', 'SETM1401 SETM1401-60'],
+  ['LCZ1401-60-2', 'CT/MR Split Ring Intrauterine Tube, 60°, L = 20 mm', 'SETM1401 SETM1401-60'],
+  ['LCZ1401-60-4', 'CT/MR Split Ring Intrauterine Tube, 60°, L = 40 mm', 'SETM1401 SETM1401-60'],
+  ['LCZ1401-60-6', 'CT/MR Split Ring Intrauterine Tube, 60°, L = 60 mm', 'SETM1401 SETM1401-60'],
+  ['LCZ1401-60-8', 'CT/MR Split Ring Intrauterine Tube, 60°, L = 80 mm', 'SETM1401 SETM1401-60'],
+  ['LCZ0605-21-01', 'Silicone Build-Up-Cap, D = 5 mm, (6 pcs), single use', 'SETM1401 SETM1401-30 SETM1401-45 SETM1401-60'],
+  ['LCZ0605-22-02', 'Silicone Build-Up-Cap, D = 7.5 mm, (6 pcs), single use', 'SETM1401'],
+  ['LCZ0605-20', 'Support Wing', 'SETM1401 SETM1401-30 SETM1401-45 SETM1401-60'],
+  ['LCZ1107', 'Sterilization Tray', 'SETM1401 SETM1401-30 SETM1401-45 SETM1401-60'],
+  ['LCZ0605-22', 'Silicone Build-Up-Cap, D = 7.5 mm, (6 pcs), single use', 'SETM1401-30 SETM1401-45 SETM1401-60'],
+  ['LCZ1305-01-01', 'Build-Up Caps, 5.0 mm x 5.0 mm, reusable, (2 pcs)', 'SETM1401-60:O'],
+  ['LCZ1305-01-02', 'Build-Up Caps, 5 mm x 7.5 mm, reusable, (2 pcs)', 'SETM1401-60:O'],
+  ['LCZ1305-01-03', 'Build-Up Caps, 7.5 mm x 5.0 mm, reusable, (2 pcs)', 'SETM1401-60:O'],
+  ['LCZ1305-01-04', 'Build-Up Caps, 7.5 mm x 7.5 mm, reusable, (2 pcs)', 'SETM1401-60:O'],
+  ['LCZ1305-01-05', 'Build-Up Caps, 5 mm x 10 mm, reusable, (2 pcs)', 'SETM1401-60:O'],
+  ['LCZ1305-01-06', 'Build-Up Caps, 10 mm x 10 mm, reusable, (2 pcs)', 'SETM1401-60:O'],
+  ['LCZ0922-30', 'CT/MR Ring & Tandem, 30°, Ring Assembly, D = 32 mm', 'SETM1401-60:O'],
+  ['LCZ0922-30-2', 'CT/MR Ring & Tandem Intrauterine Tube, 30°, L = 20 mm', 'SETM1401-60:O'],
+  ['LCZ0922-30-4', 'CT/MR Ring & Tandem Intrauterine Tube, 30°, L = 40 mm', 'SETM1401-60:O'],
+  ['LCZ0922-30-6', 'CT/MR Ring & Tandem Intrauterine Tube, 30°, L = 60 mm', 'SETM1401-60:O'],
+  ['LCZ0922-45', 'CT/MR Ring & Tandem, 45°, Ring Assembly, D = 32 mm', 'SETM1401-60:O'],
+  ['LCZ0922-45-2', 'CT/MR Ring & Tandem Intrauterine Tube, 45°, L = 20 mm', 'SETM1401-60:O'],
+  ['LCZ0922-45-4', 'CT/MR Ring & Tandem Intrauterine Tube, 45°, L = 40 mm', 'SETM1401-60:O'],
+  ['LCZ0922-45-6', 'CT/MR Ring & Tandem Intrauterine Tube, 45°, L = 60 mm', 'SETM1401-60:O'],
+  ['LCZ0922-60', 'CT/MR Ring & Tandem, 60°, Ring Assembly, D = 32 mm', 'SETM1401-60:O'],
+  ['LCZ0922-60-2', 'CT/MR Ring & Tandem Intrauterine Tube, 60°, L = 20 mm', 'SETM1401-60:O'],
+  ['LCZ0922-60-4', 'CT/MR Ring & Tandem Intrauterine Tube, 60°, L = 40 mm', 'SETM1401-60:O'],
+  ['LCZ0922-60-6', 'CT/MR Ring & Tandem Intrauterine Tube, 60°, L = 60 mm', 'SETM1401-60:O'],
+  ['LCZ1208-05', 'Rectal Retractor Assembly', 'SETM1401-60:O SETM0922'],
+  ['LCZ0213-63-1', 'Build-Up Cap, D = 5 mm', 'SETM1401-60:O'],
+  ['LCZ0213-63-2', 'Build-Up Cap, D = 7.5 mm', 'SETM1401-60:O'],
+  ['SS00871000', 'Sterilization Tray', 'SETM1401-60:O SETM0922'],
+  ['LCZ1402-30', 'CT/MR Ring & Tandem, 30°, Ring Assembly, D = 26 mm', 'SETM0922'],
+  ['LCZ1402-30-2', 'CT/MR Ring & Tandem Intrauterine Tube, 30°, L = 20 mm', 'SETM0922'],
+  ['LCZ1402-30-4', 'CT/MR Ring & Tandem Intrauterine Tube, 30°, L = 40 mm', 'SETM0922'],
+  ['LCZ1402-30-6', 'CT/MR Ring & Tandem Intrauterine Tube, 30°, L = 60 mm', 'SETM0922'],
+  ['LCZ1402-45', 'CT/MR Ring & Tandem, 45°, Ring Assembly, D = 26 mm', 'SETM0922'],
+  ['LCZ1402-45-2', 'CT/MR Ring & Tandem Intrauterine Tube, 45°, L = 20 mm', 'SETM0922'],
+  ['LCZ1402-45-4', 'CT/MR Ring & Tandem Intrauterine Tube, 45°, L = 40 mm', 'SETM0922'],
+  ['LCZ1402-45-6', 'CT/MR Ring & Tandem Intrauterine Tube, 45°, L = 60 mm', 'SETM0922'],
+  ['LCZ1402-60', 'CT/MR Ring & Tandem, 60°, Ring Assembly, D = 26 mm', 'SETM0922'],
+  ['LCZ1402-60-2', 'CT/MR Ring & Tandem Intrauterine Tube, 60°, L = 20 mm', 'SETM0922'],
+  ['LCZ1402-60-4', 'CT/MR Ring & Tandem Intrauterine Tube, 60°, L = 40 mm', 'SETM0922'],
+  ['LCZ1402-60-6', 'CT/MR Ring & Tandem Intrauterine Tube, 60°, L = 60 mm', 'SETM0922'],
+  ['LCZ0902-58', 'Build-Up Cap, D = 5 mm', 'SETM0922'],
+  ['LCZ0902-53', 'Build-Up Cap, D = 7.5 mm', 'SETM0922'],
+  ['LCZ1112-01', 'Ring for Gasson Perineal Bar', 'SETM0922:O'],
+  ['LCZ1112-02', 'Locking Bracket for Gasson Perineal Bar', 'SETM0922:O'],
+  ['LCZ1112-03', 'Locking Screw for Gasson Perineal Bar', 'SETM0922:O'],
+  ['LCZ1112-04', 'Lock Screw Tool for Gasson Perineal Bar', 'SETM0922:O'],
+  ['LCR70-01', 'Endometrium Applicator, D = 5 mm', 'SET0121'],
+  ['LCT70-01', 'Endometrium Applicator, D = 3.5 mm', 'SET0122'],
+  ['LCZ1405-R-3', 'CT/MR 2/3 Channel Endometrial Applicator Intrauterine Tube, right, L = 3 cm', 'SETM1405 SETM1405-3'],
+  ['LCZ1405-L-3', 'CT/MR 2/3 Channel Endometrial Applicator Intrauterine Tube, left, L = 3 cm', 'SETM1405 SETM1405-3'],
+  ['LCZ1405-IU-3', 'CT/MR 2/3 Channel Endometrial Applicator Intrauterine Tube, central, L = 3 cm', 'SETM1405 SETM1405-3'],
+  ['LCZ1405-R-5', 'CT/MR 2/3 Channel Endometrial Applicator Intrauterine Tube, right, L = 5 cm', 'SETM1405 SETM1405-5'],
+  ['LCZ1405-L-5', 'CT/MR 2/3 Channel Endometrial Applicator Intrauterine Tube, left, L = 5 cm', 'SETM1405 SETM1405-5'],
+  ['LCZ1405-IU-5', 'CT/MR 2/3 Channel Endometrial Applicator Intrauterine Tube, central, L = 5 cm', 'SETM1405 SETM1405-5'],
+  ['LCR02-01', 'CT/MR Intrauterine Tube, bent, D = 5 mm, L = 40 mm', 'SET1101'],
+  ['LCR03-01', 'CT/MR Intrauterine Tube, bent, D = 5 mm, L = 50 mm', 'SET1101'],
+  ['LCR04-01', 'CT/MR Intrauterine Tube, bent, D = 5 mm, L = 60 mm', 'SET1101'],
+  ['LCR05-01', 'CT/MR Intrauterine Tube, bent, 40°, D = 5 mm, L = 35 mm', 'SET1101'],
+  ['LCR06-01', 'CT/MR Intrauterine Tube, bent, 30°, D = 5 mm, L = 65 mm', 'SET1101'],
+  ['LCT01-01', 'CT/MR Intrauterine Tube, straight, thin, D = 3.5 mm', 'SET1102'],
+  ['LCT02-01', 'CT/MR Intrauterine Tube, thin, 15°, D = 3.5 mm, L = 25 mm', 'SET1102'],
+  ['LCT03-01', 'CT/MR Intrauterine Tube, thin, 20°, D = 3.5 mm, L = 30 mm', 'SET1102'],
+  ['LCT04-01', 'CT/MR Intrauterine Tube, thin, 25°, D = 3.5 mm, L = 35 mm', 'SET1102'],
+  ['LCT05-01', 'CT/MR Intrauterine Tube, thin, 40°, D = 3.5 mm, L = 35 mm', 'SET1102'],
+  ['LCT06-01', 'CT/MR Intrauterine Tube, thin, 30°, D = 3.5 mm, L = 65 mm', 'SET1102'],
+  ['LAZ03-01', 'Holding Discs for Gyn. Applicators, d = 5.0 mm, D = 15 mm, (5 pcs)', 'SET1102:O'],
+  ['LCZ03-01', 'CT/MR Holding Discs for Gyn. Applicators, d = 5.0 mm, D = 15 mm, (5 pcs)', 'SET1102:O'],
+  ['LCZ1506-ST', 'CT/MR M.A.C. Intrauterine Tube, straight (Titanium)', 'SETM1506-EZ-17 SETM1506-EZ-1.65'],
+  ['LCZ1506-MD', 'CT/MR M.A.C. Intrauterine Tube, medium curve (Titanium)', 'SETM1506-EZ-17 SETM1506-EZ-1.65'],
+  ['LCZ1506-MX', 'CT/MR M.A.C. Intrauterine Tube, maximum curve (Titanium)', 'SETM1506-EZ-17 SETM1506-EZ-1.65'],
+  ['LCZ1506-01', 'M.A.C. Interstitial GYN Template (Body)', 'SETM1506-EZ-17 SETM1506-EZ-1.65'],
+  ['LCZ1506-03', 'M.A.C. Interstitial GYN Template (Titanium Insert)', 'SETM1506-EZ-17 SETM1506-EZ-1.65'],
+  ['LCZ1211-12', 'Vaginal Obturator Lock Knob', 'SETM1506-EZ-17 SETM1506-EZ-1.65 SETM1507-EZ-17 SETM1507-EZ-1.65'],
+  ['LCZ1205-03', 'Mounting Pegs, (2 pcs)', 'SETM1506-EZ-17 SETM1506-EZ-1.65 SETM1507-EZ-17 SETM1507-EZ-1.65 SETM1204-02-EZ-17 SETM1204-02-EZ-1.65 SETM1204-04-EZ-17 SETM1204-04-EZ-1.65 SETM1206-02-EZ-17 SETM1206-02-EZ-1.65 SETM1206-04-EZ-17 SETM1206-04-EZ-1.65'],
+  ['LCZ1205-12', 'Mounting Bracket Lock Knobs, (2 pcs)', 'SETM1506-EZ-17 SETM1506-EZ-1.65 SETM1507-EZ-17 SETM1507-EZ-1.65 SETM1204-02-EZ-17 SETM1204-02-EZ-1.65 SETM1204-04-EZ-17 SETM1204-04-EZ-1.65 SETM1206-02-EZ-17 SETM1206-02-EZ-1.65 SETM1206-04-EZ-17 SETM1206-04-EZ-1.65'],
+  ['LCZ1205-02', 'Titanium Collet Wrench', 'SETM1506-EZ-17 SETM1506-EZ-1.65 SETM1507-EZ-17 SETM1507-EZ-1.65 SETM1204-02-EZ-17 SETM1204-02-EZ-1.65 SETM1204-04-EZ-17 SETM1204-04-EZ-1.65 SETM1206-02-EZ-17 SETM1206-02-EZ-1.65 SETM1206-04-EZ-17 SETM1206-04-EZ-1.65'],
+  ['LCZ1205-06', 'Allen Wrench (Titanium)', 'SETM1506-EZ-17 SETM1506-EZ-1.65 SETM1507-EZ-17 SETM1507-EZ-1.65'],
+  ['LCZ0918-15-17', 'Vaginal Obturator, 17G, D = 2.5 cm, L = 14 cm', 'SETM1506-EZ-17 SETM1507-EZ-17'],
+  ['LCZ1105-05-EZ-17', 'Obturator Needle Collets (Titanium), seafoam, 17G, Eckert & Ziegler BEBIG (6 pcs)', 'SETM1506-EZ-17 SETM1507-EZ-17'],
+  ['LCZ1105-01-EZ-17', 'Template Needle Collets (Titanium), seafoam, 17G, Eckert & Ziegler BEBIG (6 pcs)', 'SETM1506-EZ-17 SETM1507-EZ-17 SETM1204-02-EZ-17 SETM1204-04-EZ-17 SETM1206-02-EZ-17 SETM1206-04-EZ-17'],
+  ['LCZ0918-15-1.65', 'Vaginal Obturator, 1.65 mm, D = 2.5 cm, L = 14 cm', 'SETM1506-EZ-1.65 SETM1507-EZ-1.65'],
+  ['LCZ1105-05-EZ-1.65', 'Obturator Needle Collets (Titanium), bronze, 1.65 mm, Eckert & Ziegler BEBIG (6 pcs)', 'SETM1506-EZ-1.65 SETM1507-EZ-1.65'],
+  ['LCZ1105-01-EZ-1.65', 'Template Needle Collets (Titanium), bronze, 1.65 mm, Eckert & Ziegler BEBIG (6 pcs)', 'SETM1506-EZ-1.65 SETM1507-EZ-1.65 SETM1204-02-EZ-1.65 SETM1204-04-EZ-1.65 SETM1206-02-EZ-1.65 SETM1206-04-EZ-1.65'],
+  ['LCZ1507-01', 'M.A.C. Interstitial GYN Template (Body)', 'SETM1507-EZ-17 SETM1507-EZ-1.65'],
+  ['LCZ1507-03', 'M.A.C. Interstitial GYN Template (Titanium Insert)', 'SETM1507-EZ-17 SETM1507-EZ-1.65'],
+  ['SET0052', 'Disposable Steel Needle Set', 'SETM1507-EZ-1.65:R SETM1206-04-EZ-1.65:R'],
+  ['SET0012', 'Plastic Needle Set', 'SETM1507-EZ-1.65:R SETM1206-04-EZ-1.65:R'],
+  ['LLZ07-01', 'Basket with lid for cleaning and sterilizing of small parts, 121 x 73 x 36 mm', 'SETM1507-EZ-1.65:O SETM1206-04-EZ-1.65:O'],
+  ['LCZ0918-19-17', 'Vaginal Obturator, 17G, D = 2.5 cm, L = 19 cm', 'SETM1507-EZ-1.65:O'],
+  ['LCZ0918-19-1.65', 'Vaginal Obturator, 1.65 mm, D = 2.5 cm, L = 19 cm', 'SETM1507-EZ-1.65:O'],
+  ['LCZ0918-06-17', 'Vaginal Obturator Needle Guide, 17G', 'SETM1507-EZ-1.65:O'],
+  ['LCZ0918-06-1.65', 'Vaginal Obturator Needle Guide, 1.65 mm', 'SETM1507-EZ-1.65:O'],
+  ['LLZ12-04', 'HDR Fixation Template, 16G, reusable', 'SET0070'],
+  ['LLA200-KB', 'Plastic Needle, sterile, D = 1.65 mm, L = 200 mm', 'SET0070 SET0080:R SET0012'],
+  ['LLH01-200', 'Obturators for Plastic and Steel Needles, L = 200 mm, (5 pcs)', 'SET0070 SET0080:R SET0012'],
+  ['LLA200-S', 'Steel Needles, D = 1.7 mm, L = 200 mm, (5 pcs)', 'SET0070 SET0012'],
+  ['LLZ03-21', 'Channel Coding for Needles and Catheters (Set for Channel 1-20)', 'SET0070:O SET0071:O SET0080:O SET0081:O SET0006:O SET0012:O'],
+  ['LLZ04-01', 'Channel Coding for Transfer Tubes (Set for Channel 1-20)', 'SET0070:O SET0071:O SET0080:O SET0081:O SET0006:O SET0147:O SET0012:O'],
+  ['LLZ12-05', 'HDR Fixation Template, 17G, reusable', 'SET0071'],
+  ['LLA210-S', 'Disposable Steel Needle, D = 1.5 mm/ 17G, single use', 'SET0071'],
+  ['LLH01-210', 'Obturators for Disposable Steel Needles, L = 210 mm, (5 pcs)', 'SET0071'],
+  ['LLZ21-12', 'Breast Template, Triple Plane, 12 mm (Paris), without Buttons', 'SET0080'],
+  ['LLZ21-16', 'Breast Template, Triple Plane, 16 mm (Paris), without Buttons', 'SET0080'],
+  ['LLZ20-01', 'Guide Pillar for Breast Template', 'SET0080 SET0081'],
+  ['LLA300-F', 'Flexible Catheter Single Leader, D = 1.65 mm, L = 300 mm', 'SET0080:R SET0081:R'],
+  ['LLA200-H', 'Hollow Needle for Flexible Catheter, 18G, L = 200 mm', 'SET0080:R SET0081:R'],
+  ['LAH06-01', 'Cutter for Flexible Catheters', 'SET0080:R SET0081:R SET0147'],
+  ['LLZ06-05', 'Fixation Balls, d = 1.6 mm, D = 7 mm, (10 pcs)', 'SET0080:R SET0081:R SET0006 SET0012:O'],
+  ['LAH05-02', 'Opening Forceps for Fixation Balls', 'SET0080:R SET0081:R SET0006 SET0012:O'],
+  ['LLZ21-08', 'Breast Template, Triple Plane, 8 mm (Paris), without Buttons', 'SET0080:O'],
+  ['LLZ21-20', 'Breast Template, Triple Plane, 20 mm (Paris), without Buttons', 'SET0080:O'],
+  ['SET0030', 'Set of X-Ray Markers, L = 325 mm, Code = 01-02', 'SET0080:O SET0081:O SET0006:O SET0147:R SET0012:O'],
+  ['SET0034', 'Set of X-Ray Markers, L = 325 mm, Code = 01-20', 'SET0080:O SET0081:O SET0006:O SET0012:O'],
+  ['LLZ20-12', 'Breast Template, Triple Plane, 12 mm (Paris), with Fixation Buttons', 'SET0081'],
+  ['LLZ20-16', 'Breast Template, Triple Plane, 16 mm (Paris), with Fixation Buttons', 'SET0081'],
+  ['LLZ20-08', 'Breast Template, Triple Plane, 8 mm (Paris), with Fixation Buttons', 'SET0081:O'],
+  ['LLZ20-20', 'Breast Template, Triple Plane, 20 mm (Paris), with Fixation Buttons', 'SET0081:O'],
+  ['LAZ24-08', 'Bougie for Esophagus, single use, D = 8 mm (24 Fr)', 'SET0119'],
+  ['LAZ24-10', 'Bougie for Esophagus, single use, D = 10 mm (30 Fr)', 'SET0119'],
+  ['LAZ24-12', 'Bougie for Esophagus, single use, D = 12 mm (36 Fr)', 'SET0119'],
+  ['LAZ01-01', 'Mouthpiece for Bougie', 'SET0119'],
+  ['LAZ01-08', 'Applicator Fixation for Bougie, D = 8 mm', 'SET0119'],
+  ['LAZ01-10', 'Applicator Fixation for Bougie, D = 10 mm', 'SET0119'],
+  ['LAZ01-12', 'Applicator Fixation for Bougie, D = 12 mm', 'SET0119'],
+  ['LAZ01-05', 'Guidewire for Bougie, marked, D = 0.89 mm', 'SET0119'],
+  ['LLA1200-20', 'Universal Applicator, marked, D = 2 mm, L = 1200 mm (sterile)', 'SET0119:R SET0020'],
+  ['LLS50', 'Connector for Universal Applicator, D = 2 mm', 'SET0119:R SET0020'],
+  ['SET0033', 'Set of X-Ray Markers with Ruler, L = 1230 mm', 'SET0119:R'],
+  ['LLZ09', 'Sterile Gel (10 ml)', 'SET0119:R SET0147'],
+  ['LLH02-21', 'X-Ray Marker with Ruler 10:10, D = 1.2 mm, L = 1230 mm', 'SET0020'],
+  ['LLH02-22', 'X-Ray Marker with Ruler 5:5, D = 1.2 mm, L = 1230 mm', 'SET0020'],
+  ['LLZ02-01', 'Fixation Cap for Plastic Needles', 'SET0006'],
+  ['LAH04-01', 'Holder for Fixation Cap, glossal', 'SET0006'],
+  ['LAH04-02', 'Holder for Fixation Cap, subglossal', 'SET0006'],
+  ['LLA150-KB', 'Plastic Needle, sterile, D = 1.65 mm, L = 150 mm', 'SET0006 SET0012'],
+  ['LLH01-150', 'Obturators for Plastic Needles, L = 150 mm, (5 pcs)', 'SET0006 SET0012'],
+  ['LAZ08', 'Nasopharynx Applicator (Rotterdam Type)', 'SET0147'],
+  ['LLA300-N', 'Flexible Catheters, Type N, D = 1.65 mm, L = 300 mm, (2 pcs)', 'SET0147'],
+  ['LLZ03-01', 'Channel Coding for Needles and Catheters (Channel 1)', 'SET0147:O'],
+  ['LLZ03-02', 'Channel Coding for Needles and Catheters (Channel 2)', 'SET0147:O'],
+  ['LLA300-KB', 'Plastic Needle, sterile, D = 1.65 mm, L = 300 mm', 'SET0012'],
+  ['LLH01-300', 'Obturators for Plastic Needles, L = 300 mm, (5 pcs)', 'SET0012'],
+  ['SET0101', 'CT/MR Vaginal/Rectal Cylinder Applicator Set', ''],
+  ['SET0025', 'Vaginal/Rectal Cylinder Applicator Set Variable Shielding', ''],
+  ['SET0125', 'CT/MR Vaginal Cylinder Applicator Set', ''],
+  ['SET0108', 'CT/MR Portio Applicator Set', ''],
+  ['SETM1406', 'CT/MR Segmented Vaginal Applicator Set', ''],
+  ['SETM1410', 'CT/MR Miami Applicator Set', ''],
+  ['SET0117', 'CT/MR Adjustable Cervix Applicator Set', ''],
+  ['SET0109', 'CT/MR Fletcher Applicator Set', ''],
+  ['SETM1409', 'CT/MR Fletcher (FSD) Applicator Set', ''],
+  ['SETM1408', 'CT/MR Henschke Applicator Set', ''],
+  ['SET0140', 'CT/MR Ring Applicator Set (30°)', ''],
+  ['SET0141', 'CT/MR Ring Applicator Set (45°)', ''],
+  ['SET0142', 'CT/MR Ring Applicator Set (60°)', ''],
+  ['SETM1401', 'CT/MR Split-Ring Applicator Combo Set', ''],
+  ['SETM1401-30', 'CT/MR Split-Ring Applicator 30° Set', ''],
+  ['SETM1401-45', 'CT/MR Split-Ring Applicator 45° Set', ''],
+  ['SETM1401-60', 'CT/MR Split-Ring Applicator 60° Set', ''],
+  ['SETM0922', 'CT/MR Ring & Tandem Applicator Combo 32 mm Set', ''],
+  ['SETM1402', 'CT/MR Ring & Tandem Applicator Combo 26 mm Set', ''],
+  ['SET0121', 'CT/MR Endometrium Applicator Set (D = 5 mm)', ''],
+  ['SET0122', 'CT/MR Endometrium Applicator Set (D = 3.5 mm)', ''],
+  ['SETM1405', 'CT/MR 2/3 Channel Endometrial Applicator Combo Set', ''],
+  ['SETM1405-3', 'CT/MR 2/3 Channel Endometrial Applicator 3 cm Spread Set', ''],
+  ['SETM1405-5', 'CT/MR 2/3 Channel Endometrial Applicator 5 cm Spread Set', ''],
+  ['SETM1506-EZ-17', 'CT/MR M.A.C. Interstitial GYN Template Set (needles 17G)', ''],
+  ['SETM1506-EZ-1.65', 'CT/MR M.A.C. Interstitial GYN Template Set (needles 1.65 mm)', ''],
+  ['SETM1507-EZ-17', 'CT/MR M.A.C. Interstitial GYN Template Set (needles 17G)', ''],
+  ['SETM1507-EZ-1.65', 'CT/MR M.A.C. Interstitial GYN Template Set (needles 1.65 mm)', ''],
+  ['SETM1204-02-EZ-17', 'CT/MR Contour Prostate Template Set (Small Matrix), for CIVCO Steppers, BK labeling scheme', ''],
+  ['SETM1204-02-EZ-1.65', 'CT/MR Contour Prostate Template Set (Small Matrix), for CIVCO Steppers, BK labeling scheme', ''],
+  ['SETM1204-04-EZ-17', 'CT/MR Contour Prostate Template Set (Small Matrix), for CIVCO Steppers, Siemens labeling scheme', ''],
+  ['SETM1204-04-EZ-1.65', 'CT/MR Contour Prostate Template Set (Small Matrix), for CIVCO Steppers, Siemens labeling scheme', ''],
+  ['SETM1206-02-EZ-17', 'CT/MR Contour Prostate Template Set (Large Matrix), for CIVCO Steppers, BK labeling scheme', ''],
+  ['SETM1206-02-EZ-1.65', 'CT/MR Contour Prostate Template Set (Large Matrix), for CIVCO Steppers, BK labeling scheme', ''],
+  ['SETM1206-04-EZ-17', 'CT/MR Contour Prostate Template Set (Large Matrix), for CIVCO Steppers, Siemens labeling scheme', ''],
+  ['SETM1206-04-EZ-1.65', 'CT/MR Contour Prostate Template Set (Large Matrix), for CIVCO Steppers, Siemens labeling scheme', ''],
+  ['SET0070', 'Prostate Set with Plastic Needles', ''],
+  ['SET0071', 'Prostate Set with Steel Needles', ''],
+  ['SET0080', 'Breast Bridge', ''],
+  ['SET0081', 'Breast Bridge with Fixation Buttons', ''],
+  ['SET0119', 'Esophagus Applicator Set', ''],
+  ['SET0020', 'Bronchus Intraluminal Set', ''],
+  ['SET0006', 'Tongue and Mouth Applicator Set', ''],
+  ['SET0147', 'Nasopharynx Applicator Set', ''],
+  ['SET0152', 'Interstitial CT/MR Ring Applicator Set (60°)', ''],
+  ['SET0003', 'Interstitial Needle Set', ''],
+  ['SET0051', 'Flexible Catheters Single Leader', ''],
+  ['SET1503', 'Valencia Applicator Set', ''],
+  ['SET0032', 'X-Ray Markers', ''],
+];
+const HDRQ_MAX = 12, HDRQ_SHOW = 12;
+const pnKey = v => str(v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+const hdrqIsSet = pn => /^SETM?\d/.test(str(pn).toUpperCase());
+function hdrqGrp(pn, refs) {
+  const r = str(refs).split(' ').filter(Boolean), set = hdrqIsSet(pn) ? 'ชุด (Set)' : '';
+  if (!r.length) return set;
+  const [c, k] = r[0].split(':'), one = k ? `${c} · ${k === 'R' ? 'Required' : 'Optional'}` : `${c} ${HDRQ_SETS[c] || ''}`.trim();
+  return [set, one + (r.length > 1 ? ` · +${r.length - 1} ชุด` : '')].filter(Boolean).join(' · ');
+}
+let hdrqMemo = null;
+function hdrqCat() {
+  const own = state.config.hdrCat || [];
+  if (hdrqMemo && hdrqMemo.own === own) return hdrqMemo.out;
+  const seen = new Set(), out = [];
+  const add = (pn, item, grp, refs) => {
+    const k = pnKey(pn); if (!k || seen.has(k)) return; seen.add(k);
+    const it = str(item), compact = it.replace(/\s{0,3}=\s{0,3}/g, '=').replace(/(\d)\s+mm\b/g, '$1mm');
+    out.push({ pn: str(pn).toUpperCase(), item: it, grp: str(grp), set: hdrqIsSet(pn), h: `${str(pn)} ${k} ${it} ${compact} ${str(refs).replace(/:[RO]/g, '')} ${str(grp)}`.toLowerCase() });
+  };
+  for (const x of own) add(x.pn, x.item, 'เพิ่มเอง (ตั้งค่า)', '');
+  for (const [pn, item, refs] of HDRQ_BASE) add(pn, item, hdrqGrp(pn, refs), refs);
+  hdrqMemo = { own, out };
+  return out;
+}
+const hdrqOf = pn => hdrqCat().find(x => pnKey(x.pn) === pnKey(pn)) || null;
+const hdrqSel = () => (Array.isArray((hdroUi.f || {}).eq) ? hdroUi.f.eq : []).map(str).filter(Boolean);
+function hdrqFind(q) {
+  const ws = str(q).toLowerCase().split(/\s+/).filter(Boolean);
+  if (!ws.length) return [];
+  const k0 = pnKey(ws[0]).toLowerCase(), rank = x => { const k = pnKey(x.pn).toLowerCase(); return ws.length === 1 && k0 && k === k0 ? -1 : (ws.length === 1 && k0 && k.startsWith(k0) ? 0 : 1) + (x.set ? 2 : 0); };   // พิมพ์ตรงทั้งรหัส = อันดับแรก · Part number ที่ขึ้นต้นตรง ก่อน · ชุด (Set) ไว้ท้าย
+  return hdrqCat().filter(x => ws.every(w => x.h.includes(w) || x.h.includes(w.replace(/[^a-z0-9.=]/g, '')))).map((x, i) => [rank(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(r => r[2]);
+}
+// วางจากตารางใน catalog: บรรทัดละรายการ · Part number อยู่ต้นหรือท้ายบรรทัดก็ได้ · ตัวเลขจำนวน (Quantity) หน้าบรรทัดตัดออก
+function hdrqParse(text) {
+  const out = [], seen = new Set();
+  for (const line of str(text).split(/\r?\n/)) {
+    const t = line.replace(/\t/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!t) continue;
+    const ms = [...t.matchAll(/\b([A-Za-z]{2,6}\d{2,8}(?:-[A-Za-z0-9.]{1,8})*)/g)].filter(x => !/[A-Za-z0-9]/.test(t[x.index - 1] || ''));
+    if (!ms.length) continue;
+    const m = ms.find(x => x.index === 0) || ms[ms.length - 1], pn = m[1].toUpperCase().replace(/\.+$/, ''), k = pnKey(pn);
+    if (seen.has(k)) continue;
+    const item = (t.slice(0, m.index) + ' ' + t.slice(m.index + pn.length)).replace(/^\s*\d{1,3}\s+/, '').replace(/\s+/g, ' ').replace(/^[\s·|,:;-]+|[\s·|,:;-]+$/g, '').trim();
+    seen.add(k);
+    out.push({ pn, item: item.slice(0, 120) });
+    if (out.length >= 300) break;
+  }
+  return out;
+}
+const hdrqCountText = list => `เพิ่มเอง ${list.length} รายการ · รวมในรายการค้นหา ${new Set([...list.map(x => pnKey(x.pn)), ...HDRQ_BASE.map(x => pnKey(x[0]))]).size} รายการ`;
+function hdrqHtml(can) {
+  const eq = hdrqSel();
+  const chips = eq.map((pn, i) => { const x = hdrqOf(pn); return `<span class="hdq-it"><b class="mono">${esc(x ? x.pn : pn)}</b> ${x ? `<span>${esc(x.item)}</span>` : '<small class="muted">ไม่อยู่ในรายการ</small>'}${can ? `<button type="button" class="icon-btn" data-hdqdel="${i}" aria-label="เอา ${esc(pn)} ออก">×</button>` : ''}</span>`; }).join('');
+  return `<div class="hdq" id="hdq">${chips ? `<div class="hdq-sel">${chips}</div>` : can ? '' : '<span class="muted">ยังไม่ได้เลือกอุปกรณ์</span>'}`
+    + (can ? `<div class="hdq-find"><input type="search" data-hdq placeholder="ค้นหา Part number หรือชื่ออุปกรณ์ เช่น LCZ07 · cylinder 25" autocomplete="off" spellcheck="false" aria-label="ค้นหาอุปกรณ์จาก catalog (Part number หรือชื่อ)"${eq.length >= HDRQ_MAX ? ' disabled' : ''}><div class="hdq-res" id="hdq-res" role="listbox" aria-label="อุปกรณ์ที่ตรงกับคำค้น"></div></div>` : '') + '</div>';
+}
+function hdrqRes(q) {
+  const box = $('#hdq-res');
+  if (!box) return;
+  const qq = str(q).trim(), all = hdrqFind(qq), r = all.slice(0, HDRQ_SHOW), have = new Set(hdrqSel().map(pnKey));
+  const custom = !r.length && /^[A-Za-z]{2,6}\d{2,8}(?:-[A-Za-z0-9.]{1,8})*$/.test(qq);   // ไม่พบในรายการ = ใช้ Part number ที่พิมพ์ได้
+  box.innerHTML = r.map(x => `<button type="button" role="option" data-hdqadd="${esc(x.pn)}"${have.has(pnKey(x.pn)) ? ' disabled title="เลือกไว้แล้ว"' : ''}><b class="mono">${esc(x.pn)}</b><span>${esc(x.item)}</span>${x.grp ? `<small>${esc(x.grp)}</small>` : ''}</button>`).join('')
+    + (custom ? `<button type="button" role="option" data-hdqadd="${esc(qq.toUpperCase())}"><b class="mono">${esc(qq.toUpperCase())}</b><span>ใช้ Part number นี้ (ยังไม่อยู่ในรายการ)</span></button>` : '')
+    + (all.length > r.length ? `<small class="muted hdq-none">แสดง ${r.length} จาก ${all.length} รายการ · พิมพ์เพิ่มเพื่อกรอง (เช่น ขนาด D = 25 หรือรหัสชุด SET0101)</small>` : '')
+    + (qq && !r.length && !custom ? '<small class="muted hdq-none">ไม่พบในรายการ · แอดมินเพิ่มได้ที่ ตั้งค่า → นัดคิวใส่แร่ · HDR Order อุปกรณ์</small>' : '');
+}
+function hdrqAdd(pn) {
+  hdroUi.f = hdroRead();
+  const eq = hdrqSel();
+  if (eq.some(x => pnKey(x) === pnKey(pn))) return;
+  if (eq.length >= HDRQ_MAX) return toast(`เลือกอุปกรณ์ได้ไม่เกิน ${HDRQ_MAX} รายการ`, { err: true });
+  hdroUi.f.eq = [...eq, str(pn).toUpperCase().slice(0, 40)];
+  hdroUi.dirty = true;
+  renderHdro();
+  const q = $('#hdro-body [data-hdq]');
+  if (q) q.focus();
+}
 function openHdro(id) {
   if (!hdroOn()) return toast(HDRO_OLD, { err: true });
   const a = (state.bq || []).find(x => x.id === id), o = hdroOf(id);
@@ -13734,7 +14187,7 @@ function renderHdro() {
     ${row('No. of Treatment', `${rd('no', ['1', '2', '3', '4', '5'])}<span class="hdd-date">Date <input type="date" data-hdf="date" value="${esc(hdroV('date'))}"${dis} aria-label="วันที่"><small class="hdd-thd">${esc(thDate(hdroV('date')))}</small></span>`)}</section>
   <section class="hdr-sec"><h3>Equipment and Patient prepare</h3>
     ${row('Applicator', `${rd('app', HDRO_APP)} ${tx('appOt', 'อื่นๆ ระบุ', '11em')}`)}
-    ${row('อุปกรณ์', `<div class="chips">${ck('tan', 'Tandem', ` No ${fill('tanNo', 'No')}`)}${ck('ovo', 'Ovoid', ` No ${fill('ovoNo', 'No')}`)}${ck('mou', 'Mould', ` No ${fill('mouNo', 'No')} Ø ${fill('mouDia', 'cm')} cm`)}</div>`)}
+    ${row('อุปกรณ์', `${hdrqHtml(can)}<details class="hdq-old"${['tan', 'ovo', 'mou', 'tanNo', 'ovoNo', 'mouNo', 'mouDia'].some(k => hdroV(k)) ? ' open' : ''}><summary>Tandem / Ovoid / Mould No (แบบเดิม)</summary><div class="chips">${ck('tan', 'Tandem', ` No ${fill('tanNo', 'No')}`)}${ck('ovo', 'Ovoid', ` No ${fill('ovoNo', 'No')}`)}${ck('mou', 'Mould', ` No ${fill('mouNo', 'No')} Ø ${fill('mouDia', 'cm')} cm`)}</div></details>`)}
     ${row('Packing', `<div class="chips">${ck('vas', 'Vaseline roll gauze', ` ${fill('vasN', 'ม้วน', '3em')} ม้วน มัดต่อ ${fill('vasTie', 'ม้วน', '3em')}`)}${ck('gau', 'Gauze', ` ${fill('gauN', 'แผ่น', '3em')} แผ่น`)}${ck('cot', 'สำลีก้อนใหญ่', ` ${fill('cotN', 'ก้อน', '3em')} ก้อน`)}</div>`)}
     ${row('Pt / Prepare', `<div class="chips">${ck('us', 'U/S guide')}${ck('fill', 'Fill Bladder', ` ${fill('fillMl', 'ml', '3.4em')} ml`)}${ck('nofill', 'No Fill Bladder')}${ck('ebl', 'Estimate blood loss', ` ${fill('eblMl', 'ml', '3.4em')} ml`)}</div>`)}</section>
   <section class="hdr-sec"><h3>Diagnostic and Prescription <button type="button" class="linkish dc-link" data-dcopen="11">Dose constraint (HDR)</button></h3>
@@ -13917,8 +14370,9 @@ function hdroPrintHtml() {
   <tr style="height:9.3mm"><td colspan="4"><b>No. of Treatment</b>${G}${['1', '2', '3', '4', '5'].map(n => `<span class="hp-big">${hpBox(v('no') === n)}${n}</span>`).join(G)}${G}${G}<b>Date:</b>${hpLn(thDate(v('date')), '50mm')}</td></tr>
   <tr>${V('Equipment and Patient prepare')}<td colspan="3">
     <div>${HDRO_APP.map(x => hpBox(v('app') === x, x)).join(G)}${hpLn(v('appOt'), '45mm')}</div>
-    <div>${hpBox(on('tan'), 'Tendem')} No${hpLn(v('tanNo'), '42mm')}${G}${hpBox(on('ovo'), 'Ovoid')} No.${hpLn(v('ovoNo'), '42mm')}</div>
-    <div>${hpBox(on('mou'), 'Mould')} No${hpLn(v('mouNo'), '42mm')}Diameter${hpLn(v('mouDia'), '20mm')}cm</div>
+    ${(eq => (eq.length ? `<div class="hp-eq"><b>อุปกรณ์ (Part number)</b> ${eq.map(pn => { const x = hdrqOf(pn); return `<span class="hp-eqi"><b>${esc(x ? x.pn : pn)}</b>${x ? ` ${esc(x.item)}` : ''}</span>`; }).join(' · ')}</div>` : '')
+      + (!eq.length || ['tan', 'ovo', 'mou', 'tanNo', 'ovoNo', 'mouNo', 'mouDia'].some(k => v(k)) ? `<div>${hpBox(on('tan'), 'Tendem')} No${hpLn(v('tanNo'), '42mm')}${G}${hpBox(on('ovo'), 'Ovoid')} No.${hpLn(v('ovoNo'), '42mm')}</div>
+    <div>${hpBox(on('mou'), 'Mould')} No${hpLn(v('mouNo'), '42mm')}Diameter${hpLn(v('mouDia'), '20mm')}cm</div>` : ''))((Array.isArray(f.eq) ? f.eq : []).map(str).filter(Boolean))}
     <div>${hpBox(on('vas'), 'Vaseline roll gauze')} ${hpLn(v('vasN'), '20mm')}ม้วน${G}มัดต่อ${hpLn(v('vasTie'), '20mm')}ม้วน</div>
     <div>${hpBox(on('gau'), 'Gauze')} ${hpLn(v('gauN'), '20mm')}แผ่น${G}${G}${hpBox(on('cot'), 'สำลีก้อนใหญ่')} ${hpLn(v('cotN'), '20mm')}ก้อน</div>
     <div>${hpBox(on('ebl'), 'Estimate blood loss')}${hpLn(v('eblMl'), '38mm')}ml</div>
@@ -13961,8 +14415,26 @@ async function hdroPrint() {
   const ha = (state.bq || []).find(x => x.id === hdroUi.id) || {}, ho = hdroOf(hdroUi.id);
   fpPrint(html, `HDR Order ${hdroUi.id}`, { form: 'HDR Order', hn: str((ho && ho.hn) || ha.hn) });
 }
-hdroDlg.addEventListener('input', () => { if (!hdroUi.dirty) { hdroUi.dirty = true; const d = $('#hdro-body .txo-foot > span:first-child'); if (d) { d.className = 'txo-dirty'; d.textContent = 'มีการแก้ที่ยังไม่บันทึก'; } } });
-hdroDlg.addEventListener('change', () => { hdroUi.dirty = true; });
+hdroDlg.addEventListener('input', e => { if (e.target instanceof HTMLElement && e.target.dataset.hdq !== undefined) return; if (!hdroUi.dirty) { hdroUi.dirty = true; const d = $('#hdro-body .txo-foot > span:first-child'); if (d) { d.className = 'txo-dirty'; d.textContent = 'มีการแก้ที่ยังไม่บันทึก'; } } });
+hdroDlg.addEventListener('change', e => { if (e.target instanceof HTMLElement && e.target.dataset.hdq !== undefined) return; hdroUi.dirty = true; });
+// 2026-12-01.6: อุปกรณ์จาก catalog · พิมพ์ = รายการที่ตรง · Enter = เลือกรายการแรก · Esc = ล้างคำค้น · × = เอาออก
+hdroDlg.addEventListener('input', e => { const t = e.target; if (t instanceof HTMLInputElement && t.dataset.hdq !== undefined) hdrqRes(t.value); });
+hdroDlg.addEventListener('keydown', e => {
+  const t = e.target;
+  if (!(t instanceof HTMLInputElement) || t.dataset.hdq === undefined) return;
+  if (e.key === 'Enter') { e.preventDefault(); const b = $('#hdq-res [data-hdqadd]:not([disabled])'); if (b) hdrqAdd(b.dataset.hdqadd); }
+  else if (e.key === 'Escape' && t.value) { e.preventDefault(); e.stopPropagation(); t.value = ''; hdrqRes(''); }
+});
+hdroDlg.addEventListener('click', e => {
+  const a = e.target instanceof Element ? e.target.closest('[data-hdqadd]') : null;
+  if (a) return hdrqAdd(a.dataset.hdqadd);
+  const d = e.target instanceof Element ? e.target.closest('[data-hdqdel]') : null;
+  if (!d) return;
+  hdroUi.f = hdroRead();
+  hdroUi.f.eq = hdrqSel().filter((x, i) => i !== +d.dataset.hdqdel);
+  hdroUi.dirty = true;
+  renderHdro();
+});
 hdroDlg.addEventListener('input', e => { const t = e.target; if (t instanceof HTMLInputElement && t.type === 'date' && t.dataset.hdf) { const x = t.nextElementSibling; if (x && x.classList.contains('hdd-thd')) x.textContent = thDate(t.value); } });   // .77
 // .73: ชิปเลือกได้ข้อเดียวกดซ้ำ = เอาออก · พิมพ์จำนวนในชิป = ติ๊กชิปนั้นให้ · เครื่องมือวาด
 hdroDlg.addEventListener('pointerdown', e => { const t = e.target; if (t instanceof HTMLInputElement && t.type === 'radio' && t.dataset.hdr) t.dataset.was = t.checked ? '1' : ''; }, true);
@@ -27639,6 +28111,10 @@ function renderSettings() {
         <label class="field"><span class="lbl">Immobilization <span class="sub-lbl">บรรทัดละแถว ข้อคั่นด้วย , · ว่าง = เว้นช่อง (", , Add cork" = อยู่ใต้ Long Mask) · Other มีเสมอ</span></span><textarea data-lines="order.immob" rows="5" spellcheck="false">${esc(d.order.immob.join('\n'))}</textarea></label>
         ${optEditor('order.positions', 'Position')}${optEditor('order.genders', 'Gender')}
       </div></div>
+    <div class="sec" data-sec="hdrcat"><div class="sec-head"><h2>นัดคิวใส่แร่ · HDR Order อุปกรณ์ (Part number)</h2><p>รายการให้ค้นหาในช่อง "อุปกรณ์" ของ HDR Order (ค้นด้วย Part number หรือชื่อ · ใบสั่งแสดง Part number) · ตั้งต้นจาก catalog HDR Applicators &amp; Accessories Rev. 10 (Eckert &amp; Ziegler BEBIG) หมวด A–F ${HDRQ_BASE.length} รายการ (อุปกรณ์ในทุกชุด + Required / Optional + รหัสชุด SET) · หมวด G–H (IORT / Skin, Accessories) เพิ่มเองได้ · เพิ่มเอง: วางบรรทัดละรายการ (Part number กับชื่อ · คัดลอกแถวจากตารางใน catalog มาวางได้ ตัวเลขจำนวนหน้าบรรทัดตัดให้) · Part number ซ้ำกับรายการตั้งต้น = ใช้ชื่อที่เพิ่มเอง · แอดมินหลักแก้ได้</p></div>
+      <textarea data-hdrcat rows="6" spellcheck="false" aria-label="อุปกรณ์ HDR ที่เพิ่มเอง (บรรทัดละรายการ)" placeholder="เช่น&#10;LAZ22-01  Applicator Clamp&#10;1  CT/MR Vaginal Cylinder with variable length, D=20mm, L=120mm  LCZ07-01">${esc((draft.hdrCat || []).map(x => `${x.pn}  ${x.item}`).join('\n'))}</textarea>
+      <p class="muted" id="hdrcat-n" style="margin:4px 0 8px">${esc(hdrqCountText(draft.hdrCat || []))}</p>
+      <details><summary>รายการตั้งต้น (${HDRQ_BASE.length})</summary><div class="table-wrap set-table"><table><thead><tr><th style="text-align:left">Part number</th><th style="text-align:left">Item</th><th style="text-align:left">กลุ่ม</th></tr></thead><tbody>${HDRQ_BASE.map(([pn, item, refs]) => `<tr><td class="mono">${esc(pn)}</td><td>${esc(item)}</td><td class="muted">${esc(hdrqGrp(pn, refs))}</td></tr>`).join('')}</tbody></table></div></details></div>
     <div class="sec" data-sec="bq"><div class="sec-head"><h2>นัดคิวใส่แร่ (แถบ ${esc(navLabel('bq'))})</h2><p>จำนวนเคสสูงสุดต่อวัน รูปแบบการใส่ และผู้ที่ลงชื่อ MP / RC ได้ · สถิติ MP / RC ไปแถบ ${esc(navLabel('logs'))}: ตั้งค่า → Brachytherapy จากระบบนัด → ที่มาของนัด = แถบ${esc(navLabel('bq'))} · ตำแหน่งที่บันทึกในแถบนี้ได้ ตั้งที่ แถบเมนู (ยังไม่ตั้ง = เท่าแถบลงนัด)</p></div>
       ${bqOn() ? '' : `<p class="notice"><b>ต้องอัปเดต Code.gs</b><span>${esc(BQ_OLD)}</span></p>`}
       <div class="form-grid" style="margin-bottom:12px"><label class="field"><span class="lbl">จำนวนเคสสูงสุดต่อวัน <span class="sub-lbl">เกิน = สีแดง และเตือนตอนลงนัด (ลงต่อได้)</span></span><input type="number" min="1" max="50" step="1" data-k="bq.max" value="${esc(d.bq.max)}"></label>${optEditor('bq.techs', 'รูปแบบการใส่ (ปฏิทินแสดงอักษรย่อ: Full = F · Mould = M · เสียบเข็ม = I · อื่นๆ = O)')}</div>
@@ -32968,6 +33444,12 @@ function settingsEdit(el) {
   if (el.dataset.msgsu !== undefined) {   // 24 พ.ย. (.31): ผู้รับข้อความเมื่อมีผู้สมัครใหม่
     const m = draft.msg || (draft.msg = { mail: true, leave: true, signup: true, signupTo: [] }), a = el.dataset.msgsu, list = (m.signupTo || []).filter(x => x !== a);
     m.signupTo = el.checked ? [...list, a] : list;
+    return updateSaveBar();
+  }
+  if (el.dataset.hdrcat !== undefined) {   // 2026-12-01.6: HDR Order อุปกรณ์ที่เพิ่มเอง (วางจาก catalog)
+    draft.hdrCat = hdrqParse(el.value);
+    const n = $('#hdrcat-n');
+    if (n) n.textContent = hdrqCountText(draft.hdrCat);
     return updateSaveBar();
   }
   if (el.dataset.teamk) {   // R9: ตำแหน่งในทีม (แถวของทีมสร้างเมื่อแก้ครั้งแรก · เปิดหน้าเฉย ๆ ไม่นับว่าแก้)
