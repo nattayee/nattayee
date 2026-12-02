@@ -10316,7 +10316,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-02.7';
+const PAGE_VERSION = '2026-12-02.8';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -20040,16 +20040,21 @@ function otaSheet() {
   const docCmp = (a, b) => (a === '') - (b === '') || at(a) - at(b) || a.localeCompare(b), roomCmp = (a, b) => roomLabel(a).localeCompare(roomLabel(b));
   const docText = code => (code ? `${code}${docName(code) ? ` · ${docName(code)}` : ''}` : 'ไม่ระบุแพทย์');
   // คอลัมน์: จัดกลุ่มตามอะไร = ไม่ต้องมีคอลัมน์นั้น (ที่ว่างให้ Prescription)
-  const cols = [['ที่', '8mm'], ['HN', '21mm'], ['ชื่อ-สกุล', ota.land ? '56mm' : '40mm'], ...(g === 'doc' ? [] : [['แพทย์', '10mm']]), ...(g === 'room' ? [] : [['ห้องฉาย', '16mm']]), ['Prescription', ''], ['Fx', '17mm'], ['นัดพบแพทย์', ota.land ? '34mm' : '22mm']];
+  // 2026-12-02.8: ตัวอักษรใหญ่ขึ้น · แยกแพทย์ = ห้องฉายเป็นแถวหัวกลุ่ม (ไม่มีคอลัมน์ห้องฉาย) · Fx กว้างพอให้ป้าย HOLD ครบ
+  const cols = [['ที่', '8mm'], ['HN', '24mm'], ['ชื่อ-สกุล', ota.land ? '56mm' : g === 'none' ? '34mm' : '40mm'], ...(g === 'doc' ? [] : [['แพทย์', '12mm']]), ...(g === 'none' ? [['ห้องฉาย', '22mm']] : []), ['Prescription', ''], ['Fx', ota.land ? '32mm' : '28mm'], ['นัดพบแพทย์', ota.land ? '40mm' : '29mm']];
   const head = `<colgroup>${cols.map(c => `<col${c[1] ? ` style="width:${c[1]}"` : ''}>`).join('')}</colgroup><thead><tr>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead>`;
   let n = 0;
-  const line = r => `<tr><td>${++n}</td><td class="ss-hn">${esc(r.c.hn)}</td><td title="${esc(r.c.name || '')}">${esc(r.c.name || '')}</td>${g === 'doc' ? '' : `<td>${esc(r.doc || '-')}</td>`}${g === 'room' ? '' : ssRoomTd(r.room)}<td title="${esc(r.rxFull)}">${esc(r.rx)}</td><td${r.hold ? ' class="ota-hold"' : ''}>${r.hold ? ssHoldTag(r.st) : esc(r.fx)}</td><td title="${esc(r.apFull)}">${esc(r.ap)}</td></tr>`;
-  const table = (rs, dc) => `<table${dc ? ` class="ss-doc-t" style="--dc:${dc}"` : ''}>${head}<tbody>${rs.map(line).join('')}</tbody></table>`;
+  const line = r => `<tr><td>${++n}</td><td class="ss-hn">${esc(r.c.hn)}</td><td title="${esc(r.c.name || '')}">${esc(r.c.name || '')}</td>${g === 'doc' ? '' : `<td>${esc(r.doc || '-')}</td>`}${g === 'none' ? ssRoomTd(r.room) : ''}<td title="${esc(r.rxFull)}">${esc(r.rx)}</td><td${r.hold ? ' class="ota-hold"' : ''}>${r.hold ? ssHoldTag(r.st) : esc(r.fx)}</td><td title="${esc(r.apFull)}">${esc(r.ap)}</td></tr>`;
+  const rk = r => (r.room && r.room !== NO_ROOM ? r.room : '');   // ห้องฉายของแถว ('' = ไม่ระบุห้อง · อยู่ท้าย)
+  const rgroup = (room, rs) => { const col = ssRoomColor(room), h = rs.filter(r => r.hold).length;
+    return `<tr class="ss-rg"><td colspan="${cols.length}"${col ? ` style="--rc:${col}"` : ''}><b>${esc(room ? roomLabel(room) : 'ไม่ระบุห้องฉาย')}</b> <span>${rs.length} คน${h ? ` · Hold ${h}` : ''}</span></td></tr>${rs.map(line).join('')}`; };
+  const tbodyOf = rs => (g === 'doc' ? [...new Set(rs.map(rk))].map(room => rgroup(room, rs.filter(r => rk(r) === room))).join('') : rs.map(line).join(''));
+  const table = (rs, dc) => `<table${dc ? ` class="ss-doc-t" style="--dc:${dc}"` : ''}>${head}<tbody>${tbodyOf(rs)}</tbody></table>`;
   const tint = k => (g === 'doc' ? ssDocColor(k) : ssRoomColor(k) || '#8a8a8a');   // หัวกลุ่ม: แยกแพทย์ = สีแพทย์ · แยกห้อง = สีประจำเครื่อง
   const keys = g === 'doc' ? [...new Set(rows.map(r => r.doc))].sort(docCmp) : g === 'room' ? [...new Set(rows.map(r => r.room))].sort(roomCmp) : [];
   const body = g === 'none' ? table(rows.slice().sort(byHn))
     : keys.map(k => {
-      const rs = rows.filter(r => (g === 'doc' ? r.doc : r.room) === k).sort((a, b) => (g === 'doc' ? roomCmp(a.room, b.room) : docCmp(a.doc, b.doc)) || byHn(a, b));
+      const rs = rows.filter(r => (g === 'doc' ? r.doc : r.room) === k).sort((a, b) => (g === 'doc' ? (!rk(a)) - (!rk(b)) || roomCmp(rk(a), rk(b)) : docCmp(a.doc, b.doc)) || byHn(a, b));
       return `<h3 class="ss-doc ss-doc-c" style="--dc:${tint(k)}">${esc(g === 'doc' ? docText(k) : k ? roomLabel(k) : 'ไม่ระบุห้องฉาย')} <span>${rs.length} คน</span></h3>${table(rs, tint(k))}`;
     }).join('');
   const tot = (g === 'room' ? [...new Set(rows.map(r => r.room))].sort(roomCmp).map(k => `${k ? roomLabel(k) : '-'} ${rows.filter(r => r.room === k).length}`) : [...new Set(rows.map(r => r.doc))].sort(docCmp).map(k => `${k || '-'} ${rows.filter(r => r.doc === k).length}`)).map(esc).join(' · ');
@@ -20070,7 +20075,7 @@ function renderOta() {
     + `<label class="ss-pick">แพทย์ <select id="ota-doc" aria-label="กรองแพทย์">${opt('', 'ทุกคน', ota.doc)}${docs.map(d => opt(key(d), d || 'ไม่ระบุแพทย์', ota.doc)).join('')}</select></label>`
     + `<label class="ss-pick">ห้องฉาย <select id="ota-room" aria-label="กรองห้องฉาย">${opt('', 'ทุกห้อง', ota.room)}${rooms.map(r => opt(key(r), r ? roomLabel(r) : 'ไม่ระบุห้องฉาย', ota.room)).join('')}</select></label>`
     + `<label class="ss-pick">กระดาษ <select id="ota-land" aria-label="แนวกระดาษ">${opt('0', 'A4 แนวตั้ง (ประหยัดกระดาษ)', ota.land ? '1' : '0')}${opt('1', 'A4 แนวนอน (Prescription เต็ม)', ota.land ? '1' : '0')}</select></label>`;
-  $('#ota-prev').innerHTML = `<div class="ss-sheet ota-sheet${ota.land ? ' ota-land' : ''}">${sh.html}</div>`;
+  $('#ota-prev').innerHTML = `<div class="ss-sheet ota-sheet sum-sheet${ota.land ? ' ota-land' : ''}">${sh.html}</div>`;
   fitOta();
 }
 function fitOta() {
@@ -20093,7 +20098,7 @@ $('#ota-ctl').addEventListener('change', e => {
 // พิมพ์: รายชื่อตามการจัดกลุ่ม ตัวกรอง และแนวกระดาษที่เลือก (A4 ขอบ 8 มม. · หลายหน้าได้)
 async function printOta(btn) {
   const box = $('#ss-print');
-  box.innerHTML = `<div class="ss-sheet ota-sheet${ota.land ? ' ota-land' : ''}">${otaSheet().html}</div>`;
+  box.innerHTML = `<div class="ss-sheet ota-sheet sum-sheet${ota.land ? ' ota-land' : ''}">${otaSheet().html}</div>`;
   if (btn) btn.disabled = true;
   try {
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
