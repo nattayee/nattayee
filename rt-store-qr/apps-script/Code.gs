@@ -3,7 +3,7 @@
  * Google Sheets + Google Apps Script (Web App)
  *
  * ชีตที่ใช้
- *   วัสดุ       รายการวัสดุ 1 แถวต่อ 1 รหัส (คอลัมน์ คงเหลือ/สถานะ เป็นสูตร)
+ *   วัสดุ       รายการวัสดุ 1 แถวต่อ 1 รหัส (คอลัมน์ คงเหลือ/สถานะ เป็นสูตร, คอลัมน์ รูป = ไฟล์ใน Drive หรือลิงก์รูป)
  *   บันทึก      ทุกการเคลื่อนไหว (ยกมา / รับเข้า / เบิก / ปรับยอด) 1 แถวต่อ 1 รายการ
  *   ตั้งค่า      รายชื่อผู้เบิก, ห้อง, PIN ผู้ดูแล, อีเมลแจ้งเตือน
  *   รายงานปีงบ  สรุปรับ/เบิกรายเดือนแบบเดียวกับไฟล์ Excel เดิม (สร้างจากสูตร)
@@ -23,7 +23,8 @@ var SHEET = {
 
 var TYPE = { OPEN: 'ยกมา', IN: 'รับเข้า', OUT: 'เบิก', ADJ: 'ปรับยอด' };
 
-var ITEM_HEADERS = ['รหัส', 'ชื่อวัสดุ', 'หมวด', 'หน่วย', 'ที่เก็บ', 'จุดสั่งซื้อ', 'คงเหลือ', 'สถานะ', 'หมายเหตุ'];
+var ITEM_HEADERS = ['รหัส', 'ชื่อวัสดุ', 'หมวด', 'หน่วย', 'ที่เก็บ', 'จุดสั่งซื้อ', 'คงเหลือ', 'สถานะ', 'หมายเหตุ', 'รูป'];
+var IMG_COL = 10;               // คอลัมน์ J ของชีต วัสดุ: รหัสไฟล์ Google Drive หรือลิงก์รูป
 var LOG_HEADERS = ['วันเวลา', 'เลขที่', 'ประเภท', 'รหัส', 'ชื่อวัสดุ', 'จำนวน', 'หน่วย', 'ห้อง', 'ผู้เบิก/ผู้บันทึก', 'หมายเหตุ'];
 
 /** หมวดวัสดุ: ตัวอักษรนำหน้ารหัส และสีบนป้าย */
@@ -297,6 +298,106 @@ function myHistory(person) {
 }
 
 /* ------------------------------------------------------------------ */
+/* รูปสินค้า (ผู้ดูแลอัปโหลดจากหน้าเว็บ เก็บใน Google Drive)              */
+/* ------------------------------------------------------------------ */
+
+/** บันทึกรูปของวัสดุ  dataUrl = "data:image/jpeg;base64,..." (หน้าเว็บย่อรูปให้แล้ว) */
+function setItemImage(code, dataUrl, adminToken) {
+  requireAdmin_(adminToken);
+  code = String(code || '').trim().toUpperCase();
+  var m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/.exec(String(dataUrl || ''));
+  if (!m) throw new Error('ไฟล์รูปไม่ถูกต้อง ใช้รูป JPG หรือ PNG');
+  if (m[2].length > 5 * 1024 * 1024) throw new Error('รูปใหญ่เกินไป');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheet_(SHEET.ITEMS);
+    ensureImageColumn_(sh);
+    var row = itemRow_(sh, code);
+    if (!row) throw new Error('ไม่พบรหัสวัสดุ ' + code);
+    var name = String(sh.getRange(row, 2).getValue()).trim();
+    var ext = m[1] === 'image/png' ? 'png' : m[1] === 'image/webp' ? 'webp' : 'jpg';
+    var file = imageFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], code + ' ' + name + '.' + ext));
+    try {
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (e) {
+      throw new Error('บันทึกรูปแล้วแต่ตั้งค่าแชร์ไม่ได้ (บัญชีนี้อาจไม่อนุญาตแชร์แบบมีลิงก์): ' + e.message);
+    }
+    var old = String(sh.getRange(row, IMG_COL).getValue()).trim();
+    sh.getRange(row, IMG_COL).setValue(file.getId());
+    trashImage_(old);
+    return { code: code, img: imageUrl_(file.getId()) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function removeItemImage(code, adminToken) {
+  requireAdmin_(adminToken);
+  code = String(code || '').trim().toUpperCase();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheet_(SHEET.ITEMS);
+    ensureImageColumn_(sh);
+    var row = itemRow_(sh, code);
+    if (!row) throw new Error('ไม่พบรหัสวัสดุ ' + code);
+    var old = String(sh.getRange(row, IMG_COL).getValue()).trim();
+    sh.getRange(row, IMG_COL).setValue('');
+    trashImage_(old);
+    return { code: code, img: '' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** ค่าในคอลัมน์ รูป → URL ที่แสดงได้ (รหัสไฟล์ Drive, ลิงก์แชร์ของ Drive หรือ URL รูปทั่วไป) */
+function imageUrl_(v) {
+  v = String(v === undefined || v === null ? '' : v).trim();
+  if (!v) return '';
+  if (/^data:image\//.test(v)) return v;
+  var id = driveId_(v);
+  if (id) return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w600';
+  return /^https:\/\//.test(v) ? v : '';
+}
+
+function driveId_(v) {
+  if (/^[\w-]{20,}$/.test(v)) return v;
+  var m = /drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=|thumbnail\?id=)([\w-]{20,})/.exec(v);
+  return m ? m[1] : '';
+}
+
+function trashImage_(v) {
+  if (!/^[\w-]{20,}$/.test(v)) return;   // ลบเฉพาะไฟล์ที่ระบบอัปโหลดเอง (เก็บเป็นรหัสไฟล์)
+  try { DriveApp.getFileById(v).setTrashed(true); } catch (e) { console.warn('ลบรูปเก่าไม่ได้: ' + e); }
+}
+
+/** โฟลเดอร์ "RT-STORE รูปวัสดุ" อยู่ข้างไฟล์ชีต (สร้างครั้งแรกที่ใช้) */
+function imageFolder_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('IMG_FOLDER');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  var parent = null;
+  try { parent = DriveApp.getFileById(ss_().getId()).getParents().next(); } catch (e) {}
+  var folder = (parent || DriveApp).createFolder('RT-STORE รูปวัสดุ');
+  props.setProperty('IMG_FOLDER', folder.getId());
+  return folder;
+}
+
+function ensureImageColumn_(sh) {
+  if (sh.getMaxColumns() < IMG_COL) sh.insertColumnsAfter(sh.getMaxColumns(), IMG_COL - sh.getMaxColumns());
+  if (String(sh.getRange(1, IMG_COL).getValue()).trim() === '') sh.getRange(1, IMG_COL).setValue(ITEM_HEADERS[IMG_COL - 1]);
+}
+
+function itemRow_(sh, code) {
+  var n = sh.getLastRow() - 1;
+  if (n < 1) return 0;
+  var codes = sh.getRange(2, 1, n, 1).getValues();
+  for (var i = 0; i < codes.length; i++) if (String(codes[i][0]).trim().toUpperCase() === code) return i + 2;
+  return 0;
+}
+
+/* ------------------------------------------------------------------ */
 /* หน้าพิมพ์ป้าย QR                                                    */
 /* ------------------------------------------------------------------ */
 
@@ -356,6 +457,8 @@ function setup() {
     st.setFrozenRows(1);
   }
 
+  ensureImageColumn_(items);
+  imageFolder_();
   items.getRange(2, 7, REPORT_ROWS, 2).setFormulas(itemFormulaRows_(REPORT_ROWS));
   items.setFrozenRows(1);
   log.setFrozenRows(1);
@@ -376,6 +479,7 @@ function buildReport() {
     sh = ss.insertSheet(SHEET.REPORT);
   }
   var grid = reportGrid_(fy, REPORT_ROWS);
+  if (sh.getMaxColumns() < grid[0].length) sh.insertColumnsAfter(sh.getMaxColumns(), grid[0].length - sh.getMaxColumns());
   sh.getRange(1, 1, grid.length, grid[0].length).setValues(grid.map(function (r) {
     return r.map(function (c) { return c === null ? '' : c; });
   }));
@@ -519,7 +623,8 @@ function readItems_() {
   var sh = sheet_(SHEET.ITEMS);
   var n = sh.getLastRow() - 1;
   if (n < 1) return [];
-  return sh.getRange(2, 1, n, ITEM_HEADERS.length).getValues()
+  var cols = Math.min(ITEM_HEADERS.length, sh.getMaxColumns());
+  return sh.getRange(2, 1, n, cols).getValues()
     .filter(function (r) { return String(r[0]).trim() !== ''; })
     .map(function (r) {
       var min = r[5] === '' || r[5] === null ? null : Number(r[5]);
@@ -529,7 +634,8 @@ function readItems_() {
         cat: String(r[2]).trim(),
         unit: String(r[3]).trim(),
         loc: String(r[4]).trim(),
-        min: isNaN(min) ? null : min
+        min: isNaN(min) ? null : min,
+        img: imageUrl_(r[IMG_COL - 1])
       };
     });
 }
@@ -563,7 +669,7 @@ function itemsWithBalance_() {
     return {
       code: it.code, name: it.name, cat: it.cat, unit: it.unit, loc: it.loc, min: it.min,
       bal: b, status: status_(b, it.min), color: catColor_(it.cat), short: catShort_(it.cat),
-      pop: pop[it.code] || 0
+      pop: pop[it.code] || 0, img: it.img
     };
   });
 }

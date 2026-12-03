@@ -13,7 +13,9 @@
     return n;
   }
 
-  function Sheet(name) { this.name = name; this.data = []; this.formats = {}; }
+  function Sheet(name) { this.name = name; this.data = []; this.formats = {}; this.maxCols = 26; }
+  Sheet.prototype.getMaxColumns = function () { return this.maxCols; };
+  Sheet.prototype.insertColumnsAfter = function (after, n) { this.maxCols += n; };
   Sheet.prototype.getName = function () { return this.name; };
   Sheet.prototype.getLastRow = function () {
     for (var i = this.data.length - 1; i >= 0; i--) {
@@ -55,6 +57,7 @@
 
   function Range(sh, r, c, nr, nc) { this.sh = sh; this.r = r; this.c = c; this.nr = nr; this.nc = nc; }
   Range.prototype.getValues = function () {
+    if (this.c + this.nc - 1 > this.sh.maxCols) throw new Error('mock: range is outside the sheet (' + this.sh.maxCols + ' columns)');
     var out = [];
     for (var i = 0; i < this.nr; i++) {
       var row = [];
@@ -64,10 +67,15 @@
     return out;
   };
   Range.prototype.getValue = function () { return this.sh.cell(this.r, this.c); };
+  Range.prototype.setValue = function (v) {
+    if (this.c > this.sh.maxCols) throw new Error('mock: column ' + this.c + ' is outside the sheet (' + this.sh.maxCols + ' columns)');
+    this.sh.put(this.r, this.c, v); return this;
+  };
   Range.prototype.setValues = function (v) {
     if (v.length !== this.nr || v.some(function (row) { return row.length !== this.nc; }, this)) {
       throw new Error('mock: setValues size mismatch ' + v.length + 'x' + (v[0] || []).length + ' vs ' + this.nr + 'x' + this.nc);
     }
+    if (this.c + this.nc - 1 > this.sh.maxCols) throw new Error('mock: range is outside the sheet (' + this.sh.maxCols + ' columns)');
     for (var i = 0; i < this.nr; i++) for (var j = 0; j < this.nc; j++) this.sh.put(this.r + i, this.c + j, v[i][j]);
     return this;
   };
@@ -112,12 +120,24 @@
       }
     },
     Utilities: {
+      base64Decode: function (b64) { return { b64: b64 }; },
+      newBlob: function (bytes, type, name) { return { dataUrl: 'data:' + type + ';base64,' + bytes.b64, type: type, name: name }; },
       getUuid: function () {
         return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
           var r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16);
         });
       }
     },
+    DriveApp: (function () {
+      var trashed = [];
+      function folder(id) { return { getId: function () { return id; }, createFolder: function (n) { return folder('folder-' + n); }, createFile: function (blob) { return file(blob.dataUrl); } }; }
+      function file(id) { return { getId: function () { return id; }, setSharing: function () {}, setTrashed: function () { trashed.push(id); }, getParents: function () { return { next: function () { return folder('parent'); } }; } }; }
+      return {
+        Access: { ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, Permission: { VIEW: 'VIEW' }, trashed: trashed,
+        getFolderById: function (id) { return folder(id); }, createFolder: function (n) { return folder('folder-' + n); },
+        getFileById: function (id) { return file(id); }
+      };
+    })(),
     MailApp: { sendEmail: function (to, subject, body) { sentMail.push({ to: to, subject: subject, body: body }); } },
     ScriptApp: { getService: function () { return { getUrl: function () { return webUrl.url; } }; } },
     HtmlService: {}

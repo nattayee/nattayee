@@ -181,6 +181,36 @@ t('popularity and personal history', () => {
   assert.deepStrictEqual(run('myHistory', 'ไม่มีชื่อนี้'), []);
 });
 
+t('admin can add, replace and remove a product image', () => {
+  const items = mock.ss.getSheetByName('วัสดุ');
+  const keepCols = items.maxCols;
+  items.maxCols = 9; // ชีตจริงที่สร้างไว้เดิมมี 9 คอลัมน์
+  try {
+    assert.strictEqual(run('getBoot').items.find(i => i.code === A).img, '', 'no image yet, 9-column sheet still readable');
+    const png = 'data:image/png;base64,iVBORw0KGgo=';
+    assert.throws(() => run('setItemImage', A, png, 'bad'), /ADMIN_EXPIRED/);
+    assert.throws(() => run('setItemImage', A, 'data:text/html;base64,PGI+', adm), /ไฟล์รูป/);
+    assert.throws(() => run('setItemImage', 'ZZ99', png, adm), /ZZ99/);
+    const r = run('setItemImage', A, png, adm);
+    assert.strictEqual(items.maxCols, 10, 'รูป column added');
+    assert.strictEqual(items.cell(1, 10), 'รูป');
+    assert.strictEqual(r.img, png);
+    assert.strictEqual(run('getBoot').items.find(i => i.code === A).img, png);
+    run('removeItemImage', A, adm);
+    assert.strictEqual(run('getBoot').items.find(i => i.code === A).img, '');
+  } finally { items.maxCols = Math.max(keepCols, items.maxCols); }
+});
+
+t('image column accepts Drive ids, Drive share links and https urls', () => {
+  const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456';
+  assert.strictEqual(ctx.imageUrl_(id), 'https://drive.google.com/thumbnail?id=' + id + '&sz=w600');
+  assert.strictEqual(ctx.imageUrl_('https://drive.google.com/file/d/' + id + '/view?usp=sharing'), 'https://drive.google.com/thumbnail?id=' + id + '&sz=w600');
+  assert.strictEqual(ctx.imageUrl_('https://example.com/a.jpg'), 'https://example.com/a.jpg');
+  assert.strictEqual(ctx.imageUrl_('http://example.com/a.jpg'), '');
+  assert.strictEqual(ctx.imageUrl_('javascript:alert(1)'), '');
+  assert.strictEqual(ctx.imageUrl_(''), '');
+});
+
 t('report grid shape and formulas', () => {
   const g = ctx.reportGrid_(2570, 250);
   assert.strictEqual(g.length, 255);
