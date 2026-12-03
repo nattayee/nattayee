@@ -61,16 +61,56 @@ function doGet(e) {
 
 /** ข้อมูลเริ่มต้นของหน้าเบิก */
 function getBoot() {
-  var s = settings_();
+  var hit = cacheGetBig_(BOOT_KEY);
+  if (hit) return hit;
+  var boot = buildBoot_();
+  cachePutBig_(BOOT_KEY, boot, 600);
+  return boot;
+}
+
+function buildBoot_() {
+  var st = settingsSheet_();
   return {
-    store: s.store,
+    store: st.settings.store,
     items: itemsWithBalance_(),
-    staff: settingList_(1),
-    rooms: settingList_(3),
-    undoMin: s.undoMin,
+    staff: st.staff,
+    rooms: st.rooms,
+    undoMin: st.settings.undoMin,
     cats: CATS.map(function (c) { return { name: c.name, short: c.short, color: c.color }; }),
-    url: webUrl_()
+    url: webUrl_(st.settings),
+    at: new Date().getTime()
   };
+}
+
+/* ข้อมูลหน้าร้านเก็บใน cache 10 นาที ล้างทุกครั้งที่มีการเบิก/รับ/ตรวจนับ/แก้ชีต */
+var BOOT_KEY = 'boot';
+function bootChanged_() { try { CacheService.getScriptCache().remove(BOOT_KEY); } catch (e) {} }
+
+/** แก้ชีตด้วยมือ (เพิ่มวัสดุ แก้ชื่อ แก้ตั้งค่า) → ล้าง cache ให้หน้าเว็บเห็นข้อมูลใหม่ */
+function onEdit() { bootChanged_(); }
+
+function cachePutBig_(key, obj, ttl) {
+  try {
+    var json = JSON.stringify(obj), size = 25000, parts = {}, n = Math.ceil(json.length / size);
+    var id = Utilities.getUuid().slice(0, 8);
+    for (var i = 0; i < n; i++) parts[key + ':' + id + ':' + i] = json.slice(i * size, (i + 1) * size);
+    var cache = CacheService.getScriptCache();
+    cache.putAll(parts, ttl);
+    cache.put(key, id + ':' + n, ttl);
+  } catch (e) { console.warn('cache put: ' + e); }
+}
+
+function cacheGetBig_(key) {
+  try {
+    var cache = CacheService.getScriptCache();
+    var meta = cache.get(key);
+    if (!meta) return null;
+    var id = meta.split(':')[0], n = Number(meta.split(':')[1]), keys = [];
+    for (var i = 0; i < n; i++) keys.push(key + ':' + id + ':' + i);
+    var got = cache.getAll(keys), json = '';
+    for (var j = 0; j < keys.length; j++) { if (typeof got[keys[j]] !== 'string') return null; json += got[keys[j]]; }
+    return JSON.parse(json);
+  } catch (e) { return null; }
 }
 
 /**
@@ -112,6 +152,7 @@ function withdraw(req) {
         isShort ? joinNote_(note, 'เบิกเกินยอดในระบบ ควรตรวจนับ') : note];
     });
     appendRows_(sheet_(SHEET.LOG), rows);
+    bootChanged_();
 
     var s = settings_();
     var token = Utilities.getUuid();
@@ -155,6 +196,7 @@ function undoBill(bill, token) {
   try {
     var n = voidBill_(bill);
     cache.remove('undo:' + bill);
+    bootChanged_();
     return { bill: bill, removed: n };
   } finally {
     lock.releaseLock();
@@ -200,6 +242,7 @@ function receive(req, adminToken) {
       var it = items[l.code];
       return [now, bill, TYPE.IN, l.code, it.name, l.qty, it.unit, '', person, note];
     }));
+    bootChanged_();
     return {
       bill: bill, time: thaiDateTime_(now), person: person,
       lines: lines.map(function (l) {
@@ -241,6 +284,7 @@ function stockCount(req, adminToken) {
         return [now, bill, TYPE.ADJ, l.code, it.name, l.qty - sys, it.unit, '', person,
           joinNote_('ตรวจนับได้ ' + l.qty + ' ในระบบ ' + sys, note)];
       }));
+      bootChanged_();
     }
     return {
       bill: bill, time: thaiDateTime_(now), person: person,
@@ -326,6 +370,7 @@ function setItemImage(code, dataUrl, adminToken) {
     var old = String(sh.getRange(row, IMG_COL).getValue()).trim();
     sh.getRange(row, IMG_COL).setValue(file.getId());
     trashImage_(old);
+    bootChanged_();
     return { code: code, img: imageUrl_(file.getId()) };
   } finally {
     lock.releaseLock();
@@ -345,6 +390,7 @@ function removeItemImage(code, adminToken) {
     var old = String(sh.getRange(row, IMG_COL).getValue()).trim();
     sh.getRange(row, IMG_COL).setValue('');
     trashImage_(old);
+    bootChanged_();
     return { code: code, img: '' };
   } finally {
     lock.releaseLock();
@@ -464,6 +510,7 @@ function setup() {
   log.setFrozenRows(1);
   log.getRange('A2:A').setNumberFormat('dd/mm/yyyy hh:mm');
   if (!ss.getSheetByName(SHEET.REPORT)) buildReport();
+  bootChanged_();
 }
 
 /** สร้าง/สร้างใหม่ ชีต รายงานปีงบ (ปีงบตามเซลล์ C2 ถ้ามี ไม่งั้นใช้ปีงบปัจจุบัน) */
@@ -623,21 +670,24 @@ function readItems_() {
   var sh = sheet_(SHEET.ITEMS);
   var n = sh.getLastRow() - 1;
   if (n < 1) return [];
-  var cols = Math.min(ITEM_HEADERS.length, sh.getMaxColumns());
-  return sh.getRange(2, 1, n, cols).getValues()
-    .filter(function (r) { return String(r[0]).trim() !== ''; })
-    .map(function (r) {
-      var min = r[5] === '' || r[5] === null ? null : Number(r[5]);
-      return {
-        code: String(r[0]).trim().toUpperCase(),
-        name: String(r[1]).trim(),
-        cat: String(r[2]).trim(),
-        unit: String(r[3]).trim(),
-        loc: String(r[4]).trim(),
-        min: isNaN(min) ? null : min,
-        img: imageUrl_(r[IMG_COL - 1])
-      };
+  // อ่าน A:F และ รูป (J) แยกกัน ไม่แตะคอลัมน์สูตร G:H จะได้ไม่ต้องรอชีตคำนวณ
+  var a = sh.getRange(2, 1, n, 6).getValues();
+  var img = sh.getMaxColumns() >= IMG_COL ? sh.getRange(2, IMG_COL, n, 1).getValues() : null;
+  var out = [];
+  a.forEach(function (r, i) {
+    if (String(r[0]).trim() === '') return;
+    var min = r[5] === '' || r[5] === null ? null : Number(r[5]);
+    out.push({
+      code: String(r[0]).trim().toUpperCase(),
+      name: String(r[1]).trim(),
+      cat: String(r[2]).trim(),
+      unit: String(r[3]).trim(),
+      loc: String(r[4]).trim(),
+      min: isNaN(min) ? null : min,
+      img: img ? imageUrl_(img[i][0]) : ''
     });
+  });
+  return out;
 }
 
 function itemMap_() {
@@ -647,23 +697,28 @@ function itemMap_() {
 }
 
 /** คำนวณคงเหลือจากชีต บันทึก (ตรรกะเดียวกับสูตรในชีต วัสดุ) */
-function balances_() {
+/** อ่านชีต บันทึก คอลัมน์ A:F ครั้งเดียว (วันเวลา เลขที่ ประเภท รหัส ชื่อ จำนวน) */
+function logRows_() {
   var sh = sheet_(SHEET.LOG);
   var n = sh.getLastRow() - 1;
+  return n < 1 ? [] : sh.getRange(2, 1, n, 6).getValues();
+}
+
+function balances_(rows) {
   var bal = {};
-  if (n < 1) return bal;
-  sh.getRange(2, 3, n, 4).getValues().forEach(function (r) { // C:F = ประเภท รหัส ชื่อ จำนวน
-    var code = String(r[1]).trim().toUpperCase();
+  (rows || logRows_()).forEach(function (r) {
+    var code = String(r[3]).trim().toUpperCase();
     if (!code) return;
-    var q = Number(r[3]) || 0;
-    bal[code] = (bal[code] || 0) + (String(r[0]).trim() === TYPE.OUT ? -q : q);
+    var q = Number(r[5]) || 0;
+    bal[code] = (bal[code] || 0) + (String(r[2]).trim() === TYPE.OUT ? -q : q);
   });
   return bal;
 }
 
 function itemsWithBalance_() {
-  var bal = balances_();
-  var pop = popularity_(180);
+  var rows = logRows_();
+  var bal = balances_(rows);
+  var pop = popularity_(180, rows);
   return readItems_().map(function (it) {
     var b = bal[it.code] || 0;
     return {
@@ -675,13 +730,10 @@ function itemsWithBalance_() {
 }
 
 /** จำนวนครั้งที่ถูกเบิกในช่วง days วันล่าสุด (ใช้แสดง "เบิกบ่อย") */
-function popularity_(days) {
-  var sh = sheet_(SHEET.LOG);
-  var n = sh.getLastRow() - 1;
+function popularity_(days, rows) {
   var out = {};
-  if (n < 1) return out;
   var since = new Date().getTime() - days * 86400000;
-  sh.getRange(2, 1, n, 4).getValues().forEach(function (r) { // A:D = วันเวลา เลขที่ ประเภท รหัส
+  (rows || logRows_()).forEach(function (r) { // A:D = วันเวลา เลขที่ ประเภท รหัส
     if (String(r[2]).trim() !== TYPE.OUT) return;
     if (!(r[0] instanceof Date) || r[0].getTime() < since) return;
     var code = String(r[3]).trim().toUpperCase();
@@ -698,13 +750,15 @@ function status_(bal, min) {
 
 function settings_() {
   var sh = ss_().getSheetByName(SHEET.SETTINGS);
+  return parseSettings_((sh && sh.getLastRow() > 1) ? sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues() : []);
+}
+
+function parseSettings_(rows) {
   var map = {};
-  if (sh && sh.getLastRow() > 1) {
-    sh.getRange(2, 5, sh.getLastRow() - 1, 2).getValues().forEach(function (r) {
-      var k = String(r[0]).trim();
-      if (k) map[k] = r[1];
-    });
-  }
+  rows.forEach(function (r) {
+    var k = String(r[4]).trim();
+    if (k) map[k] = r[5];
+  });
   var undo = Number(map[SETTING.UNDO_MIN]);
   return {
     store: String(map[SETTING.STORE] || 'RT-STORE').trim(),
@@ -717,11 +771,15 @@ function settings_() {
 
 /** รายชื่อในคอลัมน์ col ของชีต ตั้งค่า (1 = ผู้เบิก, 3 = ห้อง) */
 function settingList_(col) {
+  return col === 1 ? settingsSheet_().staff : settingsSheet_().rooms;
+}
+
+/** อ่านชีต ตั้งค่า A:F ครั้งเดียว: รายชื่อผู้เบิก (A), ห้อง (C), หัวข้อ/ค่า (E:F) */
+function settingsSheet_() {
   var sh = ss_().getSheetByName(SHEET.SETTINGS);
-  if (!sh || sh.getLastRow() < 2) return [];
-  return sh.getRange(2, col, sh.getLastRow() - 1, 1).getValues()
-    .map(function (r) { return String(r[0]).trim(); })
-    .filter(function (v) { return v !== ''; });
+  var rows = (sh && sh.getLastRow() > 1) ? sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues() : [];
+  var list = function (c) { return rows.map(function (r) { return String(r[c]).trim(); }).filter(function (v) { return v !== ''; }); };
+  return { settings: parseSettings_(rows), staff: list(0), rooms: list(2) };
 }
 
 function appendRows_(sh, rows) {
@@ -800,8 +858,8 @@ function notifyLow_(list, context) {
   }
 }
 
-function webUrl_() {
-  var s = settings_();
+function webUrl_(s) {
+  s = s || settings_();
   if (s.url) return s.url;
   try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; }
 }

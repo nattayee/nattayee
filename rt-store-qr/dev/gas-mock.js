@@ -110,7 +110,9 @@
         return {
           get: function (k) { var e = cache[k]; return e && e.exp > Date.now() + clock.offset ? e.v : null; },
           put: function (k, v, ttl) { cache[k] = { v: String(v), exp: Date.now() + clock.offset + (ttl || 600) * 1000 }; },
-          remove: function (k) { delete cache[k]; }
+          remove: function (k) { delete cache[k]; },
+          putAll: function (o, ttl) { var self = this; Object.keys(o).forEach(function (k) { self.put(k, o[k], ttl); }); },
+          getAll: function (keys) { var self = this, out = {}; keys.forEach(function (k) { var v = self.get(k); if (v !== null) out[k] = v; }); return out; }
         };
       }
     },

@@ -211,6 +211,26 @@ t('image column accepts Drive ids, Drive share links and https urls', () => {
   assert.strictEqual(ctx.imageUrl_(''), '');
 });
 
+t('page data is cached and refreshed after writes and sheet edits', () => {
+  const b1 = run('getBoot');
+  const b2 = run('getBoot');
+  assert.strictEqual(b2.at, b1.at, 'second call served from cache');
+  const a0 = b1.items.find(i => i.code === A).bal;
+  run('withdraw', { lines: [{ code: A, qty: 1 }], person: 'x', room: 'y', force: true });
+  const b3 = run('getBoot');
+  assert.strictEqual(b3.items.find(i => i.code === A).bal, a0 - 1, 'cache cleared by withdraw');
+  // แก้ชีตด้วยมือ → onEdit ล้าง cache
+  const items = mock.ss.getSheetByName('วัสดุ');
+  for (let r = 2; r <= items.getLastRow(); r++) if (items.cell(r, 1) === A) items.put(r, 2, 'ชื่อใหม่ทดสอบ');
+  assert.notStrictEqual(run('getBoot').items.find(i => i.code === A).name, 'ชื่อใหม่ทดสอบ', 'still cached before onEdit');
+  ctx.onEdit({});
+  assert.strictEqual(run('getBoot').items.find(i => i.code === A).name, 'ชื่อใหม่ทดสอบ');
+  const big = { items: Array.from({ length: 1000 }, (_, i) => ({ code: 'X' + i, name: 'วัสดุทดสอบภาษาไทยยาวๆ ' + i })) };
+  ctx.cachePutBig_('t-big', big, 60);
+  assert.strictEqual(JSON.stringify(ctx.cacheGetBig_('t-big')), JSON.stringify(big), 'large payload split into chunks and joined back');
+  assert(JSON.stringify(big).length > 25000, 'payload really needed several chunks');
+});
+
 t('report grid shape and formulas', () => {
   const g = ctx.reportGrid_(2570, 250);
   assert.strictEqual(g.length, 255);

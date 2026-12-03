@@ -207,12 +207,19 @@
   .loading { text-align: center; padding: 60px 16px; color: var(--muted); }
   .spin { width: 32px; height: 32px; border: 3px solid #d1d5db; border-top-color: var(--pri); border-radius: 50%; margin: 0 auto 12px; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .card.flash, .spin { animation: none; } }
+  .sk { display: block; background: linear-gradient(90deg, #e6e9ed 25%, #f1f3f5 50%, #e6e9ed 75%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; border-radius: 8px; }
+  .sk-search { height: 46px; border-radius: 99px; background: rgba(255,255,255,.85); }
+  .syncing { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #fbbf24; margin-right: 6px; vertical-align: 1px; animation: blink 1s ease-in-out infinite; }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  @keyframes blink { 50% { opacity: .3; } }
+  @media (prefers-reduced-motion: reduce) { .card.flash, .spin, .sk, .syncing { animation: none; } }
 </style>
 </head>
 <body>
-<header class="hdr" id="hdr"></header>
-<main id="view"><div class="loading"><div class="spin"></div>กำลังโหลดร้านค้า…</div></main>
+<header class="hdr" id="hdr"><div class="hrow"><div class="logo">RT</div><div class="brand"><b>RT-STORE</b><small>กำลังเปิดร้าน…</small></div></div><div class="search"><div class="sk-search"></div></div></header>
+<main id="view" aria-busy="true"><div class="chips"><span class="sk" style="width:84px;height:38px;border-radius:99px"></span><span class="sk" style="width:100px;height:38px;border-radius:99px"></span><span class="sk" style="width:92px;height:38px;border-radius:99px"></span><span class="sk" style="width:96px;height:38px;border-radius:99px"></span></div>
+<div class="sec"><span class="sk" style="width:110px;height:20px"></span></div>
+<div class="grid"><div class="card"><div class="thumb sk"></div><div class="body"><span class="sk" style="height:16px"></span><span class="sk" style="width:60%;height:14px"></span><span class="sk" style="height:38px"></span></div></div><div class="card"><div class="thumb sk"></div><div class="body"><span class="sk" style="height:16px"></span><span class="sk" style="width:60%;height:14px"></span><span class="sk" style="height:38px"></span></div></div><div class="card"><div class="thumb sk"></div><div class="body"><span class="sk" style="height:16px"></span><span class="sk" style="width:60%;height:14px"></span><span class="sk" style="height:38px"></span></div></div><div class="card"><div class="thumb sk"></div><div class="body"><span class="sk" style="height:16px"></span><span class="sk" style="width:60%;height:14px"></span><span class="sk" style="height:38px"></span></div></div></div></main>
 <button class="cartbar" id="cartbar" hidden></button>
 <div class="bar" id="bar" hidden><div class="bar-in"><div class="tot" id="tot"></div><button class="primary" id="submit"></button></div></div>
 <nav class="nav" id="nav" hidden><div class="nav-in" id="navIn"></div></nav>
@@ -282,7 +289,7 @@
   /* ---------- state ---------- */
   var S = {
     boot: null, items: {}, view: 'shop', mode: 'out', carts: { out: [], in: [] }, counts: {}, countCat: '',
-    person: '', room: '', note: '', admin: null, busy: false, done: null, cat: '', q: '', adminTab: 'overview', flash: '', history: null
+    person: '', room: '', note: '', admin: null, busy: false, done: null, cat: '', q: '', adminTab: 'overview', flash: '', history: null, syncing: false
   };
   var NOIMG = '__noimg';
   var TTL = { out: 30 * 60 * 1000, in: 12 * 3600 * 1000 };
@@ -329,22 +336,52 @@
   }
 
   /* ---------- start ---------- */
+  /* เปิดหน้าเร็ว: แสดงข้อมูลชุดล่าสุดที่เครื่องจำไว้ทันที แล้วค่อยดึงยอดคงเหลือใหม่จากชีต */
+  function applyBoot(b) {
+    S.boot = b; S.items = {};
+    b.items.forEach(function (it) { it.icon = iconFor(it); S.items[it.code] = it; });
+  }
+  function saveBootLocal() {
+    if (!S.boot) return;
+    try { localStorage.setItem('rtstore.boot', JSON.stringify(S.boot, function (k, v) {
+      if (k === 'icon' || k === 'imgSrv') return undefined;
+      if (k === 'img' && /^data:/.test(v || '')) return this.imgSrv && !/^data:/.test(this.imgSrv) ? this.imgSrv : '';   /* ไม่เก็บรูป base64 ในเครื่อง เก็บลิงก์ Drive แทน */
+      return v;
+    })); } catch (e) {}
+  }
+  function subtitle() {
+    if (S.syncing) return '<span class="syncing"></span>กำลังอัปเดตยอดคงเหลือ…';
+    return S.mode === 'in' ? 'โหมดรับของเข้าคลัง' : 'คลังวัสดุ · สแกนหรือเลือกของได้เลย';
+  }
+  function setSyncing(on) { S.syncing = on; var el = $('sub'); if (el) el.innerHTML = subtitle(); }
+  function enter(p) {
+    S.person = store.get('person', ''); S.room = store.get('room', ''); S.counts = store.get('counts', {});
+    S.mode = store.get('mode', 'out');
+    loadAdmin(); loadCarts();
+    $('view').removeAttribute('aria-busy');
+    if (p.c) {
+      var code = String(p.c).trim().toUpperCase();
+      if (!S.items[code]) { go('shop'); toast('ไม่พบรหัสวัสดุ ' + code, true); return; }
+      if (!inCart(code)) setQty(code, 1);
+      S.flash = code; go('cart'); toast('สแกน ' + code + ' แล้ว');
+    } else go(p.p === 'admin' ? 'admin' : 'shop');
+  }
+  function refreshAfterSync() {
+    loadCarts();
+    var a = document.activeElement, typing = a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName);
+    if (S.view === 'shop') { if (!typing || a.id === 'q') { renderList(); updateCartBar(); renderNav(); } }
+    else if (!typing && $('modal').hidden && (S.view === 'cart' || (S.view === 'admin' && S.adminTab === 'count'))) { readForm(); render(); }
+  }
   function start() {
     google.script.url.getLocation(function (loc) {
       var p = (loc && loc.parameter) || {};
+      var cached = store.get('boot', null), shown = false;
+      if (cached && cached.items && cached.items.length) { applyBoot(cached); S.syncing = true; enter(p); shown = true; }
       call('getBoot').then(function (b) {
-        S.boot = b;
-        b.items.forEach(function (it) { it.icon = iconFor(it); S.items[it.code] = it; });
-        S.person = store.get('person', ''); S.room = store.get('room', ''); S.counts = store.get('counts', {});
-        S.mode = store.get('mode', 'out');
-        loadAdmin(); loadCarts();
-        if (p.c) {
-          var code = String(p.c).trim().toUpperCase();
-          if (!S.items[code]) { go('shop'); toast('ไม่พบรหัสวัสดุ ' + code, true); return; }
-          if (!inCart(code)) setQty(code, 1);
-          S.flash = code; go('cart'); toast('สแกน ' + code + ' แล้ว');
-        } else go(p.p === 'admin' ? 'admin' : 'shop');
+        applyBoot(b); saveBootLocal();
+        if (!shown) enter(p); else { setSyncing(false); refreshAfterSync(); }
       }).catch(function (e) {
+        if (shown) { setSyncing(false); toast('อัปเดตยอดล่าสุดไม่สำเร็จ กำลังแสดงข้อมูลที่จำไว้', true); return; }
         $('view').innerHTML = '<div class="empty">' + ic('store') + '<b>โหลดร้านค้าไม่สำเร็จ</b>' + esc(errMsg(e)) + '<div style="margin-top:14px"><button class="ghost" onclick="location.reload()">ลองใหม่</button></div></div>';
       });
     });
@@ -366,7 +403,7 @@
     var h = $('hdr'), n = cart().length;
     if (S.view === 'shop') {
       h.className = 'hdr';
-      h.innerHTML = '<div class="hrow"><div class="logo">RT</div><div class="brand"><b>' + esc(S.boot.store || 'RT-STORE') + '</b><small>' + (S.mode === 'in' ? 'โหมดรับของเข้าคลัง' : 'คลังวัสดุ · สแกนหรือเลือกของได้เลย') + '</small></div>' +
+      h.innerHTML = '<div class="hrow"><div class="logo">RT</div><div class="brand"><b>' + esc(S.boot.store || 'RT-STORE') + '</b><small id="sub">' + subtitle() + '</small></div>' +
         '<button class="icon-btn" data-go="cart" aria-label="ตะกร้า">' + ic('cart') + (n ? '<span class="dot-badge">' + n + '</span>' : '') + '</button></div>' +
         '<div class="search">' + ic('search') + '<input id="q" type="search" placeholder="ค้นหาวัสดุ เช่น ถุงมือ, หมึก, M02" autocomplete="off" value="' + esc(S.q) + '"><button class="clr" id="clr" aria-label="ล้าง"' + (S.q ? '' : ' hidden') + '>×</button></div>';
     } else {
@@ -604,7 +641,7 @@
         S.carts[S.mode] = []; saveCart(); S.note = '';
         res.lines.forEach(function (l) { var it = S.items[l.code]; if (it) { it.bal = l.bal; it.status = l.status; if (!isIn) it.pop = (it.pop || 0) + 1; } });
         S.done = { kind: isIn ? 'in' : 'out', res: res, undoUntil: Date.now() + (res.undoMin || 0) * 60000 - 15000 };
-        S.view = 'done'; render(); window.scrollTo(0, 0);
+        S.view = 'done'; render(); window.scrollTo(0, 0); saveBootLocal();
       }).catch(function (e) { busy(false); toast(errMsg(e), true); });
     })(false);
   }
@@ -621,7 +658,7 @@
         busy(false);
         res.lines.forEach(function (l) { var it = S.items[l.code]; if (it) { it.bal = l.counted; it.status = l.status; } });
         S.counts = {}; store.set('counts', S.counts);
-        S.done = { kind: 'count', res: res }; S.view = 'done'; render(); window.scrollTo(0, 0);
+        S.done = { kind: 'count', res: res }; S.view = 'done'; render(); window.scrollTo(0, 0); saveBootLocal();
       }).catch(function (e) { busy(false); toast(errMsg(e), true); });
     });
   }
@@ -695,9 +732,11 @@
     photoBusy(true);
     shrink(file, 900).then(function (dataUrl) {
       var pv = $('pv'); if (pv) { var old = pv.querySelector('img'); if (old) old.remove(); pv.insertAdjacentHTML('afterbegin', '<img class="pimg" alt="" src="' + dataUrl + '">'); }
-      return adminCall('setItemImage', code, dataUrl).then(function () {
+      return adminCall('setItemImage', code, dataUrl).then(function (res) {
         photoBusy(false); $('modal').hidden = true;
+        if (S.items[code]) S.items[code].imgSrv = res.img;
         setLocalImg(code, dataUrl);          /* ใช้รูปที่เพิ่งถ่ายแสดงทันที ไม่ต้องรอ Drive */
+        saveBootLocal();
         toast('บันทึกรูป ' + code + ' แล้ว');
       });
     }).catch(function (e) { photoBusy(false); toast(errMsg(e), true); });
@@ -706,7 +745,7 @@
     var code = photo.code;
     confirmBox('ลบรูปของ ' + code + '?', '<p class="stock">การ์ดจะกลับไปแสดงไอคอนแทนรูป</p>', 'ลบรูป', 'ไม่ลบ').then(function (ok) {
       if (!ok) { openPhoto(code); return; }
-      adminCall('removeItemImage', code).then(function () { setLocalImg(code, ''); toast('ลบรูปแล้ว'); }).catch(function (e) { toast(errMsg(e), true); });
+      adminCall('removeItemImage', code).then(function () { if (S.items[code]) S.items[code].imgSrv = ''; setLocalImg(code, ''); saveBootLocal(); toast('ลบรูปแล้ว'); }).catch(function (e) { toast(errMsg(e), true); });
     });
   }
 
