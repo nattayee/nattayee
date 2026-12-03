@@ -52,7 +52,7 @@ h1, h2, h3 { font-family: var(--display); text-wrap: balance; }
 .hero { display: grid; gap: 6px; margin: 6px 0 22px; }
 .hero h1 { margin: 0; font-size: clamp(28px, 4.4vw, 42px); line-height: 1.15; font-weight: 700; }
 .hero p { margin: 0; color: var(--muted); max-width: 62ch; }
-.tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--sunken); margin-bottom: 16px; }
+.tabs { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 4px; padding: 4px; border-radius: 22px; background: var(--sunken); margin-bottom: 16px; }
 .tabs button { border: 0; background: none; padding: 8px 18px; border-radius: 999px; color: var(--muted); font-weight: 600; cursor: pointer; }
 .tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
@@ -64,9 +64,16 @@ h1, h2, h3 { font-family: var(--display); text-wrap: balance; }
 .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
 .card ul { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 14.5px; }
 .card li::before { content: "→ "; color: var(--accent); }
-.path { margin: 26px 0 6px; }
-.path h2 { margin: 0 0 4px; font-size: 20px; }
-.path > p { margin: 0 0 12px; color: var(--muted); font-size: 14.5px; }
+.path { margin: 4px 0 6px; }
+.path > p { margin: 0 0 12px; color: var(--muted); font-size: 14.5px; max-width: 80ch; }
+/* กล่องที่เพิ่งเปิดดูมา (กดปุ่มกลับภาพรวม) */
+.flow a.from .st { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2.5; }
+/* ปุ่มกลับภาพรวมทางเดินผู้ป่วย (หน้าคู่มือที่เปิดจากกล่องในภาพรวม) */
+.to-flow { justify-self: start; display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px 6px 12px; border-radius: 999px;
+  border: 1.5px solid var(--accent); background: var(--surface); color: var(--accent); font-weight: 600; font-size: 14.5px; text-decoration: none; }
+.to-flow:hover { background: var(--accent-soft); }
+.to-flow svg { width: 18px; height: 18px; flex: none; }
+.next a.to-flow-b { flex-basis: 100%; border-color: var(--accent); }
 .flow { overflow-x: auto; padding-bottom: 6px; }
 .flow svg { display: block; min-width: 980px; width: 100%; height: auto; }
 .flow .st { fill: var(--surface); stroke: var(--line); }
@@ -191,6 +198,13 @@ html.embed .crumb { margin-left: 0; }
     return o;
   }
   var cur = typeof window.RTHUB_START === "string" ? window.RTHUB_START : "";
+  /* แถบหน้าแรก: flow = ภาพรวมทางเดินผู้ป่วย (แถบแรก · ค่าเริ่มต้น) | role = ตามวิชาชีพ | case = ตามกรณีผู้ป่วย · จำแถบที่เลือกไว้ในแท็บเบราว์เซอร์นี้ */
+  var TAB_KEY = "rthub-manual-tab", tabNow = "";
+  try { tabNow = sessionStorage.getItem(TAB_KEY) || ""; } catch (e) {}
+  function setTab(t) { tabNow = t; try { sessionStorage.setItem(TAB_KEY, t); } catch (e) {} }
+  /* id ของคู่มือที่เปิดจากกล่องในภาพรวมทางเดินผู้ป่วย → หน้าคู่มือมีปุ่มกลับภาพรวม และกลับมาแล้วกล่องนั้นถูกเน้นไว้ */
+  var fromFlow = "";
+  var BACK_IC = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>';
   if (FRAMED) document.documentElement.classList.add("embed");
   if (window.RTHUB_THEME === "dark" || window.RTHUB_THEME === "light") document.documentElement.setAttribute("data-theme", window.RTHUB_THEME);
   function tell(what) { if (FRAMED) try { window.parent.postMessage({ rthubManual: what }, "*"); } catch (e) {} }
@@ -271,8 +285,12 @@ html.embed .crumb { margin-left: 0; }
   }
 
   /* ---------- pages ---------- */
-  function home(tab) {
-    tab = tab === "case" ? "case" : "role";
+  function hasFlow() { return !!(M.flow && M.flow.svg); }
+  function inFlow(id) { return hasFlow() && M.flow.svg.indexOf('href="#' + id + '"') >= 0; }
+  function home(tab, nav) {
+    tab = tab === "case" || tab === "role" ? tab : hasFlow() ? "flow" : "role";
+    var came = fromFlow;
+    fromFlow = "";
     crumb.innerHTML = "";
     var groups = tab === "role" ? M.roles : M.cases;
     function mine(g) { return tab === "role" && !!ROLE && (g.hub || []).indexOf(ROLE) >= 0; }
@@ -280,24 +298,40 @@ html.embed .crumb { margin-left: 0; }
     view.innerHTML =
       '<section class="hero"><h1>' + esc(M.title) + "</h1><p>" + rich(M.intro) + "</p></section>" +
       '<div class="tabs" role="tablist" aria-label="เลือกคู่มือ">' +
+        (hasFlow() ? '<button type="button" role="tab" data-tab="flow" aria-selected="' + (tab === "flow") + '">' + esc(M.flow.title) + "</button>" : "") +
         '<button type="button" role="tab" data-tab="role" aria-selected="' + (tab === "role") + '">ตามวิชาชีพ</button>' +
         '<button type="button" role="tab" data-tab="case" aria-selected="' + (tab === "case") + '">ตามกรณีผู้ป่วย</button></div>' +
+      (tab === "flow" ? '<section class="path" aria-label="' + esc(M.flow.title) + '"><p>' + rich(M.flow.desc) + '</p><div class="flow">' + M.flow.svg + "</div></section>" :
       '<div class="grid">' + groups.map(function (g) {
         return '<div class="card' + (mine(g) ? " mine" : "") + (g.admin ? " adm" : "") + '"><h3><span class="ic" aria-hidden="true">' + esc(g.badge) + "</span>" + esc(g.title) +
           (mine(g) ? '<span class="me">ตำแหน่งของคุณ</span>' : g.admin ? '<span class="me">เฉพาะแอดมิน</span>' : "") + "</h3>" +
           "<p>" + rich(g.desc) + "</p><ul>" + g.guides.map(function (id) { var x = byId(id); return x ? '<li><a href="#' + id + '">' + esc(x.title) + "</a></li>" : ""; }).join("") + "</ul></div>";
-      }).join("") + "</div>" +
-      (M.flow ? '<section class="path"><h2>' + esc(M.flow.title) + "</h2><p>" + rich(M.flow.desc) + '</p><div class="flow">' + M.flow.svg + "</div></section>" : "");
+      }).join("") + "</div>");
     view.querySelectorAll("[data-tab]").forEach(function (b) {
-      b.addEventListener("click", function () { home(b.getAttribute("data-tab")); try { sessionStorage.setItem("rthub-manual-tab", b.getAttribute("data-tab")); } catch (e) {} });
+      b.addEventListener("click", function () { setTab(b.getAttribute("data-tab")); home(tabNow); });
     });
+    if (!(tab === "flow" && came && showBox(came)) && nav) window.scrollTo(0, 0);
+  }
+  // กลับมาที่ภาพรวม: เน้นกล่องของเรื่องที่เพิ่งดู แล้วเลื่อนให้กล่องอยู่กลางจอ (ภาพกว้างเลื่อนแนวนอนในกรอบของมันเอง)
+  function showBox(id) {
+    var a = view.querySelector('.flow a[href="#' + id + '"]'), fl = view.querySelector(".flow");
+    if (!a || !fl) return false;
+    a.classList.add("from");
+    var r = a.getBoundingClientRect(), fr = fl.getBoundingClientRect();
+    fl.scrollLeft += r.left + r.width / 2 - (fr.left + fl.clientWidth / 2);
+    r = a.getBoundingClientRect();
+    window.scrollTo(0, Math.max(0, window.pageYOffset + r.top - (window.innerHeight - r.height) / 2));
+    try { a.focus({ preventScroll: true }); } catch (e) {}
+    return true;
   }
 
   function guide(g) {
     var i = M.guides.indexOf(g), prev = M.guides[i - 1], next = M.guides[i + 1];
-    crumb.innerHTML = '<a href="#">หน้าแรกคู่มือ</a> › ' + esc(g.title);
+    if (fromFlow && inFlow(g.id)) fromFlow = g.id;
+    var back = !!fromFlow && hasFlow();
+    crumb.innerHTML = '<a href="#">หน้าแรกคู่มือ</a> › ' + (back ? '<a href="#" data-flow-back>' + esc(M.flow.title) + "</a> › " : "") + esc(g.title);
     view.innerHTML =
-      '<section class="guide-head"><div class="who">' + (g.who || []).map(function (w) { return '<span class="pill">' + esc(w) + "</span>"; }).join("") + "</div>" +
+      '<section class="guide-head">' + (back ? '<a class="to-flow" href="#" data-flow-back>' + BACK_IC + "กลับ" + esc(M.flow.title) + "</a>" : "") + '<div class="who">' + (g.who || []).map(function (w) { return '<span class="pill">' + esc(w) + "</span>"; }).join("") + "</div>" +
         "<h1>" + esc(g.title) + "</h1>" + (g.lead ? '<p class="lead">' + rich(g.lead) + "</p>" : "") + "</section>" +
       '<div class="layout"><nav class="toc" aria-label="ขั้นตอน"><b>ขั้นตอน</b>' + g.steps.map(function (s, k) {
         return '<a href="#' + g.id + '" data-step="' + k + '"><span>' + (k + 1) + "</span><span>" + esc(s.title) + "</span></a>";
@@ -314,7 +348,7 @@ html.embed .crumb { margin-left: 0; }
           (s.result ? '<p class="result"><b>ผลที่ได้</b> · ' + rich(s.result) + "</p>" : "") +
           (s.note ? '<p class="note">' + rich(s.note) + "</p>" : "") + paths(s.paths, "", g.id) + "</section>";
       }).join("") + paths(g.paths, "จบขั้นตอนนี้แล้ว ไปต่อทางไหน", g.id) +
-      '<div class="next">' + (prev ? '<a href="#' + prev.id + '"><small>← ก่อนหน้า</small>' + esc(prev.title) + "</a>" : "") +
+      '<div class="next">' + (back ? '<a class="to-flow-b" href="#" data-flow-back><small>← กลับ</small>' + esc(M.flow.title) + "</a>" : "") + (prev ? '<a href="#' + prev.id + '"><small>← ก่อนหน้า</small>' + esc(prev.title) + "</a>" : "") +
         (next ? '<a href="#' + next.id + '"><small>ถัดไป →</small>' + esc(next.title) + "</a>" : "") + "</div></div></div>";
     view.querySelectorAll("[data-step]").forEach(function (a) {
       a.addEventListener("click", function (e) { e.preventDefault(); var el = document.getElementById("s" + a.getAttribute("data-step")); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); });
@@ -325,8 +359,15 @@ html.embed .crumb { margin-left: 0; }
   function route() {
     var id = EMBED ? cur : location.hash.replace(/^#/, ""), g = id && byId(id);
     if (g) guide(g);
-    else { var t = "role"; try { t = sessionStorage.getItem("rthub-manual-tab") || "role"; } catch (e) {} home(t); }
+    else home(tabNow, true);
   }
+  // กดกล่องในภาพรวม = จำไว้ว่ามาจากภาพรวม · กดปุ่มกลับภาพรวม = หน้าแรกเปิดแถบภาพรวม
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a");
+    if (!a) return;
+    if (a.closest(".flow")) fromFlow = (a.getAttribute("href") || "").replace(/^#/, "");
+    else if (a.hasAttribute("data-flow-back")) setTab("flow");
+  }, true);
 
   /* ---------- zoom a screenshot ---------- */
   function zoom(fig) {
@@ -354,7 +395,6 @@ html.embed .crumb { margin-left: 0; }
       e.preventDefault();
       cur = a.getAttribute("href").slice(1);
       route();
-      if (!byId(cur)) window.scrollTo(0, 0);
     });
     // Esc ในคู่มือ (ไม่มีภาพขยายเปิดอยู่) = ปิดหน้าต่างของหน้าที่ฝัง
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !document.querySelector(".zoom")) tell("close"); }, true);
