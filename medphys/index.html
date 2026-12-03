@@ -741,6 +741,12 @@ dialog.txo-dlg{width:min(1180px,calc(100vw - 16px))}
 .mpn-tx{color:var(--late);font-weight:600}
 .mpn-star{flex:0 0 auto;align-self:flex-start;margin:-3px 0 0 -3px;padding:0 3px;border:0;border-radius:4px;background:none;color:var(--late);font:800 17px/1 var(--font);cursor:help}
 .mpn-star:hover,.mpn-star:focus-visible{background:var(--late-soft)}
+/* .03.12: ข้อความ Note (MP) ตัวเล็กสีแดงเหนือชื่อผู้ป่วย (ตารางห้องฉาย) · อยู่ในแถบว่างด้านบนของช่อง (ไม่เบียดป้ายอื่น · ชื่อถูกบีบก็ยังเห็น) · ยาวเกิน = … กดดูเต็ม */
+.fxg-row:has(.mpn-ab)>.fxg-c0{padding-top:16px;overflow:hidden}
+.mpn-nm{position:relative;flex:0 1 auto;align-self:stretch;display:inline-flex;align-items:center;min-width:0}
+.mpn-ab{position:absolute;left:0;bottom:calc(100% + 1px);max-width:240px;margin:0;padding:0;border:0;background:none;color:var(--late);font:700 11px/1.25 var(--font);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:help}
+.mpn-ab:hover,.mpn-ab:focus-visible{text-decoration:underline}
+@media (max-width:700px){.fxg-row .mpn-nm{display:none}.fxg-row:has(.mpn-ab)>.fxg-c0{padding-top:4px}}   /* จอมือถือ: ชื่อซ่อนอยู่แล้ว เหลือดอกจัน (กดดูข้อความ) */
 /* .84: ชื่อแผน (แถบ Planning · ช่องหน้าปุ่มขั้นตอน) */
 .plname{width:10em;min-height:30px;padding:2px 8px;border:1px dashed var(--line-strong);border-radius:6px;background:var(--surface);color:var(--fg);font:inherit;font-size:12.5px;font-weight:600}
 .plname:not(:placeholder-shown){border-style:solid;border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
@@ -10459,7 +10465,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-03.11';
+const PAGE_VERSION = '2026-12-03.12';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -24028,7 +24034,7 @@ function fxGridRow(g, days, hol, td, edit, room = '') {
     : `<span class="fx-prog" title="${esc(`ผ่านมาแล้ว ${given} จาก ${sc.planned || '?'} fx${sc.end ? ` · ครบ ${fmtDay(sc.end)}` : ''}`)}">${given}/${sc.planned || '?'}</span>`;
   const meta = (cls, v, t) => (v ? `<span class="fxg-meta ${cls}" title="${esc(t || v)}">${esc(v)}</span>` : '');
   const parts = {
-    mqt: mqBox, hn, name: (c.name ? `<span class="fxg-name" title="${esc(c.name)}">${esc(c.name)}</span>` : '') + mpnStar(cs), doc: docs.map(docChip).join(''),
+    mqt: mqBox, hn, name: mpnName(c, cs), doc: docs.map(docChip).join(''),
     mp: [...new Set(cs.map(x => x.mp).filter(Boolean))].map(m => av(m)).join(''), bd: bdChip, tags: ptags, stat, prog: prog + dcChip + ncSimTag(c),
     tech: meta('tech', [...new Set(cs.map(x => catOf(x.cat).label))].join(' + ')), dx: meta('dx', dxShort(c), dxValue(c)), dose: meta('dose', doseText(c)),
     start: meta('start', sc ? `${fmtDay(sc.start)} → ${sc.end ? fmtDay(sc.end) : '—'}` : '', sc ? `Start RT ${fmtDay(sc.start)} → ครบ ${sc.end ? fmtDay(sc.end) : '—'}` : ''),
@@ -25540,6 +25546,12 @@ function mpnBox(c) {
   if (!canEdit()) return v ? `<span class="mpn-tx" title="Note (MP)">${esc(v)}</span>` : '';
   const off = !mpnOn();
   return `<input class="mpn-in" data-mpn="${esc(c.id)}" value="${esc(c.id in mpnDraft ? mpnDraft[c.id] : v)}" placeholder="Note" maxlength="${MPN_MAX}" autocomplete="off" aria-label="Note (MP) ของ HN ${esc(c.hn || '')}" title="${esc(off ? MPN_OLD : 'Note ของ MP · มีข้อความ = ดอกจันสีแดงหลังชื่อผู้ป่วยในแถบห้องฉาย · Enter = บันทึก · Esc = ยกเลิก · ลบข้อความ = เอาดอกจันออก')}"${off || mpnBusy.has(c.id) ? ' disabled' : ''}>`;
+}
+// .03.12: มี Note (MP) = ข้อความเหนือชื่อ + ดอกจันท้ายชื่อ (กดข้อความหรือดอกจัน = ดูข้อความเต็ม)
+function mpnName(c, cs) {
+  const v = [...new Set(cs.map(mpnOf).filter(Boolean))].join(' · '), nm = c.name ? `<span class="fxg-name" title="${esc(c.name)}">${esc(c.name)}</span>` : '';
+  if (!v) return nm;
+  return `<span class="mpn-nm"><button type="button" class="mpn-ab" data-mpnshow="${esc(v)}" title="${esc('Note (MP): ' + v)}">${esc(v)}</button>${nm}</span>${mpnStar(cs)}`;
 }
 function mpnStar(cs) {
   const v = [...new Set(cs.map(mpnOf).filter(Boolean))].join(' · ');
