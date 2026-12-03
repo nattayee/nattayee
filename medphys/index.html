@@ -10206,6 +10206,7 @@ function mergeConfig(c) {
     all: tgId(tg.all), log: tgId(tg.log), login: tgId(tg.login), kinds: Array.isArray(tg.kinds) ? TG_KINDS.filter(k => tg.kinds.includes(k)) : TG_KINDS.slice() };
   out.tg.pt = TG_PT.includes(tg.pt) ? tg.pt : 'hn';   // 22 พ.ย. (API 114): ข้อมูลผู้ป่วยในข้อความ · abbr = HN + ชื่อย่อ · 25 พ.ย. (.50): ยังไม่เลือก = HN อย่างเดียว (PDPA)
   out.tg.hn = out.tg.pt !== 'none';
+  out.tg.logAll = tg.logAll !== false;   // .03.4 (Code.gs API 170): กลุ่ม log ได้ทุกการบันทึก / แก้ไข / ลบ · ยังไม่ตั้ง = เปิด
   out.tg.link = TG_LINK_RE.test(str(tg.link).trim()) ? str(tg.link).trim() : '';   // 22 พ.ย. (API 115): ลิงก์เชิญเข้ากลุ่ม (ไอคอนบนแถบเมนู)   // Code.gs 2026-11-22.5 อ่าน hn (HN อย่างเดียว)
   const jb = c.jobs && typeof c.jobs === 'object' ? c.jobs : {}, jnum = (v, dv) => (v === '' || v == null || !isFinite(+v) ? dv : +v);
   const jprof = k => { const x = jb[k] && typeof jb[k] === 'object' ? jb[k] : {}, dv = d.jobs[k]; return { title: str(x.title).slice(0, 80) || dv.title, guar: jnum(x.guar, dv.guar), rate: jnum(x.rate, dv.rate), group: str(x.group).slice(0, 20) || dv.group }; };
@@ -10357,7 +10358,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-03.3';
+const PAGE_VERSION = '2026-12-03.4';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -13613,7 +13614,7 @@ function ctDeleted(id) {
 ctForm.addEventListener('submit', submitCt);
 ctForm.addEventListener('change', e => { siteChip(e); clearMissing(e); if (e.target.name === 'tcat' || e.target.id === 't-oncall' || e.target.id === 't-img') syncCtForm(); if (e.target.id === 't-img' && e.target.checked && !str($('#t-hn').value)) $('#t-hn').focus(); });
 ctForm.addEventListener('input', e => { doseInput(e); clearMissing(e); if (e.target.id === 't-hn') { syncCtAppt(); renderCtRounds(); } if (e.target.closest('#ct-ord-edit')) ctOrdDirty(); });
-ctForm.addEventListener('change', e => { if (e.target.closest('#ct-ord-edit')) ctOrdDirty(); if (e.target.name === 'thdr' || e.target.id === 't-date') renderCtRounds(); });
+ctForm.addEventListener('change', e => { if (e.target.closest('#ct-ord-edit')) ctOrdDirty(); if (e.target.name === 'thdr' || e.target.id === 't-date' || e.target.id === 't-img') renderCtRounds(); });
 ctForm.addEventListener('click', e => {
   const b = e.target instanceof Element && e.target.closest('[data-ctround], [data-ctordsave], [data-ctordreset], [data-ctopen], #ct-print');
   if (!b) return;
@@ -15952,7 +15953,7 @@ const RECT_ORDER_KEEP = ['exam', 'fill', 'pos', 'immob', 'vol', 'ivMl', 'flow', 
 function reCtPrev(k) {
   const a = state.appt.filter(y => hnKey(y.hn) === k && apState(y) !== 'skip').sort((p, q) => str(q.created).localeCompare(str(p.created)))[0];
   if (a) { const o = parseOrder(a.order); return { ap: { cm: str(a.cm), special: str(a.special), ct: str(a.ct) }, order: Object.fromEntries(RECT_ORDER_KEEP.filter(key => o[key] != null && o[key] !== '' && !(Array.isArray(o[key]) && !o[key].length)).map(key => [key, o[key]])), from: 'ap' }; }
-  const r = state.ct.filter(y => hnKey(y.hn) === k).sort((p, q) => str(q.date).localeCompare(str(p.date)) || str(q.created).localeCompare(str(p.created)))[0];
+  const r = state.ct.filter(y => hnKey(y.hn) === k && !yesV(y.img)).sort((p, q) => str(q.date).localeCompare(str(p.date)) || str(q.created).localeCompare(str(p.created)))[0];   // .03.4: ตัดดูภาพไม่ใช่ CT ครั้งก่อน
   return r ? { ap: { cm: !str(r.cm) || /non/i.test(str(r.cm)) ? 'Non-CM' : 'CM', special: str(r.special), ct: str(r.ct) }, order: {}, from: 'ct' } : { ap: {}, order: {}, from: '' };
 }
 const reCtText = x => [x.hn, x.name, x.c.doc, ctDocText(x.c.doc), x.c.room, x.e.label, reCtName(x), x.e.reason, x.e.note].join(' ').toLowerCase();
@@ -22660,7 +22661,7 @@ function useAp(id) {
 // 20 พ.ย. (P10-F): หน้าต่าง CT-SIM หน้าเดียว 3 คอลัมน์ ไม่มีแท็บ (ผู้ป่วย · CT Order ของแพทย์ · ห้อง CT)
 // คอลัมน์กลาง = ใบสั่งที่แพทย์ลงในแถบ CT Order (นัดที่ใส่ในฟอร์ม · นัดที่ผูกกับรายการนี้ · นัดรอลง CT-SIM ของ HN ที่กรอก) · ยังไม่มี = รายการ CT Order ที่รอลง CT-SIM ให้เลือก
 // ช่องของใบสั่งแก้ได้ในคอลัมน์นี้ = บันทึกเป็น รคส. (แพทย์ผู้บันทึก CT Order + ผู้แก้ไข + เวลา + สิ่งที่แก้) เก็บในใบสั่ง (order.rks) · แสดงกลับที่แถบ CT Order ของแพทย์ (ตาราง · ฟอร์ม · ใบสั่ง)
-// แถบด้านบน = ประวัติ CT-SIM ของ HN เดียวกัน (CT-SIM ครั้งแรก · Re-CT SIM ครั้งที่ 1 2 3 … · CT ของ HDR นับแยก) กดดูครั้งก่อนได้ (ดูอย่างเดียว · 3 คอลัมน์เหมือนกัน · คาดบอกครั้งที่)
+// แถบด้านบน = ประวัติ CT-SIM ของ HN เดียวกัน (CT-SIM ครั้งแรก · Re-CT SIM ครั้งที่ 1 2 3 … · CT ของ HDR นับแยก · .03.4: ตัดดูภาพ ครั้งที่ n นับแยก ไม่นับเป็น Re-CT) กดดูครั้งก่อนได้ (ดูอย่างเดียว · 3 คอลัมน์เหมือนกัน · คาดบอกครั้งที่)
 let ctView = '', ctOrdKey0 = '', apRksNote = false;
 function setCtTab() { ctViewSet(''); }   // เดิม: สลับแท็บ CT Order / เพิ่มผู้ป่วย
 function ctOrderOf() {
@@ -22831,14 +22832,20 @@ function renderCtOrderList() {
 // ประวัติ CT-SIM ของ HN เดียวกัน (รวมรายการที่กำลังเพิ่ม / แก้) เรียงตามวันที่ทำ CT · CT ของ HDR นับแยก
 function ctRoundList() {
   if (!editingCt) return [];
-  const cur = { ...editingCt, hn: str($('#t-hn').value), date: $('#t-date').value || editingCt.date, hdr: chipValue($('#t-hdr')) }, k = hnKey(cur.hn);
+  const cur = { ...editingCt, hn: str($('#t-hn').value), date: $('#t-date').value || editingCt.date, hdr: chipValue($('#t-hdr')), img: ctImg() ? 'YES' : '' }, k = hnKey(cur.hn);
   if (!k) return [];
   const l = state.ct.filter(x => hnKey(x.hn) === k && x.id !== cur.id).map(x => ({ r: x, cur: false }));
   l.push({ r: cur, cur: true });
   l.sort((a, b) => str(a.r.date).localeCompare(str(b.r.date)) || a.cur - b.cur || str(a.r.created).localeCompare(str(b.r.created)));
-  let n = 0, h = 0;
-  for (const x of l) x.label = x.r.hdr ? `CT HDR ครั้งที่ ${++h}` : n++ === 0 ? 'CT-SIM ครั้งแรก' : `Re-CT SIM ครั้งที่ ${n - 1}`;
+  let n = 0, h = 0, g = 0;   // .03.4: ตัดดูภาพ = "ตัดดูภาพ ครั้งที่ n" นับแยก · ไม่นับเป็น Re-CT
+  for (const x of l) x.label = x.r.hdr ? `CT HDR ครั้งที่ ${++h}` : yesV(x.r.img) ? `ตัดดูภาพ ครั้งที่ ${++g}` : n++ === 0 ? 'CT-SIM ครั้งแรก' : `Re-CT SIM ครั้งที่ ${n - 1}`;
+  l.img = g;
   return l;
+}
+// "ผู้ป่วยนี้ทำ CT-SIM ทั้งหมด n ครั้ง · ตัดดูภาพ m ครั้ง" (ตัดดูภาพไม่นับเป็นครั้งของ CT-SIM)
+function ctRoundCount(l) {
+  const g = l.img || 0, n = l.length - g;
+  return `ผู้ป่วยนี้${n ? ` ทำ CT-SIM ทั้งหมด ${n} ครั้ง` : ''}${g ? `${n ? ' ·' : ''} ตัดดูภาพ ${g} ครั้ง` : ''}`;
 }
 function renderCtRounds() {
   const l = ctRoundList(), bar = $('#ct-rounds'), band = $('#ct-round'), show = l.length > 1, v = ctView ? l.find(x => x.r.id === ctView) : null;
@@ -22847,8 +22854,8 @@ function renderCtRounds() {
   bar.innerHTML = show ? l.map(x => `<button type="button" class="tab" role="tab" data-ctround="${x.cur ? '' : esc(x.r.id)}" aria-selected="${x.cur ? !ctView : ctView === x.r.id}" title="${x.cur ? 'รายการที่กำลังเพิ่ม / แก้ไข' : 'ดูรายการครั้งนี้ (ดูอย่างเดียว)'}">${esc(x.label)}<small> · ${esc(isDay(x.r.date) ? fmtDay(x.r.date) : '–')}</small>${x.cur ? '<span class="n">รายการนี้</span>' : ''}</button>`).join('') : '';
   band.classList.toggle('old', !!v);
   const me = l.find(x => x.cur), isNew = !state.ct.some(x => x.id === editingCt.id);
-  band.innerHTML = !show ? '' : v ? `ประวัติ · ${esc(v.label)} <small>· ทำ CT ${esc(fmtDay(v.r.date))} · ${esc(ctLabel(v.r.ct))} · ดูอย่างเดียว · ผู้ป่วยนี้ทำ CT-SIM ทั้งหมด ${l.length} ครั้ง</small>`
-    : `${esc(me.label)} <small>· รายการที่กำลัง${isNew ? 'เพิ่ม' : 'แก้ไข'} · ผู้ป่วยนี้ทำ CT-SIM ทั้งหมด ${l.length} ครั้ง (กดแถบด้านบนเพื่อดูครั้งก่อน)</small>`;
+  band.innerHTML = !show ? '' : v ? `ประวัติ · ${esc(v.label)} <small>· ทำ CT ${esc(fmtDay(v.r.date))} · ${esc(ctLabel(v.r.ct))} · ดูอย่างเดียว · ${ctRoundCount(l)}</small>`
+    : `${esc(me.label)} <small>· รายการที่กำลัง${isNew ? 'เพิ่ม' : 'แก้ไข'} · ${ctRoundCount(l)} (กดแถบด้านบนเพื่อดูครั้งก่อน)</small>`;
 }
 function ctOldHtml(r) {
   const a = apOfCt(r), f = ctFacts(r);
@@ -36571,8 +36578,9 @@ function tgSetInner(d) {
     <div class="tg-wrap"><table class="tg-map"><thead><tr><th>อาชีพที่ประกาศถึง</th><th>กลุ่ม Telegram</th><th></th></tr></thead><tbody>
       ${roles.map(r => row(r, `<b>${esc(r)}</b> ${esc(NTF_LABEL[r] || '')}`, t.chats[r] || '')).join('')}
       ${row('*', '<b>กลุ่มรวม</b> ทุกประกาศ (ไม่บังคับ)', t.all || '')}
-      ${row('#log', `<b>กลุ่ม log</b> (เช่น RT Hub log) แจ้งเมื่อมีคนกดพิมพ์ ดาวน์โหลด เปิดดูตัวอย่างฟอร์ม · ลบผู้ป่วย · เปลี่ยนวัน CT-Sim / Start RT (ไม่บังคับ)${store.mode === 'sheet' && !serverHas(PRLOG_API) ? ' · ต้องใช้ Code.gs 2026-11-27.5' : store.mode === 'sheet' && !serverHas(DTNTF_API) ? ' · ลบผู้ป่วย / เปลี่ยนวัน ต้องใช้ Code.gs 2026-11-27.8' : ''}`, t.log || '')}
+      ${row('#log', `<b>กลุ่ม log</b> (เช่น RT Hub log) แจ้งเมื่อมีคนกดพิมพ์ ดาวน์โหลด เปิดดูตัวอย่างฟอร์ม · ลบผู้ป่วย · เปลี่ยนวัน CT-Sim / Start RT · ทุกการบันทึก / แก้ไข / ลบ (ติ๊กใต้ตาราง) (ไม่บังคับ)${store.mode === 'sheet' && !serverHas(PRLOG_API) ? ' · ต้องใช้ Code.gs 2026-11-27.5' : store.mode === 'sheet' && !serverHas(DTNTF_API) ? ' · ลบผู้ป่วย / เปลี่ยนวัน ต้องใช้ Code.gs 2026-11-27.8' : ''}`, t.log || '')}
       ${row('#login', `<b>กลุ่ม login</b> (เช่น RT Hub login) แจ้งเมื่อมีคนเข้าสู่ระบบ · ชื่อ · ตำแหน่ง · อุปกรณ์ (ไม่บังคับ)${store.mode === 'sheet' && !serverHas(154) ? ' · ต้องใช้ Code.gs 2026-11-27.7' : ''}`, t.login || '')}</tbody></table></div>
+    <div class="tg-row tg-logall"><label class="check"><input type="checkbox" data-tg="logAll"${t.logAll !== false ? ' checked' : ''}> <b>กลุ่ม log: ส่งทุกการบันทึก / แก้ไข / ลบ</b></label><span class="muted def-note" style="margin:0">1 ข้อความต่อการกดบันทึก · ➕ เพิ่ม / ✏️ แก้ไข / 🗑️ ลบ + แถบ + HN (ตามตั้งค่าข้อมูลผู้ป่วยด้านบน) + ชื่อช่องที่แก้ · ไม่ส่งค่าที่กรอกและชื่อผู้ป่วย · ทั้งกลุ่มไม่เกิน 18 ข้อความ / นาที (เกิน = บอกจำนวนที่ข้าม ดูครบที่ประวัติการแก้ไข)${store.mode === 'sheet' && !serverHas(LOGALL_API) ? ' · <b>ต้องใช้ Code.gs 2026-12-03.3</b>' : ''}</span></div>
     <div class="tg-row"><button type="button" class="btn ghost" data-tgfind${st.set && !busy ? '' : ' disabled'}>${busy === 'find' ? 'กำลังค้นหา…' : 'ค้นหากลุ่มที่เพิ่ม bot แล้ว'}</button><span class="muted def-note" style="margin:0">พบ ${chats.length} กลุ่ม · Telegram เก็บไว้ 24 ชั่วโมง · ไม่พบ = พิมพ์ /start ในกลุ่มแล้วกดอีกครั้ง · หลายอาชีพใช้กลุ่มเดียวกันได้ (ส่งครั้งเดียว)</span></div>
     ${lastTxt}`;
 }
@@ -36649,6 +36657,7 @@ async function tgTestRole(k) {
 // .79 (Code.gs API 152): กลุ่ม Telegram log · แจ้งเมื่อมีคนกดพิมพ์ฟอร์ม (ปุ่มพิมพ์ทุกจุด + Ctrl+P / เมนูพิมพ์ของเบราว์เซอร์) · ดาวน์โหลดไฟล์ (PDF / Excel) · เปิดดูตัวอย่างฟอร์ม
 // ไม่ได้ตั้งกลุ่ม log / ส่งไม่สำเร็จ = เงียบ (ไม่กระทบการพิมพ์) · รายการเดิมซ้ำภายใน 3 วินาที = ครั้งเดียว · ไม่ส่งชื่อผู้ป่วย (HN ตามตั้งค่าข้อมูลผู้ป่วยของ Telegram)
 const PRLOG_API = 152, PRLOG_ACTS = ['print', 'dl', 'prev'];
+const LOGALL_API = 170;   // .03.4: Code.gs ส่งทุกการบันทึก / แก้ไข / ลบ เข้ากลุ่ม log (tg.logAll)
 const DTNTF_API = 155;   // .82: Code.gs แจ้งกลุ่ม log เมื่อลบผู้ป่วย / เปลี่ยนวัน CT-Sim · Start RT + ประกาศผู้ป่วย (dt.ct / dt.sim)
 let prLogLast = { k: '', at: 0 }, prPrintAt = 0;
 function prLogOn() {
