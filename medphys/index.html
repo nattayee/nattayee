@@ -10146,8 +10146,8 @@ function mergeConfig(c) {
     signupTo: [...new Set((c.msg && Array.isArray(c.msg.signupTo) ? c.msg.signupTo : []).map(x => str(x).toLowerCase()).filter(Boolean))].slice(0, 20) };
   out.iconsOff = Array.isArray(c.iconsOff) ? [...new Set(c.iconsOff.map(str))].filter(k => ICONS.some(x => x[0] === k)) : [];   // 22 พ.ย.: ไอคอนที่แอดมินปิด (ทุกคน)
   out.delGuard = c.delGuard !== false;
-  { const x = c.xmas && typeof c.xmas === 'object' ? c.xmas : {}, d = v => (/^\d{4}-\d{2}-\d{2}$/.test(str(v).slice(0, 10)) ? str(v).slice(0, 10) : '');   // 2026-12-03.1: ธีมคริสต์มาส (ค่าเริ่มต้นเปิด · วันที่ว่าง = 1 ธ.ค. – 6 ม.ค.)
-    out.xmas = { snow: x.snow !== false, hat: x.hat !== false, from: d(x.from), to: d(x.to) }; }
+  { const x = c.xmas && typeof c.xmas === 'object' ? c.xmas : {}, d = v => (/^\d{4}-\d{2}-\d{2}$/.test(str(v).slice(0, 10)) ? str(v).slice(0, 10) : '');   // 2026-12-03.1: ธีมคริสต์มาส (วันที่ว่าง = 1 ธ.ค. – 6 ม.ค.) · .03.2: ค่าเริ่มต้น หมวกเปิด หิมะปิด (หิมะลายตา · แอดมินเปิดเองได้)
+    out.xmas = { snow: x.snow === true, hat: x.hat !== false, from: d(x.from), to: d(x.to) }; }
   out.fxSee = { gate: !(c.fxSee && c.fxSee.gate === false) };
   out.cols = colNorm(c.cols);
   const dqc = c.dq && typeof c.dq === 'object' ? c.dq : {}, dqDocSet = new Set(out.doctors.map(x => x.code));
@@ -10344,7 +10344,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-03.1';
+const PAGE_VERSION = '2026-12-03.2';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -13061,7 +13061,7 @@ const rmemo = (k, fn) => { if (!rDepth) return fn(); if (!rMemo.has(k)) rMemo.se
 const inMemo = fn => { rDepth++; try { return fn(); } finally { if (!--rDepth) rMemo.clear(); } };
 function render() { esigCache.clear(); inMemo(render0); pnmAskFlush(); xmasSync(); }
 // 2026-12-03.1: ธีมคริสต์มาส · ช่วงวันที่ (ว่าง = 1 ธ.ค. – 6 ม.ค. ของฤดูนี้) · หิมะ: CSS ล้วน 36 เกล็ด สร้างครั้งแรกที่ใช้ · หมวก: ครอบโลโก้ด้วย span
-const xmasCfg = () => (state.config && state.config.xmas) || { snow: true, hat: true, from: '', to: '' };
+const xmasCfg = () => (state.config && state.config.xmas) || { snow: false, hat: true, from: '', to: '' };
 function xmasRange(x = xmasCfg()) {
   const td = today(), y = +td.slice(0, 4), late = +td.slice(5, 7) >= 7;
   return { from: x.from || `${late ? y : y - 1}-12-01`, to: x.to || `${late ? y + 1 : y}-01-06` };
@@ -13104,7 +13104,7 @@ function xmasSync() {
   xmasEls.layer.hidden = !(snow && mine);
   if (f) f.hidden = !snow;
   if (xmasEls.btn) xmasEls.btn.checked = mine;
-  for (const h of xmasEls.hats) h.hidden = !hat;
+  for (const h of xmasEls.hats) h.toggleAttribute('hidden', !hat);   // .03.2: หมวกเป็น SVG (ไม่มี property hidden) ต้องสลับที่แอตทริบิวต์
 }   // .39: ลายเซ็นในฟอร์มขอใหม่หลังข้อมูลเปลี่ยน
 function render0() {
   const gated = state.gate != null, keepView = skipViewOnce && !!state.view && !gated;   // .88: รีเฟรชที่ไม่มีอะไรเปลี่ยน
@@ -33775,8 +33775,8 @@ settingsEl.addEventListener('dragend', () => { dragFrom = ''; dragClean(); });
 // แก้ค่าในหน้าตั้งค่า (ใช้ได้ทั้ง input และ change: เบราว์เซอร์บางตัว เช่น Safari รุ่นเก่า ไม่ส่ง input ตอนติ๊กช่อง)
 // 2026-12-03.1: ตั้งค่า → ระบบ → ธีมคริสต์มาส
 function xmasSetHtml(d) {
-  const x = d.xmas || { snow: true, hat: true, from: '', to: '' }, r = xmasRange(x), td = today(), now = td >= r.from && td <= r.to;
-  return `<div class="sec" data-sec="xmas"><div class="sec-head"><h2>ธีมคริสต์มาส 🎄</h2><p>หิมะตกทั้งจอ และหมวกซานต้าบนโลโก้ ใช้กับทุกคน · แสดงเฉพาะช่วงวันที่ตั้ง (ว่าง = 1 ธ.ค. – 6 ม.ค. ทุกปี) · ผู้ใช้แต่ละคนปิดหิมะของตัวเองได้ที่ปุ่ม Aa (เอาติ๊ก ❄ หิมะตก ออก) · ไม่ทำให้เว็บช้า ไม่ติดไปในใบพิมพ์ · เครื่องที่ตั้งลดการเคลื่อนไหวไม่แสดงหิมะ</p></div>
+  const x = d.xmas || { snow: false, hat: true, from: '', to: '' }, r = xmasRange(x), td = today(), now = td >= r.from && td <= r.to;
+  return `<div class="sec" data-sec="xmas"><div class="sec-head"><h2>ธีมคริสต์มาส 🎄</h2><p>หมวกซานต้าบนโลโก้ และหิมะตกทั้งจอ เปิด / ปิดแยกกัน ใช้กับทุกคน · ค่าเริ่มต้น หมวกเปิด หิมะปิด · แสดงเฉพาะช่วงวันที่ตั้ง (ว่าง = 1 ธ.ค. – 6 ม.ค. ทุกปี) · ผู้ใช้แต่ละคนปิดหิมะของตัวเองได้ที่ปุ่ม Aa (เอาติ๊ก ❄ หิมะตก ออก) · ไม่ทำให้เว็บช้า ไม่ติดไปในใบพิมพ์ · เครื่องที่ตั้งลดการเคลื่อนไหวไม่แสดงหิมะ</p></div>
     <div class="xmas-set"><label class="check"><input type="checkbox" data-k="xmas.snow"${x.snow ? ' checked' : ''}> หิมะตกทั้งจอ</label><label class="check"><input type="checkbox" data-k="xmas.hat"${x.hat ? ' checked' : ''}> หมวกซานต้าบนโลโก้</label>
       <label class="field"><span class="lbl">ตั้งแต่</span><input type="date" data-k="xmas.from" value="${esc(x.from)}" aria-label="ธีมคริสต์มาส ตั้งแต่วันที่"></label>
       <label class="field"><span class="lbl">ถึง</span><input type="date" data-k="xmas.to" value="${esc(x.to)}" aria-label="ธีมคริสต์มาส ถึงวันที่"></label></div>
