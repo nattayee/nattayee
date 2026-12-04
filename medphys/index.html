@@ -10510,7 +10510,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-04.3';
+const PAGE_VERSION = '2026-12-04.4';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -29757,16 +29757,19 @@ function parseFx(c, all) {
     const act = acts.includes(x.act) && (x.act !== 'shift' || to) ? x.act : 'treat', back = act === 'skip' && isDay(x.back) ? str(x.back).slice(0, 10) : '', lane = str(x.lane);
     return { date, type: str(x.type), label: str(x.label) || str(x.type) || '?', act, back: back > date ? back : '', reason: str(x.reason), note: str(x.note), by: str(x.by), at: str(x.at), ...(lane ? { lane } : {}), ...(String(x.see) === '1' || x.see === true ? { see: '1' } : {}), ...(igImgParse(x.img) ? { img: igImgStr(igImgParse(x.img)) } : {}), ...(act === 'shift' ? { to } : {}), ...(x.ord ? { ord: str(x.ord) } : {}) };
   }).sort((a, b) => a.date.localeCompare(b.date));
-  if (evs.some(e => e.act === 'skip')) {   // .60: Continue RT ที่พยาบาลยืนยันแล้ว = กลับมาฉายวันที่สั่ง
+  if (evs.some(e => e.act === 'skip')) {   // .60: Continue RT ที่พยาบาลยืนยันแล้ว = กลับมาฉายวันที่สั่ง (ยืนยันทีหลัง = วันที่ยืนยัน · 2026-12-04.4)
     const cd = rtdContDays(c);
     if (cd.length) for (const e of evs) if (e.act === 'skip' && !isReCt(e)) { const d = cd.find(x => x > e.date && (!e.back || x < e.back)); if (d) { e.back = d; e.cont = 1; } }
   }
   return evs;
 }
 // .60: วันที่แพทย์สั่ง Continue RT แล้วพยาบาลยืนยัน (รับคำสั่งแพทย์) ของผู้ป่วย (เคสนั้นหรือ HN เดียวกัน)
+// 2026-12-04.4: พยาบาลยืนยันหลังวันที่สั่ง (คำสั่งค้างยืนยัน) = กลับมาฉายวันที่ยืนยัน ไม่ย้อนไปวันที่สั่ง
+// (เดิม Hold จบวันที่สั่ง แล้วนับ fraction ลงวันที่ผู้ป่วยไม่ได้มาฉาย) · ยืนยันวันเดียวกัน = เหมือนเดิม · ตรงกับ Code.gs fxContBack_
+const rtdContDay = r => { const n = localDay(r.nurse); return n > r.date ? n : r.date; };
 function rtdContDays(c) {
   const k = hnKey(c.hn), out = [];
-  for (const r of state.rtd || []) if (r.rt === 'continue' && r.nurse && isDay(r.date) && ((c.id && r.case === c.id) || (k && hnKey(r.hn) === k))) out.push(r.date);
+  for (const r of state.rtd || []) if (r.rt === 'continue' && r.nurse && isDay(r.date) && ((c.id && r.case === c.id) || (k && hnKey(r.hn) === k))) out.push(rtdContDay(r));
   return out.sort();
 }
 const laneEvs = c => parseFx(c, true).filter(e => e.lane);
