@@ -10510,7 +10510,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-04.4';
+const PAGE_VERSION = '2026-12-04.5';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -16290,7 +16290,10 @@ const reCtRow = (x, edit) => `<li data-rect="${esc(x.c.id)}"><div class="ct-pull
     <small>${[x.c.room && `ห้อง ${x.c.room}`, ctDocText(x.c.doc), x.c.mp && `MP ${x.c.mp}`, x.e.note, x.e.by && `บันทึกโดย ${x.e.by}`].filter(Boolean).map(esc).join(' · ')}</small></div>${edit ? `<span class="ct-pull-acts"><button type="button" class="btn primary sm" data-aprect="${esc(x.c.id)}">CT Order</button></span>` : ''}</li>`;
 function renderReCt() { const box = $('#ap-rect'); box.hidden = true; box.innerHTML = ''; }
 // แถบ CT Order: นัดที่ลง CT+RT จากแถบ Consult แล้ว ยังไม่ได้กรอกใบสั่ง (CT Order) · ลง CT-SIM แล้วหรือไม่มาทำ CT = ออกจากรายการ
-const apCoWaiting = () => state.appt.filter(a => { const o = parseOrder(a.order); return apState(a) === 'wait' && o.src === 'consult' && !o.co; })
+// 2026-12-04.5: Nurse ยืนยัน CT Order แล้ว = ออกจากรอ CT Order ด้วย (พยาบาลตรวจใบสั่งแล้ว · ยกเลิกการยืนยัน = กลับมารอ)
+// (เดิมค้างในกล่องจนกว่าจะเปิดฟอร์ม CT Order แล้วบันทึกอีกครั้ง) · ใช้ทั้งกล่องรอ CT Order ป้ายห้องตรวจ RT Workflow และป้ายในแถบ CT-SIM
+const apCoPend = a => { const o = parseOrder(a.order); return o.src === 'consult' && !o.co && !a.nurse; };
+const apCoWaiting = () => state.appt.filter(a => apState(a) === 'wait' && apCoPend(a))
   .sort((a, b) => (isDay(a.date) ? a.date : '0').localeCompare(isDay(b.date) ? b.date : '0') || a.created.localeCompare(b.created));
 function renderApCo(edit) {
   const box = $('#ap-co'), words = tabWords('appt'), all = apCoWaiting(), list = words.length ? all.filter(a => wordsIn(words, apText(a))) : all;
@@ -23438,7 +23441,7 @@ function renderCtOrder() {
     $('#ct-order-q').addEventListener('input', renderCtOrderList);
     return renderCtOrderList();
   }
-  const o = parseOrder(a.order), pend = o.src === 'consult' && !o.co, isMine = ctAppt === a.id, edit = apEditVia('ctsim') && canEdit();
+  const o = parseOrder(a.order), pend = apCoPend(a), isMine = ctAppt === a.id, edit = apEditVia('ctsim') && canEdit();
   box.innerHTML = `<div class="ct-order-head"><b class="hn">${esc(a.hn)}</b>${a.name ? ` <span>${esc(a.name)}</span>` : ''}${emergTag(a)}${apReCt(a) ? ` <span class="sp-tag rect-tag">${esc(apReCt(a))}</span>` : ''} ${apStateChip(a)}</div>
     ${pend ? `<p class="notice"><b>ยังไม่ได้กรอก CT Order</b><span>แพทย์ลงนัด CT+RT จากแถบ ${esc(navLabel('consult'))} แล้ว · รอกรอกใบสั่งในแถบ ${esc(navLabel('appt'))}${edit ? ' หรือกดแก้ไข CT Order ทั้งใบด้านล่าง' : ''}</span></p>` : ''}
     ${apRksHtml(a)}
@@ -23454,8 +23457,8 @@ function renderCtOrder() {
 function renderCtOrderList() {
   const words = str($('#ct-order-q') && $('#ct-order-q').value).toLowerCase().split(/\s+/).filter(Boolean), td = today();
   const list = apWaiting().filter(r => wordsIn(words, apText(r))).sort((a, b) => (b.date === td) - (a.date === td) || (isDay(a.date) ? a.date : '0').localeCompare(isDay(b.date) ? b.date : '0'));   // วันนี้ก่อน แล้วตามวันนัด
-  $('#ct-order-list').innerHTML = list.length ? list.map(r => { const o = parseOrder(r.order); return `<li><div class="ct-pull-main"><b class="hn">${esc(r.hn)}</b>${r.name ? ' ' + esc(r.name) : ''}${emergTag(r)}${o.src === 'consult' && !o.co ? ' <span class="chip warn">ยังไม่กรอก CT Order</span>' : ''}<small>${[r.date === 'on call' ? 'นัด CT On Call' : `นัด CT ${fmtDay(r.date)}${r.date === td ? ' (วันนี้)' : ''}`, r.cm, ctDocText(r.doc), apSimText(r) && `Start RT ${apSimText(r)}`, r.room].filter(Boolean).map(esc).join(' · ')}</small></div>`
-    + `<span class="ct-pull-acts"><button type="button" class="btn ghost sm" data-appdf="${esc(r.id)}">ใบสั่ง</button>${apNoNurse(r) ? `${NGATE_TAG}<button type="button" class="btn primary sm" disabled title="${esc(ngateMsg(r.hn))}">ใช้</button>` : `<button type="button" class="btn primary sm" data-apfill="${esc(r.id)}">ใช้</button>`}</span></li>`; }).join('')
+  $('#ct-order-list').innerHTML = list.length ? list.map(r => `<li><div class="ct-pull-main"><b class="hn">${esc(r.hn)}</b>${r.name ? ' ' + esc(r.name) : ''}${emergTag(r)}${apCoPend(r) ? ' <span class="chip warn">ยังไม่กรอก CT Order</span>' : ''}<small>${[r.date === 'on call' ? 'นัด CT On Call' : `นัด CT ${fmtDay(r.date)}${r.date === td ? ' (วันนี้)' : ''}`, r.cm, ctDocText(r.doc), apSimText(r) && `Start RT ${apSimText(r)}`, r.room].filter(Boolean).map(esc).join(' · ')}</small></div>`
+    + `<span class="ct-pull-acts"><button type="button" class="btn ghost sm" data-appdf="${esc(r.id)}">ใบสั่ง</button>${apNoNurse(r) ? `${NGATE_TAG}<button type="button" class="btn primary sm" disabled title="${esc(ngateMsg(r.hn))}">ใช้</button>` : `<button type="button" class="btn primary sm" data-apfill="${esc(r.id)}">ใช้</button>`}</span></li>`).join('')
     : `<li class="empty-state">${words.length ? 'ไม่พบ CT Order ที่ตรงกับคำค้น' : 'ไม่มี CT Order รอลง CT-SIM'}</li>`;
 }
 // ประวัติ CT-SIM ของ HN เดียวกัน (รวมรายการที่กำลังเพิ่ม / แก้) เรียงตามวันที่ทำ CT · CT ของ HDR นับแยก
