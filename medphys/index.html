@@ -65,6 +65,24 @@ setTimeout(show,20000);
 })();</script>
 <script>/* โหมดกลางวัน/กลางคืนที่เลือกไว้ ตั้งก่อนวาดหน้า ไม่ให้กะพริบ */try{var t=JSON.parse(localStorage.getItem('medphys-pref:theme'));if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}
 /* ขนาดตัวอักษรและสีที่ใช้ล่าสุดในเบราว์เซอร์นี้ (ตั้งของบัญชีที่เข้าสู่ระบบอีกครั้งหลังโหลดข้อมูล) */try{var l=(JSON.parse(localStorage.getItem('medphys-pref:look'))||{})._last||{};if(l.fs==='l'||l.fs==='xl')document.documentElement.dataset.fs=l.fs;if(/^[a-z]{3,8}$/.test(l.accent||'')&&l.accent!=='teal')document.documentElement.dataset.accent=l.accent}catch(e){}</script>
+<script>/* 3 ธ.ค. (Code.gs API 174): เข้าสู่ระบบ / เปิดหน้าเว็บเร็วขึ้น · เริ่มขอข้อมูลตั้งแต่ส่วนหัว (ก่อนสคริปต์หลักขนาดใหญ่อ่านเสร็จ) ผลเก็บที่ MEDPHYS_EARLY
+   มี token = ตรวจบัญชี (lpchCheck) + ข้อมูล (getData par) พร้อมกัน · กดปุ่มจาก LPCH RO Workspace = แลกบัตรผ่าน (lpchSso) + ข้อมูล (getData wait) พร้อมกัน
+   ไม่มี token = แสดงช่องเข้าสู่ระบบทันที (คลาส pg) · กดเข้าสู่ระบบก่อนสคริปต์หลักพร้อม = จำไว้ แล้วสคริปต์หลักส่งให้ */(function(){try{
+var api=+window.MEDPHYS_API||0,run=window.google&&google.script&&google.script.run,ls=window.localStorage;
+if(api<174||!run||window.MEDPHYS_SHEET_DIALOG||window.MEDPHYS_LPCH!==1)return;
+var nonce=function(){var a=new Uint8Array(18),o='';crypto.getRandomValues(a);for(var i=0;i<a.length;i++)o+=('0'+a[i].toString(16)).slice(-2);return o;};
+var go=function(fn,args){var t0=performance.now(),r={fn:fn,ms:0};r.p=new Promise(function(ok){var x=google.script.run.withSuccessHandler(function(v){r.ms=performance.now()-t0;ok({ok:true,v:v});}).withFailureHandler(function(e){r.ms=performance.now()-t0;ok({ok:false,e:e});});x[fn].apply(x,args);});return r;};
+var tok=ls.getItem('medphys-dispatch:lpch')||'',sso=window.MEDPHYS_SSO?String(window.MEDPHYS_SSO):'';
+if(!sso&&!tok){document.documentElement.classList.add('pg');
+document.addEventListener('submit',function(e){if(!window.MEDPHYS_STARTED&&e.target&&e.target.id==='gate-form'){e.preventDefault();window.MEDPHYS_EARLY_SUBMIT=1;}},true);return;}
+if(JSON.parse(ls.getItem('medphys-pref:practice')||'false')===true)return;
+var E={};
+if(sso){var n=nonce();E.kind='sso';E.a=go('lpchSso',[sso,{nonce:n}]);E.b=go('getData',[{pack:1,wait:n,js:1,ib:''},'']);}
+else{if(!/^[\w-]{20,200}$/.test(tok))return;
+var im=ls.getItem('medphys-dispatch:idleMin'),m=im==null||im===''||!isFinite(+im)?30:Math.max(0,Math.floor(+im)),last=+ls.getItem('medphys-dispatch:lastActive')||0;
+if(m>0&&last&&Date.now()-last>m*60000)return;
+E.kind='tok';E.tok=tok;E.a=go('lpchCheck',[tok]);E.b=go('getData',[{pack:1,par:1,js:1,ib:''},tok]);}
+window.MEDPHYS_EARLY=E;}catch(e){}})();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Sarabun:wght@400;700&display=swap">
@@ -272,6 +290,7 @@ header.top:has(.fest-deco:not([hidden])){clip-path:inset(-26px -100vmax 0 -100vm
 .notice .btn{padding:3px 12px;font-size:13px}
 .foot{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
 .gate{display:grid;place-items:center;padding-block:24px 48px}
+html.pg #gate[hidden]{display:grid!important}html.pg .nav{display:none!important}   /* 3 ธ.ค.: ช่องเข้าสู่ระบบก่อนสคริปต์หลักพร้อม (Code.gs API 174) */
 .gate-card{display:grid;gap:14px;width:min(400px,100%);padding:24px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-sm)}
 .gate-card h2{margin:0 0 4px;font-size:18px;font-weight:600}
 .gate-card p{margin:0;font-size:13.5px;color:var(--muted)}
@@ -10465,7 +10484,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-03.12';
+const PAGE_VERSION = '2026-12-03.13';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -10479,7 +10498,7 @@ let ssoError = window.MEDPHYS_LPCH_ERROR || '';
 const SHEET_DIALOG = !!window.MEDPHYS_SHEET_DIALOG;   // เปิดจากเมนูในชีต: ใช้บัญชี Google ของเจ้าของไฟล์/แอดมินได้
 const LINK_TARGET = SHEET_DIALOG ? '_blank' : '_top';
 if (window.MEDPHYS_LPCH_TOKEN) setToken(window.MEDPHYS_LPCH_TOKEN);
-if (IN_SHEET && (window.MEDPHYS_LPCH_TOKEN || window.MEDPHYS_LPCH_ERROR)) {   // เอา ?sso=… ออกจากแถบที่อยู่
+if (IN_SHEET && (window.MEDPHYS_LPCH_TOKEN || window.MEDPHYS_LPCH_ERROR || window.MEDPHYS_SSO)) {   // เอา ?sso=… ออกจากแถบที่อยู่
   try { google.script.history.replace(null, {}, ''); } catch (e) { /* runtime เก่า */ }
 }
 const LOGIN_MARK = 'LOGIN|';
@@ -10510,9 +10529,18 @@ const call = (fn, ...args) => { if (state.viewAs && !VIEWAS_CALL_READ.test(fn)) 
 }), name = PRACTICE.on ? 'practiceCall' : fn;
   if (typeof run[name] !== 'function') return fail(Object.assign(new Error(CALL_STALE), { stale: true }));
   run[name](...(PRACTICE.on ? [fn, [...args, callTok()]] : [...args, callTok()])); }); };
+/* ---------- 3 ธ.ค. (Code.gs API 174): เข้าสู่ระบบ / เปิดหน้าเว็บเร็วขึ้น ----------
+ * ตรวจบัญชีกับ LPCH และโหลดข้อมูลพร้อมกัน (สองคำขอ) · Code.gs ส่งข้อมูลหลัง LPCH ยืนยันแล้วเท่านั้น · ไม่มี token = แสดงช่องเข้าสู่ระบบทันที (ไม่ต้องถามเซิร์ฟเวอร์)
+ * คำขอแรกเริ่มตั้งแต่ส่วนหัวของหน้าเว็บ (MEDPHYS_EARLY) · Code.gs รุ่นก่อน 174 = แบบเดิม */
+const PAR_API = 174;
+const parOk = () => store.mode === 'sheet' && !SHEET_DIALOG && (+window.MEDPHYS_API || 0) >= PAR_API;
+const parNonce = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), x => x.toString(16).padStart(2, '0')).join('');
+const settle = p => p.then(v => ({ ok: true, v }), e => ({ ok: false, e }));
+const unJs = v => (typeof v === 'string' && v.charAt(0) === '{' ? JSON.parse(v) : v);
+const earlyP = r => r.p.then(x => { speedLog.unshift({ fn: r.fn, ms: Math.round(r.ms), ok: x.ok, at: Date.now() }); return x; });
 const sheetStore = {
   mode: 'sheet',
-  load: have => (have ? call('getData', have) : call('getData')),   // have = รุ่นของข้อมูลที่มี (Code.gs API 61 · ส่งเฉพาะที่เปลี่ยน)
+  load: have => (have ? call('getData', (+window.MEDPHYS_API || 0) >= PAR_API ? { ...have, js: 1 } : have).then(unJs) : call('getData')),   // have = รุ่นของข้อมูลที่มี (Code.gs API 61 · ส่งเฉพาะที่เปลี่ยน) · API 174: js = ได้ข้อความ JSON (ส่งเร็วกว่า)
   save: (table, rec) => call('saveRecord', table, rec),
   addCases: recs => call('addCases', recs),
   remove: (table, id) => call('deleteRecord', table, id),
@@ -38540,11 +38568,52 @@ $('#gate-form').addEventListener('submit', async e => {
   btn.disabled = true;
   err.hidden = true;
   try {
-    const r = await call('lpchLogin', user, pass, { pack: 1, ua: GATE_UA });   // Code.gs API 89: ส่งข้อมูลมาพร้อมผลเข้าสู่ระบบ (รุ่นเก่าไม่สนค่านี้) · API 126: ua = ชื่อเบราว์เซอร์ในรายการอุปกรณ์
-    await gateIn(r);
+    if (parOk()) {   // API 174: ตรวจรหัสผ่านกับ LPCH และโหลดข้อมูลพร้อมกัน
+      const n = parNonce();
+      await parIn(settle(call('lpchLogin', user, pass, { nonce: n, ua: GATE_UA })), settle(call('getData', { pack: 1, wait: n, js: 1, ib: '' })));
+    } else {
+      const r = await call('lpchLogin', user, pass, { pack: 1, ua: GATE_UA });   // Code.gs API 89: ส่งข้อมูลมาพร้อมผลเข้าสู่ระบบ (รุ่นเก่าไม่สนค่านี้) · API 126: ua = ชื่อเบราว์เซอร์ในรายการอุปกรณ์
+      await gateIn(r);
+    }
   } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
   finally { btn.disabled = false; }
 });
+// API 174: ผลตรวจบัญชี (pa) + ข้อมูล (pb) = {ok, v | e} · ข้อมูลมาพร้อม token (lgTok) = เข้าเลย ไม่ต้องรอบันทึก log / Telegram · ไม่มา = ใช้ผลตรวจบัญชีแล้วโหลดแบบเดิม
+async function parIn(pa, pb, msg) {
+  const rb = await pb, d = rb.ok ? unJs(rb.v) : null;
+  if (d && typeof d === 'object' && d.lgTok) return gateIn({ token: d.lgTok, name: str((d.user || {}).name), data: d }, msg);
+  const ra = await pa;
+  if (!ra.ok) throw ra.e;
+  return gateIn(ra.v, msg);
+}
+// เปิดหน้าเว็บ: token เดิม (ตรวจบัญชี + ข้อมูลพร้อมกัน) · กดปุ่มจาก LPCH RO Workspace · ไม่มี token = ช่องเข้าสู่ระบบทันที
+function bootLoad() {
+  const E = window.MEDPHYS_EARLY || {};
+  window.MEDPHYS_EARLY = null;
+  document.documentElement.classList.remove('pg');
+  if (!parOk()) return refresh();
+  const sso = str(window.MEDPHYS_SSO);
+  if (sso) {
+    let pa, pb;
+    if (E.kind === 'sso') { pa = earlyP(E.a); pb = earlyP(E.b); } else { const n = parNonce(); pa = settle(call('lpchSso', sso, { nonce: n })); pb = settle(call('getData', { pack: 1, wait: n, js: 1, ib: '' })); }
+    return parIn(pa, pb, 'เข้าสู่ระบบจาก LPCH RO Workspace แล้ว').catch(e => { ssoError = errMsg(e); if (lpchToken) refresh(); else showGate(''); });
+  }
+  if (!lpchToken) {
+    if (window.MEDPHYS_LPCH !== 1) return refresh();
+    showGate('');
+    if (window.MEDPHYS_EARLY_SUBMIT) { window.MEDPHYS_EARLY_SUBMIT = 0; $('#gate-form').requestSubmit(); }
+    return;
+  }
+  let pb;
+  if (E.kind === 'tok' && E.tok === lpchToken) { earlyP(E.a); pb = earlyP(E.b); } else { call('lpchCheck', lpchToken).catch(() => {}); pb = settle(call('getData', { pack: 1, par: 1, js: 1, ib: '' })); }
+  return pb.then(rb => {
+    if (rb.ok) { preData = unJs(rb.v); return refresh(); }
+    if (rb.e && (rb.e.login || rb.e.practiceOff)) return;   // call แสดงช่องเข้าสู่ระบบแล้ว
+    const m = errMsg(rb.e), i = m.indexOf(LOGIN_MARK);
+    if (i >= 0) { showGate(m.slice(i + LOGIN_MARK.length)); return; }
+    return refresh();
+  });
+}
 async function gateIn(r, msg) {
   setToken(r.token);
   txsFresh = true;   // Code.gs บันทึกการเข้าสู่ระบบของหน่วยงานแล้ว (lpchLogin)
@@ -38893,7 +38962,7 @@ if (store.mode === 'sheet') state.user = { me: '', owner: '', isAdmin: false, ca
 $('#i-in').value = workdayFrom(today());
 render();
 window.MEDPHYS_STARTED = true;   // ตัวตรวจในส่วนหัวไม่ต้องแสดงข้อผิดพลาด
-refresh();
+bootLoad();   // 3 ธ.ค. (Code.gs API 174) · รุ่นก่อน = refresh() แบบเดิม
 if (store.mode === 'sheet') {
   for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, () => idleSeen(), { capture: true, passive: true });
   setInterval(idleCheck, 15000);
