@@ -1139,6 +1139,26 @@ button.bq-chk{cursor:pointer}
 .dq-line{margin:4px 0 0;color:var(--muted);font-size:13px}
 .dq-line b{color:var(--fg);font-weight:600}
 .dq-sum{margin:0 0 14px}
+.dq-room{margin:0 0 14px;padding:8px 12px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.dq-room>summary{cursor:pointer;font-size:14px;font-weight:600;line-height:1.6}
+.dq-room>summary small{color:var(--muted);font-weight:400;font-size:12.5px}
+.dq-room>summary .chip{font-size:11.5px;font-weight:500;vertical-align:middle}
+.dq-room-sug{color:var(--late);font-size:13px}
+.dq-room-sug:empty{display:none}
+.dq-room-body .table-wrap{margin:8px 0 0;width:fit-content;max-width:100%}
+.dq-room table{border-collapse:collapse;font-size:13px;width:auto;min-width:min(100%,560px)}
+.dq-room th,.dq-room td{padding:4px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dq-room th.l,.dq-room td.l{text-align:left}
+.dq-room thead th{color:var(--muted);font-weight:600;font-size:12.5px}
+.dq-room .win{background:var(--accent-soft)}
+.dq-room td.over{color:var(--late);font-weight:700}
+.dq-room td.full{font-weight:700}
+.dq-room td.z{color:var(--muted)}
+.dq-room tr.tot td{border-bottom:2px solid var(--line-strong);font-weight:600}
+.dq-room tr.tot td.add{color:var(--late)}
+.dq-room-body p{margin:6px 0 0;font-size:12.5px;color:var(--muted)}
+.dq-room-body p.sug{font-size:13.5px;color:var(--fg)}
+.dq-room-body p b{color:var(--fg)}
 .dq-emer input:checked+span{background:var(--late);border-color:var(--late);color:#fff}
 .dq-owner input:checked+span{background:var(--accent);border-color:var(--accent);color:#fff}   /* เจ้าของไข้เดิม */
 .dq-sheet tr.owner td{background:var(--accent-soft)}
@@ -4843,6 +4863,7 @@ button.bq-img:hover .bq-imgc{border-color:var(--accent)}
     </div>
     <div class="ap-rect dq-docw" id="dq-docw" hidden></div>
     <div class="table-wrap dq-sum" id="dq-sum"></div>
+    <details class="dq-room" id="dq-room" hidden><summary><span>ผู้ป่วยต่อแพทย์ต่อห้อง เทียบลิมิต</span> <span class="chip">เฉพาะแอดมิน</span> <small>ใช้ประกอบการหักคิวรายเดือน</small> <b class="dq-room-sug" id="dq-room-sug"></b></summary><div class="dq-room-body" id="dq-room-body"></div></details>
     <div class="dq-rep" id="dq-rep"></div>
     <div class="table-wrap ct-wrap"><table class="ct-tbl dq-tbl" id="dq-tbl"></table></div>
     <div class="dq-sheet" id="dq-sheet" hidden></div>
@@ -10533,7 +10554,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-04.6';
+const PAGE_VERSION = '2026-12-05.1';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -18012,6 +18033,7 @@ function renderDq() {
     const g = got(c), man = g.filter(r => r.how === 'manual').length, exp = g.length + (fc[c] || 0), lvs = leaveIn(c), off = !docs.includes(c);
     return `<tr><td>${docChip(c)} ${esc(docName(c))}${off ? ' <small class="muted">(ไม่อยู่ในคิว)</small>' : dqStatusHtml(c)}</td><td>${g.length}${man ? ` <small class="muted">(เลือกเอง ${man})</small>` : ''}</td>${cur ? `<td>${exp}<span class="bar"><i style="width:${Math.min(100, Math.round((exp / per) * 100 * Math.max(1, docs.length)))}%"></i></span></td>` : ''}<td>${skipM[c] ? esc(String(skipM[c])) : '–'}</td><td>${run.credit[c] > 0 ? run.credit[c] : '–'}</td><td>${(owed[c] || []).length || '–'}</td><td class="l">${lvs.length ? lvs.map(l => esc(rangeText(l) + (l.kind === 'off' ? ' (ไม่รับเคส)' : l.kind === 'long' ? ' (ลาไม่รับเคส)' : ''))).join(', ') : '<span class="muted">–</span>'}</td></tr>`;
   };
+  renderDqRoom();
   $('#dq-sum').innerHTML = codes.length ? `<table><thead><tr><th>แพทย์</th><th>ได้ใน${esc(fmtMonth(ym))}</th>${cur ? `<th title="ที่ได้แล้ว + ที่เหลือจนครบ ${per} เคส ตามคิว (ไม่ดูวันลา)">คาดทั้งเดือน</th>` : ''}<th>หักคิวเดือนนี้</th><th title="เลือกเอง / หักคิวที่ยังรอข้าม">รอหักคิว</th><th title="คิวที่ลาไว้ รอได้คืน">ค้างคืนคิว</th><th style="text-align:left">วันลาในเดือน</th></tr></thead><tbody>${codes.map(sumRow).join('')}</tbody></table>` : '';
   // ตาราง: รายการของเดือน (วันที่ล่าสุดอยู่บนสุด · ลำดับ = ลำดับที่แจก) · ค้นหา = ทุกเดือน (ล่าสุดก่อน ไม่เกิน 200)
   renderDqRep(ym);
@@ -18030,6 +18052,72 @@ function renderDq() {
   const row = r => { const h = dqHow(r), other = !dqInDesk(r); return `<tr class="ct-row click" data-dqedit="${esc(r.id)}" tabindex="0"${roTip(edit)}><td class="num" title="เดือน/ลำดับที่">${esc(dqSeqText(r))}</td><td>${esc(fmtDay(r.date))}</td><td class="ct-hn"><b class="hn">${esc(r.hn)}</b></td><td>${esc(r.name)}</td><td>${docChip(r.doc)} ${esc(docName(r.doc))}</td><td><span class="dq-how ${h.kind}" title="${esc(h.title)}">${esc(h.label)}</span>${r.desk || other ? ` <span class="dq-desk-tag${r.desk === 'walk' ? ' walk' : ''}" title="แจกจากแถบย่อย ${esc(dqDeskName(dqDeskOf(r)))}">${esc(r.desk ? dqViaName(r.desk) : dqDeskName(dqDeskOf(r)))}</span>` : ''}</td><td>${st(r)}${(k => (k ? `<span class="chip warn dq-dup-tag" title="${esc(`น่าจะแจกซ้ำ: HN นี้มีอีกรายการ (${dqRowText(k)}) · ลบรายการนี้ได้ (กดแถว → ลบ) · ย้ายแพทย์เจ้าของไข้ = แก้แพทย์ที่รายการเดิม`)}">ซ้ำ? ลบรายการนี้ได้</span>` : ''))(dqDupOf(r))}</td><td class="muted">${esc([r.note, r.by].filter(Boolean).join(' · '))}</td><td class="dq-back-c"><label class="dq-back" title="${esc(dqBackTip(r))}"><input type="checkbox" data-dqback="${esc(r.id)}"${r.back ? ' checked' : ''}${edit ? '' : ' disabled'} aria-label="รับคืนจากแพทย์ HN ${esc(r.hn)}">${r.back ? `<small>${esc(fmtDay(localDay(r.back)))}</small>` : ''}</label></td></tr>`; };
   $('#dq-tbl').innerHTML = `<thead><tr><th title="เดือน/ลำดับที่">ลำดับ</th><th>วันที่แจก</th><th>HN</th><th>ชื่อ-สกุล</th><th>แพทย์</th><th>การแจก</th><th>สถานะ</th><th>Note · แจกโดย</th><th class="dq-back-h" title="ติ๊กเมื่อได้รับคืนจากแพทย์">รับคืน</th></tr></thead><tbody>${list.map(row).join('') || `<tr><td colspan="9" class="empty-state">${words.length ? 'ไม่พบรายการที่ตรงกับคำค้น' : `ยังไม่มีการแจกงานแพทย์ใน${esc(fmtMonth(ym))}`}</td></tr>`}</tbody>`;
 }
+/* ---------- 2026-12-05.1: ผู้ป่วยต่อแพทย์ต่อห้อง เทียบลิมิต (เฉพาะแอดมิน) · ใช้ประกอบการหักคิวรายเดือน ---------- */
+// นับเหมือนลิมิตต่อแพทย์ต่อห้องตอนลงนัด Start RT (roomLoad: ฉายอยู่ + นัดที่จะฉาย รวมนัดที่รอ CT-Sim) · วันทำการแรกของแต่ละสัปดาห์ 6 สัปดาห์
+// ช่วงตัดสิน = 8-21 วันข้างหน้า (ช่วงที่เคสที่แจกตอนนี้เริ่มฉาย) · แพทย์ที่มีผู้ป่วยเกินลิมิตรวมทุกห้อง (ส่วนที่เกิน) ตั้งแต่ DQR_OVER คน = แนะนำหักคิวเพิ่ม DQR_ADD ครั้งในเดือนนั้น
+const DQR_OVER = 10, DQR_ADD = 5, DQR_FX = 25, DQR_WEEKS = 6, DQR_WIN = [8, 21];
+const dqRoomCan = () => { const u = state.user || {}; return !state.viewAs && (u.via === 'google' || !!u.isAdmin || !!u.isSub); };
+const dqRoomRooms = () => state.config.rooms.filter(r => r !== NO_ROOM && simLimR(r).doc > 0).slice().sort(roomCmp);
+// จำผลไว้จนข้อมูล การตั้งค่า หรือวันเปลี่ยน (และไม่เกิน 1 นาที เผื่อแก้รายการในที่)
+let dqrMemo = null;
+function dqRoomData() {
+  const key = [state.cases, state.ct, state.appt, state.config, today(), state.cases.length, state.ct.length, state.appt.length, Math.floor(Date.now() / 60000)];
+  if (dqrMemo && dqrMemo.key.every((k, i) => k === key[i])) return dqrMemo.val;
+  const val = dqRoomCalc();
+  dqrMemo = { key, val };
+  return val;
+}
+function dqRoomCalc() {
+  const L = roomLoad(), td = today(), rooms = dqRoomRooms(), work = d => isWeekday(d) && !L.hol[d];
+  const mon = plusDays(td, -((parseISO(td).getDay() + 6) % 7)), cols = [];
+  for (let i = 0; cols.length < DQR_WEEKS && i < DQR_WEEKS + 6; i++) {
+    const end = plusDays(mon, 7 * i + 4);
+    let d = plusDays(mon, 7 * i);
+    if (d < td) d = td;
+    while (d <= end && !work(d)) d = plusDays(d, 1);
+    if (d <= end) cols.push(d);
+  }
+  const lo = plusDays(td, DQR_WIN[0]), hi = plusDays(td, DQR_WIN[1]), win = new Set(cols.filter(d => d >= lo && d <= hi));
+  const days = [];
+  for (let d = plusDays(td, 1); days.length < 120 && d <= plusDays(td, 200); d = plusDays(d, 1)) if (work(d)) days.push(d);
+  const n = (r, doc, d) => L.at(r, d).doc.get(doc) || 0;
+  // วันแรกที่เริ่มคอร์สใหม่ DQR_FX ครั้งได้ (ไม่เกินลิมิตทุกวันที่ฉาย) · ไม่พบใน 120 วันทำการ = ''
+  const first = (r, doc, l) => { let run = 0; for (let i = 0; i < days.length; i++) { run = n(r, doc, days[i]) < l ? run + 1 : 0; if (run >= DQR_FX) return days[i - DQR_FX + 1]; } return ''; };
+  const docs = dqDocs().map(doc => {
+    const rs = rooms.map(r => { const lim = simLimR(r).doc; return { r, lim, v: cols.map(d => n(r, doc, d)), first: first(r, doc, lim) }; });
+    const over = cols.map((d, j) => rs.reduce((a, x) => a + Math.max(0, x.v[j] - x.lim), 0));
+    const w = Math.max(0, ...cols.map((d, j) => (win.has(d) ? over[j] : 0)));
+    return { doc, rs, over, w, add: w >= DQR_OVER };
+  });
+  return { cols, win, rooms, docs, soon: days[0] || '' };
+}
+function renderDqRoom() {
+  const box = $('#dq-room'), show = dqRoomCan() && dqDocs().length > 0 && dqRoomRooms().length > 0;
+  box.hidden = !show;
+  if (!show) { $('#dq-room-body').innerHTML = ''; $('#dq-room-sug').textContent = ''; box.dataset.shown = ''; return; }
+  if (!box.dataset.init) { box.dataset.init = '1'; box.open = !!pref.get('dqRoomOpen', true); }
+  const x = dqRoomData(), ym = thisMonth(), sk = ((state.config.dq.skips || {})[ym]) || {}, adds = x.docs.filter(o => o.add);
+  const sug = adds.length ? `แนะนำหักคิวเพิ่ม: ${adds.map(o => `${esc(o.doc)} ${DQR_ADD} ครั้ง`).join(' · ')}` : '';
+  $('#dq-room-sug').innerHTML = sug ? `· ${sug}` : '';
+  box.dataset.shown = box.open ? '1' : '0';
+  if (!box.open) { $('#dq-room-body').innerHTML = ''; return; }
+  const lims = [...new Set(x.rooms.map(r => simLimR(r).doc))];
+  const winCls = j => (x.win.has(x.cols[j]) ? 'win' : '');
+  const cell = (v, lim, j) => `<td class="${[winCls(j), v > lim ? 'over' : v === lim ? 'full' : !v && 'z'].filter(Boolean).join(' ')}">${v || '–'}</td>`;
+  const firstTxt = f => (!f ? '<span class="muted">เกิน 6 เดือน</span>' : f === x.soon ? 'ได้เลย' : esc(fmtDay(f)));
+  const body = x.docs.map(o => {
+    const rs = o.rs.filter(y => y.v.some(Boolean) || y.first !== x.soon), head = `<td class="l" rowspan="${rs.length ? rs.length + 1 : 1}">${docChip(o.doc)}</td>`;
+    const rows = rs.length ? rs.map((y, i) => `<tr>${i ? '' : head}<td class="l">${esc(roomLabel(y.r))} <small class="muted">/${y.lim}</small></td>${y.v.map((v, j) => cell(v, y.lim, j)).join('')}<td>${firstTxt(y.first)}</td></tr>`).join('')
+      : `<tr class="tot">${head}<td class="l muted" colspan="${x.cols.length + 1}">ไม่มีผู้ป่วยในห้องที่มีลิมิต</td><td>ได้เลย</td></tr>`;
+    return !rs.length ? rows : rows + `<tr class="tot"><td class="l">เกินลิมิตรวม</td>${o.over.map((v, j) => `<td class="${[winCls(j), v ? 'over' : 'z'].filter(Boolean).join(' ')}">${v || '–'}</td>`).join('')}<td class="${o.add ? 'add' : ''}">${o.add ? `หักคิวเพิ่ม ${DQR_ADD}` : ''}</td></tr>`;
+  }).join('');
+  const setTxt = o => (sk[o.doc] ? ` · ${esc(o.doc)} ตั้งหักคิว ${esc(fmtMonth(ym))} ไว้แล้ว ${esc(String(sk[o.doc]))} ครั้ง` : '');
+  $('#dq-room-body').innerHTML = `<p>ผู้ป่วยของแพทย์แต่ละคนที่ฉายอยู่และนัดไว้ในห้องนั้น (รวมนัดที่รอ CT-Sim) นับเหมือนลิมิตตอนลงนัด Start RT · ลิมิต ${esc(lims.join(' / '))} คนต่อแพทย์ต่อห้องต่อวัน · แสดงวันทำการแรกของแต่ละสัปดาห์ · <b>ตัวแดง</b> = เกินลิมิต · ตัวหนา = เต็มพอดี (ลงเคสใหม่ในห้องนั้นไม่ได้)</p>
+    <div class="table-wrap"><table><thead><tr><th class="l">แพทย์</th><th class="l">ห้อง /ลิมิต</th>${x.cols.map((d, j) => `<th class="${winCls(j)}">${esc(fmtDay(d))}</th>`).join('')}<th title="วันแรกที่เริ่มคอร์สใหม่ ${DQR_FX} ครั้งได้ โดยไม่เกินลิมิตทุกวันที่ฉาย">เริ่มคอร์สใหม่ (${DQR_FX} fx) ได้</th></tr></thead><tbody>${body}</tbody></table></div>
+    <p>กติกาหักคิว: ช่วงที่เคสที่แจกตอนนี้จะเริ่มฉาย (คอลัมน์พื้นสี · ${DQR_WIN[0]}–${DQR_WIN[1]} วันข้างหน้า) แพทย์ที่มีผู้ป่วยเกินลิมิตรวมทุกห้องตั้งแต่ <b>${DQR_OVER} คน</b> → หักคิวเพิ่ม <b>${DQR_ADD} ครั้ง</b> ในเดือนนั้น · หักทีละเดือน แล้วดูใหม่ต้นเดือนถัดไป · ตั้งหักคิวที่ ตั้งค่า → แจกงานแพทย์</p>
+    <p class="sug">${sug ? `<b>${sug}</b>${adds.map(setTxt).join('')}` : 'ตอนนี้ไม่มีแพทย์ที่ต้องหักคิวเพิ่มจากห้องฉายเต็ม'}</p>`;
+}
+$('#dq-room').addEventListener('toggle', () => { const box = $('#dq-room'); if (!box.dataset.init || box.dataset.shown === (box.open ? '1' : '0')) return; pref.set('dqRoomOpen', box.open); renderDqRoom(); });
 async function submitDq(e) {
   e.preventDefault();
   if (accessOf('dq') !== 'edit') return toast(RO_MSG, { err: true });
