@@ -4,10 +4,11 @@
 //  v06–v07 แจกงานแพทย์: ตารางสรุป กดตัวเลข = รายชื่อเคสที่นับ      v12 แจกงานแพทย์ (แอดมิน): ผู้ป่วยต่อแพทย์ต่อห้อง เทียบลิมิต
 //  v08–v10 Nurse → เลื่อนนัด: แจ้งผู้ป่วยแล้ว ▾ (นัดวันที่ / ไม่มา) · ใบบันทึกเลื่อนนัด (HIS)      v11 Nurse → นัดวันนี้: คำสั่งแพทย์จากห้องตรวจ
 //  v13 Nurse → นัด CT Sim / นัด Start RT: เลื่อน / ยกเลิกนัด (หน้าเว็บ 2026-12-05.4) · v10 ใบ HIS ลงชื่อผู้บันทึก วันที่ เวลา
-// ใช้: node capV.mjs [ส่วน: M Q O D V R X]   (ไม่ระบุ = ทุกส่วน)
+//  v14–v16 Doctor Note (หน้าเว็บ 2026-12-05.5 · Code.gs API 178): ตัวหนังสือสีเขียวเหนือชื่อ ห้องตรวจ · หน้าต่าง Note · ห้องฉาย
+// ใช้: node capV.mjs [ส่วน: M Q O D V R X N]   (ไม่ระบุ = ทุกส่วน)
 import { open } from './lib.mjs';
 const KEY = 'medphys-dispatch:v1', AT = '2026-12-04T10:05:00+07:00', TD = '2026-12-04';
-const which = process.argv[2] || 'M Q O D V R X';
+const which = process.argv[2] || 'M Q O D V R X N';
 const day = n => { const d = new Date(TD + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const DAYS = Array.from({ length: 61 }, (_, i) => day(i - 30));
 const HN = n => '9990010' + n;
@@ -209,3 +210,37 @@ if (which.includes('R')) {
   await h.snap('v12-dq-room', { area: '#dq-room', pad: 6, targets: ['#dq-room > summary', '[data-manover]', '#dq-room-sug'] });
   await h.close();
 }
+
+/* ================= N: Doctor Note (หน้าเว็บ 2026-12-05.5 · Code.gs API 178) · ผูกกับ HN · สีเขียวเหนือชื่อผู้ป่วย ================= */
+if (which.includes('N')) {
+  const h = await open(AT); const { page } = h;
+  await seed(h);
+  await page.evaluate(([k, days]) => {
+    const day = n => days[n + 30], HN = n => '9990010' + n;
+    const db = JSON.parse(localStorage.getItem(k));
+    db.dnote = (db.dnote || []).filter(x => !/^9990010/.test(x.hn)).concat([
+      { id: HN('01'), hn: HN('01'), text: 'รอผล MRI · นัดพบแพทย์สัปดาห์ที่ 2', by: 'แพทย์ ตัวอย่าง', user: 'demo.ro', at: day(-1) + 'T02:30:00.000Z',
+        hist: JSON.stringify([{ t: 'รอผล MRI', by: 'แพทย์ ตัวอย่าง', at: day(-5) + 'T03:00:00.000Z' }]) }]);
+    localStorage.setItem(k, JSON.stringify(db));
+  }, [KEY, DAYS]);
+  await h.day(AT);
+  await h.go('consult');
+  await click(page, '#cs-tabs [data-cstab="all"]'); await page.waitForTimeout(400);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const ab = `#cs-all .dn-ab[data-dn="${HN('01')}"]`;
+  const add = await page.evaluate(hn => { const r = [...document.querySelectorAll('#cs-all .ex-row')], i = r.findIndex(x => x.querySelector(`[data-dn="${hn}"]`)); const n = r.slice(i + 1).concat(r.slice(0, i).reverse()).find(x => x.querySelector('.dn-add')); return n ? n.querySelector('.dn-add').dataset.dn : ''; }, HN('01'));
+  console.log('note:', await page.$eval(ab, e => e.textContent), '· add on', add);
+  await h.snap('v14-dn-cs', { area: 'targets', pad: 18, targets: ['#cs-tabs [data-cstab="all"]', ab, `#cs-all .dn-add[data-dn="${add}"]`] });
+  await click(page, ab); await page.waitForSelector('#dn-dlg[open]'); await page.waitForTimeout(300);
+  await page.evaluate(() => { const d = document.querySelector('#dn-hist'); d.open = true; document.querySelector('#dn-text').blur(); });
+  await page.waitForTimeout(200);
+  await h.snap('v15-dn-dlg', { area: '#dn-dlg', pad: 4, targets: ['#dn-text', '#dn-ex', '#dn-save', '#dn-del', '#dn-hist summary'] });
+  await page.evaluate(() => document.querySelector('#dn-dlg').close()); await page.waitForTimeout(200);
+  await h.go('course');
+  await page.evaluate(hn => { const r = [...document.querySelectorAll('#course-grid .fxg-row')].find(x => x.querySelector('.nm-ab') && x.textContent.includes(hn)); r.setAttribute('data-manrow', '1'); r.scrollIntoView({ block: 'center' }); }, HN('01'));
+  await page.waitForTimeout(300);
+  console.log('grid:', await page.$eval('[data-manrow] .nm-ab', e => e.textContent));
+  await h.snap('v16-dn-grid', { area: 'targets', pad: 60, targets: ['[data-manrow] .nm-ab .mpn-ab', '[data-manrow] .nm-ab .dn-ab'] });
+  await h.close();
+}
+
