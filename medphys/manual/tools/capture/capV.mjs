@@ -3,10 +3,11 @@
 //  v03–v05 ห้องตรวจ Consult: ปุ่มความเห็นแพทย์ → หน้าต่างความเห็นแพทย์ → Nurse เห็นในใบ Standing order
 //  v06–v07 แจกงานแพทย์: ตารางสรุป กดตัวเลข = รายชื่อเคสที่นับ      v12 แจกงานแพทย์ (แอดมิน): ผู้ป่วยต่อแพทย์ต่อห้อง เทียบลิมิต
 //  v08–v10 Nurse → เลื่อนนัด: แจ้งผู้ป่วยแล้ว ▾ (นัดวันที่ / ไม่มา) · ใบบันทึกเลื่อนนัด (HIS)      v11 Nurse → นัดวันนี้: คำสั่งแพทย์จากห้องตรวจ
-// ใช้: node capV.mjs [ส่วน: M Q O D V R]   (ไม่ระบุ = ทุกส่วน)
+//  v13 Nurse → นัด CT Sim / นัด Start RT: เลื่อน / ยกเลิกนัด (หน้าเว็บ 2026-12-05.4) · v10 ใบ HIS ลงชื่อผู้บันทึก วันที่ เวลา
+// ใช้: node capV.mjs [ส่วน: M Q O D V R X]   (ไม่ระบุ = ทุกส่วน)
 import { open } from './lib.mjs';
 const KEY = 'medphys-dispatch:v1', AT = '2026-12-04T10:05:00+07:00', TD = '2026-12-04';
-const which = process.argv[2] || 'M Q O D V R';
+const which = process.argv[2] || 'M Q O D V R X';
 const day = n => { const d = new Date(TD + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const DAYS = Array.from({ length: 61 }, (_, i) => day(i - 30));
 const HN = n => '9990010' + n;
@@ -155,6 +156,27 @@ if (which.includes('V')) {
   const dec = n => page.locator('#nurse-body [data-ncsec="sim"] li', { has: page.locator(`.hn:text-is("${HN(n)}")`) }).first().locator('.nc-dec');
   console.log('orders:', await dec('11').textContent().catch(() => '-'), '|', await dec('12').textContent().catch(() => '-'));
   await h.snap('v11-today-ord', { area: '#nurse-body [data-ncsec="sim"]', pad: 8, targets: [dec('11'), dec('12')] });
+  await h.close();
+}
+
+/* ================= X: Nurse → นัด CT Sim / นัด Start RT (หน้าเว็บ 2026-12-05.4) · เลื่อน / ยกเลิกนัดด้วยสิทธิ์บันทึกแถบ Nurse ================= */
+if (which.includes('X')) {
+  const h = await open(AT); const { page } = h;
+  await seed(h);
+  await page.evaluate(([k, days]) => {
+    const day = n => days[n + 30], HN = n => '9990010' + n;
+    const db = JSON.parse(localStorage.getItem(k));
+    db.appt = (db.appt || []).filter(a => !/^VA/.test(a.id)).concat([
+      { id: 'VA1', date: day(1), hn: HN('31'), name: 'นาง ตัวอย่าง สามสิบเอ็ด', doc: 'TA', room: 'Infinity', ct: 'CT1', sim: day(12), took: '', created: day(-3) + 'T03:00:00Z' },
+      { id: 'VA2', date: day(4), hn: HN('32'), name: 'นาย ตัวอย่าง สามสิบสอง', doc: 'SC', room: 'Precise', ct: 'CT1', sim: day(14), took: '', created: day(-3) + 'T03:00:00Z' }]);
+    localStorage.setItem(k, JSON.stringify(db));
+  }, [KEY, DAYS]);
+  await h.day(AT);
+  await h.go('nurse');
+  await click(page, '#nurse-tabs [data-nursetab="exct"]'); await page.waitForTimeout(400);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  console.log('rows:', await page.$$eval('#nurse-body [data-exrow^="ct|"]', xs => xs.length), '· head:', await page.$eval('#nurse-body h3', e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '-'));
+  await h.snap('v13-nurse-ex', { area: 'targets', pad: 18, targets: ['.nav [data-view="nurse"]', '#nurse-tabs [data-nursetab="exct"]', '#nurse-tabs [data-nursetab="exsim"]', '#nurse-body [data-exmv="ct|VA1|move"]', '#nurse-body [data-exmv="ct|VA1|cancel"]', '#view-nurse .srt-btn'], incl: ['#nurse-body h3', '#nurse-body [data-exrow="ct|VA1"]', '#nurse-body [data-exrow="ct|VA2"]'] });
   await h.close();
 }
 
