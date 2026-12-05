@@ -1,6 +1,6 @@
 // งานใหม่ 30 พ.ย. – 3 ธ.ค. (หน้าเว็บ .98 – 2026-12-03.11) · ข้อมูลตัวอย่าง วันพฤหัสบดี 3 ธ.ค. 2569 · ชื่อ / HN ปลอมทั้งหมด (HN 999000901–)
 //  u01–u05 ห้องตรวจ → On Treatment / นัด CT Sim / นัด Start RT · เฉพาะของฉัน · เลื่อน / ยกเลิกนัด
-//  u06–u07 ห้องตรวจ → ระหว่างฉาย: Start RT วันแรก · OFF RT     u08–u10 Note (MP) + ดอกจันแดงในห้องฉาย
+//  u06–u07 ห้องตรวจ → ระหว่างฉาย: Start RT วันแรก · OFF RT     u08–u09 Note (MP) (ภาพห้องฉาย = capV.mjs v01)
 //  u11 เลื่อน fraction   u12–u13 Verify image ล่วงหน้า   u14 แก้ไขเคส: เลื่อนนัดแจ้งพยาบาล   u15 Contouring ตัวกรอง
 //  u16 CT-SIM ตัดดูภาพ   u17 ปุ่ม ⇅ เรียง   u18–u19 ทะเบียนหนังสือส่ง   u20–u21 ตั้งค่า (ยืนยัน CT Order · รายบุคคล)
 //  n01-book (ถ่ายใหม่: ปุ่ม "นัดถัดไป")   a12-ctsim-pull (ถ่ายใหม่: นัดรอลง CT-SIM ปัจจุบัน)
@@ -126,8 +126,7 @@ if (which.includes('F')) {
   const h = await open(AT); const { page } = h;
   await seed(h);
   await h.go('course');
-  await page.evaluate(() => { const r = [...document.querySelectorAll('#course-grid .fxg-row')].find(x => x.querySelector('.mpn-star') && /999000901/.test(x.textContent)); r.setAttribute('data-manrow', '1'); });
-  await h.snap('u10-mpn-star', { area: '[data-manrow]', pad: 6, targets: ['[data-manrow] .mpn-star'] });
+  // u10 (ดอกจันในห้องฉาย) → capV.mjs v01 (ข้อความ Note เหนือชื่อ + ดอกจัน · หน้าเว็บ 2026-12-03.12)
   /* เลื่อน fraction (วันนี้ของ UT3) */
   await click(page, `#course-grid [data-fxc="UT3"][data-day="${TD}"]`); await page.waitForSelector('#pin-dlg[open]'); await page.waitForTimeout(300);
   await page.evaluate(() => { const lb = [...document.querySelectorAll('#pin-fx-type .fx-grp.skip label')].find(x => x.textContent.trim() === 'เลื่อน fraction'); lb.setAttribute('data-manshift', '1'); lb.click(); });

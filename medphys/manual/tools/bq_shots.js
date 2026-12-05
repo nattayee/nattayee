@@ -196,11 +196,7 @@ const DSF = 1.5, VW = 1440, VH = 1300, VIEW_H = 940;   // ชุดเดีย�
   await top();
   await snap('b17-bq-dash', await band('#view-bq .toolbar', '#bq-body .bq-chart'), ['#view-bq [data-bqv="dash"]', '#bq-body .bq-kpis', '#bq-body .bq-chart .bq-svg']);
   await click('#view-bq [data-bqv="queue"]');
-  // ---------- b15: Nurse → เลื่อนนัด ----------
-  await go('nurse'); await click('#nurse-tabs [data-nursetab="mv"]'); await top();
-  console.log('nurse mv:', (await p.$eval('#nurse-body', e => e.innerText)).replace(/\n+/g, ' / ').slice(0, 500));
-  const nRows = await p.$$eval('#nurse-body .nurse-list li.nc-row', ls => ls.length);
-  await snap('b15-nurse-mv', await band('.nav', ['#nurse-body .nurse-list li.nc-row', Math.min(nRows, 3) - 1], 8, 16), ['.nav [data-view="nurse"]', '#nurse-tabs [data-nursetab="mv"]', ['#nurse-body [data-ncmark][data-st="told"]', 0], ['#nurse-body [data-ncmark][data-st="fail"]', 0]]);
+  // b15 (Nurse → เลื่อนนัด) → capture/capV.mjs v08–v10 (แจ้งผู้ป่วยแล้ว ▾ นัดวันที่ / ไม่มา · ใบ HIS · หน้าเว็บ 2026-12-04.6)
   // ---------- b18: ห้องตรวจ → Consult ปุ่ม HDR ----------
   await go('consult'); await top();
   await snap('b18-consult-hdr', await band('.nav', ['#ap-dq .ct-pull li', 1], 8, 16), ['.nav [data-view="consult"]', ['#ap-dq [data-dqhdr]', 0]]);
