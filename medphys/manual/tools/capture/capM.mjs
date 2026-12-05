@@ -75,8 +75,8 @@ const cell = await page.evaluate(td => { const bs = [...document.querySelectorAl
 console.log('cell:', cell);
 await page.click(cell); await page.waitForSelector('#pin-dlg[open]'); await page.waitForTimeout(300);
 await page.evaluate(() => { const l = [...document.querySelectorAll('#pin-fx-type .fx-grp.given label')].find(x => x.textContent.trim() === 'Complete Fraction'); if (l) l.click(); }); await page.waitForTimeout(200);
-await page.evaluate(() => document.querySelector('#pin-fx-img-box [data-fximg="cb"][data-d="1"]').click()); await page.waitForTimeout(200);
-await h.snap('m07-fx-img', { area: '#pin-fx-img-box', pad: 36, targets: [{ t: '#pin-fx-img-box [data-fximg="cb"][data-d="1"]', side: 'top' }, '#pin-fx-img-box [data-fximgdef]'] });
+await page.evaluate(() => document.querySelector('#pin-fx-img-box [data-fximg="CB"][data-d="1"]').click()); await page.waitForTimeout(200);
+await h.snap('m07-fx-img', { area: '#pin-fx-img-box', pad: 36, targets: [{ t: '#pin-fx-img-box [data-fximg="CB"][data-d="1"]', side: 'top' }, '#pin-fx-img-box [data-fximgdef]'] });
 await page.keyboard.press('Escape'); await page.waitForTimeout(300);
 
 /* ---------- m09 ตั้งค่า: แนวทาง IGRT ของห้อง ---------- */

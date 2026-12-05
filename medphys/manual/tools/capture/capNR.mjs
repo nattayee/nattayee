@@ -2,7 +2,7 @@
 //  N   นัดพบแพทย์ → ไม่มา / ไม่พบแพทย์ → ห้องฉายบันทึกต่อ · ผู้ป่วยไม่มาตามนัด · + พบแพทย์นอกตารางนัด
 //  R   Re-CT หลังเริ่มฉาย (ไม่พบแพทย์) → CT Order → CT-SIM → MP เคสเดิม
 //  R2  Re-CT แบบพบแพทย์ · แพทย์สั่ง Re-CT เองจากห้องตรวจ
-import { open } from './lib.mjs';
+import { open, rowOf } from './lib.mjs';
 const HN = '999000117', CID = 'demo-c17';
 const which = process.argv[2] || 'N R R2';
 const cellOf = (page, day) => page.locator(`#course-grid button[data-fxc="${CID}"][data-day="${day}"]`).first();
@@ -15,12 +15,13 @@ if (which.includes('N')) {
   await tom.scrollIntoViewIfNeeded();
   console.log('see buttons', await page.locator(`[data-seeappt="${CID}"]`).evaluateAll(bs => bs.map(b => b.textContent.trim()).join(' | ')));
   await h.snap('n01-book', { targets: ['.nav [data-view="nurse"]', '#nurse-tabs [data-nursetab="see"]', tom], area: 'viewport' });
+  const vd = await tom.getAttribute('data-d');   // ปุ่ม นัดถัดไป = วันทำการที่ 2 (ไม่ใช่พรุ่งนี้แล้ว)
   await tom.click(); await page.waitForTimeout(400);
-  console.log('book:', await h.toast());
-  // Tue 24: the visit day
-  await h.day('2026-11-24T09:10:00+07:00');
+  console.log('book:', await h.toast(), '| visit day', vd);
+  // the visit day
+  await h.day(`${vd}T09:10:00+07:00`);
   await h.go('course');
-  const cell = cellOf(page, '2026-11-24');
+  const cell = cellOf(page, vd);
   await cell.scrollIntoViewIfNeeded();
   await page.waitForTimeout(600);   // the grid redraws once after a reload
   console.log('cell on visit day:', (await cell.textContent()).replace(/\s+/g, ' ').trim(), await cell.getAttribute('title'));
@@ -32,7 +33,9 @@ if (which.includes('N')) {
   const rows = page.locator('#nurse-body li', { has: page.locator(`.hn:text-is("${HN}")`) });
   console.log('today rows', await rows.count(), await rows.locator('[data-att]').evaluateAll(bs => bs.map(b => b.dataset.st + '=' + b.textContent.trim()).join(' | ')));
   const row = rows.last();
-  await h.snap('n03-nurse-noshow', { targets: ['#nurse-tabs [data-nursetab="today"]', row.locator('[data-att][data-st="came"]'), row.locator('[data-att][data-st="noshow"]')], area: 'targets', pad: 30, incl: [row.locator('.hn').first()] });
+  // รายการนัดวันนี้ยาวกว่าหนึ่งจอ: เลื่อนให้เห็นแถวของผู้ป่วยก่อน (แถบย่อยค้างอยู่บนจอ) แล้วถ่ายโดยไม่เลื่อนซ้ำ
+  await row.scrollIntoViewIfNeeded(); await page.waitForTimeout(250);
+  await h.snap('n03-nurse-noshow', { targets: ['#nurse-tabs [data-nursetab="today"]', row.locator('[data-att][data-st="came"]'), row.locator('[data-att][data-st="noshow"]')], area: 'targets', pad: 30, incl: [row], keepScroll: true });   // ทั้งแถว: เห็นช่องหมายเหตุท้ายแถว (หลังปุ่ม)
   await row.locator('[data-att][data-st="noshow"]').click(); await page.waitForTimeout(400);
   console.log('noshow:', await h.toast());
   await page.click('#nurse-tabs [data-nursetab="miss"]'); await page.waitForTimeout(300);
@@ -88,6 +91,16 @@ if (which.includes('R') && !which.includes('R2') || which.split(' ').includes('R
   await h.snap('r04-co-rect-form', { targets: ['#a-cm label:has(input[value="Non-CM"])', '#a-date', '#a-note', '#ap-save'], area: '#ap-dlg', pad: 0 });
   await page.click('#ap-save'); await page.waitForTimeout(500);
   console.log('co:', await h.toast(), '| pin', await h.isOpen('pin-dlg'));
+  // ห้อง CT ลงข้อมูล CT-SIM ได้เมื่อพยาบาลยืนยัน CT Order แล้ว (Nurse → CT Order · แถวมีป้าย Re-CT)
+  await h.go('nurse');
+  await page.click('#nurse-tabs [data-nursetab="ct"]'); await page.waitForTimeout(300);
+  const nrow = rowOf(page, '#nurse-body li, #nurse-body tr', HN);
+  await nrow.scrollIntoViewIfNeeded(); await page.waitForTimeout(250);
+  const nconf = nrow.locator('[data-nurse^="appt|"][data-on="1"]');
+  console.log('nurse rect row:', (await nrow.textContent()).replace(/\s+/g, ' ').trim().slice(0, 160), '| confirm buttons', await nconf.count());
+  await h.snap('r04n-nurse-rect', { targets: ['.nav [data-view="nurse"]', '#nurse-tabs [data-nursetab="ct"]', nconf], incl: [nrow.locator('.hn').first()] });
+  await nconf.click(); await page.waitForTimeout(400);
+  console.log('nurse ct:', await h.toast());
   await h.day('2026-11-24T10:00:00+07:00');
   await h.go('ctsim');
   await page.click('#ct-apull'); await page.waitForTimeout(400);

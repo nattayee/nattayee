@@ -10618,7 +10618,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-05.5';
+const PAGE_VERSION = '2026-12-05.6';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -12696,7 +12696,15 @@ function positionOf(code, ym, cfg = state.config) {
   return cfg.positions.find(x => x.id === id) || { id, label: '—', base: 0, guarantee: cfg.guarantee };
 }
 const roleLabel = (code, ym) => { const p = positionOf(code, ym); return p.id === 'staff' ? '' : p.label; };
+// 2026-12-05.6: จำขั้นของเคสไว้ระหว่างวาดหนึ่งรอบ (แถบ Physics ถามทุกเคส 3 ครั้ง: ค้างของแต่ละคน · ตัวเลขบนแถบ · รายการ) · นอกการวาด = คำนวณใหม่
 function caseStep(c) {
+  if (!rDepth) return caseStep0(c);
+  const m = rmemo('caseStep', () => new Map());
+  let v = m.get(c);
+  if (v === undefined) { v = caseStep0(c); m.set(c, v); }
+  return v;
+}
+function caseStep0(c) {
   if (isSimple(c)) return 'done';
   if (revisedBy(c)) return 'done';   // ส่งแก้แผนแล้ว: งานใหม่รับช่วงต่อ
   const ps = planStamps(c, true);   // แผนที่ทำพร้อมกัน (Plan 2…n): ทุกแผนต้อง Evaluate ก่อนนับว่าเสร็จ
@@ -17577,7 +17585,9 @@ function soWire(root, basic) {
 // ข้อ 1 Normal + Non-CM · ข้อ 2 Normal + CM (พบแพทย์วันที่จากฟอร์ม) · ข้อ 3 Emergency = วันนัด CT-Sim · ข้อ 4 = นัดใส่แร่ (HDR) วันแรก · ข้อ 5 = นัดพบแพทย์ประเมินอาการ (รอลงนัด)
 const SO_ALWAYS = ['t1p', 't2c', 't2t', 't3c', 't3e', 't4c'];
 const dqEvalDay = r => { const m = r && r.st === 'nort' ? /นัดพบแพทย์ประเมินอาการ (\d{4}-\d{2}-\d{2})/.exec(str(r.stNote)) : null; return m ? m[1] : ''; };
-const dqHdr = r => state.bq.filter(a => hnKey(a.hn) === hnKey(r.hn) && isDay(a.date) && a.date >= r.date && bqLive(a)).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
+// 2026-12-05.6: ดัชนี HN → นัดใส่แร่ที่นับเป็นเคส (ลำดับเดิม) จำไว้ระหว่างวาดหนึ่งรอบ · นัดแรกตั้งแต่วันแจก = วันน้อยสุด (วันเท่ากัน = ตัวแรก เหมือน sort เดิม)
+const bqLiveIdx = () => rmemo('bqLiveIdx', () => { const m = new Map(); for (const a of state.bq) { if (!isDay(a.date) || !bqLive(a)) continue; const k = hnKey(a.hn), l = m.get(k); if (l) l.push(a); else m.set(k, [a]); } return m; });
+const dqHdr = r => { let best = null; for (const a of bqLiveIdx().get(hnKey(r.hn)) || []) if (a.date >= r.date && (!best || a.date.localeCompare(best.date) < 0)) best = a; return best; };
 function soAuto(dq) {
   const o = {};
   for (const k of SO_ALWAYS) o[k] = 1;
@@ -19229,7 +19239,7 @@ const bkPaint = () => { const box = $('#bk-box'); if (box) box.innerHTML = bkHtm
 async function bkLoad() {
   if (!bkCan()) return;
   bkBusy = 'load';
-  try { bkStat = await store.backupStatus(); } catch (ex) { bkStat = { err: errMsg(ex) }; }
+  try { bkStat = (await store.backupStatus()) || { err: 'Code.gs ไม่ได้ส่งสถานะการสำรองข้อมูลกลับมา' }; } catch (ex) { bkStat = { err: errMsg(ex) }; }   // 2026-12-05.6: ได้ค่าว่าง = แสดงข้อผิดพลาด + ลองใหม่ (เดิมขอซ้ำไม่หยุด)
   finally { bkBusy = ''; bkPaint(); }
 }
 async function bkAct(k) {
@@ -20108,7 +20118,8 @@ function ontxFxSee(td) {
 const ncNoShow = (what, ref, d) => { const a = ncAtt(what, ref, d); return !!a && a.status === 'noshow'; };
 // .61 (Code.gs API 144): ผู้ป่วย Off RT / Complete course / Cancel RT วันนี้ (ไม่มี part อื่นที่ยังฉาย / Hold อยู่) = บัตร Off RT (x.off) · ตัวเลือก Off RT / Re-CT / New CT
 // รายการพบแพทย์ที่ไม่มีบัตรเคส (Off RT · พบแพทย์ / นัดพบแพทย์ / นอกตารางนัด) = บัตรของเคสที่ Off RT (รวมกับบัตรเดิมของ HN เดียวกัน) · Code.gs เดิม = แบบเดิม
-function ontxAll() {
+function ontxAll() { return rmemo('ontxAll', ontxAllCalc).slice(); }   // 2026-12-05.6: คำนวณครั้งเดียวต่อการวาด (ตัวเลขบนแถบย่อย + รายการ) · นอกการวาด = คำนวณใหม่
+function ontxAllCalc() {
   const td = today(), list = ontxAll0(), offs = ceOn() ? ncOffToday(td) : [];
   if (!offs.length) return list;
   const om = new Map();
@@ -20918,7 +20929,8 @@ $('#mvdoc-copy').addEventListener('click', mvDocCopy);
 $('#mvdoc-print').addEventListener('click', e => mvDocPrint(e.currentTarget));
 // นัดวันนี้: CT-Sim (นัด CT วันนี้) · Start RT วันแรก (เคสที่ Start RT วันนี้ · นัดที่ Start RT วันนี้ของผู้ป่วยที่ยังไม่มีเคส)
 // 20 พ.ย.: + นัดพบแพทย์ระหว่างฉาย (รายการพบแพทย์ของวันนี้: นัดพบแพทย์ · นอกตารางนัด · Hold ที่ส่งพบแพทย์) · พบแพทย์ระหว่างฉาย (สถานะ fraction วันนี้ที่เลือก พบแพทย์)
-function ncTodayList() {
+function ncTodayList() { return rmemo('ncToday', ncTodayList0).slice(); }   // 2026-12-05.6: คำนวณครั้งเดียวต่อการวาด (แถบย่อยแต่ละแถบ + ตัวเลขบนแถบเรียกซ้ำหลายครั้ง) · นอกการวาด = คำนวณใหม่
+function ncTodayList0() {
   const td = today(), out = [], seen = new Set();
   for (const a of state.appt) if (a.date === td && apState(a) !== 'dup') out.push({ what: 'ct', ref: a.id, date: td, hn: a.hn, name: a.name, doc: a.doc, where: a.ct ? ctLabel(a.ct) : '', done: apState(a) === 'took', re: apTxCt(a) });   // .45: re = กลุ่ม Re-CT / New CT
   for (const c of state.cases) if (c.sim === td && c.hn && !isSimple(c) && !seen.has(hnKey(c.hn))) { seen.add(hnKey(c.hn)); out.push({ what: 'sim', ref: c.id, date: td, hn: c.hn, name: c.name || '', doc: c.doc, where: roomLabel(roomOf(c)) }); }
@@ -21002,7 +21014,7 @@ function renderNurseToday(words, ordHtml) {
   const box = $('#nurse-body'), td = today(), edit = accessOf('nurse') === 'edit' && ncOn(), vedit = accessOf('nurse') === 'edit' && r8On() && visitOn();
   $('#nurse-ctl').innerHTML = ordHtml;
   const hit = x => !words.length || wordsIn(words, `${x.hn} ${x.name} ${x.doc} ${docName(x.doc)}`.toLowerCase());
-  // ไม่มา (ติดต่อแล้ว) / ไม่ได้พบแพทย์ = ออกจากรายการวันนี้ ไปอยู่แถบย่อยผู้ป่วยไม่มาตามนัด
+  // ไม่มา แจ้งแพทย์แล้ว / ไม่ได้พบแพทย์ = ออกจากรายการวันนี้ ไปอยู่แถบย่อยผู้ป่วยไม่มาตามนัด
   const every = ncTodayList().filter(hit), gone = every.filter(x => x.att && x.att.status === 'noshow'), all = every.filter(x => !gone.includes(x)), of = w => all.filter(x => (w === 'rect' ? x.what === 'ct' && x.re : x.what === w && !(w === 'ct' && x.re)));   // .45: Re-CT / New CT แยกกลุ่ม
   const old = store.mode === 'sheet' && !ncOn() ? `<p class="notice"><b>ยังบันทึกไม่ได้</b><span>${esc(NC_OLD)}</span></p>` : store.mode === 'sheet' && !nc2On() ? `<p class="notice"><b>ตัวเลือกใหม่ยังใช้ไม่ได้</b><span>มาแล้วพบแพทย์ก่อน และกลุ่มนัดพบแพทย์ / พบแพทย์ระหว่างฉาย ${esc(NC2_OLD)}</span></p>` : '';
   // 2026-12-04.6: แพทย์สั่งจากห้องตรวจแล้ว = ถือว่าบันทึกแล้ว (เลื่อนลงล่าง)
@@ -21024,7 +21036,7 @@ function renderNurseMiss(words, ordHtml) {
   const hit = x => !words.length || wordsIn(words, `${x.hn} ${x.name} ${x.doc} ${docName(x.doc)}`.toLowerCase());
   const all = ncMissList().filter(hit), over = all.filter(x => x.kind === 'over'), no = all.filter(x => x.kind === 'noshow');
   const old = store.mode === 'sheet' && !ncOn() ? `<p class="notice"><b>ยังบันทึกไม่ได้</b><span>${esc(NC_OLD)}</span></p>` : '';
-  box.innerHTML = old + `<h3 class="ontx-h nc-late">⚠️ เลยวันนัด CT-Sim · ยังไม่ได้ลง CT-SIM <span>(${over.length})</span><small>นัดที่ผ่านวันมาแล้ว (60 วัน) · ติดตามผู้ป่วย แล้วกด "ไม่มา (ติดต่อแล้ว)" = ออกจากคิว CT และแจ้งแพทย์ (กลับไปรอลงนัด) เพื่อแก้วันนัดครั้งต่อไป / ยกเลิกนัด</small></h3>`
+  box.innerHTML = old + `<h3 class="ontx-h nc-late">⚠️ เลยวันนัด CT-Sim · ยังไม่ได้ลง CT-SIM <span>(${over.length})</span><small>นัดที่ผ่านวันมาแล้ว (60 วัน) · ติดตามผู้ป่วย แล้วกด "ไม่มา แจ้งแพทย์แล้ว" = ออกจากคิว CT และแจ้งแพทย์ (กลับไปรอลงนัด) เพื่อแก้วันนัดครั้งต่อไป / ยกเลิกนัด</small></h3>`
     + (over.length ? `<ul class="nurse-list nc-list">${over.map(x => ncAttRow(x, edit)).join('')}</ul>` : '<p class="empty-state">ไม่มีนัด CT-Sim ที่เลยวันนัด</p>')
     + `<section class="nurse-sec"><h3>ไม่มาตามนัด (ติดต่อแล้ว) · 30 วัน <span class="muted">(${no.length})</span></h3>${no.length ? `<ul class="nurse-list nc-list">${no.map(x => ncAttRow(x, edit)).join('')}</ul>` : '<p class="muted" style="margin:4px 0">ไม่มี</p>'}</section>`;
 }
@@ -21102,7 +21114,9 @@ async function ncAttDo(key, st, btn) {
   } catch (e) { toast('บันทึกไม่สำเร็จ: ' + errMsg(e), { err: true }); if (btn && btn.isConnected) btn.disabled = false; }
 }
 // ป้ายไม่มาตามนัด (ห้องตรวจ รอลงนัด · ห้องฉาย): นัด CT ที่พยาบาลบันทึกไม่มา · Start RT วันแรกที่ไม่มา
-const ncNoShowCt = hn => state.appt.filter(a => hnKey(a.hn) === hnKey(hn) && a.took === 'skip' && str(a.tookBy).includes(NC_SKIP_BY)).sort((a, b) => str(b.tookAt).localeCompare(str(a.tookAt)))[0] || null;
+// 2026-12-05.6: ดัชนี HN → นัด CT ที่พยาบาลบันทึกไม่มา (ล่าสุด · เวลาเท่ากัน = ตัวแรก เหมือน sort เดิม) จำไว้ระหว่างวาดหนึ่งรอบ แทนการไล่นัดทั้งหมดทุกแถวของรอลงนัด
+const ncSkipIdx = () => rmemo('ncSkipIdx', () => { const m = new Map(); for (const a of state.appt) { if (a.took !== 'skip' || !str(a.tookBy).includes(NC_SKIP_BY)) continue; const k = hnKey(a.hn), p = m.get(k); if (!p || str(a.tookAt).localeCompare(str(p.tookAt)) > 0) m.set(k, a); } return m; });
+const ncNoShowCt = hn => ncSkipIdx().get(hnKey(hn)) || null;
 const ncNoShowTag = hn => { const a = ncNoShowCt(hn); return a ? ` <span class="cs-dq-src nc-noshow" title="${esc(`พยาบาลบันทึกว่าไม่มาทำ CT ตามนัด ${fmtDay(a.date)} (ติดต่อแล้ว) · ลงนัดใหม่ / ยกเลิกนัด`)}">ไม่มาทำ CT ${esc(fmtDay(a.date))}</span>` : ''; };
 // ตารางวันฉาย (ห้องฉาย): ป้ายไม่มา Start RT วันแรก (พยาบาลบันทึก · 14 วัน) ให้แก้วันนัด / ยกเลิกนัด
 const ncSimTag = c => { const r = ncNoShowSim(c); return r ? `<span class="fx-prog fx-warn nc-simno" title="${esc(`พยาบาลบันทึกว่าไม่มา Start RT ${fmtDay(r.date)} (ติดต่อแล้ว)${r.note ? ` · ${r.note}` : ''} · ${r.nBy}`)}">ไม่มา Start RT ${esc(fmtDay(r.date))}</span>` : ''; };
@@ -22824,6 +22838,7 @@ async function hdrLoad() {
   hdr.busy = true; hdr.err = '';
   try {
     hdr.data = await store.hdrGet(null);
+    if (!hdr.data) throw new Error('Code.gs ไม่ได้ส่งข้อมูล HDR Activity กลับมา');   // 2026-12-05.6: ค่าว่าง = ข้อผิดพลาด + ลองใหม่ (เดิมขอซ้ำไม่หยุดขณะอยู่แถบ Brachytherapy)
     if (hdr.form.mp && !(hdr.data.mpList || []).includes(hdr.form.mp)) hdr.form.mp = '';
     hdrFill();
   } catch (e) { hdr.err = errMsg(e); hdr.data = null; }
@@ -24436,6 +24451,7 @@ function renderCourse() {
     }
     lineBase.fxg = groups;   // ค่าในช่องเลือกของตัวกรองมาจากผู้ป่วยทั้งหมด (ก่อนกรอง)
     renderFxGrid(fxgFilter(groups).slice(0, 200), hol, td, groups.length, room);
+    viewHistBtn();   // 2026-12-05.6: วางปุ่มประวัติก่อนวัดส่วนหัว (วางทีหลัง = ส่วนหัวสูงขึ้น → คำนวณ style ทั้งหน้าซ้ำอีกรอบในเฟรมถัดไป)
     return pinTop();
   }
   const endOf = x => x.c.rtDate || (x.sc && x.sc.off ? x.sc.off.date : '');
@@ -24444,6 +24460,7 @@ function renderCourse() {
     : `<li class="empty-state">${words.length ? 'ไม่พบเคสที่ตรงกับคำค้นในแท็บนี้' : tab === 'complete' ? 'ยังไม่มีเคสที่ Complete course' : tab === 'cancel' ? 'ยังไม่มีเคสที่ Cancel RT' : 'ยังไม่มีเคสที่ Off RT'}</li>`;
   // เลื่อนแถบวันฉายให้เห็นวันนี้ (หรือวันฉายถัดไป)
   $$('#course-list .cr-strip').forEach(sp => { const t = $('.cd.today', sp) || $('.cd.next', sp); if (t) sp.scrollLeft = Math.max(0, t.offsetLeft - 160); });
+  viewHistBtn();   // 2026-12-05.6: ปุ่มประวัติก่อนวัดส่วนหัว
   pinTop();
 }
 // ตารางวันฉาย: ผู้ป่วยละบรรทัด · จำนวนคอลัมน์พอดีความกว้างจอ (ไม่ต้องเลื่อนซ้ายขวา) ‹ › เลื่อนทีละสัปดาห์
@@ -26146,7 +26163,8 @@ function boostX(c) {
 }
 // แผนที่มีปุ่มขั้นตอนของตัวเอง นอกจากแผนแรก (เก็บแยกในคอลัมน์ ขั้นตอนของ boost ด้วย stampBoost)
 // จำนวนครั้ง ×n = Plan 2…n (รหัส p2…pn) แล้วตามด้วย Sequential boost แต่ละบริเวณ
-const subPlans = c => [
+const subPlans = c => (!c.sites && unitsOf(c) < 2 ? [] : subPlans0(c));   // 2026-12-05.6: แผนเดียวและไม่มีบริเวณเพิ่ม (เคสส่วนใหญ่) = ไม่มีแผนย่อย ไม่ต้องแปลง JSON
+const subPlans0 = c => [
   ...Array.from({ length: unitsOf(c) - 1 }, (_, i) => ({ sid: 'p' + (i + 2), name: `Plan ${i + 2}`, tip: `แผนที่ ${i + 2} จาก ${unitsOf(c)} (${catOf(c.cat).label} ×${unitsOf(c)})`, plan: true })),
   ...boostList(c).flatMap(b => { const bx = boostX(c); return Array.from({ length: bx }, (_, i) => ({ sid: i ? `${b.sid}-p${i + 1}` : b.sid, name: boostName(c, b, bx > 1 ? i + 1 : 0), tip: siteText(b) + (bx > 1 ? ` · แผน boost ที่ ${i + 1} จาก ${bx} (×${bx})` : ''), plan: false })); })];
 const subTag = p => `<span class="boost-tag${p.plan ? ' plan' : ''}" title="${esc(p.tip)}">↳ ${esc(p.name)}</span>`;
@@ -27570,7 +27588,9 @@ function renderVac() {
   det.addEventListener('toggle', () => pref.set('vacHist', det.open));
 }
 // ฟอร์ม CT-SIM: ไม่ใช้ + เลขที่ว่าง + เลขของรายการนี้ (หรือที่ HN นี้ใช้อยู่)
-function ctVacOf(c) { return state.vac.find(v => v.ctId === c.id) || state.vac.find(v => !v.ctId && hnKey(v.hn) === hnKey(c.hn) && v.ct === c.date) || null; }
+// 2026-12-05.6: ดัชนี Vac-Lok (ตัวแรกของแต่ละ ctId · ตัวแรกของ HN + วัน CT ที่ยังไม่ผูก ctId) จำไว้ระหว่างวาดหนึ่งรอบ · แถบ RTT/RA Jobs ตรวจทุกแถว CT-SIM
+const vacIdx = () => rmemo('vacIdx', () => { const id = new Map(), hd = new Map(); for (const v of state.vac) { if (!id.has(v.ctId)) id.set(v.ctId, v); if (!v.ctId) { const k = hnKey(v.hn) + '\u0001' + v.ct; if (!hd.has(k)) hd.set(k, v); } } return { id, hd }; });
+function ctVacOf(c) { const x = vacIdx(); return x.id.get(c.id) || x.hd.get(hnKey(c.hn) + '\u0001' + c.date) || null; }
 function renderCtVac(c) {
   // รายการใหม่จากนัด (หรือ HN ที่จองไว้ในนัด): เลขที่จองไว้เลือกให้
   const cur = ctVacOf(c), ap = !cur && !state.ct.some(x => x.id === c.id) ? (ctAppt && state.appt.find(x => x.id === ctAppt)) || [...vacResv().values()].find(a => hnKey(a.hn) === hnKey(c.hn)) : null;
@@ -30920,8 +30940,8 @@ function renderPendBadge() {
 }
 // .38: เคสที่อาจรอ (ไม่ใช่กิจกรรม · ยังไม่ส่งแก้แผน) + ขั้นตอนของทุกแผน เรียงตาม Start RT แล้ว In · คำนวณครั้งเดียวต่อการวาด
 // (เรียงก่อนกรองได้ผลเดียวกับกรองก่อนเรียง เพราะ sort คงลำดับเดิมของตัวที่เท่ากัน)
-const pendBase = () => rmemo('pendBase', () => planCases().map(c => { const k = catOf(c.cat); return k.kind === 'simple' || revisedBy(c) ? null : { c, k, ps: planStamps(c) }; }).filter(Boolean)
-  .sort((a, b) => (isDay(a.c.sim) ? a.c.sim : '9').localeCompare(isDay(b.c.sim) ? b.c.sim : '9') || a.c.in.localeCompare(b.c.in)));
+const pendBase = () => rmemo('pendBase', () => planCases().map(c => { const k = catOf(c.cat); return k.kind === 'simple' || revisedBy(c) ? null : { c, k, ps: planStamps(c), s: isDay(c.sim) ? c.sim : '9' }; }).filter(Boolean)
+  .sort((a, b) => a.s.localeCompare(b.s) || a.c.in.localeCompare(b.c.in)));   // 2026-12-05.6: คีย์เรียง (วัน Start RT) คำนวณครั้งเดียวต่อเคส
 const stepKeys = k => rmemo('stepKeys|' + k.id, () => new Set(stepsOf(k).map(x => x.key)));
 function pendingOf(key, room) {
   const out = [];

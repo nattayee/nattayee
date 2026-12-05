@@ -25,7 +25,8 @@ async function nurseSent(h, shot) {   // Nurse → นัดวันนี้ �
   console.log('nurse today rows', await rows.count(), await rows.locator('[data-att]').evaluateAll(bs => bs.map(b => b.dataset.st + '=' + b.textContent.trim()).join(' | ')));
   const row = rows.last();
   const came = row.locator('[data-att][data-st="came"]'), no = row.locator('[data-att][data-st="noshow"]');
-  if (shot) await h.snap(shot, { targets: ['#nurse-tabs [data-nursetab="today"]', came, no], area: 'targets', pad: 30, incl: [row.locator('.hn').first()] });
+  // รายการนัดวันนี้ยาวกว่าหนึ่งจอ: เลื่อนให้เห็นแถวของผู้ป่วยก่อน (แถบย่อยติดอยู่บนจอเมื่อเลื่อน)
+  if (shot) { await row.scrollIntoViewIfNeeded(); await page.waitForTimeout(250); await h.snap(shot, { targets: ['#nurse-tabs [data-nursetab="today"]', came, no], area: 'targets', pad: 30, incl: [row], keepScroll: true }); }   // ทั้งแถว: เห็นช่องหมายเหตุท้ายแถว (หลังปุ่ม)
   return { came, no, row };
 }
 async function doctor(h, rt, shot) {   // ห้องตรวจ → ระหว่างฉาย → สั่ง RT Alone + Continue / Hold
@@ -39,7 +40,7 @@ async function doctor(h, rt, shot) {   // ห้องตรวจ → ระห
   await card.locator(`[data-ontxk="rt"][data-ontxv="${rt}"]`).click(); await page.waitForTimeout(120);
   if (rt === 'hold') await card.locator('[data-ontxnote]').fill('ตัวอย่าง: ผิวหนังอักเสบ พักฉาย');
   const save = page.locator(`#cs-ontx [data-ontxsave="${CID}"]`).first();
-  if (shot) await h.snap(shot, { targets: ['.nav [data-view="consult"]', '#cs-tabs [data-cstab="ontx"]', card.locator('[data-ontxk="kind"][data-ontxv="alone"]'), card.locator(`[data-ontxk="rt"][data-ontxv="${rt}"]`)].concat(rt === 'hold' ? [card.locator('[data-ontxnote]')] : []).concat([save]), area: 'targets', pad: 40 });
+  if (shot) await h.snap(shot, { targets: ['.nav [data-view="consult"]', '#cs-tabs [data-cstab="ontx"]', card.locator('[data-ontxk="kind"][data-ontxv="alone"]'), card.locator(`[data-ontxk="rt"][data-ontxv="${rt}"]`)].concat(rt === 'hold' ? [card.locator('[data-ontxnote]')] : []).concat([save]), incl: [card], area: 'targets', pad: 40 });   // ทั้งการ์ด: ไม่ตัดปุ่มท้ายแถว
   await save.click(); await page.waitForTimeout(500);
   console.log('doctor:', await h.toast());
 }
@@ -49,7 +50,8 @@ async function nurseConfirm(h, day, shot) {   // Nurse → รับคำสั
   await page.click('#nurse-tabs [data-nursetab="ontx"]'); await page.waitForTimeout(300);
   const btn = page.locator(`#nurse-body [data-nurse="rtd|${day}|${CID}"][data-on="1"]`).first();
   await btn.scrollIntoViewIfNeeded();
-  if (shot) await h.snap(shot, { targets: ['#nurse-tabs [data-nursetab="ontx"]', btn], area: 'targets', pad: 40 });
+  // เห็น HN ชื่อผู้ป่วยของแถวที่กดยืนยัน (เดิมภาพตัดด้านซ้ายของแถวออก) · has: ใช้ตัวเลือกแบบสัมพัทธ์กับแถว (ตัวเลือกที่ขึ้นต้น #nurse-body หาในแถวไม่เจอ)
+  if (shot) await h.snap(shot, { targets: ['#nurse-tabs [data-nursetab="ontx"]', btn], incl: [page.locator('#nurse-body li', { has: page.locator(`[data-nurse="rtd|${day}|${CID}"][data-on="1"]`) }).first().locator('.hn').first()], area: 'targets', pad: 40 });
   await btn.click(); await page.waitForTimeout(500);
   console.log('nurse confirm:', await h.toast());
 }
@@ -87,7 +89,7 @@ if (which.includes('H')) {
   const hold = page.locator(`[data-hold="${CID}"]`).first();
   await hold.scrollIntoViewIfNeeded();
   console.log('hold buttons', await hold.locator('button').evaluateAll(bs => bs.map(b => [...b.attributes].filter(a => a.name.startsWith('data-')).map(a => a.name).join(',') + '=' + b.textContent.trim()).join(' | ')));
-  await h.snap('h04-nurse-hold', { targets: [{ t: '#nurse-tabs [data-nursetab="hold"]', side: 'bottom' }, { t: hold.locator('[data-holdsee]'), side: 'bottom' }, { t: hold.locator('[data-holdcancel]'), side: 'bottom' }], area: 'targets', pad: 75 });
+  await h.snap('h04-nurse-hold', { targets: [{ t: '#nurse-tabs [data-nursetab="hold"]', side: 'bottom' }, { t: hold.locator('[data-holdsee]'), side: 'bottom' }, { t: hold.locator('[data-holdcancel]'), side: 'bottom' }], incl: [hold], area: 'targets', pad: 75 });   // ทั้งการ์ด: ไม่ตัดข้อความด้านขวา
   // ready to return → ส่งพบแพทย์ → แพทย์สั่ง Continue → พยาบาลยืนยัน → ห้องฉายบันทึก
   await h.go('nurse');
   await page.click('#nurse-tabs [data-nursetab="hold"]'); await page.waitForTimeout(300);

@@ -3,7 +3,7 @@
 // ชุดเดียวกับภาพเดิมของคู่มือ: จอ 1440×940 · 1.5x · วันจันทร์ที่ 7 ธ.ค. 2569 10:00 · ฟอนต์จริงของหน้าเว็บ
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
-const { applyNav } = require('./nav_inject.js');
+const { applyNav, vsIn } = require('./nav_inject.js');
 const DSF = 1.5, VW = 1440, VH = 1300, VIEW_H = 940;   // ชุดเดียวกับภาพเดิมของคู่มือ: จอ 1440×940 · 1.5x (ภาพกว้าง 2160px)   // จอสูง 1000 ให้รายการอยู่ในจอโดยไม่ต้องเลื่อนหน้า (เลื่อนแล้วแถบหัวแบบย่อจะบังส่วนบนของภาพ) · ภาพทั้งจอใช้ 705 เหมือนภาพเดิม
 (async () => {
   const htmlPath = process.argv[2], out = process.argv[3]; fs.mkdirSync(out, { recursive: true });
@@ -44,6 +44,7 @@ const DSF = 1.5, VW = 1440, VH = 1300, VIEW_H = 940;   // ชุดเดีย�
       if (m && m.side) k.side = m.side;
       ms.push(k);
     }
+    { const vs = await vsIn(p, c); if (vs) console.log(`  !! ${name}: ภาพมีรหัสแพทย์ VS ("${vs}")`); }   // ภาพคู่มือใช้แพทย์ SC / TA / PM / TC เท่านั้น
     await p.screenshot({ path: path.join(out, name + '.png'), clip: { x: c.x, y: c.y, width: c.w, height: c.h } });
     META[name] = { img: `shots/${name}.webp`, w: Math.round(c.w * DSF), h: Math.round(c.h * DSF), marks: ms, _c: c };
     console.log('snap', name, META[name].w + 'x' + META[name].h, 'marks', ms.length);
@@ -71,13 +72,19 @@ const DSF = 1.5, VW = 1440, VH = 1300, VIEW_H = 940;   // ชุดเดีย�
   await unstick();
   await p.evaluate(() => { const r = document.querySelector('select[aria-label="ประกาศ · RTT"]').closest('tr'), t = r.closest('table'); for (const x of t.tBodies[0].rows) if (x !== r) x.dataset.manHide = x.style.display || '-', x.style.display = 'none'; });
   await into('select[aria-label="ประกาศ · RTT"]', 0, 260);
-  await snapU('a01-adm-nav-ntf', await band(['table:has(select[aria-label="ประกาศ · RTT"]) thead', 0], ntfRow, 10, 14),
+  await snapU('a01-adm-nav-ntf', await band(['table:has(select[aria-label="ประกาศ · RTT"]) thead', 0], ntfRow, 3, 4),
     [{ s: [ntfRow + ' td', 0] }, { u: [[ntfRow + ' select', 0], [ntfRow + ' select', (await p.$$eval(ntfRow + ' select', x => x.length)) - 1]] }]);
 
   await p.evaluate(() => { for (const x of document.querySelectorAll('[data-man-hide]')) { x.style.display = x.dataset.manHide === '-' ? '' : x.dataset.manHide; delete x.dataset.manHide; } });
-  // ---------- a02: ตั้งค่า → นัดคิวใส่แร่ → อาชีพที่ได้รับประกาศ HDR ส่งภาพแล้ว ----------
-  await into('.bq-ntf-roles', 0, 200);
-  await snapU('a02-adm-bq-ntf', await band(['h3.sub-h:has(+ p.def-note + .bq-ntf-roles)', 0], '.bq-ntf-roles', 10, 14), ['.bq-ntf-roles']);
+  // ---------- a02: ตั้งค่า → ระบบ → ลิงก์ประกาศ → แถว CT / Re-CT1 / Re-CT2 (HDR ส่งภาพแล้ว) ----------
+  // (เดิมอยู่ที่หมวดนัดคิวใส่แร่ · ย้ายมารวมที่ลิงก์ประกาศแล้ว) ซ่อนแถวอื่นของตารางให้เห็นหัวตาราง + แถวนี้
+  const bqRow = 'tr[data-nlrow="bq.ct"]';
+  await unstick();
+  await p.evaluate(() => { const r = document.querySelector('tr[data-nlrow="bq.ct"]'); if (!r) throw new Error('no bq.ct row'); for (const x of r.closest('tbody').rows) if (x !== r) x.dataset.manHide = x.style.display || '-', x.style.display = 'none'; });
+  await into(bqRow, 0, 200);
+  await snapU('a02-adm-bq-ntf', await band(['table.nl-tb:has(tr[data-nlrow="bq.ct"]) thead', 0], bqRow, 3, 4),
+    [{ s: [bqRow + ' td b', 0] }, { s: [bqRow + ' .nl-roles', 0] }, { s: [bqRow + ' td', 0] }]);   // 1 แถวปุ่ม · 2 อาชีพที่ได้รับ · 3 ช่องเปิด
+  await p.evaluate(() => { for (const x of document.querySelectorAll('[data-man-hide]')) { x.style.display = x.dataset.manHide === '-' ? '' : x.dataset.manHide; delete x.dataset.manHide; } });
 
   // ---------- a04 / a05 / a06: ตั้งค่า → ประกาศ → Telegram ----------
   await into('[data-sec="tg"]', 0, 90);
@@ -104,7 +111,11 @@ const DSF = 1.5, VW = 1440, VH = 1300, VIEW_H = 940;   // ชุดเดีย�
   // ---------- a08: บันทึกแล้ว ไอคอนกลุ่ม Telegram บนแถบเมนู ----------
   await click('#save-settings'); await p.waitForTimeout(700); await hideToasts(); await top();
   const tgr = await rect('#tg-btn');
-  await snapU('a08-adm-tg-icon', { x: Math.max(0, tgr.x - 330), y: Math.max(0, tgr.y - 14), w: 520, h: tgr.h + 28 }, ['#tg-btn']);
+  // ขอบขวาของภาพ = ไอคอนสุดท้ายในแถวเดียวกัน (มีไอคอนเพิ่มขึ้นเรื่อย ๆ · กว้างคงที่ 520 ตัดไอคอนท้ายแถว)
+  const rowR = await p.evaluate(() => { const t = document.querySelector('#tg-btn').getBoundingClientRect(), cy = t.top + t.height / 2; let r = 0;
+    for (const b of document.querySelectorAll('.theme-btn')) { const q = b.getBoundingClientRect(); if (q.width && Math.abs(q.top + q.height / 2 - cy) < 4) r = Math.max(r, q.right); } return r; });
+  const tgx = Math.max(0, tgr.x - 330);
+  await snapU('a08-adm-tg-icon', { x: tgx, y: Math.max(0, tgr.y - 14), w: Math.min(VW - tgx, Math.max(520, rowR + 12 - tgx)), h: tgr.h + 28 }, ['#tg-btn']);
 
   // ---------- a03: หน้าต่างประกาศ: ยกเลิก / ลบ (กดลบครั้งแรก = ขอยืนยัน) ----------
   await click('#ntf-btn'); await p.waitForTimeout(400);

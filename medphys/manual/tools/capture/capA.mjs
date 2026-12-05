@@ -142,7 +142,7 @@ await page.click('#nurse-tabs [data-nursetab="today"]'); await page.waitForTimeo
 const srow = rowOf(page, '#nurse-body li', HN);
 await srow.scrollIntoViewIfNeeded();
 console.log('start buttons', await srow.locator('[data-att]').evaluateAll(bs => bs.map(b => b.dataset.st + '=' + b.textContent.trim()).join(' | ')));
-await h.snap('a24-nurse-start', { targets: ['#nurse-tabs [data-nursetab="today"]', srow.locator('[data-att][data-st="came"]'), srow.locator('[data-att][data-st="see"]'), srow.locator('[data-att][data-st="noshow"]')], area: 'targets', pad: 40 });
+await h.snap('a24-nurse-start', { targets: ['#nurse-tabs [data-nursetab="today"]', srow.locator('[data-att][data-st="came"]'), srow.locator('[data-att][data-st="see"]'), srow.locator('[data-att][data-st="noshow"]')], incl: [srow], area: 'targets', pad: 40 });   // ทั้งแถว: เห็น HN ชื่อ และช่องหมายเหตุท้ายแถว
 await srow.locator('[data-att][data-st="came"]').click(); await page.waitForTimeout(400);
 console.log('came:', await h.toast());
 

@@ -3,7 +3,7 @@
 // ชุดเดียวกับภาพเดิมของคู่มือ: จอ 1440×940 · 1.5x · วันจันทร์ที่ 7 ธ.ค. 2569 10:00 · ฟอนต์จริงของหน้าเว็บ
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
-const { applyNav } = require('./nav_inject.js');
+const { applyNav, vsIn } = require('./nav_inject.js');
 const DSF = 1.5, VW = 1440, VH = 1300, VIEW_H = 940;   // ชุดเดียวกับภาพเดิมของคู่มือ: จอ 1440×940 · 1.5x (ภาพกว้าง 2160px)   // จอสูง 1000 ให้รายการอยู่ในจอโดยไม่ต้องเลื่อนหน้า (เลื่อนแล้วแถบหัวแบบย่อจะบังส่วนบนของภาพ) · ภาพทั้งจอใช้ 705 เหมือนภาพเดิม
 (async () => {
   const htmlPath = process.argv[2], out = process.argv[3]; fs.mkdirSync(out, { recursive: true });
@@ -44,6 +44,7 @@ const DSF = 1.5, VW = 1440, VH = 1300, VIEW_H = 940;   // ชุดเดีย�
       if (m && m.side) k.side = m.side;
       ms.push(k);
     }
+    { const vs = await vsIn(p, c); if (vs) console.log(`  !! ${name}: ภาพมีรหัสแพทย์ VS ("${vs}")`); }   // ภาพคู่มือใช้แพทย์ SC / TA / PM / TC เท่านั้น
     await p.screenshot({ path: path.join(out, name + '.png'), clip: { x: c.x, y: c.y, width: c.w, height: c.h } });
     META[name] = { img: `shots/${name}.webp`, w: Math.round(c.w * DSF), h: Math.round(c.h * DSF), marks: ms, _c: c };
     console.log('snap', name, META[name].w + 'x' + META[name].h, 'marks', ms.length);

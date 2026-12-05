@@ -22,7 +22,7 @@ async function seed(h) {
     const HN = n => '9990009' + n;
     const C = (id, n, o) => ({ id, cat: 'vmetc', how: 'manual', mp: 'NY', hn: HN(n), name: 'ตัวอย่าง ' + id, doc: 'TA', room: 'Infinity', area: 'Pelvis', tech: 'VMAT', dpf: '2', fx: '25', freq: 'Daily', ct: day(-20), in: day(-19), sim: day(-9), pc: day(-11) + ' 10:00', created: day(-19) + 'T03:00:00Z', fxlog: given(6), ...o });
     db.config = Object.assign({}, db.config);
-    db.config.doctors = ['SC', 'TA', 'PM', 'TC', 'VS'].map(code => (Object.assign({}, (db.config.doctors || []).find(d => d.code === code) || { code, name: '' }, code === 'TA' ? { user: 'doc.ta' } : {})));
+    db.config.doctors = ['SC', 'TA', 'PM', 'TC'].map(code => (Object.assign({}, (db.config.doctors || []).find(d => d.code === code) || { code, name: '' }, code === 'TA' ? { user: 'doc.ta' } : {})));
     db.config.xmas = Object.assign({ festOff: [], festPad: 3, festLunar: {}, from: '', to: '' }, db.config.xmas, { snow: false, hat: false, fest: false });
     db.cases = (db.cases || []).filter(c => !/^U/.test(c.id)).concat([
       C('UT1', '01', { name: 'นาย ตัวอย่าง หนึ่ง', mpNote: 'Pacemaker: ห้ามใช้ CBCT' }),

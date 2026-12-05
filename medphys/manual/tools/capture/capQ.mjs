@@ -33,7 +33,7 @@ await page.evaluate(() => document.querySelector('#txs-dlg').close()); await pag
 /* ---------- q03 ห้องตรวจ → ระหว่างฉาย: Nurse ยืนยันแล้ว ---------- */
 await h.go('consult');
 await page.evaluate(() => { const t = document.querySelector('#cs-tabs [data-cstab="ontx"]'); if (t) t.click(); }); await page.waitForTimeout(500);
-console.log('lock:', await page.evaluate(() => { const c = document.querySelector('[data-ontx="QC2"]'); return c ? [c.querySelector('[data-ontxsave]').disabled, (c.querySelector('.ontx-lock') || {}).textContent] : 'no card'; }));
-await h.snap('q03-ontx-lock', { area: '[data-ontx="QC2"]', pad: 8, targets: ['[data-ontx="QC2"] [data-ontxsave]', '[data-ontx="QC2"] .ontx-lock'] });
+console.log('lock:', await page.evaluate(() => { const c = document.querySelector('[data-ontx="QC2"]'); const b = c && c.querySelector('[data-ontxsave]'); return c ? [b.disabled, b.title, (c.querySelector('.ontx-dec .nurse-ok') || {}).textContent] : 'no card'; }));
+await h.snap('q03-ontx-lock', { area: '[data-ontx="QC2"]', pad: 8, targets: ['[data-ontx="QC2"] [data-ontxsave]', '[data-ontx="QC2"] .ontx-dec .nurse-ok'] });
 console.log('errors:', h.errs.join(' | ') || 'none');
 await h.close();
