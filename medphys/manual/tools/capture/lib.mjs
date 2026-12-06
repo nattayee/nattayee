@@ -61,8 +61,9 @@ export function loadRecords() { try { return JSON.parse(fs.readFileSync(RECORDS,
 /** A fresh demo: new browser context (empty storage → sample data), clock fixed at `when`, PIN 1234 for the admin. */
 export async function open(when, opts = {}) {
   const browser = await chromium.launch({ proxy: { server: process.env.HTTPS_PROXY }, args: ['--lang=th'], env: { ...process.env, LANG: 'th_TH.UTF-8', LANGUAGE: 'th' } });   // date fields as วว/ดด/ปปปป
+  // opts.touch: จอสัมผัสไม่มีเมาส์ (iPad / แท็บเล็ต) = หน้าเว็บใช้แบบแอปแม้จอกว้างเกิน 1024 px
   const ctx = await browser.newContext({ viewport: { width: opts.width || 1440, height: opts.height || 940 }, deviceScaleFactor: DSF,
-    locale: 'th-TH', timezoneId: 'Asia/Bangkok', ignoreHTTPSErrors: true, colorScheme: 'light' });
+    locale: 'th-TH', timezoneId: 'Asia/Bangkok', ignoreHTTPSErrors: true, colorScheme: 'light', ...(opts.touch ? { hasTouch: true, isMobile: true } : {}) });
   await ctx.route(/^https?:\/\/(?!fonts\.(googleapis|gstatic)\.com)/, r => r.abort());
   const page = await ctx.newPage();
   const errs = [];
