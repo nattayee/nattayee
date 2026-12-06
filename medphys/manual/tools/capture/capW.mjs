@@ -1,8 +1,8 @@
-// หน้าจอแบบแอป: โทรศัพท์ / iPad / แท็บเล็ต (หน้าเว็บ 2026-12-06.1) · ข้อมูลตัวอย่าง วันศุกร์ 4 ธ.ค. 2569 · ชื่อ / HN ปลอมทั้งหมด · แพทย์ใช้รหัส SC / TA / PM / TC
-//  w01 แถบบน ☰ · ชื่อแถบ · แถบล่าง · เมนู  (+ เลื่อนลง: ชื่อแถบขึ้นไปอยู่บนแถบบน)
-//  w02 เมนูรวม: บัญชี · ค้นหาเมนู · หมวดแถบ · เครื่องมือ        w03 แก้ไขแถบล่าง ☆ / ★ · ตั้งต้นตามตำแหน่ง → แถบล่างใหม่
-//  w04 ปุ่ม + ลอย (CT-SIM) → หน้าต่างเพิ่มผู้ป่วย CT-SIM             w05 Aa: รูปแบบหน้าจอ · ชื่อใต้ไอคอน · ขนาดตัวอักษร → แถบล่างมีชื่อ
-//  w06 iPad แนวนอน (จอสัมผัส): แถบล่าง 8 แถบมีชื่อ · แถบย่อยของกลุ่ม   w07 ห้องฉายบนโทรศัพท์ → หน้าต่างบันทึกสถานะ fraction
+// หน้าจอแบบแอป: โทรศัพท์ / iPad / แท็บเล็ต (หน้าเว็บ 2026-12-06.2) · ข้อมูลตัวอย่าง วันศุกร์ 4 ธ.ค. 2569 · ชื่อ / HN ปลอมทั้งหมด · แพทย์ใช้รหัส SC / TA / PM / TC
+//  w01 แถบบน ☰ · ชื่อแถบ · แถบล่าง (แถบที่เปิดอยู่กลางแถบ)  (+ เลื่อนลง: ชื่อแถบขึ้นไปอยู่บนแถบบน)
+//  w02 เมนูรวม: บัญชี · ค้นหาเมนู · หมวดแถบ · เครื่องมือ        w03 แถบล่างปัดไปท้ายแถบ (ขอบจาง · เมนู): แอดมิน | RTT (เฉพาะแถบตามสิทธิ์)
+//  w04 ปุ่ม + ลอย (CT-SIM) → หน้าต่างเพิ่มผู้ป่วย CT-SIM             w05 Aa: รูปแบบหน้าจอ · ชื่อใต้ไอคอน · ขนาดตัวอักษร → แถบล่างไม่มีชื่อ
+//  w06 iPad แนวนอน (จอสัมผัส): แถบล่างมีชื่อ · แถบย่อยของกลุ่ม     w07 ห้องฉายบนโทรศัพท์ → หน้าต่างบันทึกสถานะ fraction
 // ภาพดิบ = เต็มจอ (w01a, w01b …) · tools/pair_shots.py วาง 2 จอคู่กันเป็นภาพเดียว (w01 …)
 // ใช้: node capW.mjs [ส่วน: A B C D E F G]   (ไม่ระบุ = ทุกส่วน)
 import { open } from './lib.mjs';
@@ -11,7 +11,8 @@ const which = process.argv[2] || 'A B C D E F G';
 const PHONE = { width: 390, height: 720, touch: true };
 
 /** ข้อมูลตัวอย่างของชุดนี้: ผู้ป่วยที่ไม่มีชื่อในข้อมูลตัวอย่าง = ชื่อปลอม · แพทย์ VS → TC · ปิดของตกแต่งเทศกาล (ภาพเหมือนกันทุกวัน) */
-async function seed(h) {
+async function seed(h, role) {
+  if (role) await h.page.evaluate(r => localStorage.setItem('medphys-pref:demoRole', JSON.stringify(r)), role);   // viewer = ผู้ใช้ตัวอย่างตำแหน่ง RTT
   await h.page.evaluate(k => {
     const db = JSON.parse(localStorage.getItem(k));
     // นาย / นาง / นางสาว ตัวอย่าง หนึ่ง … เก้าสิบเก้า (ไม่ซ้ำกัน)
@@ -28,6 +29,9 @@ async function seed(h) {
 }
 const click = (page, sel) => page.evaluate(s => { const e = document.querySelector(s); if (!e) throw new Error('no ' + s); e.click(); }, sel);
 const top = page => page.evaluate(() => scrollTo(0, 0));
+/** แถบล่าง: ตำแหน่งที่เลื่อนอยู่ · ขอบจาง · แถบที่เปิดอยู่ */
+const barPos = page => page.evaluate(() => { const sc = document.querySelector('#app-tabs .app-sc'), a = sc.querySelector('[aria-current="page"]');
+  return { x: Math.round(sc.scrollLeft), max: sc.scrollWidth - sc.clientWidth, ml: sc.classList.contains('ml'), mr: sc.classList.contains('mr'), cur: a ? a.dataset.appv || 'menu' : '' }; });
 /** เมนูรวม (☰) เปิดแล้ว · เนื้อในเมนูอยู่บนสุด */
 async function sheet(page) {
   await click(page, '#app-burger');
@@ -44,7 +48,8 @@ if (which.includes('A')) {
   await seed(h);
   await h.go('course'); await top(page); await page.waitForTimeout(400);
   console.log('tabs:', await page.$$eval('#app-tabs .app-tab', xs => xs.map(x => x.dataset.appv || 'menu').join(' ')));
-  await h.snap('w01a', { targets: ['#app-burger', '#app-title .app-h', '#app-tabs [data-appv="course"]', '#app-tabs [data-appmenu]'] });
+  console.log('bar:', JSON.stringify(await barPos(page)));
+  await h.snap('w01a', { targets: ['#app-burger', '#app-title .app-h', '#app-tabs [data-appv="course"]'] });
   await page.evaluate(() => scrollTo(0, 360)); await page.waitForTimeout(300); await page.evaluate(() => scrollTo(0, 620)); await page.waitForTimeout(500);
   console.log('ttl:', await page.$eval('#mini-brand', e => e.classList.contains('ttl') + ' ' + e.querySelector('.mb-v').textContent));
   await h.snap('w01b', { targets: ['#mini-brand'], keepScroll: true });
@@ -64,20 +69,28 @@ if (which.includes('B')) {
   await h.close();
 }
 
-/* ================= C: แก้ไขแถบล่าง ================= */
+/* ================= C: แถบล่างเลื่อนซ้าย-ขวา · ตามสิทธิ์แถบ ================= */
 if (which.includes('C')) {
-  const h = await open(AT, PHONE); const { page } = h;
+  // ซ้าย: แอดมิน (MP) ปัดแถบล่างไปท้ายแถบ = ขอบซ้ายจาง · ปุ่มเมนูท้ายแถบ
+  let h = await open(AT, PHONE); let { page } = h;
   await seed(h);
-  await h.go('course'); await top(page);
-  await sheet(page);
-  await click(page, '[data-appedit]'); await page.waitForTimeout(250);
-  await click(page, '.app-tile[data-appv="appt"]'); await page.waitForTimeout(350);
-  await page.evaluate(() => { document.querySelector('.app-sh-body').scrollTop = 0; });
-  console.log('after star:', await page.$$eval('#app-tabs .app-tab', xs => xs.map(x => x.dataset.appv || 'menu').join(' ')));
-  await h.snap('w03a', { targets: ['[data-appedit]', '.app-tile[data-appv="appt"]', '[data-appreset]'] });
-  await click(page, '[data-appedit]'); await page.waitForTimeout(200);
-  await click(page, '[data-appclose]'); await page.waitForTimeout(450);
-  await h.snap('w03b', { targets: ['#app-tabs [data-appv="appt"]'] });
+  await h.go('course'); await top(page); await page.waitForTimeout(300);
+  await page.evaluate(() => { const sc = document.querySelector('#app-tabs .app-sc'); sc.scrollLeft = sc.scrollWidth; }); await page.waitForTimeout(350);
+  // แถบแรกที่เห็นเต็มแถบที่ขอบซ้าย (ขอบจาง)
+  const edge = await page.evaluate(() => { const sc = document.querySelector('#app-tabs .app-sc'), l = sc.getBoundingClientRect().left;
+    const t = [...sc.querySelectorAll('.app-tab')].find(x => x.getBoundingClientRect().left >= l - 1); t.setAttribute('data-manedge', '1'); return t.dataset.appv || 'menu'; });
+  console.log('admin tabs:', await page.$$eval('#app-tabs .app-tab', xs => xs.map(x => x.dataset.appv || 'menu').join(' ')), '· edge:', edge, '·', JSON.stringify(await barPos(page)));
+  await h.snap('w03a', { targets: ['[data-manedge]', '#app-tabs [data-appmenu]'] });
+  await h.close();
+  // ขวา: ผู้ใช้ตำแหน่ง RTT ปัดไปท้ายแถบเหมือนกัน = แถบล่างเฉพาะแถบที่ตำแหน่งนี้เปิดได้ (ไม่มี Chart check · Treatment Summary)
+  h = await open(AT, PHONE); page = h.page;
+  await seed(h, 'viewer');
+  await h.go('course'); await top(page); await page.waitForTimeout(400);
+  await page.evaluate(() => { const sc = document.querySelector('#app-tabs .app-sc'); sc.scrollLeft = sc.scrollWidth; }); await page.waitForTimeout(350);
+  console.log('RTT tabs:', await page.$$eval('#app-tabs .app-tab', xs => xs.map(x => x.dataset.appv || 'menu').join(' ')), '·', JSON.stringify(await barPos(page)),
+    '· menu tiles:', await page.evaluate(() => { document.querySelector('#app-burger').click(); const n = new Set([...document.querySelectorAll('#app-list .app-tile[data-appv]')].map(t => t.dataset.appv)).size; document.querySelector('#app-sheet').close(); return n; }));
+  await page.waitForTimeout(400);
+  await h.snap('w03b', { targets: ['#app-tabs .app-bar'] });
   await h.close();
 }
 
@@ -105,10 +118,11 @@ if (which.includes('E')) {
   await page.evaluate(() => [...document.querySelectorAll('[data-apptool]')].find(x => /ตัวอักษร/.test(x.textContent)).click());
   await page.waitForFunction(() => document.querySelector('#look-pop').matches(':popover-open')); await page.waitForTimeout(400);
   await h.snap('w05a', { targets: ['#look-lay', '#look-lbl', '#look-fs'] });
-  await click(page, '#look-lbl [data-looklbl="on"]'); await page.waitForTimeout(300);
+  await click(page, '#look-lbl [data-looklbl="off"]'); await page.waitForTimeout(300);
   await page.evaluate(() => document.querySelector('#look-pop').hidePopover()); await page.waitForTimeout(400);
   console.log('labels:', await page.evaluate(() => document.documentElement.dataset.applbl));
-  await h.snap('w05b', { targets: ['#app-tabs'] });
+  console.log('bar:', JSON.stringify(await barPos(page)));
+  await h.snap('w05b', { targets: ['#app-tabs .app-bar'] });
   await h.close();
 }
 
@@ -119,7 +133,8 @@ if (which.includes('F')) {
   await h.go('pend'); await top(page); await page.waitForTimeout(400);
   console.log('app:', await page.evaluate(() => document.documentElement.classList.contains('app')), 'tabs:', await page.$$eval('#app-tabs .app-tab', xs => xs.map(x => x.dataset.appv || 'menu').join(' ')),
     'kids:', await page.$$eval('#app-title .app-kids button', xs => xs.map(x => x.textContent.trim()).join(' · ')));
-  await h.snap('w06a', { targets: ['#app-title .app-kids', '#app-tabs'] });
+  console.log('bar:', JSON.stringify(await barPos(page)));
+  await h.snap('w06a', { targets: ['#app-title .app-kids', '#app-tabs .app-bar'] });
   await h.close();
 }
 
