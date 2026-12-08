@@ -10905,7 +10905,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-08.6';
+const PAGE_VERSION = '2026-12-08.7';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -21723,18 +21723,18 @@ function mvDocRows(r) {
   const rows = [['HN', r.hn], ['ชื่อ - สกุล', r.name || '-'], ['แพทย์เจ้าของไข้', [r.doc, dn].filter(Boolean).join(' · ') || '-'], ['นัดที่เลื่อน', NC_WHAT[r.what] || r.what],
     ['วันนัดเดิม', mvDocDay(r.from)], ['วันนัดใหม่ (ในระบบ)', cancel ? 'ยกเลิกนัด (Cancel Treatment)' : mvDocDay(r.to)], ['เลื่อนนัดโดย', [r.by, thStamp(r.at)].filter(Boolean).join(' · ') || '-'],
     ['ผลการแจ้งผู้ป่วย', res + (st === 'told' && +r.tries ? ` (ก่อนหน้านี้ติดต่อไม่ได้ ${r.tries} ครั้ง)` : '')], ['ผู้แจ้งผู้ป่วย', r.nBy ? [r.nBy, thStamp(r.nAt)].filter(Boolean).join(' · ') : '-'], ['หมายเหตุ', r.note || '-']];
-  if (st === 'told' && isDay(r.date) && isDay(r.to) && r.date !== r.to) rows.push(['ข้อสังเกต', `วันนัดที่ตกลงกับผู้ป่วย (${thDate(r.date)}) ไม่ตรงกับวันนัดใหม่ในระบบ (${thDate(r.to)}) · แก้วันนัดที่ฟอร์มนัดให้ตรงกัน`]);
-  return rows;
+  return rows;   // 2026-12-08.7: ไม่ใส่ข้อสังเกต
 }
 const mvDocUnit = () => str(($('#brand-sub') || {}).textContent).trim();
 const mvDocName = r => (r.kind === 'att' ? 'ใบบันทึกผู้ป่วยไม่มาตามนัด' : 'ใบบันทึกเลื่อนนัด');
 const mvDocText = r => [(r.kind === 'att' ? 'ผู้ป่วยไม่มาตามนัด' : 'บันทึกการเลื่อนนัด') + (mvDocUnit() ? ` · ${mvDocUnit()}` : ''), ...mvDocRows(r).map(([k, v]) => `${k}: ${v}`)].join('\n');
-// 2026-12-05.4: ลงชื่อผู้บันทึก = ผู้ที่เปิด / พิมพ์ใบนี้ (คนเดียวกับ "พิมพ์ … โดย") · วันที่และเวลา = ตอนที่สร้างใบ
+// 2026-12-08.7: ลงชื่อผู้บันทึก = ผู้บันทึกรายการ (ไม่ใช่ผู้พิมพ์) · ไม่มาตามนัด = ผู้แจ้งผู้ป่วย / ติดต่อ ถ้ายังไม่มี = ผู้บันทึกไม่มา · เลื่อนนัด = ผู้แจ้งผู้ป่วย ถ้ายังไม่มี = ผู้เลื่อนนัด · วันที่และเวลา = ตอนที่บันทึก
+const mvDocRec = r => (r.kind === 'att' ? (str(r.tBy) ? [r.tBy, r.tAt] : [r.nBy, r.nAt]) : str(r.nBy) ? [r.nBy, r.nAt] : [r.by, r.at]);
 function mvDocSheet(r) {
-  const who = state.user.name || '', now = new Date(), at = thStamp(now), hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const who = state.user.name || '', now = new Date(), at = thStamp(now), [rb, ra] = mvDocRec(r), rt = new Date(str(ra)), rok = !!str(ra) && !isNaN(rt), hm = rok ? `${String(rt.getHours()).padStart(2, '0')}:${String(rt.getMinutes()).padStart(2, '0')}` : '';
   return `<div class="ss-sheet pc-sheet mvdoc-sheet"><div class="pc-sh-hd"><img class="pc-sh-logo" src="${TXS_LOGO}" alt=""><div class="pc-sh-t"><h1>${r.kind === 'att' ? 'ผู้ป่วยไม่มาตามนัด' : 'ใบบันทึกการเลื่อนนัด'}</h1><p>${esc(mvDocUnit())} · สำหรับลงบันทึกใน HIS</p></div><div class="pc-sh-at">พิมพ์ ${esc(at)}${who ? `<br>โดย ${esc(who)}` : ''}</div></div>`
     + `<table class="mvdoc-tbl"><tbody>${mvDocRows(r).map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`
-    + `<div class="mvdoc-sign"><p>ลงบันทึกใน HIS แล้ว</p><p>ลงชื่อ <span class="mvdoc-fill mvdoc-who">${esc(who)}</span> ผู้บันทึก</p><p>วันที่ <span class="mvdoc-fill mvdoc-day">${esc(thDate(iso(now)))}</span> เวลา <span class="mvdoc-fill mvdoc-hm">${hm}</span> น.</p></div>`
+    + `<div class="mvdoc-sign"><p>ลงบันทึกใน HIS แล้ว</p><p>ลงชื่อ <span class="mvdoc-fill mvdoc-who">${esc(str(rb))}</span> ผู้บันทึก</p><p>วันที่ <span class="mvdoc-fill mvdoc-day">${rok ? esc(thDate(iso(rt))) : ''}</span> เวลา <span class="mvdoc-fill mvdoc-hm">${hm}</span> น.</p></div>`
     + `<p class="pc-sh-ft">ที่มา: ${esc(state.config.appName)} · แถบ ${esc(navLabel('nurse'))} → ${esc(r.kind === 'att' ? subLabel('nurse', 'miss') : subLabel('nurse', 'mv'))} · เอกสารมีข้อมูลผู้ป่วย ใช้ภายในเท่านั้น</p></div>`;
 }
 function mvDocOpen(id) {
@@ -21871,11 +21871,7 @@ function nsDocRows(r) {
     : n ? `ติดต่อไม่ได้ ${n} ครั้ง (ยังไม่ได้แจ้งผู้ป่วย)` : 'ยังไม่ได้แจ้งผู้ป่วย';
   const rows = [['HN', r.hn], ['ชื่อ - สกุล', r.name || '-'], ['แพทย์เจ้าของไข้', [r.doc, dn].filter(Boolean).join(' · ') || '-'], ['นัดที่ไม่มา', NS_DOC_WHAT[r.what] || NC_ATT_WHAT[r.what] || r.what], ['วันนัด', mvDocDay(r.date)],
     ['บันทึกไม่มาตามนัด', [ncNoLbl(r.what), r.nBy, thStamp(r.nAt)].filter(Boolean).join(' · ')], ['ผลการแจ้งผู้ป่วย', res], ['ผู้แจ้งผู้ป่วย', r.tBy ? [r.tBy, thStamp(r.tAt)].filter(Boolean).join(' · ') : '-'], ['หมายเหตุ', r.note || '-']];
-  if (told && !str(r.why) && ['ct', 'sim'].includes(r.what)) {
-    const d = nsSysDay(r);
-    if (d !== r.to) rows.push(['ข้อสังเกต', d ? `วันนัดที่ตกลงกับผู้ป่วย (${thDate(r.to)}) ไม่ตรงกับวันนัดในระบบ (${thDate(d)}) · แก้วันนัดที่ฟอร์มนัดให้ตรงกัน` : `ยังไม่มีนัดใหม่ในระบบ · ${r.what === 'ct' ? 'ลงนัด CT-Sim ใหม่' : 'แก้วัน Start RT'} ตามวันที่ตกลงกับผู้ป่วย`]);
-  }
-  return rows;
+  return rows;   // 2026-12-08.7: ไม่ใส่ข้อสังเกต (วันนัดในระบบ) ในใบ HIS · ดูป้ายในแถวแทน
 }
 const NC_OFF_ST = { adv: 'ไม่พบแพทย์ + แนะนำผู้ป่วยแล้ว', see: 'ส่งพบแพทย์แล้ว', seeadv: 'พบแพทย์ + แนะนำผู้ป่วยแล้ว' };
 const ncOffVisit = x => (state.visit || []).find(v => v.id === `offsee|${x.ref}|${x.date}`) || null;
