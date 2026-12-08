@@ -5660,7 +5660,9 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
 .btn.primary:hover { filter: brightness(1.08); }
 .btn:disabled { opacity: .55; cursor: progress; }
-.btn.nc-lock:disabled { opacity: .4; cursor: not-allowed; }   /* 2026-12-08.6: นัดวันนี้ บันทึกแล้ว = ตัวเลือกอื่นกดไม่ได้ */
+.btn.nc-lock:disabled { opacity: .4; cursor: not-allowed; }
+.mv-from { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 600; white-space: nowrap; line-height: 1.6; }
+.nc-tell-sys { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.5; }   /* 2026-12-08.6: นัดวันนี้ บันทึกแล้ว = ตัวเลือกอื่นกดไม่ได้ */
 .count { display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; padding: 0 .35em; margin-left: 4px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font: 600 .72rem var(--font-mono); }
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: 8px; font-size: .88rem; max-width: calc(100% - 32px); }
 .brand-row { display: flex; align-items: center; gap: 14px; }
@@ -10905,7 +10907,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-08.7';
+const PAGE_VERSION = '2026-12-08.8';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -12330,8 +12332,8 @@ function localStore() {
       return clone(r);
     },
     // 2026-12-03.6: เหมือน exMove ใน Code.gs (API 171) · ห้องตรวจ → ผู้ป่วยทั้งหมด เลื่อน / ยกเลิกนัด
-    exMove: async (rec, pin) => {
-      const kind = ['ct', 'sim'].includes(rec.kind) ? rec.kind : '', act = ['move', 'cancel'].includes(rec.act) ? rec.act : '', dayOk = v => isDay(v) || v === 'on call';
+    exMove: async (rec, pin, opt) => {   // opt = ใช้ภายใน (ncallNsTell · เหมือน exMoveRun_ ใน Code.gs API 182)
+      const o = opt || {}, kind = ['ct', 'sim'].includes(rec.kind) ? rec.kind : '', act = ['move', 'cancel'].includes(rec.act) ? rec.act : '', dayOk = v => isDay(v) || v === 'on call';
       if (!kind || !act) throw new Error('ไม่รู้จักคำสั่ง');
       const to = str(rec.to), sim = str(rec.sim), note = str(rec.note).slice(0, 300), cs = [...new Set((rec.cs || []).map(str).filter(Boolean))].slice(0, 20);
       if (act === 'move' && !dayOk(to)) throw new Error('เลือกวันที่ใหม่');
@@ -12342,20 +12344,21 @@ function localStore() {
       const a = rec.ap ? db.appt.find(x => x.id === rec.ap) : null, r = rec.ct ? db.ctsim.find(x => x.id === rec.ct) : null, ks = cs.map(id => db.cases.find(x => x.id === id));
       if ((rec.ap && !a) || (rec.ct && !r) || ks.some(x => !x)) throw new Error(gone);
       if (new Set([a, r, ...ks].filter(Boolean).map(x => hnKey(x.hn)).filter(Boolean)).size > 1) throw new Error('รายการไม่ใช่ผู้ป่วยคนเดียวกัน · โหลดหน้าใหม่แล้วลองอีกครั้ง');
-      const ctOpen = !!r && !str(r.took);
-      if (kind === 'ct' && str(a.took)) throw new Error('นัดนี้ลง CT-SIM แล้ว หรือยกเลิกไปแล้ว · โหลดหน้าใหม่แล้วลองอีกครั้ง');
+      if (o.hn && [a, r, ...ks].some(x => x && hnKey(x.hn) && hnKey(x.hn) !== o.hn)) throw new Error('นัดที่จะเลื่อนไม่ใช่ผู้ป่วยคนนี้ · โหลดหน้าใหม่แล้วลองอีกครั้ง');
+      const ctOpen = !!r && !str(r.took), unskip = kind === 'ct' && !!o.unskip && o.unskip === rec.ap && a.took === 'skip' && str(a.tookBy).includes(NC_SKIP_BY);
+      if (kind === 'ct' && str(a.took) && !unskip) throw new Error('นัดนี้ลง CT-SIM แล้ว หรือยกเลิกไปแล้ว · โหลดหน้าใหม่แล้วลองอีกครั้ง');
       if (kind === 'sim') {
         if (r && !ctOpen && !(r.took !== 'skip' && splitList(r.took).some(id => cs.includes(id)))) throw new Error('รายการ CT-SIM นี้แจกงานแล้ว หรือยกเลิกไปแล้ว · โหลดหน้าใหม่แล้วลองอีกครั้ง');
         for (const c of ks) {
           if (c.rt) throw new Error('เคสนี้ Complete course / Cancel RT แล้ว · โหลดหน้าใหม่แล้วลองอีกครั้ง');
-          if (parseFx(c, true).some(e => e.act === 'given' || e.act === 'off') || (isDay(c.sim) && c.sim < td && str(c.pc))) throw new Error('ผู้ป่วยเริ่มฉายแล้ว · เลื่อน / หยุดฉายที่แถบตารางวันฉาย');
+          if (parseFx(c, true).some(e => e.act === 'given' || e.act === 'off') || (isDay(c.sim) && c.sim < td && str(c.pc) && c.sim !== o.ns)) throw new Error('ผู้ป่วยเริ่มฉายแล้ว · เลื่อน / หยุดฉายที่แถบตารางวันฉาย');
         }
       }
       demoCheckPin(pin);
       const out = { appt: [], ctsim: [], cases: [] }, stamp = nowStamp(), dtDone = new Set();
       const dtNtf = (prev, set, keys) => { const ks = keys.filter(([f, k]) => f in set && str(prev[f]).slice(0, 10) !== str(set[f]).slice(0, 10) && !dtDone.has(`${k}|${set[f]}`)); ks.forEach(([f, k]) => dtDone.add(`${k}|${set[f]}`)); if (ks.length) demoDtNtf(prev, set, ks); };   // เหมือน chgFlush_: วันเดียวกันของผู้ป่วยคนเดียว = ประกาศเดียว
       const apSet = set => { const prev = { ...a }; Object.assign(a, set, { updated: nowISO() }); dtNtf(prev, set, [['date', 'ct'], ['sim', 'sim']]); out.appt.push(clone(a)); };
-      if (kind === 'ct') { if (act === 'move') apSet(sim ? { date: to, sim } : { date: to }); else apSet({ took: 'skip', tookBy: `${who} · ยกเลิกนัด (${rec.via === 'nurse' ? 'Nurse' : 'ห้องตรวจ'}): ${note}`, tookAt: nowISO() }); persist(); return out; }
+      if (kind === 'ct') { if (act === 'move') apSet({ date: to, ...(sim ? { sim } : {}), ...(unskip ? { took: '', tookBy: '', tookAt: '' } : {}) }); else apSet({ took: 'skip', tookBy: `${who} · ยกเลิกนัด (${rec.via === 'nurse' ? 'Nurse' : 'ห้องตรวจ'}): ${note}`, tookAt: nowISO() }); persist(); return out; }
       if (act === 'move') {
         for (const c of ks) { const prev = { ...c }; c.sim = to; dtNtf(prev, { sim: to }, [['sim', 'sim']]); out.cases.push(clone(c)); }
         if (r) { const prev = { ...r }; r.sim = to; dtNtf(prev, { sim: to }, [['sim', 'sim']]); out.ctsim.push(clone(r)); }
@@ -12430,10 +12433,18 @@ function localStore() {
       if (act === 'tell' && date && why) throw new Error('เลือกอย่างใดอย่างหนึ่ง: นัดวันที่ หรือ ไม่มา');
       if (act === 'tell' && !date && !why) throw new Error('เลือกนัดวันที่ (ใส่วันที่) หรือ ไม่มา (ใส่สาเหตุ)');
       if (date && !ncDayOk(date)) throw new Error('วันที่นัดไม่ถูกต้อง');
+      let mv = null;   // 2026-12-08.8: เหมือน Code.gs API 182 · นัดวันที่ = เลื่อนนัด CT-Sim / Start RT วันแรกในระบบด้วย
+      if (act === 'tell' && date && o.move && typeof o.move === 'object') {
+        if (!['ct', 'sim'].includes(x.what)) throw new Error('นัดนี้เลื่อนวันในระบบไม่ได้ (เฉพาะนัด CT-Sim / Start RT วันแรก)');
+        const m = o.move, sim = x.what === 'sim';
+        mv = await api.exMove({ kind: x.what, act: 'move', to: date, ap: str(m.ap), ct: sim ? str(m.ct) : '', cs: sim && Array.isArray(m.cs) ? m.cs : [], note: '', via: 'nurse' }, o.pin, { ns: x.date, unskip: !sim && str(m.ap) === x.ref ? x.ref : '', hn: hnKey(x.hn) });
+      }
       const n = Math.max(0, Math.floor(+x.tries || 0)), who = state.user.name || 'ผู้ใช้ตัวอย่าง', note = str(o.note == null ? x.note : o.note).trim().slice(0, 300);
       Object.assign(x, act === 'tell' ? { to: date, why, tries: n ? String(n) : '', tBy: who, tAt: nowISO(), note } : act === 'fail' ? { to: '', why: '', tries: String(n + 1), tBy: who, tAt: nowISO(), note } : { to: '', why: '', tries: '', tBy: '', tAt: '', note });
       persist();
-      return clone(x);
+      const out = clone(x);
+      if (mv) out.mv = mv;
+      return out;
     },
     ncallNote: async rec => {
       if (!str(rec.note).trim()) throw new Error('กรอก Note');
@@ -17151,13 +17162,14 @@ function renderAppt() {
   const cell = (r, k) => {
     if (k === 'hn') return `<td class="ct-hn">${emergPre(r)}<b class="hn">${esc(r.hn || '—')}</b></td>`;
     if (k === 'special') return `<td class="ct-sp">${spTags(splitList(r.special))}</td>`;
+    if (k === 'sim') return `<td class="ct-${k}">${esc(apVal(r, k))}${mvFromTag('sim', r.hn, r.sim)}</td>`;   // 2026-12-08.8
     return `<td class="ct-${k}">${esc(apVal(r, k))}</td>`;
   };
   let no = 0;
   const body = days.map(d => {
     const rows = list.filter(r => dk(r) === d), sp = rows.filter(r => splitList(r.special).length).length;
     return `<tr class="ct-day${d === td ? ' today' : ''}"><td colspan="${span}"><b>${esc(isDay(d) ? LONG_DAY_FMT.format(parseISO(d)) : 'On Call · ยังไม่มีวันนัด CT')}</b><span class="muted"> · ${rows.length} คน</span>${sp ? ` · <span class="sp-n">เทคนิคพิเศษ ${sp}</span>` : ''}${sp && rows.length > sp ? `<span class="muted"> · เทคนิคอื่นๆ ${rows.length - sp}</span>` : ''}</td></tr>`
-      + rows.map(r => `<tr class="ct-row click" data-apedit="${esc(r.id)}" tabindex="0"${roTip(edit)}><td class="num">${++no}</td>${cols.map(([k]) => cell(r, k)).join('')}<td>${apStateChip(r)}${apRksTag(r)}</td><td class="ap-pdf"><button type="button" class="btn ghost sm" data-appdf="${esc(r.id)}" title="ดูใบสั่ง CT Simulation · พิมพ์ / download PDF">ใบสั่ง</button></td></tr>`).join('');
+      + rows.map(r => `<tr class="ct-row click" data-apedit="${esc(r.id)}" tabindex="0"${roTip(edit)}><td class="num">${++no}</td>${cols.map(([k]) => cell(r, k)).join('')}<td>${apStateChip(r)}${apRksTag(r)}${mvFromTag('ct', r.hn, r.date)}</td><td class="ap-pdf"><button type="button" class="btn ghost sm" data-appdf="${esc(r.id)}" title="ดูใบสั่ง CT Simulation · พิมพ์ / download PDF">ใบสั่ง</button></td></tr>`).join('');
   }).join('');
   $('#ap-tbl').innerHTML = head + `<tbody>${body || `<tr><td colspan="${span}" class="empty-state">${words.length ? 'ไม่พบนัดที่ตรงกับคำค้น' : `ยังไม่มีนัดทำ CT-Sim ใน${esc(fmtMonth(ym))}`}</td></tr>`}</tbody>`;
 }
@@ -20225,7 +20237,9 @@ function txCasesOn(d) {
   for (const c of state.cases) {
     if (!c.hn || isSimple(c) || (c.replan && (rpOf(c) || {}).kind !== 'revise') || revisedBy(c) || !planReady(c)) continue;
     if (!isDay(c.sim) || c.sim > d || c.sim < from) continue;
-    const st = flowCourse(c, d, hol);
+    let st = flowCourse(c, d, hol);
+    // 2026-12-08.8: Re-CT ที่ยังไม่กลับมาฉาย (ไม่ได้ฉาย · รอ CT ใหม่) = ผู้ป่วยระหว่างฉายที่ Hold อยู่ (ห้องตรวจ / Nurse → Hold RT · รับคำสั่งแพทย์ บัตรเต็ม) · เดิมหลุดเป็น "ไม่ได้ฉายอยู่"
+    if (st.k === 'rect') st = { ...st, k: 'hold', rect: true, t: `${st.label} ตั้งแต่ ${fmtDay(st.date)}` };
     if (st.k !== 'tx' && st.k !== 'hold') continue;
     const k = hnKey(c.hn), cur = by.get(k);
     if (!cur || (cur.st.k === 'hold' && st.k === 'tx')) by.set(k, { c, st });
@@ -20609,11 +20623,11 @@ function exRowHtml(x, can) {
       + (dec ? `<span class="st ${decCls(dec)}" title="คำสั่งวันนี้ · ${esc(dec.by)}">${esc(decText(dec))}${dec.nurse ? ' ✓' : ''}</span>` : '');
   } else if (x.kind === 'ct') {
     const a = x.a, late = isDay(a.date) && a.date < td;
-    meta = `<span class="${late ? 'ex-late' : ''}">นัด CT ${esc(isDay(a.date) ? fmtDay(a.date) : 'On call')}${late ? ' · เลยวันนัด' : a.date === td ? ' (วันนี้)' : ''}</span><span class="muted">${esc(ctLabel(a.ct))}</span><span>Start RT ${esc(exSimTxt(a.sim))}</span>${a.room ? `<span class="muted">ห้อง ${roomName(a.room)}</span>` : ''}${emergTag(a)}${x.co ? '<span class="ontx-tag walk">รอ CT Order</span>' : ''}${apTxCt(a) ? `<span class="ontx-tag rect">${esc(apTxCt(a))}</span>` : ''}${apNoNurse(a) ? NGATE_TAG : ''}`;
+    meta = `<span class="${late ? 'ex-late' : ''}">นัด CT ${esc(isDay(a.date) ? fmtDay(a.date) : 'On call')}${late ? ' · เลยวันนัด' : a.date === td ? ' (วันนี้)' : ''}</span>${mvFromTag('ct', x.hn, a.date)}<span class="muted">${esc(ctLabel(a.ct))}</span><span>Start RT ${esc(exSimTxt(a.sim))}</span>${mvFromTag('sim', x.hn, a.sim)}${a.room ? `<span class="muted">ห้อง ${roomName(a.room)}</span>` : ''}${emergTag(a)}${x.co ? '<span class="ontx-tag walk">รอ CT Order</span>' : ''}${apTxCt(a) ? `<span class="ontx-tag rect">${esc(apTxCt(a))}</span>` : ''}${apNoNurse(a) ? NGATE_TAG : ''}`;
     if (can) act = `<button type="button" class="btn sm" data-exmv="ct|${esc(x.id)}|move">เลื่อนวันนัด CT</button><button type="button" class="btn ghost sm danger" data-exmv="ct|${esc(x.id)}|cancel">ยกเลิก</button>`;
   } else {
     const late = isDay(x.sim) && x.sim < td;
-    meta = `<span class="${late ? 'ex-late' : ''}">Start RT ${esc(exSimTxt(x.sim))}${late ? ' · เลยวัน Start RT' : x.sim === td ? ' (วันนี้)' : ''}</span>${x.room ? `<span class="muted">ห้อง ${roomName(x.room)}</span>` : ''}${isDay(x.ctDate) ? `<span class="muted">CT ${esc(fmtDay(x.ctDate))}</span>` : ''}<span class="st ${x.ready ? 'tx' : 'wait'}">${esc(x.wait)}</span>${x.cs.length > 1 ? `<span class="muted">${x.cs.length} แผน</span>` : ''}`;
+    meta = `<span class="${late ? 'ex-late' : ''}">Start RT ${esc(exSimTxt(x.sim))}${late ? ' · เลยวัน Start RT' : x.sim === td ? ' (วันนี้)' : ''}</span>${mvFromTag('sim', x.hn, x.sim)}${x.room ? `<span class="muted">ห้อง ${roomName(x.room)}</span>` : ''}${isDay(x.ctDate) ? `<span class="muted">CT ${esc(fmtDay(x.ctDate))}</span>` : ''}<span class="st ${x.ready ? 'tx' : 'wait'}">${esc(x.wait)}</span>${x.cs.length > 1 ? `<span class="muted">${x.cs.length} แผน</span>` : ''}`;
     if (can) act = `<button type="button" class="btn sm" data-exmv="sim|${esc(x.id)}|move">เลื่อนวัน Start RT</button><button type="button" class="btn ghost sm danger" data-exmv="sim|${esc(x.id)}|cancel">ยกเลิก</button>`;
   }
   if (exSeen.size > 5000) exSeen.clear();
@@ -20767,6 +20781,11 @@ const NC_TELL_OLD = 'ตัวเลือกนัดวันที่ / ไ�
 const NS_TELL_API = 181;
 const nsTellOn = () => store.mode !== 'sheet' || serverHas(NS_TELL_API);
 const NS_TELL_OLD = 'แจ้งผู้ป่วยแล้ว / ติดต่อไม่ได้ ของผู้ป่วยไม่มาตามนัด ต้องใช้ Code.gs รุ่น 2026-12-08.3 ขึ้นไป · วาง Code.gs ใหม่แล้ว Deploy เวอร์ชันใหม่';
+// 2026-12-08.8 (Code.gs API 182): ผู้ป่วยไม่มาตามนัด · แจ้งผู้ป่วยแล้ว นัดวันที่ ของนัด CT-Sim / Start RT วันแรก = เลื่อนวันในระบบด้วย (PIN แบบเลื่อนนัด) · ประกาศ + Telegram เปลี่ยนวันตามเดิม · ปฏิทินขยับตาม
+const NS_MV_API = 182;
+const nsMvOn = () => store.mode !== 'sheet' || serverHas(NS_MV_API);
+const NS_MV_OLD = 'เลื่อนนัดในระบบจากแถบนี้ต้องใช้ Code.gs รุ่น 2026-12-08.4 ขึ้นไป · ตอนนี้บันทึกผลการแจ้งอย่างเดียว';
+const NS_DAY_LBL = { ct: 'นัด CT-Sim วันที่', sim: 'Start RT วันที่', see: 'นัดพบแพทย์วันที่', fx: 'นัดวันที่' };
 const ncDayOk = v => isDay(v) && str(v).length === 10 && v >= '2000-01-01' && v <= '2100-12-31' && iso(parseISO(v)) === v;
 const NC_SKIP_BY = ' · Nurse: ไม่มาตามนัด';
 // 20 พ.ย. (Code.gs API 104): นัดวันนี้ · Start RT วันแรก: มาแล้ว RT ได้ (came) / มาแล้วพบแพทย์ก่อน (see → รายการพบแพทย์ของวันนั้น) / ไม่มา (noshow → แถบผู้ป่วยไม่มาตามนัด)
@@ -21635,7 +21654,7 @@ async function ncMarkDo(id, st, btn) {
 }
 /* ---------- 2026-12-04.6 (Code.gs API 176): เลื่อนนัด → แจ้งผู้ป่วยแล้ว = นัดวันที่ / ไม่มา + ใบบันทึกเลื่อนนัดสำหรับ HIS ----------
  * กดแจ้งผู้ป่วยแล้ว = เปิดแผงในแถว: นัดวันที่ (ค่าเริ่มต้น = วันนัดใหม่ · เลือกจากปฏิทินหรือพิมพ์ · พิมพ์ปี พ.ศ. ได้) หรือ ไม่มา (สาเหตุ ต้องกรอก)
- * บันทึกอย่างเดียว ไม่แก้วันนัดในระบบ · วันที่ตกลงไม่ตรงกับวันนัดใหม่ = ป้ายเตือนให้แก้วันนัดที่ฟอร์มนัด · ยกเลิกนัด (Cancel Treatment) = ปุ่มแจ้งผู้ป่วยแล้วแบบเดิม */
+ * (2026-12-08.8 · API 182: นัดวันที่ของ CT-Sim / Start RT = เลื่อนวันในระบบด้วย · ด้านล่างคือแบบเดิม) บันทึกอย่างเดียว ไม่แก้วันนัดในระบบ · วันที่ตกลงไม่ตรงกับวันนัดใหม่ = ป้ายเตือนให้แก้วันนัดที่ฟอร์มนัด · ยกเลิกนัด (Cancel Treatment) = ปุ่มแจ้งผู้ป่วยแล้วแบบเดิม */
 const ncIsCancel = r => !r.to && str(r.note).startsWith(NC_CANCEL);
 const ncTellOpen = new Set();
 // ค่าที่เลือก / พิมพ์ในแผง (ยังไม่บันทึก): { res: date | nocome, date, why }
@@ -21652,11 +21671,11 @@ function ncTellHtml(r) {
   return ` · <span class="nc-tell-res">นัดวันที่ <b>${esc(ncDay(r.date))}</b></span>${diff ? ` <span class="st wait" title="วันที่ตกลงกับผู้ป่วยไม่ตรงกับวันนัดใหม่ในระบบ · แก้วันนัดที่ฟอร์มนัด">≠ วันนัดในระบบ (${esc(ncDay(r.to))})</span>` : ''}`;
 }
 function ncTellPanel(r) {
-  const t = ncTellGet(r), id = esc(r.id);
+  const t = ncTellGet(r), id = esc(r.id), att = r.kind === 'att';   // 2026-12-08.8: ผู้ป่วยไม่มาตามนัด = นัด CT-Sim / Start RT วันที่ + เลื่อนในระบบ
   return `<div class="nc-tell" role="group" aria-label="ผลการแจ้งผู้ป่วย HN ${esc(r.hn)}">`
-    + `<span class="nc-tell-opt${t.res === 'date' ? ' on' : ''}"><label><input type="radio" name="nct-${id}" data-nctres="${id}" value="date"${t.res === 'date' ? ' checked' : ''}> <b>นัดวันที่</b></label>`
+    + `<span class="nc-tell-opt${t.res === 'date' ? ' on' : ''}"><label><input type="radio" name="nct-${id}" data-nctres="${id}" value="date"${t.res === 'date' ? ' checked' : ''}> <b>${esc(att ? NS_DAY_LBL[r.what] || 'นัดวันที่' : 'นัดวันที่')}</b></label>`
     + `<input type="date" class="nc-tell-date" data-nctdate="${id}" value="${esc(t.date)}" min="2000-01-01" max="2100-12-31" aria-label="นัดวันที่ HN ${esc(r.hn)}" title="เลือกจากปฏิทิน หรือพิมพ์ วัน/เดือน/ปี (พิมพ์ปี พ.ศ. ได้)">`
-    + `<span class="nc-tell-day" data-nctday="${id}">${esc(ncTellDay(t.date))}</span></span>`
+    + `<span class="nc-tell-day" data-nctday="${id}">${esc(ncTellDay(t.date))}</span>${att ? nsMvHint(r) : ''}</span>`
     + `<span class="nc-tell-opt no${t.res === 'nocome' ? ' on' : ''}"><label><input type="radio" name="nct-${id}" data-nctres="${id}" value="nocome"${t.res === 'nocome' ? ' checked' : ''}> <b>ไม่มา</b></label>`
     + `<input class="nc-tell-why" data-nctwhy="${id}" maxlength="200" placeholder="สาเหตุที่ไม่มา (ต้องกรอก)" value="${esc(t.why)}" aria-label="สาเหตุที่ไม่มา HN ${esc(r.hn)}"></span>`
     + `<span class="nc-tell-btns"><button type="button" class="btn primary sm" data-nctsave="${id}">บันทึก</button><button type="button" class="btn ghost sm" data-nctell="${id}">ปิด</button></span></div>`;
@@ -21693,6 +21712,11 @@ async function ncTellDo(id, btn) {
   if (t.res === 'nocome' && !why) { toast('ไม่มา: กรอกสาเหตุที่ผู้ป่วยไม่มา', { err: true }); return focus('nctwhy'); }
   if (t.res === 'date' && date < today() && !confirm(`นัดวันที่ ${thDateW(date)} เป็นวันที่ผ่านมาแล้ว · บันทึกต่อ?`)) return;
   const note = ncNoteDraft.has(id) ? ncNoteDraft.get(id) : cur.note;
+  if (att && t.res === 'date' && ['ct', 'sim'].includes(cur.what) && nsMvOn()) {   // 2026-12-08.8: เลื่อนนัดในระบบด้วย (PIN)
+    const tg = nsMoveTarget(cur);
+    if (tg && !tg.err && tg.from !== date) return nsMoveAsk(cur, tg, date, note);
+    if ((!tg || tg.err) && !confirm(`${tg ? tg.err : 'ไม่พบนัดในระบบ'} · เลื่อนนัดในระบบไม่ได้ · บันทึกผลการแจ้งผู้ป่วยอย่างเดียว?`)) return;
+  }
   if (btn) btn.disabled = true;
   try {
     const r = ncMerge(await (att ? store.ncallNsTell(id, { act: 'tell', ...(t.res === 'date' ? { date } : { why }), note }) : store.ncallTell(id, t.res === 'date' ? { date, note } : { why, note })));
@@ -21811,14 +21835,14 @@ const NC_ATT_WHAT = { ct: 'CT-Sim', sim: 'Start RT วันแรก', see: '�
 const nsTold = r => !!r && (!!str(r.why) || isDay(r.to));
 // วันนัดในระบบหลังไม่มา: CT = นัด CT-Sim ถัดไปของ HN นี้ · Start RT = วัน Start RT ของเคส / นัด (ถ้าแก้แล้ว) · '' = ยังไม่มีนัดใหม่
 function nsSysDay(r) {
-  if (r.what === 'ct') { const a = byHn(state.appt, r.hn).filter(y => y.id !== r.ref && isDay(y.date) && y.date > r.date && !['skip', 'dup'].includes(apState(y))).sort((p, q) => p.date.localeCompare(q.date))[0]; return a ? a.date : ''; }
+  if (r.what === 'ct') { const a = byHn(state.appt, r.hn).filter(y => isDay(y.date) && y.date > r.date && !['skip', 'dup'].includes(apState(y))).sort((p, q) => p.date.localeCompare(q.date))[0]; return a ? a.date : ''; }   // 2026-12-08.8: นัดเดิมที่เลื่อนแล้วนับด้วย
   if (r.what === 'sim') { const c = state.cases.find(y => y.id === r.ref), a = c ? null : state.appt.find(y => y.id === r.ref), d = c ? c.sim : a ? a.sim : ''; return isDay(d) && d !== r.date ? d : ''; }
   return '';
 }
 function nsSysTag(r) {
   if (!['ct', 'sim'].includes(r.what) || !isDay(r.to) || str(r.why)) return '';
   const d = nsSysDay(r);
-  return d === r.to ? '' : ` <span class="st wait" title="${esc(d ? 'วันที่ตกลงกับผู้ป่วยไม่ตรงกับวันนัดในระบบ · แก้วันนัดที่ฟอร์มนัด' : r.what === 'ct' ? 'ยังไม่มีนัด CT-Sim ใหม่ในระบบ · ลงนัดใหม่ที่ห้องตรวจ (รอลงนัด)' : 'วัน Start RT ในระบบยังเป็นวันเดิม · แก้วัน Start RT')}">${d ? `≠ วันนัดในระบบ (${esc(ncDay(d))})` : 'ยังไม่ได้ลงนัดใหม่ในระบบ'}</span>`;
+  return d === r.to ? ` <span class="nurse-ok" title="วันนัดในระบบตรงกับวันที่ตกลงกับผู้ป่วย">✓ ${r.what === 'ct' ? 'นัด CT-Sim' : 'Start RT'} ในระบบ ${esc(ncDay(d))}</span>` : ` <span class="st wait" title="${esc(d ? 'วันที่ตกลงกับผู้ป่วยไม่ตรงกับวันนัดในระบบ · แก้วันนัดที่ฟอร์มนัด' : r.what === 'ct' ? 'ยังไม่มีนัด CT-Sim ใหม่ในระบบ · ลงนัดใหม่ที่ห้องตรวจ (รอลงนัด)' : 'วัน Start RT ในระบบยังเป็นวันเดิม · แก้วัน Start RT')}">${d ? `≠ วันนัดในระบบ (${esc(ncDay(d))})` : 'ยังไม่ได้ลงนัดใหม่ในระบบ'}</span>`;
 }
 function nsResHtml(r) {
   const n = +r.tries || 0;
@@ -21843,7 +21867,8 @@ async function nsActDo(id, act, btn) {
 }
 // 2026-12-08.5: ยกเลิกไม่มาตามนัด (กดสองครั้ง) = ล้างสถานะ ส่งกลับที่เดิม · วันนี้ = นัดวันนี้ · CT-Sim ที่เลยวันนัด (60 วัน) = เลยวันนัด CT-Sim (บนสุดของแถบนี้)
 function nsBackWhere(x) {
-  const td = today();
+  const td = today(), r = x.att;
+  if (r && isDay(r.to) && !str(r.why) && ['ct', 'sim'].includes(x.what) && nsSysDay(r) === r.to) return `ล้างสถานะไม่มา (นัดใหม่ ${ncDay(r.to)} ในระบบคงเดิม)`;   // 2026-12-08.8: เลื่อนนัดในระบบแล้ว
   if (x.date === td) return `ส่งกลับ${subLabel('nurse', 'today')}`;
   if (x.what === 'ct' && x.date < td && x.date >= plusDays(td, -60)) return 'ส่งกลับรายการเลยวันนัด CT-Sim (บนสุดของแถบนี้)';
   return `ล้างสถานะ (นัด ${ncDay(x.date)} ผ่านไปแล้ว จึงไม่ขึ้นใน${subLabel('nurse', 'today')})`;
@@ -21872,6 +21897,80 @@ function nsDocRows(r) {
   const rows = [['HN', r.hn], ['ชื่อ - สกุล', r.name || '-'], ['แพทย์เจ้าของไข้', [r.doc, dn].filter(Boolean).join(' · ') || '-'], ['นัดที่ไม่มา', NS_DOC_WHAT[r.what] || NC_ATT_WHAT[r.what] || r.what], ['วันนัด', mvDocDay(r.date)],
     ['บันทึกไม่มาตามนัด', [ncNoLbl(r.what), r.nBy, thStamp(r.nAt)].filter(Boolean).join(' · ')], ['ผลการแจ้งผู้ป่วย', res], ['ผู้แจ้งผู้ป่วย', r.tBy ? [r.tBy, thStamp(r.tAt)].filter(Boolean).join(' · ') : '-'], ['หมายเหตุ', r.note || '-']];
   return rows;   // 2026-12-08.7: ไม่ใส่ข้อสังเกต (วันนัดในระบบ) ในใบ HIS · ดูป้ายในแถวแทน
+}
+// 2026-12-08.8: นัดในระบบที่จะเลื่อนตามวันที่ตกลงกับผู้ป่วย · CT = นัด CT ถัดไปที่ยังรออยู่ (ลงใหม่แล้ว) ไม่มี = นัดเดิมที่พยาบาลบันทึกไม่มา (คืนคิวที่วันใหม่)
+// Start RT = เคสทุก part ที่ Start RT วันเดียวกัน + CT-SIM + นัดที่ผูกกัน (นัดอย่างเดียว = นัด) · err = เลื่อนไม่ได้
+function nsMoveTarget(r) {
+  if (r.what === 'ct') {
+    const a0 = state.appt.find(y => y.id === r.ref), nx = byHn(state.appt, r.hn).filter(y => y.id !== r.ref && isDay(y.date) && y.date > r.date && apState(y) === 'wait').sort((p, q) => p.date.localeCompare(q.date))[0];
+    const a = nx || (a0 && (apState(a0) === 'wait' || (a0.took === 'skip' && str(a0.tookBy).includes(NC_SKIP_BY))) ? a0 : null);
+    if (!a) return { err: !a0 ? 'ไม่พบนัด CT-Sim นี้ในระบบ (อาจถูกลบ)' : apState(a0) === 'took' ? 'ผู้ป่วยลง CT-SIM แล้ว' : 'นัด CT-Sim นี้ถูกยกเลิกแล้ว' };
+    return { kind: 'ct', from: str(a.date), a, move: { ap: a.id } };
+  }
+  if (r.what !== 'sim') return null;
+  const k = hnKey(r.hn), c0 = state.cases.find(y => y.id === r.ref), a0 = c0 ? null : state.appt.find(y => y.id === r.ref);
+  if (!c0 && !a0) return { err: 'ไม่พบนัด Start RT นี้ในระบบ (อาจถูกลบ)' };
+  if (c0 && c0.rt) return { err: 'เคสนี้ Complete course / Cancel RT แล้ว' };
+  const day = str(c0 ? c0.sim : a0.sim), cs = c0 ? state.cases.filter(y => y.id === c0.id || (hnKey(y.hn) === k && str(y.sim) === day && !y.rt && !isSimple(y))) : [];
+  if (cs.some(y => parseFx(y).some(e => e.act === 'given' || e.act === 'off'))) return { err: 'ผู้ป่วยเริ่มฉายแล้ว · เลื่อนที่ตารางวันฉาย' };
+  const ct = cs.length ? state.ct.find(x => ctState(x) === 'took' && splitList(x.took).some(id => cs.some(y => y.id === id))) || null : a0 && a0.took && a0.took !== 'skip' ? state.ct.find(x => x.id === a0.took && !str(x.took)) || null : null;
+  const ap = c0 ? (ct ? apOfCt(ct) : null) : a0;
+  return { kind: 'sim', from: day, base: c0 || a0, move: { ap: ap ? ap.id : '', ct: ct ? ct.id : '', cs: cs.map(y => y.id) } };
+}
+function nsMvHint(r) {
+  const tip = t => `<small class="nc-tell-sys">${t}</small>`;
+  if (!['ct', 'sim'].includes(r.what)) return tip('บันทึกผลการแจ้งอย่างเดียว (ไม่เลื่อนนัดในระบบ)');
+  if (!nsMvOn()) return tip(esc(NS_MV_OLD));
+  const t = nsMoveTarget(r), w = r.what === 'ct' ? 'นัด CT-Sim' : 'วัน Start RT';
+  return tip(t && !t.err ? `ในระบบตอนนี้: <b>${esc(exSimTxt(t.from))}</b> · บันทึก = เลื่อน${w}ในระบบเป็นวันที่เลือก (ยืนยันด้วย PIN) · แจ้งเตือนเปลี่ยนวัน + Telegram · ปฏิทินขยับตาม` : `${esc(t ? t.err : 'ไม่พบนัดในระบบ')} · บันทึกผลการแจ้งอย่างเดียว`);
+}
+// ยืนยันเลื่อนนัดด้วย PIN (ลิมิตเดียวกับฟอร์มลงนัด · Emergency เกินลิมิตได้ตามตั้งค่า)
+function nsMoveAsk(r, tg, date, note) {
+  const ct = tg.kind === 'ct', base = (ct ? tg.a : tg.base) || {};
+  const w = ct ? ctFullErr({ ...tg.a, date }) : simFullErr({ ...base, id: tg.move.ap, hn: r.hn, sim: date, room: str(base.room), doc: str(base.doc || r.doc) });
+  if (w && !(ct && apEmerg(tg.a) && state.config.appt.emergOver)) return toast(w, { err: true });
+  if (ct && isDay(tg.a.sim) && date >= tg.a.sim && !confirm(`นัด CT-Sim ใหม่ ${thDateW(date)} ไม่ก่อนวัน Start RT (${thDateW(tg.a.sim)}) · บันทึกต่อ? (แก้วัน Start RT ได้ที่ ${navLabel('nurse')} → ${subLabel('nurse', 'exct')})`)) return;
+  const what = `${ct ? 'นัด CT-Sim' : 'Start RT'} ${exSimTxt(tg.from)} → ${exSimTxt(date)}`;
+  pinCtx = { mode: 'nsmove', id: r.id, rec: { act: 'tell', date, note, move: tg.move }, isNew: false, forgot: false, label: what };
+  $('#pin-title').textContent = `เลื่อนนัด · ${r.hn}`;
+  $('#pin-what').innerHTML = `${esc(r.hn)} · ${esc(what)} · ผู้ป่วยไม่มาตามนัด แจ้งผู้ป่วยแล้ว · แจ้งเตือนเปลี่ยนวัน · ยืนยันด้วยรหัส PIN ของ <b>${esc(state.user.name || state.user.me || '')}</b>`;
+  $('#pin-val-field').hidden = true;
+  $('#pin-note-field').hidden = true;
+  $('#pin-clear').hidden = true;
+  syncPinForm();
+  if (pinSkipDialog('nsmove')) return submitPin(null);
+  pinDlg.showModal();
+  firstPinInput().focus();
+}
+async function nsMoveDo(ctx, pin) {
+  const res = await store.ncallNsTell(ctx.id, { ...ctx.rec, pin }), mv = (res && res.mv) || {};
+  if (res) delete res.mv;
+  for (const r of mv.appt || []) { const a = normAppt(r), i = state.appt.findIndex(y => y.id === a.id); if (i >= 0) state.appt[i] = a; else state.appt.push(a); }
+  for (const r of mv.ctsim || []) { const c = normCt(r), i = state.ct.findIndex(y => y.id === c.id); if (i >= 0) state.ct[i] = c; else state.ct.push(c); }
+  for (const r of mv.cases || []) { const c = normCase(r), i = state.cases.findIndex(y => y.id === c.id); if (i >= 0) state.cases[i] = c; else state.cases.push(c); }
+  hnIdxMemo.delete(state.appt);
+  const r = ncMerge(res);
+  ncNoteDraft.delete(ctx.id);
+  ncTell.delete(ctx.id);
+  ncTellOpen.delete(ctx.id);
+  toast(`HN ${r.hn} · แจ้งผู้ป่วยแล้ว · เลื่อน${ctx.label} ในระบบแล้ว · แจ้งเตือนเปลี่ยนวัน`);
+  render();
+}
+// 2026-12-08.8: เลื่อนมาจากวันไหน (ป้ายในรายการของเคส) · เลื่อนนัด (วันเดิม → วันใหม่) และผู้ป่วยไม่มาตามนัด (วันที่ไม่มา → นัดวันที่ที่แจ้งผู้ป่วย) · key = ct|sim + HN + วันใหม่
+const mvFromIdx = () => rmemo('mvFrom', () => {
+  const m = new Map();
+  for (const r of state.ncall) {
+    const ns = r.kind === 'att' && r.status === 'noshow' && isDay(r.to) && !str(r.why), mv = r.kind === 'mv' && isDay(r.from) && isDay(r.to);
+    if (!(ns || mv) || (r.what !== 'ct' && r.what !== 'sim')) continue;
+    const k = `${r.what}|${hnKey(r.hn)}|${r.to}`, at = str(ns ? r.tAt : r.at), p = m.get(k);
+    if (!p || at > p.at) m.set(k, { from: ns ? r.date : r.from, ns, at, by: str(ns ? r.tBy : r.by) });
+  }
+  return m;
+});
+function mvFromTag(w, hn, d) {
+  const x = isDay(d) && hnKey(hn) ? mvFromIdx().get(`${w}|${hnKey(hn)}|${d}`) : null;
+  if (!x || x.from === d) return '';
+  return ` <span class="mv-from" title="${esc(`${w === 'ct' ? 'นัด CT-Sim' : 'Start RT'} เลื่อนมาจาก ${thDateW(x.from)}${x.ns ? ' (ผู้ป่วยไม่มาตามนัด)' : ''}${x.by ? ` · ${x.by}` : ''}`)}">เลื่อนมาจาก ${esc(fmtDay(x.from))}${x.ns ? ' · ไม่มา' : ''}</span>`;
 }
 const NC_OFF_ST = { adv: 'ไม่พบแพทย์ + แนะนำผู้ป่วยแล้ว', see: 'ส่งพบแพทย์แล้ว', seeadv: 'พบแพทย์ + แนะนำผู้ป่วยแล้ว' };
 const ncOffVisit = x => (state.visit || []).find(v => v.id === `offsee|${x.ref}|${x.date}`) || null;
@@ -21915,7 +22014,7 @@ function ncAttRow(x, edit, pop) {
   const lock = !miss && st ? ncLockT(st === 'came' ? ncCameLbl(x.what) : st === 'see' ? 'มาแล้วพบแพทย์ก่อน' : ncNoLbl(x.what)) : '', b = (v, lbl, off, cls) => ncOptBtn(key, st === v, v, lbl, off, cls, lock);
   // 2026-12-08.4 (API 181): ผู้ป่วยไม่มาตามนัด (ไม่มา แจ้งแพทย์แล้ว) = ตัวเลือกแบบเลื่อนนัด · แจ้งผู้ป่วยแล้ว ▾ (นัดวันที่ / ไม่มา + สาเหตุ) · ติดต่อไม่ได้ · หมายเหตุ · ใบ HIS
   const ns = x.kind === 'noshow' && st === 'noshow' ? x.att : null, nsOpt = !!ns && edit && can2 && nsTellOn(), told = !!ns && nsTold(ns), open = nsOpt && !told && ncTellOpen.has(ns.id);
-  const nsBtns = !nsOpt ? '' : told ? `<button type="button" class="btn ghost sm" data-nsclr="${esc(ns.id)}" title="ล้างผลการแจ้งผู้ป่วย · กลับไปรอแจ้ง">ยกเลิกผลการแจ้ง</button>`
+  const nsBtns = !nsOpt ? '' : told ? `<button type="button" class="btn ghost sm" data-nsclr="${esc(ns.id)}" title="ล้างผลการแจ้งผู้ป่วย · กลับไปรอแจ้ง (วันนัดที่เลื่อนในระบบแล้วไม่ย้อนกลับ)">ยกเลิกผลการแจ้ง</button>`
     : `<button type="button" class="btn primary sm" data-nctell="${esc(ns.id)}" aria-expanded="${open}" title="เลือกผลการแจ้ง: นัดวันที่ / ไม่มา">แจ้งผู้ป่วยแล้ว ▾</button><button type="button" class="btn ghost sm danger" data-nsfail="${esc(ns.id)}" title="ติดต่อผู้ป่วยไม่ได้ · นับจำนวนครั้ง">ติดต่อไม่ได้${+ns.tries ? ` (${esc(ns.tries)})` : ''}</button>`;
   const docB = ns ? `<button type="button" class="btn ghost sm nc-docbtn" data-ncdoc="${esc(ns.id)}" title="ใบบันทึกผู้ป่วยไม่มาตามนัด สำหรับลงบันทึกใน HIS (ดู · คัดลอกข้อความ · พิมพ์)" aria-label="ใบบันทึกผู้ป่วยไม่มาตามนัดสำหรับ HIS · HN ${esc(x.hn)}">ใบ HIS</button>` : '';
   const btns = edit && !x.done && can2 ? `<span class="nc-acts">`
@@ -21929,7 +22028,7 @@ function ncAttRow(x, edit, pop) {
   const pc = x.what === 'sim' ? state.cases.find(c => c.id === x.ref) : null;   // .33: Start RT วันแรก ของผู้ป่วยหลาย part
   if (pop) return `<li class="nc-row"><button type="button" class="nurse-who nc-open" data-ncpop="${esc(key)}" title="กดเพื่อเลือกสถานะ"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x, true)} <span class="nc-what ${esc(x.what)}">${esc(x.what === 'ct' && x.re ? x.re : NC_ATT_WHAT[x.what] || x.what)}</span>${pc ? partsTag(pc) : ''}${x.where ? ` <span class="muted">· ${roomName(x.where)}</span>` : ''}${extra}`
     + `${x.att && x.att.note ? `<small>หมายเหตุ: ${esc(x.att.note)}</small>` : ''}${ncDecHtml(x.dec)}</button>${ncBadge(x)}</li>`;
-  return `<li class="nc-row${open ? ' nc-tell-on' : ''}"${ns ? ` data-ncid="${esc(ns.id)}"` : ''}><span class="nurse-who"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x)} <span class="nc-what ${esc(x.what)}">${esc(x.what === 'ct' && x.re ? x.re : NC_ATT_WHAT[x.what] || x.what)}</span>${pc ? partsTag(pc) : ''}${x.kind ? ` <span class="nc-mv">นัด ${esc(ncDay(x.date))}</span>` : ''}${x.where ? ` <span class="muted">· ${roomName(x.where)}</span>` : ''}${extra}`
+  return `<li class="nc-row${open ? ' nc-tell-on' : ''}"${ns ? ` data-ncid="${esc(ns.id)}"` : ''}><span class="nurse-who"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x)} <span class="nc-what ${esc(x.what)}">${esc(x.what === 'ct' && x.re ? x.re : NC_ATT_WHAT[x.what] || x.what)}</span>${pc ? partsTag(pc) : ''}${x.kind ? ` <span class="nc-mv">นัด ${esc(ncDay(x.date))}</span>` : ['ct', 'sim'].includes(x.what) ? mvFromTag(x.what, x.hn, x.date) : ''}${x.where ? ` <span class="muted">· ${roomName(x.where)}</span>` : ''}${extra}`
     + `${ns ? nsResHtml(ns) : ''}${!edit && x.att && x.att.note ? `<small>หมายเหตุ: ${esc(x.att.note)}</small>` : ''}${ncDecHtml(x.dec)}</span>${badge}${btns}${open ? ncTellPanel(ns) : ''}</li>`;
 }
 function renderNurseToday(words, ordHtml) {
@@ -21962,7 +22061,7 @@ function renderNurseMiss(words, ordHtml) {
   box.innerHTML = old + `<h3 class="ontx-h nc-late">⚠️ เลยวันนัด CT-Sim · ยังไม่ได้ลง CT-SIM <span>(${over.length})</span><small>นัดที่ผ่านวันมาแล้ว (60 วัน) · ติดตามผู้ป่วย แล้วกด "ไม่มา แจ้งแพทย์แล้ว" = ออกจากคิว CT และแจ้งแพทย์ (กลับไปรอลงนัด) เพื่อแก้วันนัดครั้งต่อไป / ยกเลิกนัด</small></h3>`
     + (over.length ? `<ul class="nurse-list nc-list">${over.map(x => ncAttRow(x, edit)).join('')}</ul>` : '<p class="empty-state">ไม่มีนัด CT-Sim ที่เลยวันนัด</p>')
     + `<section class="nurse-sec"><h3>ไม่มาตามนัด (แจ้งแพทย์แล้ว) · 30 วัน · รอแจ้งผู้ป่วย <span class="muted">(${nw.length})</span></h3>`
-    + `<p>${edit && nsTellOn() ? 'แจ้งผู้ป่วยแล้ว = เลือก <b>นัดวันที่</b> (วันที่ตกลงกับผู้ป่วย · เลือกจากปฏิทินหรือพิมพ์) หรือ <b>ไม่มา</b> (ใส่สาเหตุ) · ติดต่อไม่ได้ = นับจำนวนครั้ง · บันทึกอย่างเดียว ไม่แก้วันนัดในระบบ · ' : ''}ใบ HIS = ใบบันทึกผู้ป่วยไม่มาตามนัด สำหรับลงบันทึกใน HIS (คัดลอกข้อความ / พิมพ์)${edit ? ` · <b>ยกเลิก</b> (กดสองครั้ง) = ยกเลิกไม่มาตามนัด ส่งกลับที่เดิม: นัดของวันนี้ → ${esc(subLabel('nurse', 'today'))} · นัด CT-Sim ที่ผ่านมาแล้ว → เลยวันนัด CT-Sim (ด้านบน)` : ''}</p>`
+    + `<p>${edit && nsTellOn() ? 'แจ้งผู้ป่วยแล้ว = เลือก <b>นัดวันที่</b> (วันที่ตกลงกับผู้ป่วย · เลือกจากปฏิทินหรือพิมพ์) หรือ <b>ไม่มา</b> (ใส่สาเหตุ) · ติดต่อไม่ได้ = นับจำนวนครั้ง · ' + (nsMvOn() ? 'นัดวันที่ของนัด CT-Sim / Start RT = <b>เลื่อนวันในระบบด้วย</b> (ยืนยัน PIN · แจ้งเตือนเปลี่ยนวัน + Telegram · ปฏิทินขยับตาม) · นัดพบแพทย์ = บันทึกผลอย่างเดียว · ' : 'บันทึกอย่างเดียว ไม่แก้วันนัดในระบบ · ') : ''}ใบ HIS = ใบบันทึกผู้ป่วยไม่มาตามนัด สำหรับลงบันทึกใน HIS (คัดลอกข้อความ / พิมพ์)${edit ? ` · <b>ยกเลิก</b> (กดสองครั้ง) = ยกเลิกไม่มาตามนัด ส่งกลับที่เดิม: นัดของวันนี้ → ${esc(subLabel('nurse', 'today'))} · นัด CT-Sim ที่ผ่านมาแล้ว → เลยวันนัด CT-Sim (ด้านบน)` : ''}</p>`
     + (nw.length ? ul(nw) : `<p class="muted" style="margin:4px 0">${no.length ? 'ไม่มีรายการรอแจ้งผู้ป่วย' : 'ไม่มี'}</p>`)
     + (nd.length ? `<details class="ns-done"><summary>แจ้งผู้ป่วยแล้ว ${nd.length} รายการ</summary>${ul(nd)}</details>` : '') + '</section>';
 }
@@ -22054,7 +22153,8 @@ const ncNoShowTag = hn => {
   return ` <span class="cs-dq-src nc-noshow" title="${esc(`พยาบาลบันทึกว่าไม่มาทำ CT ตามนัด ${fmtDay(a.date)} (ติดต่อแล้ว) · ลงนัดใหม่ / ยกเลิกนัด${t ? ' · ' + t : ''}`)}">ไม่มาทำ CT ${esc(fmtDay(a.date))}${t && !str(n.why) ? ` · ${esc(t)}` : ''}</span>`;
 };
 // ตารางวันฉาย (ห้องฉาย): ป้ายไม่มา Start RT วันแรก (พยาบาลบันทึก · 14 วัน) ให้แก้วันนัด / ยกเลิกนัด
-const ncSimTag = c => { const r = ncNoShowSim(c); return r ? `<span class="fx-prog fx-warn nc-simno" title="${esc(`พยาบาลบันทึกว่าไม่มา Start RT ${fmtDay(r.date)} (ติดต่อแล้ว)${r.note ? ` · ${r.note}` : ''} · ${r.nBy}`)}">ไม่มา Start RT ${esc(fmtDay(r.date))}</span>` : ''; };
+const ncSimTag = c => { const r = ncNoShowSim(c); if (r && isDay(c.sim) && c.sim > r.date) return mvFromTag('sim', c.hn, c.sim);   // 2026-12-08.8: เลื่อน Start RT แล้ว = ป้ายเลื่อนมาจาก (ไม่ใช่ป้ายไม่มา)
+  return r ? `<span class="fx-prog fx-warn nc-simno" title="${esc(`พยาบาลบันทึกว่าไม่มา Start RT ${fmtDay(r.date)} (ติดต่อแล้ว)${r.note ? ` · ${r.note}` : ''} · ${r.nBy}`)}">ไม่มา Start RT ${esc(fmtDay(r.date))}</span>` : ''; };
 const ncNoShowSim = c => state.ncall.find(r => r.kind === 'att' && r.what === 'sim' && r.status === 'noshow' && (r.ref === c.id || hnKey(r.hn) === hnKey(c.hn)) && r.date >= plusDays(today(), -14)) || null;
 /* ---------- 19 พ.ย. (R13): Nurse → นัดพบแพทย์ · สรุปนัดพบแพทย์รายวัน (ดูก่อนพิมพ์ · พิมพ์ A4) ----------
  * ผู้ป่วยหนึ่งคนหนึ่งแถว: นัดพบแพทย์ (พยาบาลนัด) · นอกตารางนัด · ตารางพบแพทย์ (ติ๊กแพทย์ในห้องฉาย) · แยกแพทย์ เรียงห้องฉาย → HN
@@ -33230,7 +33330,7 @@ function syncPinForm() {
   $('#pin-proof-lbl').textContent = pinCtx.forgot ? 'รหัสผ่าน LPCH RO Workspace' : 'รหัส PIN เดิม';
   $('#pin-field').hidden = !need || set || !has;
   if (!need) $('#pin-forgot').hidden = $('#pin-proof-box').hidden = true;
-  pinSaveLabel(set ? 'บันทึกรหัส PIN' : pinCtx.mode === 'dnote' ? (pinCtx.text ? 'บันทึก Note' : 'ลบ Note') : pinCtx.mode === 'exmove' ? 'เลื่อนนัด' : pinCtx.mode === 'excancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'dqdel' ? 'ลบการแจก' : pinCtx.mode === 'dqldel' ? 'ยกเลิกวันลา' : pinCtx.mode === 'del' ? 'ลบเคส' : pinCtx.mode === 'ptdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'logdel' || pinCtx.mode === 'ctdel' ? 'ลบรายการ' : pinCtx.mode === 'apdel' ? 'ลบนัด' : pinCtx.mode === 'vacdel' ? 'ลบ' : pinCtx.mode === 'rgdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'bqcancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'bqnew' ? 'ลงนัด' : (pinCtx.mode === 'ptadd' || pinCtx.mode === 'ctsave') && pinCtx.isNew ? 'เพิ่มผู้ป่วย' : pinCtx.mode === 'apsave' && pinCtx.isNew ? 'ลงนัด' : pinCtx.mode === 'rgsave' && pinCtx.isNew ? 'ลงทะเบียน' : pinCtx.mode === 'course' ? (pinCtx.status === 'cancel' ? 'Cancel RT' : 'Complete course') : 'บันทึก');
+  pinSaveLabel(set ? 'บันทึกรหัส PIN' : pinCtx.mode === 'dnote' ? (pinCtx.text ? 'บันทึก Note' : 'ลบ Note') : pinCtx.mode === 'exmove' || pinCtx.mode === 'nsmove' ? 'เลื่อนนัด' : pinCtx.mode === 'excancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'dqdel' ? 'ลบการแจก' : pinCtx.mode === 'dqldel' ? 'ยกเลิกวันลา' : pinCtx.mode === 'del' ? 'ลบเคส' : pinCtx.mode === 'ptdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'logdel' || pinCtx.mode === 'ctdel' ? 'ลบรายการ' : pinCtx.mode === 'apdel' ? 'ลบนัด' : pinCtx.mode === 'vacdel' ? 'ลบ' : pinCtx.mode === 'rgdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'bqcancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'bqnew' ? 'ลงนัด' : (pinCtx.mode === 'ptadd' || pinCtx.mode === 'ctsave') && pinCtx.isNew ? 'เพิ่มผู้ป่วย' : pinCtx.mode === 'apsave' && pinCtx.isNew ? 'ลงนัด' : pinCtx.mode === 'rgsave' && pinCtx.isNew ? 'ลงทะเบียน' : pinCtx.mode === 'course' ? (pinCtx.status === 'cancel' ? 'Cancel RT' : 'Complete course') : 'บันทึก');
   $('#pin-save').classList.toggle('danger', danger);
   for (const id of ['#pin', '#pin-new', '#pin-new2', '#pin-proof']) $(id).value = '';
   pinErr('');
@@ -33427,6 +33527,7 @@ async function submitPin(e, clear) {
     if (ctx.mode === 'apsave') { const rec = normAppt(await store.apptSave(ctx.rec, pin)); apSaved(rec, ctx.isNew); pinDlg.close(); ncNotify(apMvn.splice(0).map(m => ({ ...m, ref: rec.id, hn: rec.hn, name: rec.name, doc: rec.doc }))); return; }
     if (ctx.mode === 'apdel') { await store.apptRemove(ctx.id, pin); apDeleted(ctx.id); pinDlg.close(); return; }
     if (ctx.mode === 'exmove' || ctx.mode === 'excancel') { await exMoveDo(ctx, pin); pinDlg.close(); return; }   // 2026-12-03.6
+    if (ctx.mode === 'nsmove') { await nsMoveDo(ctx, pin); pinDlg.close(); return; }   // 2026-12-08.8: ผู้ป่วยไม่มาตามนัด → นัดวันที่ = เลื่อนนัดในระบบ
     if (ctx.mode === 'dqedit') {
       const raw = await store.dqEdit(ctx.id, ctx.ch, pin), rec = normDq(raw), aps = (raw && Array.isArray(raw.apptRows) ? raw.apptRows : []).map(normAppt);
       for (const a of aps) { const i = state.appt.findIndex(x => x.id === a.id); if (i >= 0) state.appt[i] = a; }   // API 106: นัดที่เปลี่ยนแพทย์ตาม
@@ -37865,7 +37966,7 @@ function flowCourse(c, td, hol) {
   if (off) return { k: 'done', d: off.date, t: off.label || 'Off RT' };
   if (!isDay(c.sim) || c.sim > td) return { k: 'tx', t: isDay(c.sim) ? `รอเริ่มฉาย ${fmtDay(c.sim)}` : 'รอเริ่มฉาย', short: isDay(c.sim) ? `รอเริ่มฉาย ${fmtDay(c.sim)}` : 'รอเริ่มฉาย' };
   const e = fxEventAt(evs, td);
-  if (e && e.act === 'skip') return isReCt(e) ? { k: 'rect', t: e.label } : { k: 'hold', t: `${e.label} ตั้งแต่ ${fmtDay(e.date)}`, days: Math.max(0, -daysFrom(e.date)), label: e.label };
+  if (e && e.act === 'skip') return isReCt(e) ? { k: 'rect', t: e.label, date: e.date, days: Math.max(0, -daysFrom(e.date)), label: e.label } : { k: 'hold', t: `${e.label} ตั้งแต่ ${fmtDay(e.date)}`, days: Math.max(0, -daysFrom(e.date)), label: e.label };
   const sc = caseSchedule(c, hol);
   if (sc && sc.end && !sc.pending && sc.end < td && c.rt !== 'complete') return { k: 'done', d: sc.end, t: 'ฉายครบ' };
   return { k: 'tx', t: `On Treatment${sc && sc.planned ? ` · Fx ${fxGiven(sc, td)}/${sc.planned}` : ''}`, short: sc && sc.planned ? `ฉายอยู่ · Fx ${fxGiven(sc, td)}/${sc.planned}` : 'ฉายอยู่' };
