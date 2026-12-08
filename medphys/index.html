@@ -2687,6 +2687,8 @@ dialog.dlg-wide.ntf-dlg{width:min(880px,calc(100vw - 16px))}
 .nurse-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 10px;font-size:13px}
 .nurse-ctl label{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
 .nurse-ctl select{min-height:30px;padding:2px 8px}
+.nurse-docnote{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.nurse-docnote.warn{color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn);border-radius:10px;padding:2px 4px 2px 10px}
 .nurse-ord{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;margin:0 0 10px;border:1px dashed var(--line-strong);border-radius:10px;font-size:13px}
 .nurse-ord span{display:inline-flex;align-items:center;gap:2px;padding:2px 4px 2px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
 .nurse-ord button.mv{border:0;background:none;color:var(--muted);font:inherit;padding:2px 6px;cursor:pointer;border-radius:999px}
@@ -10864,7 +10866,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-07.2';
+const PAGE_VERSION = '2026-12-08.1';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -20790,10 +20792,24 @@ $('#nurse-body').addEventListener('change', e => { const d = e.target.dataset ||
 $('#nurse-body').addEventListener('keydown', e => { const d = e.target.dataset || {}; if (e.key === 'Enter' && (d.nctwhy || d.nctdate)) { e.preventDefault(); return ncTellDo(d.nctwhy || d.nctdate, null); } if (e.key !== 'Enter') return; if (d.holdnote) { e.preventDefault(); holdNoteDo(d.holdnote); } else if (d.holdreason) { e.preventDefault(); holdCancelDo(d.holdreason); } });
 $('#nurse-body').addEventListener('input', e => { const id = e.target.dataset && e.target.dataset.nsnote; if (!id) return; const c = state.cases.find(x => x.id === id); if (c) nurseDraft.set(id, { ...nurseOntxForm(c), note: e.target.value }); });
 $('#nurse-body').addEventListener('toggle', e => { if (e.target.matches && e.target.matches('[data-seebox]')) pref.set('seeTblOpen', e.target.open); }, true);
+$('#nurse-ctl').addEventListener('click', e => { if (e.target.closest('[data-nursedocall]')) { nurseDocSel = ''; renderNurse(); } });   // 2026-12-08.1: แสดงทุกแพทย์
 $('#cs-ontx').addEventListener('input', e => { const id = e.target.dataset.ontxnote; if (!id) return; const c = state.cases.find(x => x.id === id); if (c) ontxDraft.set(id, { ...ontxForm(c), note: e.target.value }); });
 // แถบ Nurse: ยืนยัน (บันทึกผู้ยืนยัน เวลา) · ยกเลิกได้ · 18 พ.ย. (รอบ 2): แถบย่อยต่องาน (ผู้ใช้จัดลำดับเอง) · จัดกลุ่มตามแพทย์ · กรองแพทย์ · เรียงลำดับ
 const NURSE_SORTS = [['old', 'วันที่ เก่า → ใหม่'], ['new', 'วันที่ ใหม่ → เก่า'], ['hn', 'HN'], ['name', 'ชื่อ']];
 const NURSE_SORT0 = { ct: 'old', rtd: 'new', cc: 'new' };
+// 2026-12-08.1 (hotfix): ตัวกรองแพทย์ของแถบ Nurse ไม่จำข้ามการโหลดหน้าอีกต่อไป · เดิมจำไว้ในเครื่อง = เครื่องที่เคยเลือกแพทย์คนหนึ่งไว้
+// เห็นเฉพาะเคสของแพทย์คนนั้นในแถบย่อย CT Order / รับคำสั่งแพทย์ / Hold RT / Call center (แถบนัดวันนี้ไม่กรอง) จึงหาเคสไม่เจอและกดยืนยันไม่ได้
+// ล้างค่าที่เคยจำไว้ในเครื่อง · มีคำค้น = แสดงทุกแพทย์ · กรองแพทย์แล้วซ่อนบางรายการ = แจ้งจำนวนที่ซ่อน + ปุ่มแสดงทุกแพทย์
+let nurseDocSel = '';
+try { localStorage.removeItem('medphys-pref:nurseDoc'); } catch (e) { /* ไม่มีที่เก็บก็ไม่เป็นไร */ }
+const nurseDocPick = () => str(nurseDocSel).toUpperCase();
+const nurseDocUse = words => (words && words.length ? '' : nurseDocPick());
+function nurseDocNote(words, hidden) {
+  const sel = nurseDocPick();
+  if (!sel) return '';
+  if (words && words.length) return `<span class="nurse-docnote">มีคำค้น = แสดงทุกแพทย์ (ไม่ใช้ตัวกรองแพทย์ ${esc(sel)})</span>`;
+  return `<span class="nurse-docnote warn">กรองเฉพาะแพทย์ <b>${esc(sel)}</b>${hidden ? ` · ซ่อน ${hidden} รายการของแพทย์อื่น` : ''} <button type="button" class="btn ghost sm" data-nursedocall="1">แสดงทุกแพทย์</button></span>`;
+}
 let nurseOrdOpen = false;
 // ลำดับแถบย่อยของผู้ใช้ (จำในเครื่อง) · แถบที่ซ่อนในตั้งค่าไม่แสดง
 function nurseTabs() {
@@ -20833,7 +20849,7 @@ function renderNurse() {
   const edit = accessOf('nurse') === 'edit' && r8On(), words = tabWords('nurse'), me = myDoctor();
   const hit = r => !words.length || wordsIn(words, `${r.hn} ${r.name} ${r.doc} ${docName(r.doc)}`.toLowerCase());
   const data = nurseData(), tabs = nurseTabs(), cur = nurseCur();
-  const docF = str(pref.get('nurseDoc', '')).toUpperCase(), byDoc = r => !docF || str(r.doc).toUpperCase() === docF;
+  const docSel = nurseDocPick(), docF = nurseDocUse(words), byDoc = r => !docF || str(r.doc).toUpperCase() === docF;
   // แถบย่อย: ตัวเลข = รอยืนยัน (ตามคำค้นและแพทย์ที่เลือก) · ปุ่มจัดลำดับแถบ
   $('#nurse-tabs').innerHTML = tabs.map(k => { const n = k === 'see' ? seeTodayN() : k === 'hold' && nc2On() ? nurseHoldList().filter(x => hit(x.c) && byDoc(x.c)).length : k === 'ontx' || k === 'hold' ? nurseOntxList(k).filter(x => { const r = ontxDec(x); return x.c && !(r && r.nurse) && hit(x.c) && byDoc(x.c); }).length + (k === 'ontx' ? nurseOldRtd().filter(r => hit(r) && byDoc(r)).length + ncOffRx().filter(x => x.att.status === 'see' && hit(x) && byDoc(x)).length : 0)
       : k === 'mv' ? ncMvList().filter(r => r.status !== 'told').length : k === 'today' ? ncTodayList().filter(x => !x.att && !x.done && !x.dec).length : k === 'miss' ? ncMissList().filter(x => !x.att).length : k === 'exct' || k === 'exsim' ? 0 : k === 'chemo' ? chemoList(today()).filter(x => !x.done).length : data[k].wait.filter(r => hit(r) && byDoc(r)).length; return `<button type="button" class="tab" role="tab" data-nursetab="${k}" aria-selected="${k === cur}"${subQAttr('nurse', k)}>${esc(subLabel('nurse', k))}${n ? `<b class="cs-n">${n}</b>` : ''}${subQBadge('nurse', k)}</button>`; }).join('')
@@ -20849,11 +20865,12 @@ function renderNurse() {
   if (cur === 'chemo') return renderNurseChemo(words, ordHtml);   // 24 พ.ย.: นัดเคมีบำบัด (CMT Tomorrow)   // ผู้ป่วยไม่มาตามนัด
   const d = data[cur], sort = pref.get('nurseSort.' + cur, NURSE_SORT0[cur]), group = pref.get('nurseGroup', 'doc') !== 'none';
   const docsIn = [...new Set([...d.wait, ...d.ok].map(r => str(r.doc).toUpperCase()).filter(Boolean))], order = dqAllDocs(), at = c => (order.includes(c) ? order.indexOf(c) : 999);
-  const docOpts = [...new Set([...(docF ? [docF] : []), ...docsIn])].sort((a, b) => (b === me) - (a === me) || at(a) - at(b) || a.localeCompare(b));
+  const docOpts = [...new Set([...(docSel ? [docSel] : []), ...docsIn])].sort((a, b) => (b === me) - (a === me) || at(a) - at(b) || a.localeCompare(b));
   $('#nurse-ctl').innerHTML = ordHtml
     + `<label>จัดกลุ่ม <span class="ontx-seg" role="group" aria-label="จัดกลุ่ม"><button type="button" class="ontx-opt${group ? ' on' : ''}" data-nurseg="doc" aria-pressed="${group}">ตามแพทย์</button><button type="button" class="ontx-opt${group ? '' : ' on'}" data-nurseg="none" aria-pressed="${!group}">ไม่จัดกลุ่ม</button></span></label>`
     + `<label>เรียง <select id="nurse-sort" aria-label="เรียงลำดับ">${NURSE_SORTS.map(([v, l]) => `<option value="${v}"${v === sort ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`
-    + `<label>แพทย์ <select id="nurse-doc" aria-label="กรองแพทย์"><option value="">ทั้งหมด</option>${docOpts.map(c => `<option value="${esc(c)}"${c === docF ? ' selected' : ''}>${esc(c)}${docName(c) ? ` · ${esc(docName(c))}` : ''}${c === me ? ' (คุณ)' : ''}</option>`).join('')}</select></label>`;
+    + `<label>แพทย์ <select id="nurse-doc" aria-label="กรองแพทย์"><option value="">ทั้งหมด</option>${docOpts.map(c => `<option value="${esc(c)}"${c === docSel ? ' selected' : ''}>${esc(c)}${docName(c) ? ` · ${esc(docName(c))}` : ''}${c === me ? ' (คุณ)' : ''}</option>`).join('')}</select></label>`
+    + nurseDocNote(words, docF ? [...d.wait, ...d.ok].filter(r => hit(r) && !byDoc(r)).length : 0);
   const cmp = (a, b) => (sort === 'hn' ? str(a.hn).localeCompare(str(b.hn)) : sort === 'name' ? str(a.name).localeCompare(str(b.name), 'th') : 0)
     || (sort === 'new' ? d.key(b).localeCompare(d.key(a)) : d.key(a).localeCompare(d.key(b)));
   let wait = d.wait.filter(r => hit(r) && byDoc(r)).sort(cmp);
@@ -21074,10 +21091,11 @@ async function chemoAttDo(key, st, btn) {
 function renderNurseOntx(tab, words, ordHtml) {
   const box = $('#nurse-body'), td = today(), edit = accessOf('nurse') === 'edit' && r8On(), me = myDoctor(), isHold = tab === 'hold';
   const pt = x => x.c || x.visit, docOf = x => str(pt(x).doc).toUpperCase(), order = dqAllDocs(), at = c => (order.includes(c) ? order.indexOf(c) : 999);
-  const all = nurseOntxList(tab), docF = str(pref.get('nurseDoc', '')).toUpperCase();
-  const docOpts = [...new Set([...(docF ? [docF] : []), ...all.map(docOf).filter(Boolean)])].sort((a, b) => (b === me) - (a === me) || at(a) - at(b) || a.localeCompare(b));
-  $('#nurse-ctl').innerHTML = ordHtml + `<label>แพทย์ <select id="nurse-doc" aria-label="กรองแพทย์"><option value="">ทั้งหมด</option>${docOpts.map(c => `<option value="${esc(c)}"${c === docF ? ' selected' : ''}>${esc(c)}${docName(c) ? ` · ${esc(docName(c))}` : ''}${c === me ? ' (คุณ)' : ''}</option>`).join('')}</select></label>`;
+  const all = nurseOntxList(tab), docSel = nurseDocPick(), docF = nurseDocUse(words);
+  const docOpts = [...new Set([...(docSel ? [docSel] : []), ...all.map(docOf).filter(Boolean)])].sort((a, b) => (b === me) - (a === me) || at(a) - at(b) || a.localeCompare(b));
+  $('#nurse-ctl').innerHTML = ordHtml + `<label>แพทย์ <select id="nurse-doc" aria-label="กรองแพทย์"><option value="">ทั้งหมด</option>${docOpts.map(c => `<option value="${esc(c)}"${c === docSel ? ' selected' : ''}>${esc(c)}${docName(c) ? ` · ${esc(docName(c))}` : ''}${c === me ? ' (คุณ)' : ''}</option>`).join('')}</select></label>`;
   const list = all.filter(x => (!words.length || wordsIn(words, `${pt(x).hn} ${pt(x).name} ${pt(x).doc} ${docName(pt(x).doc)} ${x.room}`.toLowerCase())) && (!docF || docOf(x) === docF));
+  $('#nurse-ctl').insertAdjacentHTML('beforeend', nurseDocNote(words, docF ? all.filter(x => docOf(x) !== docF).length : 0));
   const old = store.mode === 'sheet' && !r8On() ? `<p class="notice"><b>ยังบันทึกไม่ได้</b><span>${esc(R8_OLD)}</span></p>` : '';
   const name = isHold ? 'Hold RT' : 'รับคำสั่งแพทย์';
   const pastHit = r => (!words.length || wordsIn(words, `${r.hn} ${r.name} ${r.doc} ${docName(r.doc)}`.toLowerCase())) && (!docF || r.doc === docF);
@@ -21105,11 +21123,12 @@ const holdNotes = c => state.ncall.filter(r => r.kind === 'note' && (r.ref === c
 const holdSent = c => (state.visit || []).find(v => v.date === today() && hnKey(v.hn) === hnKey(c.hn)) || null;
 function renderNurseHold(words, ordHtml) {
   const box = $('#nurse-body'), td = today(), edit = accessOf('nurse') === 'edit', me = myDoctor(), order = dqAllDocs(), at = c => (order.includes(c) ? order.indexOf(c) : 999);
-  const all = nurseHoldList(), docOf = x => str(x.c.doc).toUpperCase(), docF = str(pref.get('nurseDoc', '')).toUpperCase();
-  const docOpts = [...new Set([...(docF ? [docF] : []), ...all.map(docOf).filter(Boolean)])].sort((a, b) => (b === me) - (a === me) || at(a) - at(b) || a.localeCompare(b));
-  $('#nurse-ctl').innerHTML = ordHtml + `<label>แพทย์ <select id="nurse-doc" aria-label="กรองแพทย์"><option value="">ทั้งหมด</option>${docOpts.map(c => `<option value="${esc(c)}"${c === docF ? ' selected' : ''}>${esc(c)}${docName(c) ? ` · ${esc(docName(c))}` : ''}${c === me ? ' (คุณ)' : ''}</option>`).join('')}</select></label>`;
+  const all = nurseHoldList(), docOf = x => str(x.c.doc).toUpperCase(), docSel = nurseDocPick(), docF = nurseDocUse(words);
+  const docOpts = [...new Set([...(docSel ? [docSel] : []), ...all.map(docOf).filter(Boolean)])].sort((a, b) => (b === me) - (a === me) || at(a) - at(b) || a.localeCompare(b));
+  $('#nurse-ctl').innerHTML = ordHtml + `<label>แพทย์ <select id="nurse-doc" aria-label="กรองแพทย์"><option value="">ทั้งหมด</option>${docOpts.map(c => `<option value="${esc(c)}"${c === docSel ? ' selected' : ''}>${esc(c)}${docName(c) ? ` · ${esc(docName(c))}` : ''}${c === me ? ' (คุณ)' : ''}</option>`).join('')}</select></label>`;
   const list = all.filter(x => (!words.length || wordsIn(words, `${x.c.hn} ${x.c.name} ${x.c.doc} ${docName(x.c.doc)} ${x.room}`.toLowerCase())) && (!docF || docOf(x) === docF))
     .sort((a, b) => (b.st.days || 0) - (a.st.days || 0) || str(a.c.hn).localeCompare(str(b.c.hn)));
+  $('#nurse-ctl').insertAdjacentHTML('beforeend', nurseDocNote(words, docF ? all.filter(x => docOf(x) !== docF).length : 0));
   if (!list.length) { box.innerHTML = `<p class="empty-state">ไม่มีผู้ป่วยที่ Hold RT อยู่${words.length || docF ? ' ที่ตรงกับคำค้น / แพทย์ที่เลือก' : ''}</p>`; return; }
   const row = x => {
     const c = x.c, ev = fxEventAt(parseFx(c), td), sent = holdSent(c), dec = state.rtd.find(r => r.id === `${td}|${c.id}`), notes = holdNotes(c), nd = holdUi.notes.get(c.id) || '', long = (x.st.days || 0) > 10;
@@ -23048,7 +23067,7 @@ function nurseMove(arg) {
 }
 $('#view-nurse').addEventListener('change', e => {
   if (e.target.id === 'nurse-sort') { pref.set('nurseSort.' + nurseCur(), e.target.value); renderNurse(); }
-  else if (e.target.id === 'nurse-doc') { pref.set('nurseDoc', e.target.value); renderNurse(); }
+  else if (e.target.id === 'nurse-doc') { nurseDocSel = e.target.value; renderNurse(); }
 });
 async function nurseMark(table, id, on, btn) {
   if (accessOf('nurse') !== 'edit') return toast(RO_MSG, { err: true });
