@@ -4172,6 +4172,7 @@ dialog.bg-hide::backdrop{opacity:0}
 .so-nf-st{font-size:12.5px;color:var(--muted)}
 .so-nf-st.dirty{color:var(--warn);font-weight:600}
 .so-op-by{display:block;margin-top:2mm;font-size:8.5pt;color:#444}
+.so-op-dr{display:block;margin-top:1.5mm;color:#000}.so-op-dr small{font-size:8.5pt;color:#444}
 .nurse-who .so-nf-chip{margin-left:6px;padding:0 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:11.5px;font-weight:600;white-space:nowrap}
 #cso-print{display:none}
 /* 23 พ.ย.: ใบลา A4 ตามไฟล์ของโรงพยาบาล (ฟอนต์ Sarabun) · ตรา รับทราบแล้ว สีน้ำเงินข้างชื่อผู้ลา */
@@ -10907,7 +10908,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-08.9';
+const PAGE_VERSION = '2026-12-08.10';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -12751,6 +12752,7 @@ function localStore() {
     dqMark: async (id, st, text) => {
       const r = db.dq.find(x => x.id === id);
       if (!r) throw new Error('ไม่พบรายการนี้ (อาจถูกลบไปแล้ว)');
+      if (st === 'got' && r.st === 'doc' && str(r.stNote)) r.stOld = dqStOldAdd(r, state.user.name || 'ผู้ใช้ตัวอย่าง');   // เหมือน Code.gs API 184
       st = st === 'doc' || st === 'nort' ? st : '';
       if (st === 'doc' && !str(text)) throw new Error('กรอกเอกสารที่ขอเพิ่ม');
       Object.assign(r, { st, stNote: str(text), stBy: state.user.name || 'ผู้ใช้ตัวอย่าง', stAt: nowISO(), stCm: '', updated: nowISO() });
@@ -18173,7 +18175,7 @@ const DQ_API = 62;
 const dqOn = () => serverHas(DQ_API);
 const DQ_OLD = 'แถบแจกงานแพทย์ต้องใช้ Code.gs รุ่น 2026-11-09.8 ขึ้นไป · วาง Code.gs ใหม่แล้ว Deploy เวอร์ชันใหม่';
 const DQ2_OLD = 'เคส Emergency · เวร S1 · วันที่ไม่แจก · คิวชดเชย ต้องใช้ Code.gs รุ่น 2026-11-10.4 ขึ้นไป · วาง Code.gs ใหม่แล้ว Deploy เวอร์ชันใหม่';
-const DQ_KEYS = ['id', 'hn', 'name', 'doc', 'how', 'date', 'st', 'note', 'by', 'created', 'updated', 'visit', 'chan', 'refer', 'icd', 'src', 'stNote', 'stBy', 'stAt', 'desk', 'so', 'back', 'backBy', 'nurse', 'nurseBy', 'stCm'];   // stCm (API 180): โน้ต / คอมเมนต์ของคำขอเอกสาร
+const DQ_KEYS = ['id', 'hn', 'name', 'doc', 'how', 'date', 'st', 'note', 'by', 'created', 'updated', 'visit', 'chan', 'refer', 'icd', 'src', 'stNote', 'stBy', 'stAt', 'desk', 'so', 'back', 'backBy', 'nurse', 'nurseBy', 'stCm', 'stOld'];   // stCm (API 180): โน้ต / คอมเมนต์ของคำขอเอกสาร · stOld (API 184): คำขอเอกสารที่ได้เอกสารแล้ว (JSON)
 // Code.gs API 73: ขอเอกสารเพิ่ม / ไม่ RT (แถบ Consult) · แก้วันลาแพทย์ · ประวัติการบันทึก
 const DQM_API = 73;
 // 18 พ.ย.: รับคืนจากแพทย์ (คอลัมน์ รับคืน ในแถบแจกงานแพทย์) · back = เวลาที่ติ๊ก · backBy = ผู้ติ๊ก
@@ -18290,7 +18292,7 @@ function soSheetHtml(x) {
     <tr><th colspan="2" class="so-h2">รายการสั่งตรวจเพิ่มเติม</th></tr>
     <tr><td colspan="2" class="so-labs-p"><div>${SO_LAB.map(([k, l]) => `<span>${box((o.lab || []).includes(k))} ${esc(l)}</span>`).join('')}<span>${box(!!o.labo)} อื่นๆระบุ${dot(o.labo, 50)}</span></div></td></tr>
     <tr><th colspan="2" class="so-h2">ความเห็นแพทย์</th></tr>
-    <tr class="so-op-r"><td colspan="2" class="so-op"><div class="so-op-t">${esc(o.op || '')}${o.op && (s0.oBy || s0.nBy) ? `<small class="so-op-by">บันทึกโดย ${esc(s0.oBy || s0.nBy)}${(s0.oBy ? s0.oAt : s0.nAt) ? ' ' + esc(soNfHm(s0.oBy ? s0.oAt : s0.nAt)) : ''}</small>` : ''}</div><div class="so-sign">
+    <tr class="so-op-r"><td colspan="2" class="so-op"><div class="so-op-t">${esc(o.op || '')}${o.op && (s0.oBy || s0.nBy) ? `<small class="so-op-by">บันทึกโดย ${esc(s0.oBy || s0.nBy)}${(s0.oBy ? s0.oAt : s0.nAt) ? ' ' + esc(soNfHm(s0.oBy ? s0.oAt : s0.nAt)) : ''}</small>` : ''}${soDocReqHtml(x.dq)}</div><div class="so-sign">
       <div>ลงชื่อแพทย์${sg(dot('', 55), 'doc', x.doc)}</div><div class="so-c">( ${docFull ? esc(docFull) : '<span class="so-dots" style="width:50mm"></span>'} )</div>
       <div>ลงชื่อพยาบาลรังสีรักษา${sg(dot(nName, 28), 'rn', nName)}วันที่${dot(nOk ? day(localDay(nz.toISOString())) : '', 18)}เวลา${dot(nTm, 14)}</div>
       <div>ลงชื่อพยาบาล call center${sg(dot(o.rn || x.by, 28), 'cc', o.rn || x.by)}วันที่${dot(day(localDay(at.toISOString())), 18)}เวลา${dot(tm, 14)}</div></div></td></tr>
@@ -18313,6 +18315,16 @@ function openSoPreview(x, ctx = '') {
 }
 // 19 พ.ย.: แถบ Nurse → Call center: ดู Standing order ของรายการ · ยืนยัน / ใบถัดไป ในหน้าต่าง (เหมือนใบสั่ง CT Sim)
 const soOfDq = r => ({ hn: r.hn, name: r.name, doc: r.doc, by: r.by, at: r.created, so: soParse(r.so) || {}, dq: r });
+/* 8 ธ.ค. (2026-12-08.10 · Code.gs API 184): คำขอเอกสาร (ห้องตรวจ → ขอเอกสาร / รอเอกสาร) → ช่องความเห็นแพทย์ของใบ Standing order
+ * ที่ยังรออยู่ = stNote ของรายการ (st = doc) · ได้เอกสารแล้ว ส่งกลับ = Code.gs เก็บลง stOld (JSON 5 รายการล่าสุด) · ลบคำขอ = ไม่เก็บ */
+function dqStOld(r) {
+  try { const a = JSON.parse(str(r && r.stOld) || '[]'); return Array.isArray(a) ? a.filter(d => d && typeof d === 'object' && str(d.t)) : []; } catch (e) { return []; }
+}
+function dqStOldAdd(r, who) {
+  return JSON.stringify([...dqStOld(r), { t: str(r.stNote).slice(0, 500), by: str(r.stBy), at: str(r.stAt), gBy: who, gAt: nowISO() }].slice(-5));
+}
+const soDocReqs = r => (r ? [...dqStOld(r).map(d => ({ t: str(d.t), by: str(d.by), at: str(d.at), gAt: str(d.gAt) })), ...(r.st === 'doc' && str(r.stNote) ? [{ t: str(r.stNote), by: str(r.stBy), at: str(r.stAt), wait: true }] : [])] : []);
+const soDocReqHtml = r => soDocReqs(r).map(d => `<span class="so-op-dr">ขอเอกสารเพิ่ม: ${esc(d.t)}<small>${d.by ? ` · โดย ${esc(d.by)}` : ''}${d.at ? ` ${esc(soNfHm(d.at))}` : ''}${d.wait ? ' · รอเอกสาร' : d.gAt ? ` · ได้เอกสารแล้ว ${esc(soNfHm(d.gAt))}` : ''}</small></span>`).join('');
 function openSoNurse(id) {
   const r = state.dq.find(x => x.id === id);
   if (!r) return toast('ไม่พบรายการนี้แล้ว', { err: true });
@@ -19315,7 +19327,8 @@ $('#dqm-form').addEventListener('submit', async e => {
   finally { btn.disabled = false; }
 });
 async function dqBack(id) {
-  try { const r = await setDqMark(id, '', ''); if (dqeDlg.open) dqeDlg.close(); toast(`${r.hn} · กลับไปรอลงนัดในแถบ ${navLabel('consult')}`); }
+  const r0 = state.dq.find(x => x.id === id), doc = !!r0 && r0.st === 'doc', g0 = doc ? JSON.stringify(dqStOld(r0).at(-1) || null) : '';
+  try { const r = await setDqMark(id, doc ? 'got' : '', ''); if (dqeDlg.open) dqeDlg.close(); toast(`${r.hn} · กลับไปรอลงนัดในแถบ ${navLabel('consult')}${doc && JSON.stringify(dqStOld(r).at(-1) || null) !== g0 ? ' · เอกสารที่ขออยู่ในช่องความเห็นแพทย์ของ Standing order' : ''}`); }
   catch (ex) { toast('บันทึกไม่สำเร็จ: ' + errMsg(ex), { err: true }); }
 }
 
