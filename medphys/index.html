@@ -5660,6 +5660,7 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
 .btn.primary:hover { filter: brightness(1.08); }
 .btn:disabled { opacity: .55; cursor: progress; }
+.btn.nc-lock:disabled { opacity: .4; cursor: not-allowed; }   /* 2026-12-08.6: นัดวันนี้ บันทึกแล้ว = ตัวเลือกอื่นกดไม่ได้ */
 .count { display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; padding: 0 .35em; margin-left: 4px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font: 600 .72rem var(--font-mono); }
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: 8px; font-size: .88rem; max-width: calc(100% - 32px); }
 .brand-row { display: flex; align-items: center; gap: 14px; }
@@ -10904,7 +10905,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-08.5';
+const PAGE_VERSION = '2026-12-08.6';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -21889,12 +21890,14 @@ const nsOn = w => !!NS_WHAT[w] && nlOn('ns.' + w);   // .40: ตั้งค่�
 const SPK_SVG = '<svg class="spk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
 const nsTip = w => '';   // .40: คำอธิบายใส่ตอนใส่จุด (ntfDots)
 // .62: ปุ่มตัวเลือกของนัดวันนี้ · ยังไม่เลือก = ปุ่มโปร่ง (ไม่ใช่สีทึบ) · เลือกแล้ว = ทึบ + ✓ ชื่อตัวเลือก (ไม่มา = แดงทึบ) · กดอีกครั้ง = ยกเลิก (ข้อความยกเลิกอยู่ใน title)
-const ncOptBtn = (key, on, v, lbl, off, cls) => `<button type="button" class="btn ${on ? `sel${/danger/.test(cls) ? ' danger' : ''}` : cls === 'primary' ? '' : cls} sm" data-att="${esc(key)}" data-st="${on ? '' : v}" aria-pressed="${on}"${on ? ` title="กดอีกครั้ง = ${esc(off || 'ยกเลิก')}"` : ''}>${on ? `✓ ${lbl}` : lbl}</button>`;
+// 2026-12-08.6: บันทึกตัวเลือกแล้ว = ตัวเลือกอื่นกดไม่ได้ · ต้องกดปุ่ม ✓ ที่เลือกไว้ (ยกเลิก) ก่อน
+const ncLockT = lbl => `บันทึกแล้ว: ${lbl} · กดปุ่ม ✓ ${lbl} เพื่อยกเลิกก่อน จึงเลือกตัวเลือกอื่นได้`;
+const ncOptBtn = (key, on, v, lbl, off, cls, lock) => `<button type="button" class="btn ${on ? `sel${/danger/.test(cls) ? ' danger' : ''}` : cls === 'primary' ? '' : cls}${lock && !on ? ' nc-lock' : ''} sm" data-att="${esc(key)}" data-st="${on ? '' : v}" aria-pressed="${on}"${on ? ` title="กดอีกครั้ง = ${esc(off || 'ยกเลิก')}"` : lock ? ` disabled title="${esc(lock)}"` : ''}>${on ? `✓ ${lbl}` : lbl}</button>`;
 function ncOffRow(x, edit, pop) {   // 23 พ.ย.: นัดวันนี้ กลุ่ม Off RT · .45: pop = แถวกดเปิดหน้าต่างตัวเลือก
   const key = `${x.what}|${x.ref}|${x.date}`, st = x.att ? x.att.status : '', note = ncNoteDraft.has('att|' + key) ? ncNoteDraft.get('att|' + key) : x.att ? x.att.note : '', v = ncOffVisit(x);
   if (pop) return `<li class="nc-row"><button type="button" class="nurse-who nc-open" data-ncpop="${esc(key)}" title="กดเพื่อเลือกสถานะ"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x, true)} <span class="nc-what off">Off RT</span>${x.where ? ` <span class="muted">· ${roomName(x.where)}</span>` : ''}<span class="ontx-tag off">${esc(x.lbl)}</span>${x.att && x.att.note ? `<small>หมายเหตุ: ${esc(x.att.note)}</small>` : ''}${ncDecHtml(x.dec)}</button>${ncBadge(x)}</li>`;
   const badge = st && NC_OFF_ST[st] ? `<span class="nurse-ok">✓ ${esc(NC_OFF_ST[st])} · ${esc(x.att.nBy)}</span>${st === 'see' ? (v && v.seen ? `<span class="st wait">แพทย์พบแล้ว · ยืนยันที่รับคำสั่งแพทย์</span>` : `<span class="st wait">รอพบแพทย์ที่${esc(navLabel('consult'))}</span>`) : ''}` : '';
-  const b = (val, lbl, off, cls) => ncOptBtn(key, st === val, val, lbl, off, cls);
+  const lock = st === 'adv' || st === 'see' ? ncLockT(st === 'see' ? 'พบแพทย์' : NC_OFF_ST.adv) : '', b = (val, lbl, off, cls) => ncOptBtn(key, st === val, val, lbl, off, cls, lock);
   const btns = edit && st !== 'seeadv' ? `<span class="nc-acts">`
     + (nc3On() ? b('adv', NC_OFF_ST.adv, 'ยกเลิก', 'primary') + b('see', 'พบแพทย์', 'ยกเลิกพบแพทย์', '') : `<span class="muted" title="${esc(NC3_OLD)}">ต้องใช้ Code.gs รุ่นใหม่</span>`) + `<input class="nc-note" data-attnote="${esc(key)}" maxlength="300" placeholder="หมายเหตุ" value="${esc(note)}" aria-label="หมายเหตุ HN ${esc(x.hn)}"></span>` : '';
   return `<li class="nc-row"><span class="nurse-who"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x)} <span class="nc-what off">Off RT</span>${x.where ? ` <span class="muted">· ${roomName(x.where)}</span>` : ''}<span class="ontx-tag off">${esc(x.lbl)}</span>`
@@ -21913,7 +21916,7 @@ function ncAttRow(x, edit, pop) {
   const miss = x.kind === 'over' || x.kind === 'noshow', can2 = x.what === 'ct' || x.what === 'sim' || nc2On();   // กลุ่มใหม่ (see / fx) ต้องใช้ Code.gs API 104
   const badge = x.done ? '<span class="nurse-ok">✓ ลง CT-SIM แล้ว</span>' : st === 'came' ? `<span class="nurse-ok">✓ ${esc(ncCameLbl(x.what))} · ${esc(x.att.nBy)}</span>`
     : st === 'see' ? `<span class="nurse-ok">✓ มาแล้วพบแพทย์ก่อน · ${esc(x.att.nBy)}</span>` : st === 'noshow' ? `<span class="nc-no">✗ ${esc(ncNoLbl(x.what))} · ${esc(x.att.nBy)} ${esc(whenText(x.att.nAt))}</span>` : '';
-  const b = (v, lbl, off, cls) => ncOptBtn(key, st === v, v, lbl, off, cls);
+  const lock = !miss && st ? ncLockT(st === 'came' ? ncCameLbl(x.what) : st === 'see' ? 'มาแล้วพบแพทย์ก่อน' : ncNoLbl(x.what)) : '', b = (v, lbl, off, cls) => ncOptBtn(key, st === v, v, lbl, off, cls, lock);
   // 2026-12-08.4 (API 181): ผู้ป่วยไม่มาตามนัด (ไม่มา แจ้งแพทย์แล้ว) = ตัวเลือกแบบเลื่อนนัด · แจ้งผู้ป่วยแล้ว ▾ (นัดวันที่ / ไม่มา + สาเหตุ) · ติดต่อไม่ได้ · หมายเหตุ · ใบ HIS
   const ns = x.kind === 'noshow' && st === 'noshow' ? x.att : null, nsOpt = !!ns && edit && can2 && nsTellOn(), told = !!ns && nsTold(ns), open = nsOpt && !told && ncTellOpen.has(ns.id);
   const nsBtns = !nsOpt ? '' : told ? `<button type="button" class="btn ghost sm" data-nsclr="${esc(ns.id)}" title="ล้างผลการแจ้งผู้ป่วย · กลับไปรอแจ้ง">ยกเลิกผลการแจ้ง</button>`
@@ -21924,7 +21927,7 @@ function ncAttRow(x, edit, pop) {
     + (!miss && ((x.what === 'sim' && nc2On()) || (x.what === 'ct' && nc4On())) ? b('see', 'มาแล้วพบแพทย์ก่อน', 'ยกเลิกพบแพทย์ก่อน', '') : '')   // .56: CT-Sim ด้วย (API 135)
     + nsBtns
     + (ns ? `<button type="button" class="btn ghost sm danger" data-nsback="${esc(ns.id)}" data-lbl="ยกเลิก" title="${esc(`ยกเลิก${ncNoLbl(x.what)} · ${nsBackWhere(x)} (กดสองครั้ง)`)}">ยกเลิก</button>`
-      : st !== 'noshow' && x.what !== 'fx' ? b('noshow', ncNoLbl(x.what), '', 'ghost danger').replace('<button ', `<button title="${esc(nsWho(x))}" `) : b('noshow', ncNoLbl(x.what), x.what === 'fx' ? 'ยกเลิกไม่ได้พบ' : 'ยกเลิกไม่มา', 'ghost danger')) + `<input class="nc-note" data-attnote="${esc(key)}" maxlength="300" placeholder="หมายเหตุ" value="${esc(note)}" aria-label="หมายเหตุ HN ${esc(x.hn)}">${docB}</span>` : docB;
+      : st !== 'noshow' && x.what !== 'fx' ? (lock ? b('noshow', ncNoLbl(x.what), '', 'ghost danger') : b('noshow', ncNoLbl(x.what), '', 'ghost danger').replace('<button ', `<button title="${esc(nsWho(x))}" `)) : b('noshow', ncNoLbl(x.what), x.what === 'fx' ? 'ยกเลิกไม่ได้พบ' : 'ยกเลิกไม่มา', 'ghost danger')) + `<input class="nc-note" data-attnote="${esc(key)}" maxlength="300" placeholder="หมายเหตุ" value="${esc(note)}" aria-label="หมายเหตุ HN ${esc(x.hn)}">${docB}</span>` : docB;
   const v = x.visit, extra = v ? `<span class="ontx-tag walk">${esc(v.note === NC_HOLD_SEE ? 'Hold RT · ส่งพบแพทย์' : visitTag(v))}${v.note && ![VISIT_APPT, NC_HOLD_SEE].includes(v.note) ? ` · ${esc(v.note)}` : ''}</span>${v.seen ? `<span class="nurse-ok">✓ พบแพทย์แล้ว · ${esc(v.seenBy)}</span>` : ''}`
     : x.ev ? `<span class="ontx-tag see" title="${esc([x.ev.note, x.ev.by && `บันทึกโดย ${x.ev.by}`].filter(Boolean).join(' · '))}">${esc(x.ev.label)} · พบแพทย์</span>` : '';
   const pc = x.what === 'sim' ? state.cases.find(c => c.id === x.ref) : null;   // .33: Start RT วันแรก ของผู้ป่วยหลาย part
@@ -21945,7 +21948,7 @@ function renderNurseToday(words, ordHtml) {
   const sec = (h, xs, sub) => `<section class="nurse-sec" data-ncsec="${xs.w}"><h3>${esc(h)} <span class="muted">(${xs.length})</span></h3>${sub ? `<p>${sub}</p>` : ''}${xs.length ? `<ul class="nurse-list nc-list">${last(xs).map(x => ncAttRow(x, edit)).join('')}</ul>` : '<p class="muted" style="margin:4px 0">ไม่มี</p>'}</section>`;   // .56: ปุ่มในแถวแบบเดิม (ไม่เปิดหน้าต่าง)
   const g = w => Object.assign(of(w), { w });
   const add = vedit ? '<div class="see-aptools"><button type="button" class="btn sm" data-vsnew="1" title="ผู้ป่วยที่มาพบแพทย์โดยไม่ได้อยู่ในรายชื่อ · ส่งไปรอที่ห้องตรวจ → ระหว่างฉาย">+ พบแพทย์นอกตารางนัด</button></div>' : '';
-  box.innerHTML = old + `<h3 class="ontx-h">ผู้ป่วยนัดวันนี้ · ${esc(LONG_DAY_FMT.format(parseISO(td)))} <span class="muted">(${all.length})</span><small>ไม่มา แจ้งแพทย์แล้ว = แจ้งแพทย์เจ้าของไข้ + ประกาศ แล้วย้ายไปแถบย่อยผู้ป่วยไม่มาตามนัด${gone.length ? ` (วันนี้ ${gone.length} ราย)` : ''} · CT-Sim = ออกจากคิว CT และกลับไปรอลงนัดที่ห้องตรวจ ให้แพทย์แก้วันนัด / ยกเลิกนัด · Start RT = ป้าย "ไม่มา Start RT" ในตารางวันฉายของห้องฉาย (14 วัน)</small></h3>`
+  box.innerHTML = old + `<h3 class="ontx-h">ผู้ป่วยนัดวันนี้ · ${esc(LONG_DAY_FMT.format(parseISO(td)))} <span class="muted">(${all.length})</span><small>บันทึกแล้ว ปุ่มอื่นกดไม่ได้ · เปลี่ยนตัวเลือก = กดปุ่ม ✓ ที่เลือกไว้เพื่อยกเลิกก่อน · ไม่มา แจ้งแพทย์แล้ว = แจ้งแพทย์เจ้าของไข้ + ประกาศ แล้วย้ายไปแถบย่อยผู้ป่วยไม่มาตามนัด${gone.length ? ` (วันนี้ ${gone.length} ราย)` : ''} · CT-Sim = ออกจากคิว CT และกลับไปรอลงนัดที่ห้องตรวจ ให้แพทย์แก้วันนัด / ยกเลิกนัด · Start RT = ป้าย "ไม่มา Start RT" ในตารางวันฉายของห้องฉาย (14 วัน)</small></h3>`
     + add + sec('นัด CT-Sim วันนี้', g('ct'), nc4On() ? `มาแล้ว = ทำ CT ได้เลย · มาแล้วพบแพทย์ก่อน = ไปรอที่ ${esc(navLabel('consult'))} → ระหว่างฉาย` : '')
     + sec('Re-CT / New CT (New Part)', g('rect'), `นัด CT-Sim ซ้ำของผู้ป่วยระหว่างฉาย (CT Order จาก${esc(navLabel('consult'))} / ห้องฉาย / ส่งแก้แผน)`)
     + sec('Start RT วันแรก', g('sim'), `มาแล้ว RT ได้ = ฉายได้เลย · มาแล้วพบแพทย์ก่อน = ไปรอที่ ${esc(navLabel('consult'))} → ระหว่างฉาย (แพทย์สั่งแล้วพยาบาลยืนยันที่รับคำสั่งแพทย์ จึงฉายได้) · แพทย์สั่งจาก${esc(navLabel('consult'))}แล้ว = แสดงคำสั่งในแถว (Nurse ยืนยันแล้ว / รอ Nurse ยืนยัน)`)
@@ -21992,7 +21995,8 @@ function ncPopHtml(x, edit) {
     + `<p class="nc-pop-st">${cur ? `สถานะ: <b>${esc(cur)}</b>${x.att && x.att.nBy ? ` · ${esc(x.att.nBy)} ${esc(whenText(x.att.nAt))}` : ''}` : '<span class="muted">ยังไม่ได้บันทึก</span>'}</p>`;
   if (x.done || (x.what === 'off' && st === 'seeadv')) return head;
   if (!edit) return head + '<p class="muted">ดูอย่างเดียว</p>';
-  const act = (v, lbl, sub, cls, ok = true, why = '') => `<div class="nc-pop-row"><button type="button" class="btn ${cls} nc-pop-b${st === v ? ' on' : ''}" data-att="${esc(key)}" data-st="${v}"${ok ? '' : ` disabled title="${esc(why)}"`}>${st === v ? '✓ ' : ''}${esc(lbl)}</button><small>${sub}</small></div>`;
+  const lockP = st ? `บันทึกแล้ว: ${cur} · กด ล้างสถานะ ก่อน จึงเลือกตัวเลือกอื่นได้` : '';
+  const act = (v, lbl, sub, cls, ok = true, why = '') => `<div class="nc-pop-row"><button type="button" class="btn ${cls} nc-pop-b${st === v ? ' on' : lockP ? ' nc-lock' : ''}" data-att="${esc(key)}" data-st="${v}"${!ok ? ` disabled title="${esc(why)}"` : lockP && st !== v ? ` disabled title="${esc(lockP)}"` : ''}>${st === v ? '✓ ' : ''}${esc(lbl)}</button><small>${sub}</small></div>`;
   let body = '';
   if (x.what === 'ct' || x.what === 'sim') body = `<section class="nc-pop-sec"><h3>มาตามนัด</h3>${act('came', 'ไม่พบแพทย์ · ยืนยัน', x.what === 'sim' ? 'ฉายได้เลย · จบการทำงาน' : 'จบการทำงาน', 'primary')}`
     + `${act('see', 'พบแพทย์', `ส่งรายชื่อไป ${consult} → ระหว่างฉาย และ Nurse → รับคำสั่งแพทย์`, '', x.what === 'sim' ? nc2On() : nc4On(), x.what === 'sim' ? NC2_OLD : NC4_OLD)}</section>`
@@ -22016,6 +22020,9 @@ async function ncAttDo(key, st, btn, msg) {   // msg = ข้อความแ�
   if (!ncOn()) return toast(NC_OLD, { err: true });
   const p = key.split('|'), what = p[0], date = p[p.length - 1], ref = p.slice(1, -1).join('|'), x = [...ncTodayList(), ...ncMissList()].find(y => y.what === what && y.ref === ref && y.date === date);   // ref ของ Start RT ที่พบแพทย์ก่อนอาจมี |
   if (!x) return toast('ไม่พบนัดนี้แล้ว', { err: true });
+  // 2026-12-08.6: นัดวันนี้ บันทึกแล้ว = เปลี่ยนเป็นตัวเลือกอื่นไม่ได้ ต้องยกเลิกก่อน · ยกเว้น Off RT พบแพทย์ ↔ ยืนยัน + แนะนำแล้ว (รับคำสั่งแพทย์)
+  const st0 = x.att ? x.att.status : '', flow = what === 'off' && ['see', 'seeadv'].includes(st) && ['see', 'seeadv'].includes(st0);
+  if (!x.kind && st && st0 && st !== st0 && !flow) return toast(`HN ${x.hn}: บันทึกแล้ว · กดปุ่ม ✓ ที่เลือกไว้เพื่อยกเลิกก่อน จึงเลือกตัวเลือกอื่นได้`, { err: true });
   if ((st === 'see' || what === 'see' || what === 'fx') && !nc2On()) return toast(NC2_OLD, { err: true });
   if (what === 'off' && !nc3On()) return toast(NC3_OLD, { err: true });
   if (st === 'seeadv') { const v = ncOffVisit(x); if (!(v && v.seen) && !offDocPick(x.hn, x.date)) return toast(`HN ${x.hn}: แพทย์ยังไม่ได้กด พบแพทย์แล้ว ที่${navLabel('consult')}`, { err: true }); }
