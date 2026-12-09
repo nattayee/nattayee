@@ -9308,6 +9308,7 @@ const SUB_VIEWS = { jobs: [['p4p', 'P4P'], ['leave', 'วันลา'], ['vac',
   consult: [['cs', 'Consult'], ['docw', 'รอเอกสาร'], ['ontx', 'ระหว่างฉาย'], ['hold', 'Hold RT'], ['all', 'On Treatment'], ['exct', 'นัด CT Sim'], ['exsim', 'นัด Start RT']],   // .03.8: ผู้ป่วยทั้งหมด → On Treatment · นัด CT Sim · นัด Start RT   // 18 พ.ย.: ห้องตรวจ · Hold RT = แถบย่อยแยกจากระหว่างฉาย (ซ่อนแถบนี้ = ผู้ป่วย Hold รวมในระหว่างฉาย)
   nurse: [['ct', 'CT Order'], ['cc', 'Call center'], ['see', 'นัดพบแพทย์'], ['ontx', 'รับคำสั่งแพทย์'], ['chemo', 'นัดเคมีบำบัด'], ['hold', 'Hold RT'], ['mv', 'เลื่อนนัด'], ['cx', 'ยกเลิก Course'], ['today', 'นัดวันนี้'], ['miss', 'ผู้ป่วยไม่มาตามนัด'], ['exct', 'นัด CT Sim'], ['exsim', 'นัด Start RT']],   // 19 พ.ย.: คำสั่งแพทย์ระหว่างฉาย + ระหว่างฉาย = รับคำสั่งแพทย์ · + เลื่อนนัด · นัดวันนี้ · ผู้ป่วยไม่มาตามนัด   // 18 พ.ย.: แถบ Nurse แยกงาน (ผู้ใช้จัดลำดับเองได้) · 19 พ.ย.: + ระหว่างฉาย / Hold RT (สำเนาจากห้องตรวจ · ยืนยันอย่างเดียว)
   // 2026-12-05.4: Nurse → นัด CT Sim / นัด Start RT = รายการเดียวกับห้องตรวจ · พยาบาลเลื่อน / ยกเลิกนัดได้ (Code.gs API 177)
+  dq: [['form', 'แจกงาน'], ['docw', 'รอเอกสารเพิ่มเติม'], ['list', 'รายการ'], ['sheet', 'ตารางคิว'], ['cc', 'ยืนยัน Standing order'], ['ccok', 'ยืนยันแล้ว']],   // 2026-12-09.5: แถบย่อยมุมมองของแจกงานแพทย์ (แถว ฝั่ง Call center / ภายใน-Walk in = config.dq.desks แยกต่างหาก)
   deptcal: [['ev', 'กิจกรรม'], ['mp', 'วันลา MP'], ['ro', 'วันลาแพทย์'], ['rtt', 'วันลา RTT/RA']] };   // ปฏิทินแผนก: ตำแหน่งไหนเห็นข้อมูลชั้นไหน (16 พ.ย.)
 // 16 พ.ย.: RT Workflow (ไอคอนหน้าแถบเมนู) · คอลัมน์ [id, ชื่อ, แสดงเริ่มต้น] · ซ่อน CT Order = รวมใน Consult · ซ่อน PSQA = รวมใน Evaluation
 const FLOW_COLS = [['consult', 'Consult', true], ['ctorder', 'CT Order', false], ['ctsim', 'CT-Sim', true], ['contour', 'Contouring', true], ['plan', 'Planning', true], ['eval', 'Evaluation', true],
@@ -9365,13 +9366,27 @@ function subNameNorm(v) {
   for (const k of ok) { const t = str(v[k]).replace(/\s+/g, ' ').trim().slice(0, 30); if (t) o[k] = t; }
   return o;
 }
-const subDefName = (view, k, cfg) => view === 'dq' ? (DQ_DESKS.find(x => x[0] === k) || [k, k])[1] : view === 'jobs' && k === 'rtt' ? str((((cfg || state.config).jobs || {}).sys || {}).title) || 'ระบบงาน RTT' : ((SUB_VIEWS[view] || []).find(x => x[0] === k) || [k, k])[1];
+const subDefName = (view, k, cfg) => view === 'dq' && DQ_DESKS.some(x => x[0] === k) ? DQ_DESKS.find(x => x[0] === k)[1] : view === 'jobs' && k === 'rtt' ? str((((cfg || state.config).jobs || {}).sys || {}).title) || 'ระบบงาน RTT' : ((SUB_VIEWS[view] || []).find(x => x[0] === k) || [k, k])[1];
 const subLabel = (view, k, cfg) => str(((cfg || state.config).subName || {})[`${view}.${k}`]) || subDefName(view, k, cfg);
 // .44: แอดมินรองที่ตั้งคอลัมน์แอดมินรองของแถบนี้ไว้ (ไม่ใช่ "ตามตำแหน่ง") = เห็นแถบย่อยเหมือนแอดมินหลัก
 const SUBV_API = 134;
 function subColOn(view) {
   const u = state.user, x = (state.config.nav || []).find(n => n.view === view);
   return !!u && !u.isAdmin && u.via !== 'google' && !u.pending && !!u.isSub && (store.mode !== 'sheet' || serverHas(SUB_NAV_API)) && !!x && !!x.access && ACC_SET.includes(x.access[SUB_ROLE]);
+}
+// 2026-12-09.5: ระดับสิทธิ์รายแถบย่อย · config.subRo['<แถบ>.<แถบย่อย>'] = ตำแหน่งที่ดูได้อย่างเดียวในแถบย่อยนั้น (แถบหลักบันทึกได้) · แถบย่อยไม่เกินแถบหลัก
+// ตั้งค่า → แถบเมนู แถว └: บันทึกได้ / ดูได้ / ไม่เห็น (แถบหลักดูได้ = ดูได้ / ไม่เห็น) · ปฏิทินแผนก = ชั้นข้อมูล (เห็น / ไม่เห็น)
+const SUB_LV_VIEWS = ['nurse', 'consult', 'jobs', 'rojobs', 'dq'];
+function subRoNorm(v) {
+  const o = {};
+  if (!v || typeof v !== 'object') return o;
+  for (const view of SUB_LV_VIEWS) for (const [k] of SUB_VIEWS[view].concat(view === 'dq' ? DQ_DESKS : [])) {   // แจกงานแพทย์: ฝั่ง Call center / ภายใน-Walk in ด้วย
+    const x = v[`${view}.${k}`];
+    if (!Array.isArray(x)) continue;
+    const rs = [...new Set(x.map(str).filter(Boolean))];
+    if (rs.length) o[`${view}.${k}`] = rs;
+  }
+  return o;
 }
 function subHideNorm(v) {
   const o = {};
@@ -9538,6 +9553,7 @@ const DEFAULT_CONFIG = {
   formRules: [],   // ค่าเริ่มต้นของฟอร์มตามตัวเลือก (ตั้งค่า → ฟอร์ม)
   cols: {},        // ค่าเริ่มต้นของลำดับ / การแสดงคอลัมน์ (ตั้งค่า → Column แสดงผล)
   subHide: {},     // 15 พ.ย.: แถบย่อยที่ตำแหน่งไม่เห็น (ตั้งค่า → แถบเมนู)
+  subRo: {},       // 2026-12-09.5: แถบย่อยที่ตำแหน่งดูได้อย่างเดียว (แถบหลักบันทึกได้)
   subName: {},     // .44: ชื่อแถบย่อยที่ตั้งเอง (ตั้งค่า → แถบเมนู · แถว └)
   subOrder: {},    // 20 พ.ย.: ลำดับแถบย่อย (ตั้งค่า → แถบเมนู)
   delGuard: true,  // 15 พ.ย.: แถบห้องฉายห้ามลบผู้ป่วยที่ยังรอในแถบอื่น
@@ -9649,7 +9665,27 @@ function navPplOf(view, asSet) {
   for (const k of navPplKeys()) { const a = p[k]; if ((a === 'edit' || a === 'view') && NAV_RANK[a] > NAV_RANK[best]) best = a; }
   return best && (view === TXS_VIEW || view === 'pchart') ? 'view' : best;
 }
-function accessOf(view, asSet) { const a = accessOf0(view, asSet) || '', b = navPplOf(view, asSet); return NAV_RANK[b] > NAV_RANK[a] ? b : a; }
+function accessMain(view, asSet) { const a = accessOf0(view, asSet) || '', b = navPplOf(view, asSet); return NAV_RANK[b] > NAV_RANK[a] ? b : a; }
+// 2026-12-09.5: อยู่ในแถบนั้น = สิทธิ์ของแถบย่อยที่เปิดอยู่ (ตั้งดูได้อย่างเดียว = ดูได้ แม้แถบหลักบันทึกได้) · ปุ่ม / หน้าต่างที่เช็ก accessOf / canEdit ของแถบนั้นตามแถบย่อยทั้งหมด
+function accessOf(view, asSet) { const r = accessMain(view, asSet); return r === 'edit' && !asSet && state.view === view && subCtxRo(view) ? 'view' : r; }
+// บัญชี Google / แอดมิน / แอดมินรองที่ตั้งคอลัมน์ / ได้สิทธิ์รายบุคคลอย่างเดียว = ไม่จำกัดรายแถบย่อย (เหมือน subVisible)
+const subFree = view => { const u = state.user || {}; return u.via === 'google' || u.isAdmin || u.pending || subColOn(view) || (!!navPplOf(view) && !accessOf0(view)); };
+function subRoOf(view, k) {
+  const u = state.user, ro = state.config.subRo || {};
+  if (!u || !SUB_LV_VIEWS.includes(view)) return false;
+  const l = ro[`${view}.${k}`];
+  return !!l && l.includes(u.role) && !subFree(view) && navPplOf(view) !== 'edit';   // ได้บันทึกได้รายบุคคล = ไม่ลดตามตำแหน่ง
+}
+const SUB_CUR = { nurse: () => nurseCur(), consult: () => csCur(), jobs: () => jobsTab(), rojobs: () => roTab(), dq: () => [dqVTab(), dqDesk()] };
+function subCtxRo(view) {
+  const u = state.user, ro = state.config.subRo || {}, f = SUB_CUR[view];
+  if (!f || !u || !Object.keys(ro).some(k => k.startsWith(view + '.') && ro[k].includes(u.role))) return false;
+  try { return [].concat(f()).some(k => subRoOf(view, k)); } catch (e) { return false; }   // ยังไม่พร้อม (ตอนเริ่มหน้า)
+}
+// งานของ Nurse ที่ทำจากแถบอื่นได้ด้วย (แจกงานแพทย์ → ยืนยัน Standing order / ยืนยันแล้ว) · บันทึกได้ = แถบหลัก Nurse บันทึกได้ + แถบย่อย Nurse นั้นไม่ได้ตั้งดูได้ + แถบย่อยที่เปิดอยู่ของแถบนั้นไม่ได้ตั้งดูได้
+const nurseSubEdit = k => accessMain('nurse') === 'edit' && !subRoOf('nurse', k) && !(state.view !== 'nurse' && subCtxRo(state.view)) && !(state.view === 'nurse' && subCtxRo('nurse'));
+// ระดับของแถบย่อยสำหรับตำแหน่งนี้: '' ไม่เห็น · view · edit (ไม่เกินแถบหลัก)
+const subAccess = (view, k) => { const a = accessMain(view); return !a || !subVisible(view).includes(k) ? '' : a === 'edit' && subRoOf(view, k) ? 'view' : a; };
 function accessOf0(view, asSet) {
   const u = state.user;
   if (!VIEWS.includes(view)) return '';
@@ -9805,7 +9841,7 @@ const CFG_TABS = {
   tabs: ['reg', 'dq', 'appt', 'order', 'bq', 'ct', 'jobs', 'vac', 'flow', 'tdfApp', 'roP4p', 'sendBook', 'sendBookRtt', 'noShow'],   // roP4p (R9): P4P แพทย์ · sendBook (20 พ.ย.): ทะเบียนหนังสือส่ง · noShow (.33): ประกาศเมื่อผู้ป่วยไม่มา
   form: ['formRules'],
   cols: ['cols'],
-  sys: ['pin', 'holidays', 'appName', 'appSub', 'logo', 'nav', 'roles', 'boxes', 'security', 'subHide', 'subOrder', 'subName', 'icons', 'tg', 'iconsOff', 'msg', 'ntfLink', 'xmas', 'navStyle'],   // navStyle (2026-12-07.1): รูปแบบแถบเมนู   // xmas (2026-12-03.1): ธีมคริสต์มาส   // ntfLink (.40): ลิงก์ประกาศ · msg (24 พ.ย.): ข้อความส่วนตัว · iconsOff (22 พ.ย.): ไอคอนบนแถบเมนูที่ปิด   // tg (22 พ.ย.): ประกาศ → Telegram
+  sys: ['pin', 'holidays', 'appName', 'appSub', 'logo', 'nav', 'roles', 'boxes', 'security', 'subHide', 'subRo', 'subOrder', 'subName', 'icons', 'tg', 'iconsOff', 'msg', 'ntfLink', 'xmas', 'navStyle'],   // navStyle (2026-12-07.1): รูปแบบแถบเมนู   // xmas (2026-12-03.1): ธีมคริสต์มาส   // ntfLink (.40): ลิงก์ประกาศ · msg (24 พ.ย.): ข้อความส่วนตัว · iconsOff (22 พ.ย.): ไอคอนบนแถบเมนูที่ปิด   // tg (22 พ.ย.): ประกาศ → Telegram
 };
 const SUB_ALL = '*';   // 20 พ.ย.: แอดมินรองแบบทุกหมวด (Code.gs API 105 ส่ง '*' มาใน sub)
 const cfgTabOf = k => Object.keys(CFG_TABS).find(t => CFG_TABS[t].includes(k)) || '';
@@ -10732,6 +10768,7 @@ function mergeConfig(c) {
   out.formRules = fdNorm(c.formRules);
   if (!ap.fdApc) out.formRules = fdNorm([...out.formRules, ...out.formRules.filter(r => r.form === 'ap').map(r => ({ ...r, id: (r.id + 'c').slice(0, 40), form: 'apc' }))]);   // .69: กติกาเดิมของ CT Order / ลงนัด CT+RT ใช้กับทั้งสองฟอร์มต่อไป
   out.subHide = subHideNorm(c.subHide);
+  out.subRo = subRoNorm(c.subRo);
   out.subName = subNameNorm(c.subName);
   out.subOrder = subOrderNorm(c.subOrder);
   out.flow = flowNorm(c.flow);
@@ -10950,7 +10987,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-09.4';
+const PAGE_VERSION = '2026-12-09.5';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -13620,9 +13657,9 @@ function viewAsRows() {
   const order = [...nav, ...VIEWS.filter(v => !nav.includes(v))];
   const rows = [];
   for (const v of order) {
-    const a = accessOf(v);
+    const a = accessMain(v);
     rows.push({ v, label: navLabel(v), a, sub: false });
-    if (a && SUB_VIEWS[v]) { const vis = subVisible(v); for (const [k] of SUB_VIEWS[v]) rows.push({ v: `${v}.${k}`, label: subLabel(v, k), a: vis.includes(k) ? a : '', sub: true }); }
+    if (a && SUB_VIEWS[v]) for (const [k] of SUB_VIEWS[v]) rows.push({ v: `${v}.${k}`, label: subLabel(v, k), a: subAccess(v, k), sub: true });
   }
   return rows;
 }
@@ -18510,7 +18547,7 @@ function soNfClose() { soNf = null; soNfBox.hidden = true; soNfBox.innerHTML = '
 function soNfRender() {
   const r = soNf && state.dq.find(y => y.id === soNf.id);
   if (!r) return soNfClose();
-  const edit = accessOf('nurse') === 'edit' && soNfOn(), lock = !!r.nurse || !edit, d = soNf.draft, au = soAuto(r), doc = soNfDocLab(r), a = dqAppt(r), note = a ? str(a.note) : '', s0 = soParse(r.so) || {};
+  const edit = nurseSubEdit('cc') && soNfOn(), lock = !!r.nurse || !edit, d = soNf.draft, au = soAuto(r), doc = soNfDocLab(r), a = dqAppt(r), note = a ? str(a.note) : '', s0 = soParse(r.so) || {};
   const labs = SO_LAB.map(([k, l]) => { const dk = doc.has(k); return `<label class="check${dk ? ' so-nf-doc' : ''}"><input type="checkbox" data-nflab="${k}"${dk || d.lab.includes(k) ? ' checked' : ''}${dk || lock ? ' disabled' : ''}> <span>${esc(l)}${dk ? ' <em class="so-nf-tag" title="แพทย์ติ๊กไว้ใน CT Order">แพทย์สั่ง</em>' : ''}</span></label>`; }).join('');
   const head = r.nurse ? `ยืนยัน order แล้ว · แก้ได้เมื่อกด ยกเลิก การยืนยันในรายการ Call center` : !soNfOn() ? SO_NF_OLD : !edit ? 'ดูอย่างเดียว' : 'พิมพ์แล้วเติมลงใบทันที · กดบันทึก (หรือกด ✓ ยืนยัน order = บันทึกแล้วยืนยัน)';
   const st = soNf.dirty ? 'ยังไม่บันทึก' : s0.nBy ? `บันทึกล่าสุด ${s0.nBy} ${whenText(s0.nAt)}` : 'ยังไม่มีข้อมูลที่ Nurse กรอก';
@@ -18575,7 +18612,7 @@ soNfBox.addEventListener('click', e => {
 async function soNfSave(btn) {
   const r = soNf && state.dq.find(y => y.id === soNf.id);
   if (!r) return false;
-  if (accessOf('nurse') !== 'edit') { toast(RO_MSG, { err: true }); return false; }
+  if (!nurseSubEdit('cc')) { toast(RO_MSG, { err: true }); return false; }
   if (!soNfOn()) { toast(SO_NF_OLD, { err: true }); return false; }
   if (btn) btn.disabled = true;
   try {
@@ -18902,13 +18939,13 @@ function renderDqDocWait(edit) {
 // แจกงาน = ฟอร์มแจก คิวถัดไป รอเอกสาร สรุปรายเดือน สรุปการแจก · รายการ = ตารางรายการ · ตารางคิว = ใบคิวกระดาษ · Nurse · Call center = สำเนาแถบ Nurse → Call center (ยืนยันที่ใดก็ได้)
 // 2026-12-09.2: + รอเอกสารเพิ่มเติม (ย้ายกล่องจากแจกงาน) · Call center → ยืนยัน Standing order
 // 2026-12-09.4: + ยืนยันแล้ว (เคสที่พยาบาลกดยืนยัน Standing order แล้ว)
-const DQ_VTABS = [['form', 'แจกงาน'], ['docw', 'รอเอกสารเพิ่มเติม'], ['list', 'รายการ'], ['sheet', 'ตารางคิว'], ['cc', 'ยืนยัน Standing order'], ['ccok', 'ยืนยันแล้ว']];
-const dqVTab = () => { const v = pref.get('dqTab', 'form'); return DQ_VTABS.some(([k]) => k === v) ? v : 'form'; };
+const DQ_VTABS = SUB_VIEWS.dq;   // 2026-12-09.5: ตั้งค่า → แถบเมนู ตั้งตำแหน่งที่เห็น / ดูได้ / บันทึกได้ ชื่อ และลำดับได้
+const dqVTab = () => { const v = pref.get('dqTab', 'form'), vis = subVisible('dq'); return vis.includes(v) ? v : vis[0] || 'form'; };
 let dqQSeen = '';
 function dqVTabsHtml(view, nDesk) {
   const docN = state.dq.filter(r => r.st === 'doc' && dqInDesk(r)).length, ccAll = nurseCcRows(), ccN = ccAll.filter(r => !r.nurse).length, okN = ccAll.length - ccN;
   const n = { ccok: `<span class="n">${okN}</span>`, form: '', docw: docN ? `<b class="cs-n" title="รอเอกสารเพิ่มเติม ${docN} คน">${docN}</b>` : '', list: `<span class="n">${nDesk}</span>`, sheet: '', cc: ccN ? `<b class="cs-n" title="รอพยาบาลยืนยัน order ${ccN} รายการ">${ccN}</b>` : '' };
-  $('#dq-vtabs').innerHTML = DQ_VTABS.map(([k, l]) => `<button type="button" class="tab" role="tab" data-dqv="${k}" aria-selected="${k === view}"${k === 'cc' ? ` title="แถบเดียวกับ Nurse → ${esc(subLabel('nurse', 'cc'))} · แพทย์รับและลงนัด CT+RT แล้ว พยาบาลยืนยัน order"` : ''}>${esc(l)}${n[k]}</button>`).join('');
+  $('#dq-vtabs').innerHTML = subVisible('dq').map(k => [k, subLabel('dq', k)]).map(([k, l]) => `<button type="button" class="tab" role="tab" data-dqv="${k}" aria-selected="${k === view}"${k === 'cc' ? ` title="แถบเดียวกับ Nurse → ${esc(subLabel('nurse', 'cc'))} · แพทย์รับและลงนัด CT+RT แล้ว พยาบาลยืนยัน order"` : ''}>${esc(l)}${n[k]}</button>`).join('');
   // จอแคบ (แถวเดียวเลื่อนซ้าย-ขวา): เลื่อนให้เห็นแถบย่อยที่เลือก
   const row = $('#dq-vtabs'), sel = $('[aria-selected="true"]', row);
   if (sel && row.scrollWidth > row.clientWidth + 1) { const a = row.getBoundingClientRect(), c = sel.getBoundingClientRect(); if (c.right > a.right) row.scrollLeft += c.right - a.right + 16; else if (c.left < a.left) row.scrollLeft -= a.left - c.left + 16; }
@@ -18916,7 +18953,7 @@ function dqVTabsHtml(view, nDesk) {
 // 2026-12-09.4: ยืนยันแล้ว = Call center 60 วันล่าสุดที่พยาบาลกดยืนยัน order แล้ว · จัดกลุ่มตามวันที่ยืนยัน (ล่าสุดก่อน) · ยกเลิก = กลับไปรอยืนยัน
 let dqOkDoc = '';
 function renderDqCcOk() {
-  const edit = accessOf('nurse') === 'edit' && r8On(), words = tabWords('dq'), td = today();
+  const edit = nurseSubEdit('cc') && r8On(), words = tabWords('dq'), td = today();
   const hit = r => !words.length || wordsIn(words, `${r.hn} ${r.name} ${r.doc} ${docName(r.doc)} ${str(r.nurseBy)}`.toLowerCase());
   const all = nurseCcRows().filter(r => r.nurse), order = dqAllDocs(), at = c => (order.includes(c) ? order.indexOf(c) : 999);
   const docs = [...new Set(all.map(r => str(r.doc).toUpperCase()).filter(Boolean))].sort((a, b) => at(a) - at(b) || a.localeCompare(b));
@@ -19012,7 +19049,7 @@ function renderDq() {
   $('#dq-help').textContent = (words.length ? `ค้นหาทุกเดือน · พบ ${all.length} รายการ${all.length > list.length ? ` (แสดง ${list.length})` : ''}` : `${fmtMonth(ym)} · ${nDesk >= 0 ? `${dqDeskName(dqDesk())} ${nDesk} เคส${dqDesk() === 'walk' && nDesk ? ` (${DQ_VIA.map(([k, l]) => `${l} ${inMonth.filter(r => r.desk === k).length}`).join(' · ')})` : ''} · ` : ''}แจกแล้ว${nDesk >= 0 ? 'ทั้งหมด' : ''} ${inMonth.length} / ${per} เคส${nImp ? ` (จากรายงาน HIS ${nImp})` : ''} · รอลงนัด ${inMonth.filter(r => dqState(r) === 'wait').length}${edit ? ' · กดแถวเพื่อแก้หรือเปลี่ยนแพทย์' : ''}`)
     + (dqDocF ? ` · เฉพาะแพทย์ ${dqDocText(dqDocF)} ${all.length} รายการ` : '');
   $('#dq-docf').hidden = !dqDocF;
-  $('#dq-docf').innerHTML = dqDocF ? `รายการเฉพาะแพทย์ <b>${esc(dqDocText(dqDocF))}</b> (กดจากสรุปการแจกในแถบย่อย${esc(DQ_VTABS[0][1])}) <button type="button" class="btn ghost sm" data-dqdoc="${esc(dqDocF)}">ดูทุกแพทย์</button>` : '';
+  $('#dq-docf').innerHTML = dqDocF ? `รายการเฉพาะแพทย์ <b>${esc(dqDocText(dqDocF))}</b> (กดจากสรุปการแจกในแถบย่อย${esc(subLabel('dq', 'form'))}) <button type="button" class="btn ghost sm" data-dqdoc="${esc(dqDocF)}">ดูทุกแพทย์</button>` : '';
   dqVTabsHtml(view, nDesk);
   const st = r => { const s = dqState(r), a = s === 'done' ? dqAppt(r) : null, v = dqInfo(r).visit; return `<span class="dq-st ${s === 'his' ? 'skip' : s}">${s === 'wait' ? 'รอลงนัด' : s === 'skip' ? 'ไม่ต้องลงนัด' : s === 'doc' ? 'รอเอกสาร' : s === 'nort' ? (dqEvalDay(r) ? `นัดพบแพทย์ประเมินอาการ ${esc(fmtDay(dqEvalDay(r)))}` : 'ไม่ RT') : s === 'his' ? (v ? `นัดมา ${esc(fmtDay(v))}` : 'จาก HIS') : `ลงนัดแล้ว${a && isDay(a.date) ? ` · CT ${esc(fmtDay(a.date))}` : ''}`}</span>`; };
   const row = r => { const h = dqHow(r), other = !dqInDesk(r); return `<tr class="ct-row click" data-dqedit="${esc(r.id)}" tabindex="0"${roTip(edit)}><td class="num" title="เดือน/ลำดับที่">${esc(dqSeqText(r))}</td><td>${esc(fmtDay(r.date))}</td><td class="ct-hn"><b class="hn">${esc(r.hn)}</b></td><td>${esc(r.name)}</td><td>${docChip(r.doc)} ${esc(docName(r.doc))}</td><td><span class="dq-how ${h.kind}" title="${esc(h.title)}">${esc(h.label)}</span>${r.desk || other ? ` <span class="dq-desk-tag${r.desk === 'walk' ? ' walk' : ''}" title="แจกจากแถบย่อย ${esc(dqDeskName(dqDeskOf(r)))}">${esc(r.desk ? dqViaName(r.desk) : dqDeskName(dqDeskOf(r)))}</span>` : ''}</td><td>${st(r)}${(k => (k ? `<span class="chip warn dq-dup-tag" title="${esc(`น่าจะแจกซ้ำ: HN นี้มีอีกรายการ (${dqRowText(k)}) · ลบรายการนี้ได้ (กดแถว → ลบ) · ย้ายแพทย์เจ้าของไข้ = แก้แพทย์ที่รายการเดิม`)}">ซ้ำ? ลบรายการนี้ได้</span>` : ''))(dqDupOf(r))}</td><td class="muted">${esc([r.note, r.by].filter(Boolean).join(' · '))}</td><td class="dq-back-c"><label class="dq-back" title="${esc(dqBackTip(r))}"><input type="checkbox" data-dqback="${esc(r.id)}"${r.back ? ' checked' : ''}${edit ? '' : ' disabled'} aria-label="รับคืนจากแพทย์ HN ${esc(r.hn)}">${r.back ? `<small>${esc(fmtDay(localDay(r.back)))}</small>` : ''}</label></td></tr>`; };
@@ -19280,7 +19317,7 @@ const SUB_HIST = {
   jobs: { p4p: ['jobs'], leave: ['jobs'], vac: ['vac'] },
 };
 function curSubKey(view) {
-  const n = curSubName(), subs = SUB_VIEWS[view] || [];
+  const n = curSubName(), subs = view === 'dq' ? [] : SUB_VIEWS[view] || [];   // แจกงานแพทย์: ประวัติของทั้งแถบ (แถบมุมมองใช้ข้อมูลชุดเดียวกัน)
   const x = n ? subs.find(s => { const l = subLabel(view, s[0]); return l === n || n.startsWith(l) || s[1] === n || n.startsWith(s[1]); }) : null;   // .44: ชื่อที่ตั้งเอง
   return x ? x[0] : '';
 }
@@ -20300,8 +20337,7 @@ function navDeskCells(d, k) {
   const x = d.nav.find(n => n.view === 'dq') || {}, lock = subTabs().length > 0 && !subTabs().includes('tabs'), l = dqDeskName(k);
   const cell = r => {
     if (!(x.access || {})[r]) return `<span class="acc-fixed" title="ตำแหน่ง ${esc(r)} ไม่เห็นแถบ ${esc(str(x.label) || VIEW_LABEL.dq)}">–</span>`;
-    const on = deskSees(d, r).includes(k) ? 'on' : '';
-    return `<select class="acc-sel" data-navdesk="${k}" data-deskrole="${esc(r)}" data-v="${on ? 'view' : ''}" aria-label="${esc(`${l} · ${r}`)}"${lock ? ' disabled' : ''}>${opt('on', 'เห็น', on)}${opt('', 'ไม่เห็น', on)}</select>`;
+    return subLvSel(d, x, `dq.${k}`, r, l, deskSees(d, r).includes(k), lock, `data-navdesk="${k}" data-deskrole="${esc(r)}"`, subTabs().length > 0 && !subTabs().includes('sys'));   // 2026-12-09.5: บันทึกได้ / ดูได้ / ไม่เห็น
   };
   return `<td></td><td class="nav-name nav-sub">└ ${esc(subDefName('dq', k, d))}</td><td>${subNameIn(d, 'dq', k, subTabs().length > 0 && !subTabs().includes('sys'))}</td><td class="nav-subnote">แถบย่อยของ ${esc(str(x.label) || VIEW_LABEL.dq)}${k === 'call' ? ' · แถบเดิม · ดึงรายงาน HIS' : ''}</td>`
     + `${d.roles.map(r => `<td>${cell(r)}</td>`).join('')}<td class="acc-admin">${(x.access || {})[ADMIN_ROLE] ? '<span class="acc-fixed" title="แอดมินเห็นทุกแถบย่อย">เห็น</span>' : '<span class="acc-fixed">–</span>'}</td><td class="acc-admin">${subAdmCell(x)}</td><td class="acc-ppl">${NPPL_SUB}</td><td></td>`;
@@ -20361,6 +20397,8 @@ const AP_VIA_OLD = 'ลงนัดจากแถบนี้ต้องใช
 // บันทึกนัดได้: ตำแหน่งที่บันทึกในแถบ CT Order ได้ · หรือบันทึกในแถบ v (Consult / CT-SIM) ได้และ Code.gs รองรับ
 const apEditVia = v => accessOf('appt') === 'edit' || (v !== 'appt' && accessOf(v) === 'edit' && (store.mode !== 'sheet' || serverHas(CONSULT_API)));
 // .03.11: แถบย่อยของห้องตรวจเป็นแถวเดียวเลื่อนได้ (จอแคบ) = เลื่อนให้เห็นแถบที่เลือก
+// 2026-12-09.5: แถบย่อยของห้องตรวจที่เปิดอยู่ (เหมือน renderConsult)
+const csCur = () => { const subs = subVisible('consult'), want = subQWant('consult') || pref.get('csTab', 'cs'); return subs.includes(want) ? want : subs[0] || 'cs'; };
 function csTabShow() {
   const el = $('#cs-tabs'), on = el && el.querySelector('[aria-selected="true"]');
   if (!on || el.scrollWidth <= el.clientWidth + 1) return;
@@ -21356,7 +21394,7 @@ function renderNurse() {
 // 2026-12-09.1: รายการรอยืนยันของ Nurse แบบทั่วไป (CT Order / Call center) · ใช้ใน Nurse และแถบแจกงานแพทย์ → Nurse · Call center (สำเนา · ตัวเลือกจัดกลุ่ม / เรียง / แพทย์ ใช้ร่วมกัน)
 // pre = คำนำหน้า id ของช่องเรียง / แพทย์ (nurse-sort · dqcc-sort) · note = ข้อความต่อท้ายคำอธิบาย
 function nurseListPane(cur, words, ordHtml, pre, note = '', data = nurseData()) {
-  const edit = accessOf('nurse') === 'edit' && r8On(), me = myDoctor();
+  const edit = nurseSubEdit(cur) && r8On(), me = myDoctor();
   const hit = r => !words.length || wordsIn(words, `${r.hn} ${r.name} ${r.doc} ${docName(r.doc)}`.toLowerCase());
   const docSel = nurseDocPick(), docF = nurseDocUse(words), byDoc = r => !docF || str(r.doc).toUpperCase() === docF;
   const d = data[cur], sort = pref.get('nurseSort.' + cur, NURSE_SORT0[cur]), group = pref.get('nurseGroup', 'doc') !== 'none';
@@ -31383,7 +31421,7 @@ function renderSettings() {
     <div class="sec" data-sec="icons"><div class="sec-head"><h2>ไอคอนบนแถบเมนู</h2><p>ลำดับและการแสดงไอคอนหน้าแถบเมนู ใช้กับทุกคน · กด ↑ เพื่อเลื่อนขึ้น · เอาติ๊ก <b>แสดง</b> ออก = ซ่อนไอคอนนั้นจากทุกคน (กระดิ่งประกาศ: ตัววิ่งยังแสดง · ปิดประกาศทั้งระบบที่ แถบเมนู → ประกาศ) · ตำแหน่งที่เห็น ปฏิทินแผนก และ RT Workflow ตั้งที่ตาราง แถบเมนู ด้านล่าง</p></div>
       <div class="set-list">${d.icons.map((k, i) => `<div class="box-row${(d.iconsOff || []).includes(k) ? ' is-off' : ''}"><span class="idx">${i + 1}</span><span class="box-name">${esc((ICONS.find(x => x[0] === k) || [k, k])[1])}</span><span class="btns"><label class="check"><input type="checkbox" data-iconon="${esc(k)}"${(d.iconsOff || []).includes(k) ? '' : ' checked'}> แสดง</label><button type="button" class="icon-btn" data-iconup="${i}" aria-label="เลื่อน ${esc((ICONS.find(x => x[0] === k) || [k, k])[1])} ขึ้น"${i ? '' : ' disabled'}>↑</button></span></div>`).join('')}</div></div>
     <div class="sec"><div class="sec-head"><h2>แถบเมนู</h2><p>ลำดับ ชื่อ และสิทธิ์ของแต่ละแถบ ใช้กับทุกคน · กด ↑ เพื่อเลื่อนขึ้น · <b>อยู่ใต้แถบ</b> = รวมไว้ในเมนู ▾ ของแถบนั้น (กดชื่อแถบหลัก = หน้าของแถบหลักเอง · แถบย่อยเรียงตามลำดับในตารางนี้ · ซ้อนได้ชั้นเดียว) · ชื่อที่แสดงว่าง = ชื่อเดิม
-      · <b>แถว └</b> = แถบย่อยในหน้าของแถบนั้น: เลือกตำแหน่งที่เห็น และกด ↑ ท้ายแถวเพื่อ<b>เรียงลำดับแถบย่อย</b> (ใช้กับทุกคน · แถบ Nurse แต่ละคนจัดลำดับของตัวเองทับได้ด้วยปุ่ม ⇅ จัดลำดับแถบ)
+      · <b>แถว └</b> = แถบย่อยในหน้าของแถบนั้น: เลือก <b>บันทึกได้</b> / <b>ดูได้</b> / <b>ไม่เห็น</b> ของแต่ละตำแหน่ง (ไม่เกินสิทธิ์ของแถบหลัก · แถบหลักบันทึกได้แต่แถบย่อยตั้งดูได้ = เปิดแถบย่อยนั้นแล้วดูอย่างเดียว · ปฏิทินแผนก = เห็น / ไม่เห็นข้อมูล) และกด ↑ ท้ายแถวเพื่อ<b>เรียงลำดับแถบย่อย</b> (ใช้กับทุกคน · แถบ Nurse แต่ละคนจัดลำดับของตัวเองทับได้ด้วยปุ่ม ⇅ จัดลำดับแถบ)
       · สิทธิ์ตามตำแหน่งใน LPCH RO Workspace: <b>ไม่เห็น</b> / <b>ดูได้</b> (ดูอย่างเดียว) / <b>บันทึกได้</b> (บันทึก แก้ไข ลบในแถบนั้น ยืนยันด้วยรหัส PIN)
       · แก้ไขเคสต้องบันทึกได้ในแถบ งาน งานรอ หรือตารางแจกเคส · ตั้งค่าแก้ได้เฉพาะแอดมิน · บัญชี Google ของเจ้าของไฟล์ทำได้ทุกแถบ
       · <b>ประกาศ</b> (ไอคอนกระดิ่ง): <b>รับ</b> = เห็นแถบตัววิ่งของตำแหน่งตัวเองและกดรับทราบ · <b>ส่งได้</b> = ส่งประกาศได้ด้วย (ยังไม่ตั้ง = ทุกตำแหน่งส่งได้)
@@ -31453,7 +31491,7 @@ const CFG_KEY_LABEL = { flow: 'RT Workflow', tdfApp: 'TDF Dose Calculator', send
   brachySync: 'Brachytherapy จากระบบนัด', tdfSync: 'RC จาก TDF', ptags: 'รายละเอียดผู้ป่วย', mobility: 'สถานะผู้ป่วย', igrt: 'IGRT', qColors: 'สีคิว', queues: 'ช่วงคิวฉาย', fxTypes: 'สถานะ fraction',
   moveReplan: 'ย้ายห้องแล้วส่งงานวางแผนใหม่', fxgParts: 'ข้อมูลในคอลัมน์ผู้ป่วย', quota: 'โควตาต่อผู้ป่วย', dayMax: 'จำนวนผู้ป่วยต่อวันที่เป็นสีแดง', gapWarn: 'แจ้งเตือนคำนวณ decay', dutyRoles: 'ตำแหน่ง RTT / RA ประจำวัน',
   ptForm: 'ฟอร์มเพิ่มผู้ป่วย (ห้องฉาย)', reg: 'ลงทะเบียน', appt: 'ลงนัด', order: 'ใบสั่ง CT', bq: 'นัดคิวใส่แร่', ct: 'CT-SIM', jobs: 'RTT/RA Jobs', vac: 'Vac-Lok', pin: 'รหัส PIN', holidays: 'วันหยุด',
-  formRules: 'ค่าเริ่มต้นของฟอร์ม', cols: 'Column แสดงผล', subHide: 'แถบย่อย (แถบเมนู)', subOrder: 'ลำดับแถบย่อย', subName: 'ชื่อแถบย่อย', admins: 'แอดมิน', subAdmins: 'แอดมินรอง', delGuard: 'ห้ามลบผู้ป่วยที่ยังรอในแถบอื่น', fxSee: 'พบแพทย์วันนั้น: รอพยาบาลยืนยันก่อนบันทึก fraction', appName: 'ชื่อระบบ', appSub: 'บรรทัดรอง', logo: 'โลโก้', nav: 'แถบเมนู', roles: 'ตำแหน่ง', boxes: 'ลำดับกล่องในแถบ', renames: 'แก้ชื่อตัวเลือก', admins: 'แอดมิน', subAdmins: 'แอดมินรอง' };
+  formRules: 'ค่าเริ่มต้นของฟอร์ม', cols: 'Column แสดงผล', subHide: 'แถบย่อย (แถบเมนู)', subRo: 'แถบย่อยที่ดูได้อย่างเดียว (แถบเมนู)', subOrder: 'ลำดับแถบย่อย', subName: 'ชื่อแถบย่อย', admins: 'แอดมิน', subAdmins: 'แอดมินรอง', delGuard: 'ห้ามลบผู้ป่วยที่ยังรอในแถบอื่น', fxSee: 'พบแพทย์วันนั้น: รอพยาบาลยืนยันก่อนบันทึก fraction', appName: 'ชื่อระบบ', appSub: 'บรรทัดรอง', logo: 'โลโก้', nav: 'แถบเมนู', roles: 'ตำแหน่ง', boxes: 'ลำดับกล่องในแถบ', renames: 'แก้ชื่อตัวเลือก', admins: 'แอดมิน', subAdmins: 'แอดมินรอง' };
 CFG_KEY_LABEL.ntfLink = 'ลิงก์ประกาศ';
 CFG_KEY_LABEL.navStyle = 'รูปแบบแถบเมนู';   // 2026-12-07.1
 const cfgKeyLabel = k => CFG_KEY_LABEL[k] || k;
@@ -37108,6 +37146,7 @@ settingsEl.addEventListener('change', e => {
     const x = draft.nav[+el.dataset.navacc];
     x.access = { ...x.access, [el.dataset.accrole]: el.value };
     el.dataset.v = el.value;
+    if (el.value !== 'edit' && SUB_LV_VIEWS.includes(x.view) && draft.subRo) for (const key of Object.keys(draft.subRo)) if (key.startsWith(x.view + '.')) subRoSet(key, el.dataset.accrole, false);   // 2026-12-09.5: แถบหลักไม่ใช่บันทึกได้ = ไม่ต้องจำดูได้ของแถบย่อย
     if (x.view === 'dq') syncNavDesks();   // แถวย่อย: ตำแหน่งที่เพิ่งเห็น / ไม่เห็นแถบแจกงานแพทย์
     if (SUB_VIEWS[x.view]) syncNavSubs();
     updateSaveBar();
@@ -37118,7 +37157,10 @@ settingsEl.addEventListener('change', e => {
     let e = deskSees(draft, r);
     e = el.value ? [...new Set([...e, k])] : e.filter(x => x !== k);
     if (!e.length) toast(`ตำแหน่ง ${r} ต้องเห็นอย่างน้อย 1 แถบย่อย · ไม่ให้เห็นแถบ ${navLabel('dq')} เลย = ตั้งช่องของแถบนั้นเป็น ไม่เห็น`, { err: true });
-    else draft.dq.desks = Object.fromEntries(all.map(x => [x, (draft.dq.desks[x] || []).filter(v => v !== r).concat(e.length < all.length && e.includes(x) ? [r] : [])]));
+    else {
+      draft.dq.desks = Object.fromEntries(all.map(x => [x, (draft.dq.desks[x] || []).filter(v => v !== r).concat(e.length < all.length && e.includes(x) ? [r] : [])]));
+      if (!(subTabs().length > 0 && !subTabs().includes('sys'))) subRoSet(`dq.${k}`, r, el.value === 'view' && ((draft.nav.find(n => n.view === 'dq') || {}).access || {})[r] === 'edit');   // 2026-12-09.5
+    }
     syncNavDesks();
     updateSaveBar();
     return;
@@ -40686,11 +40728,26 @@ function navSubCells(d, view, k) {
   const lock = subTabs().length > 0 && !subTabs().includes('sys'), name = str(x.label) || VIEW_LABEL[view] || view;
   const cell = r => {
     if (!(x.access || {})[r]) return `<span class="acc-fixed" title="ตำแหน่ง ${esc(r)} ไม่เห็นแถบ ${esc(name)}">–</span>`;
+    if (SUB_LV_VIEWS.includes(view)) return subLvSel(d, x, key, r, l, !hid.has(r), lock, `data-navsubv="${key}" data-subrole="${esc(r)}"`);   // 2026-12-09.5: บันทึกได้ / ดูได้ / ไม่เห็น
     const on = hid.has(r) ? '' : 'on';
     return `<select class="acc-sel" data-navsubv="${key}" data-subrole="${esc(r)}" data-v="${on ? 'view' : ''}" aria-label="${esc(`${l} · ${r}`)}"${lock ? ' disabled' : ''}>${opt('on', 'เห็น', on)}${opt('', 'ไม่เห็น', on)}</select>`;
   };
-  return `<td></td><td class="nav-name nav-sub">└ ${esc(subDefName(view, k, d))}</td><td>${subNameIn(d, view, k, lock)}</td><td class="nav-subnote">${view === 'deptcal' ? 'ข้อมูลในปฏิทิน' : 'แถบย่อย'}ของ ${esc(name)}</td>`
+  return `<td></td><td class="nav-name nav-sub">└ ${esc(subDefName(view, k, d))}</td><td>${subNameIn(d, view, k, lock)}</td><td class="nav-subnote">${view === 'deptcal' ? 'ข้อมูลในปฏิทิน' : view === 'dq' ? 'แถบมุมมอง' : 'แถบย่อย'}ของ ${esc(name)}</td>`
     + `${d.roles.map(r => `<td>${cell(r)}</td>`).join('')}<td class="acc-admin">${(x.access || {})[ADMIN_ROLE] ? '<span class="acc-fixed" title="แอดมินเห็นทุกแถบย่อย">เห็น</span>' : '<span class="acc-fixed">–</span>'}</td><td class="acc-admin">${subAdmCell(x)}</td><td class="acc-ppl">${NPPL_SUB}</td><td><button type="button" class="icon-btn" data-subup="${key}" aria-label="เลื่อนแถบย่อย ${esc(l)} ขึ้น" title="เลื่อนแถบย่อยนี้ขึ้น (ลำดับใช้กับทุกคน)"${subOrderOf(view, d).indexOf(k) > 0 && !lock ? '' : ' disabled'}>↑</button></td>`;
+}
+// 2026-12-09.5: ช่องสิทธิ์ของแถว └ · แถบหลักบันทึกได้ = บันทึกได้ / ดูได้ / ไม่เห็น · แถบหลักดูได้ = ดูได้ / ไม่เห็น (แถบย่อยไม่เกินแถบหลัก)
+// roLock = แอดมินรองที่ไม่มีหมวดระบบ (config.subRo อยู่หมวดระบบ) เปลี่ยน ดูได้ ↔ บันทึกได้ ไม่ได้
+function subLvSel(d, x, key, r, l, vis, lock, attrs, roLock) {
+  const main = (x.access || {})[r], v = !vis ? '' : main === 'edit' && !((d.subRo || {})[key] || []).includes(r) ? 'edit' : 'view';
+  const o = (val, t) => `<option value="${val}"${val === v ? ' selected' : ''}${roLock && val && val !== v && (val === 'edit' ? v === 'view' : main === 'edit') ? ' disabled' : ''}>${t}</option>`;
+  return `<select class="acc-sel" ${attrs} data-v="${v}" aria-label="${esc(`${l} · ${r}`)}"${lock ? ' disabled' : ''}>${main === 'edit' ? o('edit', 'บันทึกได้') : ''}${o('view', 'ดูได้')}${o('', 'ไม่เห็น')}</select>`;
+}
+// ร่างตั้งค่า: ตั้ง ดูได้ (แถบหลักบันทึกได้) = ใส่ตำแหน่งใน config.subRo · อย่างอื่น = เอาออก
+function subRoSet(key, r, ro) {
+  const m = { ...(draft.subRo || {}) }, s = new Set(m[key] || []);
+  if (ro) s.add(r); else s.delete(r);
+  if (s.size) m[key] = [...s]; else delete m[key];
+  draft.subRo = m;
 }
 // .44: ช่องชื่อแถบย่อย (ว่าง = ชื่อเดิม) · คอลัมน์แอดมินรอง: ตั้งคอลัมน์แอดมินรองของแถบหลักไว้ = เห็นทุกแถบย่อยเหมือนแอดมินหลัก
 const subNameIn = (d, view, k, lock) => { const def = subDefName(view, k, d); return `<input type="text" class="nav-subname" data-subname="${view}.${k}" value="${esc(str((d.subName || {})[`${view}.${k}`]))}" maxlength="30" placeholder="${esc(def)}" aria-label="ชื่อแถบย่อย ${esc(def)}" title="ชื่อที่แสดงของแถบย่อยนี้ (ว่าง = ${esc(def)})"${lock ? ' disabled' : ''}>`; };
@@ -40751,12 +40808,13 @@ document.addEventListener('change', e => {
   const key = el.dataset.navsubv, r = el.dataset.subrole, [view, sub] = key.split('.'), hide = { ...(draft.subHide || {}) }, cur = new Set(hide[key] || []);
   if (el.value) cur.delete(r); else cur.add(r);
   if (SUB_VIEWS[view].every(([k]) => (k === sub ? cur : new Set(hide[`${view}.${k}`] || [])).has(r))) {
-    el.value = 'on';
+    syncNavSubs();
     return toast(`ตำแหน่ง ${r} ต้องเห็นอย่างน้อย 1 แถบย่อย · ไม่ให้เห็นแถบ ${navLabel(view)} เลย = ตั้งช่องของแถบนั้นเป็น ไม่เห็น`, { err: true });
   }
   if (cur.size) hide[key] = [...cur]; else delete hide[key];
   draft.subHide = hide;
-  el.dataset.v = el.value ? 'view' : '';
+  if (SUB_LV_VIEWS.includes(view)) subRoSet(key, r, el.value === 'view' && ((draft.nav.find(n => n.view === view) || {}).access || {})[r] === 'edit');   // 2026-12-09.5
+  el.dataset.v = el.value === 'on' ? 'view' : el.value;
   updateSaveBar();
 });
 // ข้อ 12 (13 พ.ย.): กด HN / แถว = เปิดรายการของแถบนั้น · ไม่มีสิทธิ์แก้ในแถบนั้น = ดูอย่างเดียว (ช่องกรอกล็อก · ซ่อนปุ่มบันทึก ลบ และปุ่มทำงานอื่นท้ายฟอร์ม)
