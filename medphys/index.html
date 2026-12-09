@@ -11011,7 +11011,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-09.9';
+const PAGE_VERSION = '2026-12-09.10';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -17200,13 +17200,15 @@ const nurseGateOn = () => state.config.appt.nurseGate !== false && r8On();
 // Re-CT = ใบสั่งติดธง rect (ตอนบันทึก: Note มี Re-CT · ผู้ป่วยมี Re-CT ภายใน 60 วันก่อนลงนัด · Re-CT ไม่พบแพทย์) · Re-CT ไม่พบแพทย์ (ns) · Note มีคำว่า Re-CT · เหมือน rectFree_ ใน Code.gs
 const RECT_API = 187;
 const rectFreeOn = () => store.mode !== 'sheet' || serverHas(RECT_API);
-const apRectFree = a => { if (!a || !rectFreeOn()) return false; const o = parseOrder(a.order); return !!(o.rect || o.ns || apReCt(a)); };
+// 2026-12-09.10: New CT (New Part) ต้องผ่าน Nurse ยืนยันเสมอ (ไม่ใช่ Re-CT แม้ผู้ป่วยมี Re-CT ภายใน 60 วัน)
+const apNewPart = a => !!a && str(a.note).includes(NEWPART) && !apReCt(a);
+const apRectFree = a => { if (!a || !rectFreeOn() || apNewPart(a)) return false; const o = parseOrder(a.order); return !!(o.rect || o.ns || apReCt(a)); };
 const apNurseOk = a => !!a && (!!a.nurse || apRectFree(a));
 const apNoNurse = a => !!a && nurseGateOn() && !apNurseOk(a);
 // ติดธง rect ในใบสั่งตอนบันทึก (นัดใหม่ = วันนี้ · แก้นัดเดิม = วันที่ลงนัดเดิม) · ใบสั่งว่างแต่เป็น Re-CT = {"rect":1}
 function apRectStamp(rec) {
   if (!rectFreeOn() || !orderOn()) return rec.order;
-  const o = parseOrder(rec.order), on = !!(apReCt(rec) || o.ns || apReCtHn({ ...rec, created: rec.created || new Date().toISOString() }));
+  const o = parseOrder(rec.order), on = !apNewPart(rec) && !!(apReCt(rec) || o.ns || apReCtHn({ ...rec, created: rec.created || new Date().toISOString() }));
   if (on === !!o.rect) return rec.order;
   if (on) o.rect = 1; else delete o.rect;
   return Object.keys(o).length ? JSON.stringify(o) : '';
@@ -21471,7 +21473,7 @@ function nurseData() {
   const rt = state.rtd.filter(r => r.date >= plusDays(td, -14));
   const cc = nurseCcRows(td);
   return {
-    ct: { title: 'CT Order รอยืนยันก่อนส่ง CT-Sim', sub: 'แพทย์ลงนัด CT Order แล้ว รอลง CT-SIM · พยาบาลตรวจใบสั่งแล้วกดยืนยัน' + (rectFreeOn() ? ' · CT Order ของ Re-CT ไม่ต้องยืนยัน (ไปนัดรอลง CT-SIM เลย)' : ''), table: 'appt', gate: nurseGateOn(),
+    ct: { title: 'CT Order รอยืนยันก่อนส่ง CT-Sim', sub: 'แพทย์ลงนัด CT Order แล้ว รอลง CT-SIM · พยาบาลตรวจใบสั่งแล้วกดยืนยัน' + (rectFreeOn() ? ' · CT Order ของ Re-CT ไม่ต้องยืนยัน (ไปนัดรอลง CT-SIM เลย) · New CT (New Part) ต้องยืนยันเสมอ' : ''), table: 'appt', gate: nurseGateOn(),
       wait: ap.filter(a => !a.nurse), ok: ap.filter(a => a.nurse), key: a => `${isDay(a.date) ? a.date : '9999'} ${a.created}` },
     rtd: { title: 'คำสั่งแพทย์ระหว่างฉาย (Continue / Hold RT)', sub: `จาก ${esc(navLabel('consult'))} → ระหว่างฉาย (14 วันล่าสุด) · พยาบาลรับคำสั่งแล้วกดยืนยัน`, table: 'rtd',
       wait: rt.filter(r => !r.nurse), ok: rt.filter(r => r.nurse && r.date === td), key: r => `${r.date} ${r.at}` },
