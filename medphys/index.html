@@ -3273,7 +3273,16 @@ tr.col-head > th[draggable="true"]{cursor:grab}
 .ev-plan .plan-dose{margin-left:4px;font-size:12.5px;color:var(--muted)}
 .boost-tag.plan{background:var(--sunken);color:var(--muted)}
 .rp-tag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;background:var(--late-soft);color:var(--late);font-size:11.5px;font-weight:600;line-height:19px;white-space:nowrap;vertical-align:1px}
-.rp-tag.site{background:var(--accent-soft);color:var(--accent)}
+.rp-tag.sj{background:var(--accent-soft);color:var(--accent)}
+.rp-tag.sj.gone{background:var(--late-soft);color:var(--late)}
+.rp-del{margin-left:6px;padding:0 8px;border:1px solid var(--late);border-radius:999px;background:transparent;color:var(--late);font:inherit;font-size:11.5px;font-weight:600;line-height:18px;cursor:pointer;white-space:nowrap;vertical-align:1px}
+.rp-del:hover{background:var(--late-soft)}
+.sj-gone{display:flex;flex-direction:column;align-items:flex-start;gap:6px;border:1px solid var(--late-soft)}
+.sj-gone > b{color:var(--late);font-weight:600}
+.sj-gone .sj-it{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.sj-gone .sj-it .hn{font-family:var(--mono,inherit)}
+.sj-gone small{color:var(--muted)}
+.sj-keep{color:var(--late);font-weight:600}
 .case-tbl tbody tr:hover td{background:var(--hover)}
 .case-tbl tr.fresh td{background:var(--accent-soft)}
 .case-tbl .cut{display:inline-block;max-width:160px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
@@ -5355,6 +5364,7 @@ html:not(.app) .look-pop :is(.look-lbl-h,#look-lbl){display:none}
       <span id="person-filter"></span>
       <div class="seg-mini case-mode" aria-label="มุมมองรายการเคส"></div>
     </div>
+    <div class="notice sj-gone" id="cases-sjgone" hidden></div>
     <ul class="list" id="cases"></ul>
     <div class="more" id="more-wrap" hidden><button type="button" class="btn ghost" id="more">แสดงเพิ่ม</button></div>
     </div>
@@ -5403,6 +5413,7 @@ html:not(.app) .look-pop :is(.look-lbl-h,#look-lbl){display:none}
       <div class="seg-mini case-mode" aria-label="มุมมองรายการเคส"></div>
       <div class="seg-mini" id="pend-rooms" aria-label="ห้องฉาย"></div>
     </div>
+    <div class="notice sj-gone" id="pend-sjgone" hidden></div>
     <div class="cards pend-cards" id="pend-cards"></div>
     <ul class="list" id="pend-list" hidden></ul>
   </section>
@@ -5452,6 +5463,7 @@ html:not(.app) .look-pop :is(.look-lbl-h,#look-lbl){display:none}
     <div class="tabs" role="tablist" id="queue-tabs"></div>
     <div class="queue-sum" id="queue-sum"></div>
     <p class="notice sitejob-note" id="queue-sitejobs" hidden></p>
+    <div class="notice sitejob-note sj-gone" id="queue-sjgone" hidden></div>
     <div class="table-wrap queue-table" id="queue-table"></div>
   </section>
 
@@ -10934,7 +10946,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-09.2';
+const PAGE_VERSION = '2026-12-09.3';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -13290,6 +13302,7 @@ function renderQueue() {
   if (!cat) { box.innerHTML = '<p class="empty-state">ยังไม่มีเทคนิค</p>'; $('#queue-sum').innerHTML = ''; return; }
   const { rows, next, pending } = queueSlots(cat), ym = state.month, isNow = ym === thisMonth();
   const miss = siteJobsMissing(), sjBox = $('#queue-sitejobs');
+  sjGoneBox('#queue-sjgone');
   sjBox.hidden = !miss.length;
   sjBox.innerHTML = miss.length ? `<b>บริเวณเพิ่มเติมคนละบริเวณที่ยังไม่ได้แจกงาน ${miss.length} เคส</b><span>${miss.map(c => `<b class="hn">${esc(c.hn)}</b> ${esc(c.mp)} · ${esc(siteJobRecs(c, c.in, false).map(x => `${rpOf(x).label} (${catOf(x.cat).label})`).join(', '))}`).join(' · ')} · ให้ MP คนเดิมของบริเวณที่ 1 และหักคิวของคนนั้นเมื่อวนมาถึง</span><button type="button" class="btn sm primary" data-sitejobs>แจกให้ MP คนเดิม</button>` : '';
   const inMonth = rows.filter(r => r.date && r.date.slice(0, 7) === ym);
@@ -20805,7 +20818,7 @@ function openExMove(spec, view = 'consult') {
   $('#ex-nc-f').hidden = !ncOn() || (cancel && !isDay(exCtx.from) && exCtx.from !== 'on call');
   $('#ex-err').hidden = true;
   $('#ex-save').textContent = cancel ? (x.kind === 'ct' ? 'ยกเลิก Course (นัด CT-Sim)' : 'ยกเลิก Course (Cancel RT)') : 'เลื่อนนัด';
-  $('#ex-nc-t').textContent = cancel ? `แจ้งพยาบาล (แถบ ${navLabel('nurse')} → ยกเลิก Course) ให้โทรแจ้งผู้ป่วย` : `แจ้งพยาบาล (แถบ ${navLabel('nurse')} → เลื่อนนัด) ให้โทรแจ้งผู้ป่วย`;
+  $('#ex-nc-t').textContent = cancel ? `แจ้งพยาบาล (แถบ ${navLabel('nurse')} → ยกเลิก Course)` : `แจ้งพยาบาล (แถบ ${navLabel('nurse')} → เลื่อนนัด) ให้โทรแจ้งผู้ป่วย`;
   $('#ex-save').classList.toggle('danger', cancel);
   calWarn = '';
   exDlg.showModal();
@@ -21242,7 +21255,7 @@ function renderNurse() {
   const docSel = nurseDocPick(), docF = nurseDocUse(words), byDoc = r => !docF || str(r.doc).toUpperCase() === docF;
   // แถบย่อย: ตัวเลข = รอยืนยัน (ตามคำค้นและแพทย์ที่เลือก) · ปุ่มจัดลำดับแถบ
   $('#nurse-tabs').innerHTML = tabs.map(k => { const n = k === 'see' ? seeTodayN() : k === 'hold' && nc2On() ? nurseHoldList().filter(x => hit(x.c) && byDoc(x.c)).length : k === 'ontx' || k === 'hold' ? nurseOntxList(k).filter(x => { const r = ontxDec(x); return x.c && !(r && r.nurse) && hit(x.c) && byDoc(x.c); }).length + (k === 'ontx' ? nurseOldRtd().filter(r => hit(r) && byDoc(r)).length + ncOffRx().filter(x => x.att.status === 'see' && hit(x) && byDoc(x)).length : 0)
-      : k === 'mv' ? ncMvList().filter(r => r.status !== 'told').length : k === 'cx' ? cxList().filter(x => x.nc && x.nc.status !== 'told').length : k === 'today' ? ncTodayList().filter(x => !x.att && !x.done && !x.dec).length : k === 'miss' ? ncMissList().filter(x => !x.att).length : k === 'exct' || k === 'exsim' ? 0 : k === 'chemo' ? chemoList(today()).filter(x => !x.done).length : data[k].wait.filter(r => hit(r) && byDoc(r)).length; return `<button type="button" class="tab" role="tab" data-nursetab="${k}" aria-selected="${k === cur}"${subQAttr('nurse', k)}>${esc(subLabel('nurse', k))}${n ? `<b class="cs-n">${n}</b>` : ''}${subQBadge('nurse', k)}</button>`; }).join('')
+      : k === 'mv' ? ncMvList().filter(r => r.status !== 'told').length : k === 'cx' ? 0 : k === 'today' ? ncTodayList().filter(x => !x.att && !x.done && !x.dec).length : k === 'miss' ? ncMissList().filter(x => !x.att).length : k === 'exct' || k === 'exsim' ? 0 : k === 'chemo' ? chemoList(today()).filter(x => !x.done).length : data[k].wait.filter(r => hit(r) && byDoc(r)).length; return `<button type="button" class="tab" role="tab" data-nursetab="${k}" aria-selected="${k === cur}"${subQAttr('nurse', k)}>${esc(subLabel('nurse', k))}${n ? `<b class="cs-n">${n}</b>` : ''}${subQBadge('nurse', k)}</button>`; }).join('')
     + (tabs.length > 1 ? `<button type="button" class="btn ghost sm" data-nurseord="1" aria-expanded="${nurseOrdOpen}" title="จัดลำดับแถบย่อย (จำในเครื่องนี้)">⇅ จัดลำดับแถบ</button>` : '');
   const ordHtml = nurseOrdOpen && tabs.length > 1 ? `<div class="nurse-ord" role="group" aria-label="ลำดับแถบย่อย"><b>ลำดับแถบ:</b>${tabs.map((k, i) => `<span>${esc(subLabel('nurse', k))}<button type="button" class="mv" data-nursemv="${k}|-1"${i ? '' : ' disabled'} aria-label="เลื่อนไปซ้าย">‹</button><button type="button" class="mv" data-nursemv="${k}|1"${i < tabs.length - 1 ? '' : ' disabled'} aria-label="เลื่อนไปขวา">›</button></span>`).join('')}<button type="button" class="btn ghost sm" data-nursemv="reset">ค่าเริ่มต้น</button><span class="muted" style="border:0;background:none">จำในเครื่องนี้</span></div>` : '';
   if (cur === 'see') { $('#nurse-ctl').innerHTML = ordHtml; return renderSeeWeek(words); }   // นัดพบแพทย์: ตารางพบแพทย์รายสัปดาห์
@@ -21831,7 +21844,7 @@ function cxList() {
     for (const r of state.ncall) {
       if (r.kind !== 'mv' || !ncIsCancel(r) || back.has(r.id) || (r.what !== 'ct' && r.what !== 'sim') || !hnKey(r.hn)) continue;
       const day = cxDay(r.at);
-      if (!day || (day < lo && r.status === 'told')) continue;
+      if (!day || day < lo) continue;   // 2026-12-09.3: ไม่มีการแจ้งผู้ป่วยในแถบนี้ = เกิน 60 วันไม่แสดง
       const x = grp(r.hn, r.what, day);
       if (!x.nc) x.nc = r;
       fill(x, { name: r.name, doc: r.doc, from: r.from, why: str(r.note).slice(NC_CANCEL.length).replace(/^ · /, ''), by: r.by, at: r.at });
@@ -21845,8 +21858,7 @@ function cxList() {
       x.doc = str(x.doc).toUpperCase();
       x.can = x.what === 'ct' ? !!x.ap : x.what === 'hold' ? x.cs.length > 0 : !!(x.ct || x.cs.length);
     }
-    const wait = x => !!x.nc && x.nc.status !== 'told';
-    return out.sort((a, b) => wait(b) - wait(a) || str(b.day).localeCompare(str(a.day)) || str(b.at).localeCompare(str(a.at)));
+    return out.sort((a, b) => str(b.day).localeCompare(str(a.day)) || str(b.at).localeCompare(str(a.at)));   // ล่าสุดก่อน
   });
 }
 const cxHist = () => state.ncall.filter(r => r.kind === 'cx' && localDay(r.at) >= plusDays(today(), -CX_DAYS)).sort((a, b) => str(b.at).localeCompare(str(a.at)));
@@ -21854,31 +21866,29 @@ const cxFromTxt = x => (x.what === 'hold' ? (isDay(x.from) ? `Hold ตั้ง�
 const cxViaTxt = v => (v === 'Nurse' ? `ยกเลิกจากแถบ ${navLabel('nurse')}` : v === 'ห้องตรวจ' ? `ยกเลิกจากแถบ ${navLabel('consult')}` : '');
 function cxBackPanel(x) {
   const k = esc(x.key), dest = subLabel('nurse', CX_DEST[x.what]);
-  return `<div class="cx-back" role="group" aria-label="ส่งกลับงานเดิม HN ${esc(x.hn)}"><p>ส่งกลับไปที่ <b>${esc(navLabel('nurse'))} → ${esc(dest)}</b> (สถานะก่อนยกเลิก)${x.what === 'sim' && x.from ? ` · Start RT วันเดิม ${esc(ncDay(x.from))} (เลื่อนวันได้ที่แถบนั้น)` : ''}${x.what === 'hold' ? ' · ผู้ป่วยกลับเป็น Hold RT อยู่' : ''}${x.nc ? ' · ผลการแจ้งผู้ป่วยเดิมเก็บในประวัติ' : ''}</p>`
+  return `<div class="cx-back" role="group" aria-label="ส่งกลับงานเดิม HN ${esc(x.hn)}"><p>ส่งกลับไปที่ <b>${esc(navLabel('nurse'))} → ${esc(dest)}</b> (สถานะก่อนยกเลิก)${x.what === 'sim' && x.from ? ` · Start RT วันเดิม ${esc(ncDay(x.from))} (เลื่อนวันได้ที่แถบนั้น)` : ''}${x.what === 'hold' ? ' · ผู้ป่วยกลับเป็น Hold RT อยู่' : ''}</p>`
     + `<input class="cx-back-note" data-cxnote="${k}" maxlength="300" placeholder="เหตุผลที่ส่งกลับงานเดิม (ต้องกรอก)" value="${esc(cxDraft.get(x.key) || '')}" aria-label="เหตุผลที่ส่งกลับงานเดิม HN ${esc(x.hn)}" required>`
     + `<button type="button" class="btn primary sm" data-cxok="${k}">ยืนยันส่งกลับงานเดิม</button><button type="button" class="btn ghost sm" data-cxback="${k}">ปิด</button></div>`;
 }
 function renderNurseCx(words, ordHtml) {
-  const box = $('#nurse-body'), edit = accessOf('nurse') === 'edit', ncEdit = edit && ncOn();
+  const box = $('#nurse-body'), edit = accessOf('nurse') === 'edit';
   $('#nurse-ctl').innerHTML = ordHtml;
   const hit = x => !words.length || wordsIn(words, `${x.hn} ${x.name} ${x.doc} ${docName(x.doc)} ${x.why} ${CX_WHAT[x.what] || ''}`.toLowerCase());
-  const all = cxList().filter(hit), hist = cxHist().filter(r => hit({ ...r, why: `${r.why} ${r.note}` })), nWait = all.filter(x => x.nc && x.nc.status !== 'told').length;
+  const all = cxList().filter(hit), hist = cxHist().filter(r => hit({ ...r, why: `${r.why} ${r.note}` }));
   const old = store.mode === 'sheet' && edit && !cxOn() ? `<p class="notice"><b>ส่งกลับงานเดิมยังไม่ได้</b><span>${esc(CX_OLD)}</span></p>` : '';
   const docBtn = key => `<button type="button" class="btn ghost sm nc-docbtn" data-ncdoc="cx:${esc(key)}" title="ใบบันทึกยกเลิก Course สำหรับลงบันทึกใน HIS (ดู · คัดลอกข้อความ · พิมพ์)">ใบ HIS</button>`;
   const row = x => {
-    const r = x.nc, st = r ? r.status : '', open = cxOpen.has(x.key) && edit && cxOn() && x.can;
-    const tell = !r ? '' : st === 'told' ? ` · <span class="nurse-ok">✓ แจ้งผู้ป่วยแล้ว · ${esc(r.nBy)} ${esc(whenText(r.nAt))}</span>` : st === 'fail' ? ` · <span class="nc-no">ติดต่อไม่ได้ ${esc(r.tries || '1')} ครั้ง (ล่าสุด ${esc(whenText(r.nAt))} · ${esc(r.nBy)})</span>` : ' · <span class="st wait">รอแจ้งผู้ป่วย</span>';
+    const open = cxOpen.has(x.key) && edit && cxOn() && x.can;
+    // 2026-12-09.3: ไม่มีตัวเลือก แจ้งผู้ป่วยแล้ว / ติดต่อไม่ได้ ในแถบนี้ (แถวแสดงสาเหตุ ผู้ยกเลิก และแถบที่ยกเลิก)
     const backBtn = !edit ? '' : !x.can ? `<button type="button" class="btn ghost sm" disabled title="ไม่พบรายการต้นทางที่ยังยกเลิกอยู่ (อาจส่งกลับหรือแก้ที่แถบอื่นแล้ว)">แก้ไข · ส่งกลับงานเดิม</button>`
       : `<button type="button" class="btn sm" data-cxback="${esc(x.key)}" aria-expanded="${open}"${cxOn() ? ' title="คืนสถานะก่อนยกเลิก · ต้องใส่เหตุผล"' : ` disabled title="${esc(CX_OLD)}"`}>แก้ไข · ส่งกลับงานเดิม ▾</button>`;
-    const tellBtns = !r || !ncEdit ? '' : st === 'told' ? `<button type="button" class="btn ghost sm" data-ncmark="${esc(r.id)}" data-st="">ยกเลิกแจ้งแล้ว</button>`
-      : `<button type="button" class="btn primary sm" data-ncmark="${esc(r.id)}" data-st="told">แจ้งผู้ป่วยแล้ว</button><button type="button" class="btn ghost sm danger" data-ncmark="${esc(r.id)}" data-st="fail">ติดต่อไม่ได้${+r.tries ? ` (${esc(r.tries)})` : ''}</button>`;   // ไม่มีช่องหมายเหตุ: Note ของรายการแจ้งพยาบาล = Cancel Treatment · สาเหตุ (แก้แล้วรายการกลับไปเลื่อนนัด)
     return `<li class="nc-row cx-row${open ? ' nc-tell-on' : ''}" data-cxkey="${esc(x.key)}"><span class="nurse-who"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x)} <span class="nc-what ${esc(x.what)}">${esc(CX_WHAT[x.what])}</span> <span class="nc-mv cx-mv">${esc(cxFromTxt(x))} → <b>ยกเลิก Course</b></span>${x.via ? ` <span class="cx-via">${esc(cxViaTxt(x.via))}</span>` : ''}`
-      + `<span class="cx-why">สาเหตุที่ยกเลิก: <b>${esc(x.why || '-')}</b></span><small>ยกเลิกโดย ${esc(x.by || '-')} ${esc(whenText(x.at) || fmtDay(x.day))}${tell}</small></span>`
-      + `<span class="nc-acts">${tellBtns}${backBtn}${docBtn(x.key)}</span>${open ? cxBackPanel(x) : ''}</li>`;
+      + `<span class="cx-why">สาเหตุที่ยกเลิก: <b>${esc(x.why || '-')}</b></span><small>ยกเลิกโดย ${esc(x.by || '-')} ${esc(whenText(x.at) || fmtDay(x.day))}</small></span>`
+      + `<span class="nc-acts">${backBtn}${docBtn(x.key)}</span>${open ? cxBackPanel(x) : ''}</li>`;
   };
   const hrow = h => `<li class="nc-row cx-hist"><span class="nurse-who"><b class="hn">${esc(h.hn)}</b> ${h.doc ? docChip(h.doc) + ' ' : ''}${pnmH(h)} <span class="nc-what ${esc(h.what)}">${esc(CX_WHAT[h.what] || h.what)}</span> <span class="nurse-ok">↩ ส่งกลับงานเดิมแล้ว</span>`
     + `<small>เหตุผล: ${esc(h.note)} · ${esc(h.by)} ${esc(whenText(h.at))}</small><small class="muted">ยกเลิกเดิม: ${esc(h.why || '-')}${h.tBy ? ` · ${esc(h.tBy)}` : ''}${h.tAt ? ` ${esc(whenText(h.tAt))}` : ''}</small></span><span class="nc-acts">${docBtn('h:' + h.id)}</span></li>`;
-  box.innerHTML = old + `<h3 class="ontx-h">ยกเลิก Course · ${CX_DAYS} วันล่าสุด <span class="muted">(${all.length})</span><small>ผู้ป่วยที่ยกเลิก Course จาก ${esc(subLabel('nurse', 'exct'))} / ${esc(subLabel('nurse', 'exsim'))} / ${esc(subLabel('nurse', 'hold'))} (รวมที่ยกเลิกจากแถบ${esc(navLabel('consult'))}) และรายการแจ้งพยาบาลแบบยกเลิกนัด · รอแจ้งผู้ป่วย ${nWait} · แก้ไข · ส่งกลับงานเดิม = คืนสถานะก่อนยกเลิก (ต้องใส่เหตุผล)</small></h3>`
+  box.innerHTML = old + `<h3 class="ontx-h">ยกเลิก Course · ${CX_DAYS} วันล่าสุด <span class="muted">(${all.length})</span><small>ผู้ป่วยที่ยกเลิก Course จาก ${esc(subLabel('nurse', 'exct'))} / ${esc(subLabel('nurse', 'exsim'))} / ${esc(subLabel('nurse', 'hold'))} (รวมที่ยกเลิกจากแถบ${esc(navLabel('consult'))}) และรายการแจ้งพยาบาลแบบยกเลิกนัด · แก้ไข · ส่งกลับงานเดิม = คืนสถานะก่อนยกเลิก (ต้องใส่เหตุผล)</small></h3>`
     + (all.length ? `<ul class="nurse-list nc-list">${all.map(row).join('')}</ul>` : `<p class="empty-state">${words.length ? 'ไม่พบรายการที่ตรงกับคำค้น' : `ไม่มีผู้ป่วยที่ยกเลิก Course ใน ${CX_DAYS} วันล่าสุด`}</p>`)
     + (hist.length ? `<section class="nurse-sec"><details><summary>ส่งกลับงานเดิมแล้ว ${hist.length} รายการ</summary><ul class="nurse-list nc-list">${hist.slice(0, 100).map(hrow).join('')}</ul></details></section>` : '');
 }
@@ -21920,10 +21930,10 @@ function cxDocRec(k) {
   return x ? { kind: 'cx', hn: x.hn, name: x.name, doc: x.doc, what: x.what, from: x.from, why: x.why, by: x.by, at: x.at, via: x.via, nc: x.nc, nBy: x.nc ? x.nc.nBy : '', nAt: x.nc ? x.nc.nAt : '', back: null } : null;
 }
 function cxDocRows(r) {
-  const n = r.nc, st = n ? n.status : '', dn = r.doc && docName(r.doc) !== r.doc ? docName(r.doc) : '';
+  const dn = r.doc && docName(r.doc) !== r.doc ? docName(r.doc) : '';
   const rows = [['HN', r.hn], ['ชื่อ - สกุล', r.name || '-'], ['แพทย์เจ้าของไข้', [r.doc, dn].filter(Boolean).join(' · ') || '-'], ['รายการที่ยกเลิก', `ยกเลิก Course · ${CX_WHAT[r.what] || r.what}`],
     [r.what === 'hold' ? 'Hold RT ตั้งแต่' : 'วันนัดเดิม', mvDocDay(r.from)], ['ยกเลิกจาก', cxViaTxt(r.via) || '-'], ['สาเหตุที่ยกเลิก', r.why || '-'], ['ยกเลิกโดย', [r.by, thStamp(r.at)].filter(Boolean).join(' · ') || '-']];
-  if (n) rows.push(['ผลการแจ้งผู้ป่วย', st === 'told' ? 'แจ้งผู้ป่วยแล้ว' : st === 'fail' ? `ติดต่อไม่ได้ ${n.tries || '1'} ครั้ง (ยังไม่ได้แจ้งผู้ป่วย)` : 'ยังไม่ได้แจ้งผู้ป่วย'], ['ผู้แจ้งผู้ป่วย', n.nBy ? [n.nBy, thStamp(n.nAt)].filter(Boolean).join(' · ') : '-']);
+  // 2026-12-09.3: ไม่มีหัวข้อผลการแจ้งผู้ป่วย / ผู้แจ้งผู้ป่วย (แถบยกเลิก Course ไม่มีตัวเลือกแจ้งผู้ป่วย)
   if (r.back) rows.push(['ส่งกลับงานเดิม', `${r.back.note} · ${[r.back.by, thStamp(r.back.at)].filter(Boolean).join(' · ')}`]);
   return rows;
 }
@@ -22035,7 +22045,7 @@ const mvDocUnit = () => str(($('#brand-sub') || {}).textContent).trim();
 const mvDocName = r => (r.kind === 'att' ? 'ใบบันทึกผู้ป่วยไม่มาตามนัด' : r.kind === 'cx' ? 'ใบบันทึกยกเลิก Course' : 'ใบบันทึกเลื่อนนัด');
 const mvDocText = r => [(r.kind === 'att' ? 'ผู้ป่วยไม่มาตามนัด' : r.kind === 'cx' ? 'บันทึกการยกเลิก Course' : 'บันทึกการเลื่อนนัด') + (mvDocUnit() ? ` · ${mvDocUnit()}` : ''), ...mvDocRows(r).map(([k, v]) => `${k}: ${v}`)].join('\n');
 // 2026-12-08.7: ลงชื่อผู้บันทึก = ผู้บันทึกรายการ (ไม่ใช่ผู้พิมพ์) · ไม่มาตามนัด = ผู้แจ้งผู้ป่วย / ติดต่อ ถ้ายังไม่มี = ผู้บันทึกไม่มา · เลื่อนนัด = ผู้แจ้งผู้ป่วย ถ้ายังไม่มี = ผู้เลื่อนนัด · วันที่และเวลา = ตอนที่บันทึก
-const mvDocRec = r => (r.kind === 'att' ? (str(r.tBy) ? [r.tBy, r.tAt] : [r.nBy, r.nAt]) : str(r.nBy) ? [r.nBy, r.nAt] : [r.by, r.at]);
+const mvDocRec = r => (r.kind === 'att' ? (str(r.tBy) ? [r.tBy, r.tAt] : [r.nBy, r.nAt]) : r.kind !== 'cx' && str(r.nBy) ? [r.nBy, r.nAt] : [r.by, r.at]);   // 2026-12-09.3: ยกเลิก Course = ผู้ยกเลิก
 function mvDocSheet(r) {
   const who = state.user.name || '', now = new Date(), at = thStamp(now), [rb, ra] = mvDocRec(r), rt = new Date(str(ra)), rok = !!str(ra) && !isNaN(rt), hm = rok ? `${String(rt.getHours()).padStart(2, '0')}:${String(rt.getMinutes()).padStart(2, '0')}` : '';
   return `<div class="ss-sheet pc-sheet mvdoc-sheet"><div class="pc-sh-hd"><img class="pc-sh-logo" src="${TXS_LOGO}" alt=""><div class="pc-sh-t"><h1>${r.kind === 'att' ? 'ผู้ป่วยไม่มาตามนัด' : r.kind === 'cx' ? 'ใบบันทึกการยกเลิก Course' : 'ใบบันทึกการเลื่อนนัด'}</h1><p>${esc(mvDocUnit())} · สำหรับลงบันทึกใน HIS</p></div><div class="pc-sh-at">พิมพ์ ${esc(at)}${who ? `<br>โดย ${esc(who)}` : ''}</div></div>`
@@ -25523,7 +25533,58 @@ async function addSiteJobs(parent) {
     toast(`บริเวณที่ฉายเพิ่มเติมคนละบริเวณ = อีกงาน ให้ MP คนเดิม: ${saved.map(x => `${(rpOf(x) || {}).label} (${catOf(x.cat).label}) → ${x.mp}`).join(' · ')}`);
   } catch (e) { toast('แจกงานของบริเวณเพิ่มเติมไม่สำเร็จ: ' + errMsg(e), { err: true }); }
 }
-const rpTag = c => { const m = rpOf(c); return m && m.kind === 'revise' ? `<span class="rp-tag" title="${esc(`ส่งแก้แผนจากงานเดิม${(o => (o ? ` (${catOf(o.cat).label} · MP ${o.mp || '–'} · In ${fmtDay(o.in)})` : ''))(state.cases.find(x => x.id === m.of))}${m.reason ? ` · ${m.reason}` : ''} · นับแต้มเป็นงานใหม่`)}">↻ ${esc(m.label)}${m.reason ? ` · ${esc(m.reason)}` : ''}</span>` : m && m.kind === 'site' ? `<span class="rp-tag site" title="${esc(`งานวางแผนของ${m.label}${m.reason ? ` (${m.reason})` : ''} · บริเวณที่ฉายเพิ่มเติมคนละบริเวณ = อีกงาน ให้ MP คนเดิม (หักคิวเมื่อวนมาถึง) · วันฉายนับที่เคสเดิม`)}">＋ ${esc(m.label)}</span>`
+// 2026-12-09.3: งานของบริเวณเพิ่มเติมที่ไม่มีบริเวณนั้นในเคสหลักแล้ว (ลบบริเวณออก · เปลี่ยนเป็น Sequential boost / บริเวณเดียวกัน · เคสหลักถูกลบ) = งานค้าง
+// ยังนับแต้ม P4P และค้างในงานรอ: ป้าย ⚠ + ปุ่มลบงาน (งานรอ · งาน · ตารางคิว · ที่มาของ P4P) · บันทึกเคสหลักที่ลบบริเวณออก = ถามว่าจะลบงานของบริเวณนั้นด้วยไหม
+const sjIdx = () => rmemo('sjIdx', () => new Map(state.cases.map(c => [c.id, c])));
+function sjGoneWhy(c, parent) {
+  const m = rpOf(c);
+  if (!m || m.kind !== 'site') return '';
+  const p = parent || sjIdx().get(m.of);
+  if (!p) return 'เคสหลักถูกลบแล้ว';
+  if (siteJobSites(p).some(x => x.sid === m.sid)) return '';
+  return parseSites(p).some(x => x.sid === m.sid) ? 'บริเวณนี้ไม่ใช่งานแยกแล้ว (Sequential boost หรือบริเวณเดียวกับบริเวณก่อนหน้า)' : 'บริเวณนี้ถูกลบออกจากเคสหลักแล้ว';
+}
+const sjGone = () => rmemo('sjGone', () => state.cases.filter(c => sjGoneWhy(c)));
+const sjKidsGone = p => state.cases.filter(c => { const m = rpOf(c); return m && m.kind === 'site' && m.of === p.id && sjGoneWhy(c, p); });
+const sjDelBtn = c => (canEditCases() && sjGoneWhy(c) ? `<button type="button" class="rp-del" data-sjdel="${esc(c.id)}" title="${esc(`ลบงานของ${(rpOf(c) || {}).label || 'บริเวณนี้'} (${sjGoneWhy(c)}) · กู้คืนได้จากถังขยะ`)}">ลบงาน</button>` : '');
+const sjJobText = c => `${(rpOf(c) || {}).label || ''} (${catOf(c.cat).label} · MP ${c.mp || '–'} · In ${fmtDay(c.in)}${planReady(c) ? ' · Plan complete แล้ว' : c.fin ? ' · Finish แล้ว' : ''})`;
+// กล่องแจ้งเตือนเหนือรายการ (งานรอ · งาน · ตารางคิว): ผู้มีสิทธิ์แก้ไขเคสเท่านั้น
+function sjGoneBox(sel) {
+  const box = $(sel);
+  if (!box) return;
+  const l = canEditCases() ? sjGone() : [];
+  box.hidden = !l.length;
+  box.innerHTML = l.length ? `<b>⚠ งานของบริเวณเพิ่มเติมที่ไม่มีบริเวณนั้นในเคสหลักแล้ว ${l.length} งาน</b>${l.map(c => `<span class="sj-it"><b class="hn">${esc(c.hn)}</b><span>${esc(c.name || '')}</span><span>${esc(sjJobText(c))}</span><span class="muted">${esc(sjGoneWhy(c))}</span><button type="button" class="btn sm ghost" data-edit="${esc(c.id)}">เปิดงาน</button><button type="button" class="btn sm ghost danger" data-sjdel="${esc(c.id)}">ลบงาน</button></span>`).join('')}<small>งานเหล่านี้ยังนับแต้ม P4P และค้างในงานรอจนกว่าจะลบ · ลบแล้วกู้คืนได้จากถังขยะ</small>` : '';
+}
+// ปุ่ม "ลบงาน": ใช้รหัส PIN แบบลบเคส (หรือกดซ้ำเพื่อยืนยันเมื่อไม่ได้ตั้ง PIN)
+async function sjDel(btn) {
+  const c = state.cases.find(x => x.id === btn.dataset.sjdel);
+  if (!c) return;
+  if (!canEditCases()) return toast(RO_MSG, { err: true });
+  if (editPinOn()) return openCasePin('del', c, { sj: true });
+  if (!btn.dataset.armed) { const t0 = btn.textContent; btn.dataset.armed = '1'; btn.textContent = 'กดอีกครั้งเพื่อลบ'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = t0; } }, 3500); return; }
+  btn.disabled = true;
+  try { await store.remove('cases', c.id); caseDeleted(c.id, `ลบงาน ${sjJobText(c)} ของ ${c.hn} แล้ว`); }
+  catch (e) { if (btn.isConnected) btn.disabled = false; toast('ลบไม่สำเร็จ: ' + errMsg(e), { err: true }); }
+}
+// บันทึกเคสหลักแล้ว: งานของบริเวณที่เพิ่งหายจากเคสหลัก (was = งานที่ค้างอยู่ก่อนบันทึก ไม่ถามซ้ำ) → ถามว่าจะลบด้วยไหม · del = วิธีลบของหน้านั้น (รหัส PIN เดิม)
+async function sjPrune(parent, was, del) {
+  const l = sjKidsGone(parent).filter(c => !was.has(c.id));
+  if (!l.length) return;
+  if (!canEditCases()) { toast(`งานของ ${l.map(c => (rpOf(c) || {}).label).join(', ')} ยังค้างในงานรอ · ให้ผู้แก้ไขเคสใน Planning ลบงานนั้น`, { err: true }); return; }
+  const ask = `HN ${parent.hn} · ไม่มีบริเวณนี้ในเคสหลักแล้ว\nงานวางแผนของบริเวณนี้ยังค้างในงานรอและนับแต้ม P4P:\n${l.map(c => '• ' + sjJobText(c)).join('\n')}\n\nลบงานนี้ด้วยไหม? (กู้คืนได้จากถังขยะ)`;
+  if (!confirm(ask)) { render(); toast('เก็บงานไว้ · มีป้าย ⚠ และปุ่ม ลบงาน ในงานรอ'); return; }
+  const done = [];
+  for (const c of l) {
+    try { await del(c.id); done.push(c); } catch (e) { toast(`ลบงาน ${(rpOf(c) || {}).label} ไม่สำเร็จ: ${errMsg(e)}`, { err: true }); }
+  }
+  if (!done.length) return;
+  const ids = new Set(done.map(c => c.id));
+  state.cases = state.cases.filter(c => !ids.has(c.id));
+  render();
+  toast(`ลบงานของ ${done.map(c => (rpOf(c) || {}).label).join(', ')} แล้ว`);
+}
+const rpTag = c => { const m = rpOf(c); return m && m.kind === 'revise' ? `<span class="rp-tag" title="${esc(`ส่งแก้แผนจากงานเดิม${(o => (o ? ` (${catOf(o.cat).label} · MP ${o.mp || '–'} · In ${fmtDay(o.in)})` : ''))(state.cases.find(x => x.id === m.of))}${m.reason ? ` · ${m.reason}` : ''} · นับแต้มเป็นงานใหม่`)}">↻ ${esc(m.label)}${m.reason ? ` · ${esc(m.reason)}` : ''}</span>` : m && m.kind === 'site' ? (why => (why ? `<span class="rp-tag sj gone" title="${esc(`${why} · งาน${m.label} ยังนับแต้ม P4P และค้างในงานรอ · กด ลบงาน (หรือเปิดเคสแล้วกดลบ) ถ้าไม่ใช้แล้ว`)}">⚠ ${esc(m.label)}</span>` : `<span class="rp-tag sj" title="${esc(`งานวางแผนของ${m.label}${m.reason ? ` (${m.reason})` : ''} · บริเวณที่ฉายเพิ่มเติมคนละบริเวณ = อีกงาน ให้ MP คนเดิม (หักคิวเมื่อวนมาถึง) · วันฉายนับที่เคสเดิม`)}">＋ ${esc(m.label)}</span>`))(sjGoneWhy(c))
   : m ? `<span class="rp-tag" title="${esc(`งานวางแผนใหม่จาก ${m.label}${m.reason ? ` (${m.reason})` : ''} วันที่ ${fmtDay(m.date)} · ระบบส่งให้ MP คนเดิม`)}">↻ ${esc(m.label)}${m.reason ? ` · ${esc(m.reason)}` : ''}</span>` : ''; };
 // prescription ของงานวางแผนใหม่ = fraction ที่ยังไม่ได้ฉายตั้งแต่วันนั้น แยกตามบริเวณ (นับจากตารางที่ไม่มีสถานะ/การย้ายของวันนั้น)
 function replanRx(c, date) {
@@ -26920,6 +26981,7 @@ function renderWork() {
   if ($('#q').value !== state.q) $('#q').value = state.q;
 
   const list = $('#cases');
+  sjGoneBox('#cases-sjgone');
   batchIndex = {};
   state.cases.forEach(c => { if (c.batch) (batchIndex[c.batch] = batchIndex[c.batch] || []).push(c); });
   if (!state.loaded) { list.innerHTML = `<li class="empty-state">${state.error ? `โหลดข้อมูลไม่สำเร็จ: ${esc(state.error)} <button type="button" class="btn" id="retry">ลองใหม่</button>` : 'กำลังโหลดข้อมูล…'}</li>`; $('#more-wrap').hidden = true; return; }
@@ -27881,7 +27943,7 @@ function caseRow(c, rcs) {
     </button>
     <div class="c-who">${on('mp') ? av(c.mp) : ''}${on('rc') ? rcHtml(c, rcs) : ''}</div>
     <div class="c-dates">${dl.join('<br>')}</div>
-    <div class="c-act">${on('status') ? caseAct(c, k, st) : ''}</div>
+    <div class="c-act">${sjDelBtn(c)}${on('status') ? caseAct(c, k, st) : ''}</div>
     ${strip}
   </li>`;
 }
@@ -27905,7 +27967,7 @@ function caseLine(c, rcs, cols) {
     if (key.startsWith('x_')) { const f = extraList().find(x => 'x_' + x.id === key); return f ? cut(extraText(f, c[key])) : ''; }
     switch (key) {
       case 'cat': return `<span class="tag">${esc(k.label)}${unitsOf(c) > 1 ? ` <b title="จำนวนครั้ง">×${unitsOf(c)}</b>` : ''}</span>`;
-      case 'hn': return `<button type="button" class="hn hn-btn" data-edit="${esc(c.id)}" title="${edit ? 'แก้ไขเคส' : 'ดูเคส (ดูอย่างเดียว)'}">${esc(c.hn || '—')}</button>` + rpTag(c) + revTag(c) + dupTag(c) + evTag(c) + txoTag(c);
+      case 'hn': return `<button type="button" class="hn hn-btn" data-edit="${esc(c.id)}" title="${edit ? 'แก้ไขเคส' : 'ดูเคส (ดูอย่างเดียว)'}">${esc(c.hn || '—')}</button>` + rpTag(c) + sjDelBtn(c) + revTag(c) + dupTag(c) + evTag(c) + txoTag(c);
       case 'name': return cut(c.name);
       case 'how': return howChips(c);
       case 'dx': return c.icd || c.dx ? `<span class="cut" title="${esc(dxValue(c))}">${c.icd ? `<b>${esc(c.icd)}</b> ` : ''}${esc(dxShort(c))}</span>` : '';
@@ -28102,7 +28164,7 @@ function p4pSourceHtml(code, key, ym) {
     const r = e.rec, from = e.type === 'log' && srcOfLog(r);
     const what = e.type === 'case' ? `เคส ${catOf(r.cat).label}${e.n > 1 ? ` × ${e.n}` : ''}` : [r.title, r.note].filter(Boolean).join(' · ') || kindOf(r.kind).label;
     const btn = !edit ? '' : e.type === 'case' ? `<button type="button" class="btn ghost sm" data-p4pcase="${esc(r.id)}">เปิดเคส</button>` : `<button type="button" class="btn ghost sm" data-logedit="${esc(r.id)}">${from ? 'ดู / ไปแก้ที่ต้นทาง' : 'แก้ / ลบ'}</button>`;
-    return `<li><span class="when">${esc(fmtDay(e.date))}</span><span class="hn">${esc(r.hn || '—')}</span><span class="what">${esc(r.name || '')}<small>${esc(what)}</small></span>${from ? `<span class="src-tag" title="ดึงจาก${esc(sp(from.sys))} · ลบที่นี่แล้วจะกลับมาตอนดึงครั้งถัดไป แก้ที่ต้นทาง">${esc(from.tag)}</span>` : '<span class="src-tag own">บันทึกในระบบนี้</span>'}${btn}</li>`;
+    return `<li><span class="when">${esc(fmtDay(e.date))}</span><span class="hn">${esc(r.hn || '—')}</span><span class="what">${esc(r.name || '')}<small>${esc(what)}${e.type === 'case' ? rpTag(r) : ''}</small></span>${from ? `<span class="src-tag" title="ดึงจาก${esc(sp(from.sys))} · ลบที่นี่แล้วจะกลับมาตอนดึงครั้งถัดไป แก้ที่ต้นทาง">${esc(from.tag)}</span>` : '<span class="src-tag own">บันทึกในระบบนี้</span>'}${e.type === 'case' && edit ? sjDelBtn(r) : ''}${btn}</li>`;
   }).join('') || '<li class="muted">ไม่พบรายการ</li>'}</ul>`;
 }
 // ใบคะแนนรายคน: เริ่มจาก −แต้มประกัน แล้วสะสมแต้มทีละกิจกรรมจนได้คะแนนรวม
@@ -32308,6 +32370,7 @@ function renderPend() {
 function renderPending(room) { inMemo(() => renderPending0(room)); }   // .38: ค้นหา / กดการ์ด (นอก render) ก็คำนวณรายการครั้งเดียว
 function renderPending0(room) {
   const steps = PEND_STEPS(), words = tabWords('pend');
+  sjGoneBox('#pend-sjgone');
   syncTabQ('pend');
   const pendOf = (key, r) => { const l = pendingOf(key, r); return words.length ? l.filter(c => wordsIn(words, caseText(c))) : l; };
   if (dash.pend && !steps.some(x => x.key === dash.pend)) dash.pend = '';
@@ -32792,9 +32855,11 @@ async function submitCase(e) {
   const btn = $('#case-save');
   btn.disabled = true;
   try {
+    const was = new Set(sjKidsGone(state.cases.find(x => x.id === rec.id) || rec).map(c => c.id));
     await store.save('cases', rec);
     caseSaved(rec);
     ncNotify(caseMvn.splice(0));
+    await sjPrune(rec, was, id => store.remove('cases', id));
   } catch (err) { toast('บันทึกไม่สำเร็จ: ' + errMsg(err), { err: true }); }
   finally { btn.disabled = false; }
 }
@@ -33670,10 +33735,10 @@ function openStamp(id, key, sid = '') {
 // หน้าแก้ไขเคส: บันทึก (edit) หรือลบ (del) ต้องใส่รหัส PIN · ลบไม่บันทึกเองเมื่อใส่ครบ 4 หลัก ต้องกดปุ่ม "ลบเคส"
 function openCasePin(mode, rec, extra) {
   pinCtx = { mode, rec, id: rec.id, forgot: false, auto: mode === 'edit', ...(extra || {}) };
-  const who = `<b>${esc(state.user.name || state.user.me || '')}</b>`, what = `${esc(catOf(rec.cat).label)}${rec.name ? ` · ${esc(rec.name)}` : ''}`;
-  $('#pin-title').textContent = `${mode === 'del' ? 'ลบเคส' : 'บันทึกการแก้ไข'} · ${rec.hn || ''}`;
+  const who = `<b>${esc(state.user.name || state.user.me || '')}</b>`, what = `${esc(catOf(rec.cat).label)}${rec.name ? ` · ${esc(rec.name)}` : ''}${pinCtx.sj ? ` · งานของ${esc((rpOf(rec) || {}).label || 'บริเวณเพิ่มเติม')} · ${esc(sjGoneWhy(rec))}` : ''}`;
+  $('#pin-title').textContent = `${mode === 'del' ? (pinCtx.sj ? 'ลบงาน' : 'ลบเคส') : 'บันทึกการแก้ไข'} · ${rec.hn || ''}`;
   $('#pin-what').innerHTML = mode === 'del'
-    ? `ลบเคสนี้ (${what}) ออกจากระบบ ${trashUndo()} · ${pinNeed(mode) ? 'ยืนยันด้วยรหัส PIN ของ' : 'กดลบเคสเพื่อยืนยัน · บันทึกในชื่อ'} ${who}`
+    ? `ลบเคสนี้ (${what}) ออกจากระบบ ${trashUndo()} · ${pinNeed(mode) ? 'ยืนยันด้วยรหัส PIN ของ' : 'กดลบเคสเพื่อยืนยัน · บันทึกในชื่อ'} ${who}${(m => (m && m.kind === 'site' && !sjGoneWhy(rec) ? `<br><b class="sj-keep">⚠ ${esc(m.label)} ยังอยู่ในเคสหลัก · ระบบจะแจกงานนี้ใหม่เมื่อบันทึกเคสหลักครั้งถัดไป · ถ้าไม่ต้องวางแผนแยก ให้ลบบริเวณนี้ออกจากเคสหลัก (หรือเปลี่ยนเป็น Sequential boost) แล้วกดลบงานที่ถาม</b>` : ''))(rpOf(rec))}`
     : `${what} · ยืนยันการแก้ไขด้วยรหัส PIN ของ ${who}${pinCtx.adjClear ? ` · ยกเลิกการเพิ่ม / ลบ fraction ${pinCtx.adjClear.length} รายการ (ตารางวันฉายนับ ${esc(rec.fx || '')} Fx)` : ''}`;
   $('#pin-val-field').hidden = true;
   $('#pin-note-field').hidden = true;
@@ -33809,14 +33874,15 @@ async function submitPin(e, clear) {
     if (ctx.mode === 'fx' && !clear && ctx.ret && fxAct(fxSelType()) !== 'skip') await fxReturn(ctx, pin);   // กลับมาฉายระหว่างช่วง Hold ฯลฯ
     if (ctx.mode === 'fx' && !clear && fxAct(fxSelType()) !== 'skip' && (ctx.cont || fxContOld())) await fxContFix(ctx, pin);   // .96: Hold ที่จบด้วย Continue RT แล้ว = ใส่วันกลับมาฉายให้ก่อน (Code.gs ก่อน API 163)
     if (ctx.mode === 'edit') {
+      const was = new Set(sjKidsGone(state.cases.find(x => x.id === ctx.rec.id) || ctx.rec).map(c => c.id));   // งานบริเวณที่ค้างอยู่ก่อนบันทึก (ไม่ถามซ้ำ)
       await store.editCase(ctx.rec, pin);
       let r = null;
       for (const d of ctx.adjClear || []) r = await store.addFx(ctx.rec.id, d, null, pin);   // .98: ยกเลิกการเพิ่ม / ลบ fraction
       if (r) ctx.rec = normCase(r);
-      caseSaved(ctx.rec); pinDlg.close(); ncNotify(caseMvn.splice(0)); await addSiteJobs(ctx.rec); return;
+      caseSaved(ctx.rec); pinDlg.close(); ncNotify(caseMvn.splice(0)); await addSiteJobs(ctx.rec); await sjPrune(ctx.rec, was, id => store.removeCase(id, pin)); return;
     }
-    if (ctx.mode === 'del') { await store.removeCase(ctx.id, pin); caseDeleted(ctx.id); pinDlg.close(); return; }
-    if (ctx.mode === 'ptadd') { const rec = normCase(await store.courseAdd(ctx.rec, pin)); patientSaved(rec, ctx.isNew); pinDlg.close(); if (ctx.isNew) caseMvn = []; else ncNotify(caseMvn.splice(0)); return; }
+    if (ctx.mode === 'del') { await store.removeCase(ctx.id, pin); caseDeleted(ctx.id, ctx.sj ? `ลบงาน ${sjJobText(ctx.rec)} ของ ${ctx.rec.hn} แล้ว` : undefined); pinDlg.close(); return; }
+    if (ctx.mode === 'ptadd') { const was = new Set(ctx.isNew ? [] : sjKidsGone(state.cases.find(x => x.id === ctx.rec.id) || ctx.rec).map(c => c.id)); const rec = normCase(await store.courseAdd(ctx.rec, pin)); patientSaved(rec, ctx.isNew); pinDlg.close(); if (ctx.isNew) caseMvn = []; else { ncNotify(caseMvn.splice(0)); await sjPrune(rec, was, id => store.removeCase(id, pin)); } return; }
     if (ctx.mode === 'ptdel') { await store.courseRemove(ctx.id, pin); caseDeleted(ctx.id, `ลบ ${ctx.rec.hn || 'ผู้ป่วย'} ออกจากตารางวันฉายแล้ว`); pinDlg.close(); return; }
     if (ctx.mode === 'duty') { await saveDuty(ctx, pin); pinDlg.close(); return; }
     if (ctx.mode === 'ctsave') { const res = await store.ctSave(ctx.rec, pin); if (res && Array.isArray(res.vacAll)) state.vac = res.vacAll.map(normVac).filter(x => x.no && x.hn); ctSaved(normCt(res), ctx.isNew, ctx.rec.apptFrom && ctx.rec.apptFrom !== '-' ? ctx.rec.apptFrom : str(res && res.apLinked)); pinDlg.close(); return; }
@@ -35507,6 +35573,7 @@ document.addEventListener('click', e => {
   if (ds.leaveToday) return addLeave(ds.leaveToday, today(), today(), '');
   if (ds.unleave) return removeLeave(ds.unleave);
   if (ds.openLeaves !== undefined) return openLeaves();
+  if (ds.sjdel) return sjDel(t);   // 2026-12-09.3: ลบงานของบริเวณที่ไม่มีในเคสหลักแล้ว
   if (ds.edit) return openCase(ds.edit);
   if (ds.duty) return openDuty(ds.duty);
   if (ds.ctduty) return openDuty(ds.ctduty, 'ct');
