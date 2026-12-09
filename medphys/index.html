@@ -10987,7 +10987,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-09.6';
+const PAGE_VERSION = '2026-12-09.7';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -12173,7 +12173,7 @@ function localStore() {
       if (old) { const prev = { ...old }; Object.assign(old, set, { updated: nowISO() }); demoDtNtf(prev, set, [['date', 'ct'], ['sim', 'sim']]); persist(); return withVac(old); }
       if (!set.hdr && !set.research && !yesV(set.img) && nurseGateOn()) {   // .95: เหมือน ctSave ใน Code.gs (API 162) · .7: ตัดดูภาพไม่ใช้
         const open = db.appt.filter(x => hnKey(x.hn) === hnKey(set.hn) && !x.took), sel = rec.apptFrom && rec.apptFrom !== '-' ? open.find(x => x.id === rec.apptFrom) : null;
-        if (sel ? !sel.nurse : open.length > 0 && !open.some(x => x.nurse)) throw new Error(ngateMsg(set.hn));
+        if (sel ? !apNurseOk(sel) : open.length > 0 && !open.some(apNurseOk)) throw new Error(ngateMsg(set.hn));   // 2026-12-09.7: Re-CT ไม่ต้องยืนยัน
       }
       const c = { ...set, id: rec.id || uid(), took: '', tookBy: '', tookAt: '', by: state.user.name || 'ผู้ใช้ตัวอย่าง', created: nowISO(), updated: '' };
       db.ctsim.push(c);
@@ -14862,7 +14862,7 @@ function submitCt(e) {
     else if (ap) ctNoLink = ap.hn;   // แจ้งหลังบันทึก (ต่อท้ายข้อความบันทึกแล้ว)
   } else if (!state.ct.some(x => x.id === rec.id)) {
     // 20 พ.ย.: เพิ่มเอง (ไม่ได้กดจากนัด) แต่ HN นี้มีนัดรอลง CT-SIM = ผูกกับนัดล่าสุดของ HN นั้น (นัดไม่ค้าง "รอทำ CT") · กด "ไม่ผูก" / CT ของ HDR / งานวิจัย = ไม่ผูก
-    const pool = apWaiting().filter(x => hnKey(x.hn) === hnKey(rec.hn)), pool2 = nurseGateOn() && pool.some(x => x.nurse) ? pool.filter(x => x.nurse) : pool;   // .95: ใบที่ Nurse ยืนยันแล้วก่อน
+    const pool = apWaiting().filter(x => hnKey(x.hn) === hnKey(rec.hn)), pool2 = nurseGateOn() && pool.some(apNurseOk) ? pool.filter(apNurseOk) : pool;   // .95: ใบที่ Nurse ยืนยันแล้วก่อน
     const ap = ctUnlinked || rec.hdr || rec.research ? null : pool2.sort((a, b) => str(a.created).localeCompare(str(b.created))).pop();
     rec.apptFrom = ap ? ap.id : ctUnlinked ? '-' : '';   // '-' = Code.gs API 99 ไม่ผูกให้เอง
     if (!rec.apptFrom) delete rec.apptFrom;
@@ -17166,7 +17166,21 @@ const apDups = () => (apptOn() ? state.appt.filter(r => apState(r) === 'dup') : 
 const apWaiting = () => (apptOn() ? state.appt.filter(r => apState(r) === 'wait') : []);
 // .95 (Code.gs API 162): ลง CT-SIM จาก CT Order ได้เมื่อ Nurse ยืนยันแล้ว (ตั้งค่า → ลงนัด · ค่าเริ่มต้นเปิด · ไม่ใช้กับ CT ของ HDR / งานวิจัย)
 const nurseGateOn = () => state.config.appt.nurseGate !== false && r8On();
-const apNoNurse = a => !!a && nurseGateOn() && !a.nurse;
+// 2026-12-09.7 (Code.gs API 187): CT Order ของ Re-CT ทุกกรณี ไม่ต้องรอ Nurse ยืนยัน · ไม่ขึ้นในแถบ Nurse → CT Order · แพทย์กรอกแล้วอยู่ในนัดรอลง CT-SIM และลง CT-SIM ได้เลย
+// Re-CT = ใบสั่งติดธง rect (ตอนบันทึก: Note มี Re-CT · ผู้ป่วยมี Re-CT ภายใน 60 วันก่อนลงนัด · Re-CT ไม่พบแพทย์) · Re-CT ไม่พบแพทย์ (ns) · Note มีคำว่า Re-CT · เหมือน rectFree_ ใน Code.gs
+const RECT_API = 187;
+const rectFreeOn = () => store.mode !== 'sheet' || serverHas(RECT_API);
+const apRectFree = a => { if (!a || !rectFreeOn()) return false; const o = parseOrder(a.order); return !!(o.rect || o.ns || apReCt(a)); };
+const apNurseOk = a => !!a && (!!a.nurse || apRectFree(a));
+const apNoNurse = a => !!a && nurseGateOn() && !apNurseOk(a);
+// ติดธง rect ในใบสั่งตอนบันทึก (นัดใหม่ = วันนี้ · แก้นัดเดิม = วันที่ลงนัดเดิม) · ใบสั่งว่างแต่เป็น Re-CT = {"rect":1}
+function apRectStamp(rec) {
+  if (!rectFreeOn() || !orderOn()) return rec.order;
+  const o = parseOrder(rec.order), on = !!(apReCt(rec) || o.ns || apReCtHn({ ...rec, created: rec.created || new Date().toISOString() }));
+  if (on === !!o.rect) return rec.order;
+  if (on) o.rect = 1; else delete o.rect;
+  return Object.keys(o).length ? JSON.stringify(o) : '';
+}
 // .03.9 (Code.gs API 172): ยืนยัน CT Order ได้เฉพาะตำแหน่งที่ตั้งไว้ (ตั้งค่า → ลงนัด · ค่าเริ่มต้น Nurse + แอดมินหลัก) · ยกเลิกการยืนยันได้ตามสิทธิ์แถบ Nurse เดิม
 const NGROLE_LBL = { Admin: 'แอดมินหลัก', SubAdmin: 'แอดมินรอง' };
 const ctNurseRoles = () => { const a = state.config.appt.nurseRoles; return Array.isArray(a) && a.length ? a : ['Nurse', ADMIN_ROLE]; };
@@ -17179,9 +17193,9 @@ const ngateMsg = hn => `HN ${hn} มี CT Order ที่ Nurse ยังไม
 function ngateBlock(hn, apId) {
   if (!nurseGateOn() || !hnKey(hn)) return null;
   const a = apId ? state.appt.find(x => x.id === apId) : null;
-  if (a && hnKey(a.hn) === hnKey(hn) && !a.took) return a.nurse ? null : a;
+  if (a && hnKey(a.hn) === hnKey(hn) && !a.took) return apNurseOk(a) ? null : a;
   const open = apWaiting().filter(x => hnKey(x.hn) === hnKey(hn));
-  return open.length && !open.some(x => x.nurse) ? open[0] : null;
+  return open.length && !open.some(apNurseOk) ? open[0] : null;
 }
 const spTags = list => list.map(x => `<span class="sp-tag">${esc(x)}</span>`).join('');
 const apSimText = r => (r.sim === 'on call' ? 'on call' : r.sim ? fmtDay(r.sim) : '');
@@ -21344,11 +21358,11 @@ function dqEmerTag(r) {
 // รายการของแต่ละงาน: wait = รอยืนยัน · ok = ยืนยันแล้ว (วันนี้ / ทั้งหมดของ CT Order ที่ยังรอลง CT-SIM) · key = วันที่ที่ใช้เรียง
 function nurseData() {
   const td = today();
-  const ap = apWaiting();
+  const ap = apWaiting().filter(a => !apRectFree(a));   // 2026-12-09.7: Re-CT ไม่ต้องรอ Nurse ยืนยัน = ไม่อยู่ในแถบนี้
   const rt = state.rtd.filter(r => r.date >= plusDays(td, -14));
   const cc = nurseCcRows(td);
   return {
-    ct: { title: 'CT Order รอยืนยันก่อนส่ง CT-Sim', sub: 'แพทย์ลงนัด CT Order แล้ว รอลง CT-SIM · พยาบาลตรวจใบสั่งแล้วกดยืนยัน', table: 'appt', gate: nurseGateOn(),
+    ct: { title: 'CT Order รอยืนยันก่อนส่ง CT-Sim', sub: 'แพทย์ลงนัด CT Order แล้ว รอลง CT-SIM · พยาบาลตรวจใบสั่งแล้วกดยืนยัน' + (rectFreeOn() ? ' · CT Order ของ Re-CT ไม่ต้องยืนยัน (ไปนัดรอลง CT-SIM เลย)' : ''), table: 'appt', gate: nurseGateOn(),
       wait: ap.filter(a => !a.nurse), ok: ap.filter(a => a.nurse), key: a => `${isDay(a.date) ? a.date : '9999'} ${a.created}` },
     rtd: { title: 'คำสั่งแพทย์ระหว่างฉาย (Continue / Hold RT)', sub: `จาก ${esc(navLabel('consult'))} → ระหว่างฉาย (14 วันล่าสุด) · พยาบาลรับคำสั่งแล้วกดยืนยัน`, table: 'rtd',
       wait: rt.filter(r => !r.nurse), ok: rt.filter(r => r.nurse && r.date === td), key: r => `${r.date} ${r.at}` },
@@ -21636,7 +21650,7 @@ function renderNurseOntx(tab, words, ordHtml) {
   const name = isHold ? 'Hold RT' : 'รับคำสั่งแพทย์';
   const pastHit = r => (!words.length || wordsIn(words, `${r.hn} ${r.name} ${r.doc} ${docName(r.doc)}`.toLowerCase())) && (!docF || r.doc === docF);
   const past = isHold ? [] : nurseOldRtd().filter(pastHit).sort((a, b) => b.date.localeCompare(a.date));
-  const ctRx = isHold ? [] : apWaiting().filter(a => !a.nurse && apTxCt(a) && pastHit(a));   // .45: CT Order ของผู้ป่วยระหว่างฉาย = จุดรับคำสั่งทั่วไปด้วย
+  const ctRx = isHold ? [] : apWaiting().filter(a => !apNurseOk(a) && apTxCt(a) && pastHit(a));   // 2026-12-09.7: Re-CT ไม่ต้องยืนยัน = ไม่อยู่ที่นี่   // .45: CT Order ของผู้ป่วยระหว่างฉาย = จุดรับคำสั่งทั่วไปด้วย
   const offHtml = isHold ? '' : ncCtReHtml(ctRx, edit, true, pastHit) + ncOffRxHtml(words, docF, edit);   // 23 พ.ย.: กลุ่ม Off RT
   const pastHtml = offHtml + (past.length ? `<section class="nurse-sec"><h3>คำสั่งแพทย์วันก่อนที่ยังไม่ยืนยัน <span class="muted">(${past.length})</span></h3><ul class="nurse-list">${past.map(r => nurseRow('rtd', r, false, edit)).join('')}</ul></section>` : '');
   if (!list.length) { box.innerHTML = old + `<p class="empty-state">${isHold ? 'ไม่มีผู้ป่วยที่ Hold RT อยู่' : 'ยังไม่มีผู้ป่วยระหว่างฉายที่ต้องพบแพทย์วันนี้'}${words.length || docF ? ' ที่ตรงกับคำค้น / แพทย์ที่เลือก' : ''}</p>` + pastHtml; return; }
@@ -30162,7 +30176,7 @@ const csoDlg = $('#cso-dlg');
 let csoRec = null;
 // 18 พ.ย.: เปิดจากแถบ Nurse (ctx = nurse) = ปุ่ม "ยืนยัน CT Order" และ "ใบถัดไป" ที่หัวหน้าต่าง
 let csoCtx = '';
-const csoNextWait = id => apWaiting().filter(x => !x.nurse && x.id !== id).sort((a, b) => `${isDay(a.date) ? a.date : '9999'} ${a.created}`.localeCompare(`${isDay(b.date) ? b.date : '9999'} ${b.created}`))[0] || null;
+const csoNextWait = id => apWaiting().filter(x => !apNurseOk(x) && x.id !== id).sort((a, b) => `${isDay(a.date) ? a.date : '9999'} ${a.created}`.localeCompare(`${isDay(b.date) ? b.date : '9999'} ${b.created}`))[0] || null;
 function syncCsoNurse() {
   const b = $('#cso-nurse-btn'), n = $('#cso-next-btn');
   b.dataset.csonurse = b.dataset.csonursedq = n.dataset.csonext = n.dataset.csonextdq = '';
@@ -31256,7 +31270,7 @@ function renderSettings() {
       <p class="muted def-note" style="margin:-4px 0 12px">ใช้กับปฏิทินทุกฟอร์ม (แจกเคส แก้ไขเคส CT-SIM ลงนัด) · ช่องที่ปิดยังดูได้ในบรรทัดใต้ปฏิทินเมื่อชี้หรือเลือกวัน · ลายขีดแดง (วันเต็ม) แสดงเสมอ</p>
       <label class="check" style="margin:10px 0 4px"><input type="checkbox" data-k="appt.emergOver"${isOnV(d.appt.emergOver) ? ' checked' : ''}> <span>เคส <b>Emergency</b> ลงเกินลิมิตได้ (แจ้งเตือนแต่ไม่ห้าม)</span></label>
       <label class="check" style="margin:4px 0"><input type="checkbox" data-k="appt.noDup"${d.appt.noDup !== false ? ' checked' : ''}> <span><b>ห้ามลงนัดซ้ำ</b>: HN ที่มีนัดรอทำ CT อยู่แล้ว ลงนัดใหม่ไม่ได้ (เปลี่ยนวัน CT / ห้องฉาย = แก้ในนัดเดิม) · นัดซ้ำที่มีอยู่ไม่นับเป็นรอทำ CT</span></label>
-      <label class="check" style="margin:4px 0"><input type="checkbox" data-k="appt.nurseGate"${d.appt.nurseGate !== false ? ' checked' : ''}> <span><b>ลง CT-SIM ได้เมื่อ Nurse ยืนยัน CT Order แล้ว</b>: HN ที่มี CT Order รอลง CT-SIM ต้องให้ Nurse กดยืนยันที่แถบ Nurse → CT Order ก่อน (ไม่ใช้กับ CT ของ HDR / งานวิจัย · ต้องใช้ Code.gs รุ่น 2026-11-30.2 ขึ้นไปจึงบังคับที่เซิร์ฟเวอร์ด้วย)</span></label>
+      <label class="check" style="margin:4px 0"><input type="checkbox" data-k="appt.nurseGate"${d.appt.nurseGate !== false ? ' checked' : ''}> <span><b>ลง CT-SIM ได้เมื่อ Nurse ยืนยัน CT Order แล้ว</b>: HN ที่มี CT Order รอลง CT-SIM ต้องให้ Nurse กดยืนยันที่แถบ Nurse → CT Order ก่อน (ไม่ใช้กับ CT ของ HDR / งานวิจัย · ต้องใช้ Code.gs รุ่น 2026-11-30.2 ขึ้นไปจึงบังคับที่เซิร์ฟเวอร์ด้วย) · <b>CT Order ของ Re-CT ไม่ต้องรอ Nurse ยืนยัน</b> ทุกกรณี ไม่ขึ้นในแถบ Nurse (Code.gs รุ่น 2026-12-09.4 ขึ้นไป)</span></label>
       <div class="field ng-roles" style="margin:2px 0 10px 26px"><span class="lbl">ตำแหน่งที่ยืนยัน CT Order ได้ <span class="sub-lbl">ปุ่ม "ยืนยัน" ที่แถบ Nurse → CT Order และในหน้าต่างใบสั่ง · ตำแหน่งอื่นที่บันทึกในแถบ Nurse ได้ กดยืนยันไม่ได้ (ยกเลิกการยืนยันได้ตามเดิม) · ค่าเริ่มต้น Nurse + แอดมินหลัก · ต้องใช้ Code.gs รุ่น 2026-12-03.5 ขึ้นไปจึงบังคับที่เซิร์ฟเวอร์ด้วย</span></span><div class="chips">${['Nurse', ADMIN_ROLE, SUB_ROLE, ...d.roles.filter(r => r !== 'Nurse')].map(r => `<label><input type="checkbox" data-ngrole value="${esc(r)}"${d.appt.nurseRoles.includes(r) ? ' checked' : ''}><span>${esc(NGROLE_LBL[r] || r)}</span></label>`).join('')}</div></div>
       ${cbctSec(d)}
       ${spqSec(d)}
@@ -34032,7 +34046,7 @@ async function submitPin(e, clear) {
     if (ctx.mode === 'vacsave') { const rec = normVac(await store.vacSave(ctx.rec, pin)); vacSaved(rec, ctx.isNew); pinDlg.close(); return; }
     if (ctx.mode === 'vacdel') { await store.vacRemove(ctx.id, pin); vacDeleted(ctx.id); pinDlg.close(); return; }
     if (ctx.mode === 'ctdel') { await store.ctRemove(ctx.id, pin); ctDeleted(ctx.id); pinDlg.close(); return; }
-    if (ctx.mode === 'apsave') { const rec = normAppt(await store.apptSave(ctx.rec, pin)); apSaved(rec, ctx.isNew); pinDlg.close(); ncNotify(apMvn.splice(0).map(m => ({ ...m, ref: rec.id, hn: rec.hn, name: rec.name, doc: rec.doc }))); return; }
+    if (ctx.mode === 'apsave') { ctx.rec.order = apRectStamp(ctx.rec); const rec = normAppt(await store.apptSave(ctx.rec, pin)); apSaved(rec, ctx.isNew); pinDlg.close(); ncNotify(apMvn.splice(0).map(m => ({ ...m, ref: rec.id, hn: rec.hn, name: rec.name, doc: rec.doc }))); return; }
     if (ctx.mode === 'apdel') { await store.apptRemove(ctx.id, pin); apDeleted(ctx.id); pinDlg.close(); return; }
     if (ctx.mode === 'exmove' || ctx.mode === 'excancel') { await exMoveDo(ctx, pin); pinDlg.close(); return; }   // 2026-12-03.6
     if (ctx.mode === 'nsmove') { await nsMoveDo(ctx, pin); pinDlg.close(); return; }   // 2026-12-08.8: ผู้ป่วยไม่มาตามนัด → นัดวันที่ = เลื่อนนัดในระบบ
