@@ -11012,7 +11012,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-09.11';
+const PAGE_VERSION = '2026-12-09.12';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -34437,7 +34437,7 @@ async function submitPin(e, clear) {
     if (ctx.mode === 'logdel') { await store.removeLog(ctx.id, pin); logDeleted(ctx.id); pinDlg.close(); return; }
     if (ctx.mode === 'evsave') { const rec = normEv(await store.evSave(ctx.rec, pin)); pinDlg.close(); evSaved(rec); return; }   // ปฏิทินแผนก: แก้ / ลบกิจกรรม
     if (ctx.mode === 'evdel') { await store.evRemove(ctx.id, pin); pinDlg.close(); evRemoved(ctx.id); return; }
-    if (ctx.mode === 'leavedel') { const v = state.leaves.find(l => l.id === ctx.id); await store.removeLeave(ctx.id, pin); pinDlg.close(); if (v) { state.leaves = state.leaves.filter(l => l.id !== v.id); render(); if (leaveDlg.open) renderLeaves(); toast(`${v.kind === 'off' ? 'ยกเลิกวันไม่รับเคส' : 'ยกเลิกวันลา'} ${v.mp} ${rangeText(v)} แล้ว`); } return; }
+    if (ctx.mode === 'leavedel') { const v = state.leaves.find(l => l.id === ctx.id); await store.removeLeave(ctx.id, pin); pinDlg.close(); if (v) { state.leaves = state.leaves.filter(l => l.id !== v.id); const tw = await leaveDropTwins(v, pin); render(); if (leaveDlg.open) renderLeaves(); toast(`${v.kind === 'off' ? 'ยกเลิกวันไม่รับเคส' : 'ยกเลิกวันลา'} ${v.mp} ${rangeText(v)} แล้ว${tw}`); } return; }
     const note = $('#pin-note-field').hidden ? undefined : str($('#pin-note').value);
     if (ctx.mode === 'vals') { await doStamps(ctx.id, { [ctx.key]: note === undefined ? ctx.value : { value: ctx.value, note } }, pin, at); pinDlg.close(); return; }
     if (ctx.sid) { await doBoostStamp(ctx.id, ctx.sid, ctx.step, value, pin, note, at); pinDlg.close(); return; }
@@ -34646,11 +34646,21 @@ document.addEventListener('keydown', e => {
 /* ---------- วันลา ---------- */
 const leaveDlg = $('#leave-dlg'), leaveForm = $('#leave-form');
 const rangeText = v => (v.from === v.to ? fmtDay(v.from) : `${fmtDay(v.from)} – ${fmtDay(v.to)}`);
+// 2026-12-09.12: กันวันลา / วันไม่รับเคส MP ซ้ำ (กดบันทึกสองครั้ง = เคยได้สองรายการ) · ช่วงที่ซ้อนกับของเดิมประเภทเดียวกัน = ไม่บันทึก
+let leaveBusy = false;
+const lvSameKind = (a, b) => (a.kind === 'off') === (b.kind === 'off');
+const lvTwins = v => state.leaves.filter(l => l.id !== v.id && l.mp === v.mp && lvSameKind(l, v) && l.from === v.from && (l.to || l.from) === (v.to || v.from));
 async function addLeave(mp, from, to, note, ltype, kind) {
   const rec = normLeave({ mp, from, to: to || from, note, ltype, kind, updated: nowISO() });
   if (rec.kind === 'off' && !mpOffOn()) { toast('วันไม่รับเคสของ MP ต้องใช้ Code.gs รุ่น 2026-12-09.2 ขึ้นไป · วาง Code.gs ใหม่แล้ว Deploy เวอร์ชันใหม่', { err: true }); return false; }
   if (!rec.mp || !rec.from) { toast('เลือก MP และวันที่ลา', { err: true }); return false; }
   if (rec.to < rec.from) { toast('วันสิ้นสุดต้องไม่ก่อนวันเริ่มลา', { err: true }); return false; }
+  if (leaveBusy) return false;
+  const lw = rec.kind === 'off' ? 'วันไม่รับเคส' : 'วันลา', dup = state.leaves.find(l => l.mp === rec.mp && lvSameKind(l, rec) && l.from <= rec.to && rec.from <= (l.to || l.from));
+  if (dup) { toast(`${rec.mp} มี${lw} ${rangeText(dup)} อยู่แล้ว (ช่วงซ้อนกัน) · ไม่บันทึกซ้ำ · จะเปลี่ยนช่วง = ยกเลิกของเดิมแล้วลงใหม่`, { err: true }); return false; }
+  leaveBusy = true;
+  const btns = ['#lv-save', '#leave-form button[type=submit]'].map(q => $(q)).filter(Boolean);
+  btns.forEach(b => { b.disabled = true; });
   try {
     await store.save('leaves', rec);
     state.leaves.push(rec);
@@ -34661,6 +34671,15 @@ async function addLeave(mp, from, to, note, ltype, kind) {
     lvAskHead('mp', rec.id, rec.mp, rec.from, rec.to, rec.ltype || LF_DEF);   // 24 พ.ย. (.29): ขอรับทราบถึงหัวหน้างาน
     return true;
   } catch (e) { toast('บันทึกไม่สำเร็จ: ' + errMsg(e), { err: true }); return false; }
+  finally { leaveBusy = false; btns.forEach(b => { b.disabled = false; }); }
+}
+// ยกเลิก = ลบรายการซ้ำ (MP · ประเภท · ช่วงเดียวกัน) ที่เคยบันทึกซ้ำไว้ด้วยในครั้งเดียว
+async function leaveDropTwins(v, pin) {
+  let n = 0;
+  for (const t of lvTwins(v)) {
+    try { if (pin !== undefined) await store.removeLeave(t.id, pin); else await store.remove('leaves', t.id); state.leaves = state.leaves.filter(l => l.id !== t.id); n++; } catch (e) { break; }
+  }
+  return n ? ` (ลบรายการซ้ำ ${n} รายการด้วย)` : '';
 }
 // ยกเลิกวันลา = ลบของที่บันทึกไว้ ต้องใส่ PIN (Code.gs รุ่น 2026-11-01.8 ขึ้นไป · รุ่นก่อนลบได้เลย)
 const PIN_RULE_API = 45;
@@ -34688,9 +34707,10 @@ async function leaveRemoved(v, pin) {
   try {
     if (pin !== undefined) await store.removeLeave(id, pin); else await store.remove('leaves', id);
     state.leaves = state.leaves.filter(l => l.id !== id);
+    const tw = await leaveDropTwins(v, pin);
     render();
     if (leaveDlg.open) renderLeaves();
-    toast(`${v.kind === 'off' ? 'ยกเลิกวันไม่รับเคส' : 'ยกเลิกวันลา'} ${v.mp} ${rangeText(v)} แล้ว`);
+    toast(`${v.kind === 'off' ? 'ยกเลิกวันไม่รับเคส' : 'ยกเลิกวันลา'} ${v.mp} ${rangeText(v)} แล้ว${tw}`);
   } catch (e) { toast('ยกเลิกไม่สำเร็จ: ' + errMsg(e), { err: true }); }
 }
 function renderLeaves() {
@@ -34726,7 +34746,8 @@ function lvDays(from, to, ym) {
 const lvRtId = (j, i) => `${jobKey(j.who, j.ym)}#${i}`;
 function lvItems(kind, ym) {
   const out = [];
-  if (kind === 'mp') for (const l of state.leaves) for (const d of lvDays(l.from, l.to, ym)) out.push(l.kind === 'off'
+  const seen1 = new Set(), once = k => !seen1.has(k) && !!seen1.add(k);   // 2026-12-09.12: รายการที่บันทึกซ้ำ (MP · ประเภท · วันเดียวกัน) = แสดงครั้งเดียว
+  if (kind === 'mp') for (const l of state.leaves) for (const d of lvDays(l.from, l.to, ym)) if (once(`${l.mp}|${d}|${l.kind === 'off' ? 'off' : ''}`)) out.push(l.kind === 'off'
     ? { id: l.id, date: d, who: l.mp, t: 'off', cls: 'nocase', chip: `${av(l.mp)}<span>${esc(l.mp)}</span><small>ไม่รับเคส</small>`, title: `${l.mp} ไม่รับเคส ${rangeText(l)} · ไม่ใช่วันลา · คิวที่ถึงข้ามไปก่อน คนถัดไปรับแทน แล้วคืนคิวให้ (ไม่เสียคิว)${l.note ? ' · ' + l.note : ''}` }
     : { id: l.id, date: d, who: l.mp, chip: `${av(l.mp)}<span>${esc(l.mp)}</span>`, title: `${l.mp} ลา ${rangeText(l)}${l.note ? ' · ' + l.note : ''}` });
   if (kind === 'ro') for (const l of state.dqLeave) for (const d of lvDays(l.from, l.to, ym)) out.push({ id: l.id, date: d, who: l.doc, t: dqlType(l), cls: DQL_T[dqlType(l)].cls, chip: `${docChip(l.doc)}<small>${esc(DQL_T[dqlType(l)].chip)}</small>`,
