@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-09.5';
-const API_LEVEL = 188;   // 188: dqMark st = notx (ห้องตรวจ → Consult · No Treatment: ไม่รักษา ออกจากรายการรอลงนัด · หน้าเว็บนับ P4P รับผู้ป่วยใหม่ให้แพทย์)
+const CODE_VERSION = '2026-12-10.1';
+const API_LEVEL = 189;   // 189: dqSoDl (แถบลงทะเบียน → Standing order · บันทึกว่าดาวน์โหลดใบ PDF / JPEG แล้ว: soDl soDlBy soDlF) · แถบลงทะเบียนอ่านรายการแจกงานแพทย์ / CT-SIM ได้ (รายชื่อที่พยาบาลยืนยันแล้ว · ตัดยกเลิก Course)
+// 188: dqMark st = notx (ห้องตรวจ → Consult · No Treatment: ไม่รักษา ออกจากรายการรอลงนัด · หน้าเว็บนับ P4P รับผู้ป่วยใหม่ให้แพทย์)
 // 187: CT Order ของ Re-CT (ใบสั่งติดธง rect · Re-CT ไม่พบแพทย์ ns · Note มีคำว่า Re-CT) ลง CT-SIM ได้โดยไม่ต้องรอ Nurse ยืนยัน (ctSave)
 // 186: วันลา MP ช่อง kind (off = วันไม่รับเคส · pickNext_ ข้ามไปก่อน คนถัดไปรับแทน แล้วคืนคิวให้ ไม่เสียคิว)
 // 185: ยกเลิก Course (นัด Start RT) มีป้ายแถบที่ยกเลิก (rtBy / tookBy) · courseBack = แถบ Nurse → ยกเลิก Course → ส่งกลับงานเดิม (ต้องใส่เหตุผล) · บันทึก NurseCall ชนิด cx
@@ -257,6 +258,8 @@ TABLES.dq = {
     ['stCm', 'โน้ตคำขอเอกสาร'],
     // API 184 (8 ธ.ค.): คำขอเอกสารที่ได้เอกสารแล้ว (dqMark st got) · JSON [{ t, by, at, gBy, gAt }] 5 รายการล่าสุด · หน้าเว็บแสดงในช่องความเห็นแพทย์ของใบ Standing order
     ['stOld', 'คำขอเอกสารที่ได้แล้ว'],
+    // API 189 (10 ธ.ค.): แถบลงทะเบียน → Standing order · ดาวน์โหลดใบ (dqSoDl) · soDl = เวลาล่าสุด · soDlF = ชนิดไฟล์ที่เคยดาวน์โหลด (pdf,jpg)
+    ['soDl', 'ดาวน์โหลด Standing order'], ['soDlBy', 'ดาวน์โหลดโดย'], ['soDlF', 'ไฟล์ที่ดาวน์โหลด'],
   ],
 };
 // API 86 (18 พ.ย.): พบแพทย์วันนี้ (แถบห้องฉาย) · id = วันที่|ห้อง · docs = รหัสแพทย์คั่นด้วยจุลภาค · เขียนผ่าน seeSave
@@ -977,6 +980,7 @@ GUEST_TABLES.notify = ['notify'];   // API 110: ประกาศ = ตำแ�
 ['cases', 'ctsim', 'bq', 'dq', 'rtd', 'visit'].forEach(t => { if (GUEST_TABLES[t].indexOf('rojobs') < 0) GUEST_TABLES[t].push('rojobs'); });
 // API 139: Patient chart (ไอคอนข้าง HN · RT Workflow) รวมทุกอย่างของผู้ป่วย = ตารางของผู้ป่วยทุกตาราง (ประกาศตามสิทธิ์ประกาศเดิม)
 ['cases', 'ctsim', 'appt', 'reg', 'bq', 'dq', 'rtd', 'visit', 'ncall'].forEach(t => { if (GUEST_TABLES[t].indexOf('pchart') < 0) GUEST_TABLES[t].push('pchart'); });
+['dq', 'ctsim'].forEach(t => { if (GUEST_TABLES[t].indexOf('reg') < 0) GUEST_TABLES[t].push('reg'); });   // API 189: แถบลงทะเบียน → Standing order (Call center ที่พยาบาลยืนยันแล้ว · CT-SIM ใช้ตัดเคสที่ยกเลิก Course)
 function guestNeeds_(user, config) {
   const out = {};
   const seen = Object.keys(GUEST_TABLES).reduce((a, t) => a.concat(GUEST_TABLES[t]), []).filter(v => user.via === 'google' || userAccess_(config, v, user));
@@ -4061,6 +4065,24 @@ function soDoc(id, op, token) {
     if (so.length > 4000) throw new Error('ข้อความยาวเกินไป');
     const set = { so: so, updated: dqNow_() };
     writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(f => f[0] in set), set, x.vals);
+    return Object.assign(x.cur, set);
+  });
+}
+/* ---------- API 189 (10 ธ.ค.): แถบลงทะเบียน → แถบย่อย Standing order ----------
+ * ดาวน์โหลดใบ Standing order (PDF / JPEG) ของ Call center ที่พยาบาลยืนยันแล้ว = บันทึกว่าดาวน์โหลดแล้ว (ผู้ที่บันทึกแถบลงทะเบียนได้)
+ * soDl = เวลาดาวน์โหลดล่าสุด · soDlBy = ผู้ดาวน์โหลด · soDlF = ชนิดไฟล์ที่เคยดาวน์โหลด (pdf,jpg) · ไม่แก้ Updated (ไม่ใช่การแก้รายการ) */
+function dqSoDl(id, fmt, token) {
+  const u = requireEdit_(token, EDIT_VIEWS.reg);
+  fmt = fmt === 'jpg' || fmt === 'pdf' ? fmt : '';
+  if (!fmt) throw new Error('ชนิดไฟล์ไม่ถูกต้อง (PDF / JPEG)');
+  return withLock_(() => {
+    const ss = ss_(), x = openRow_(ss, 'dq', null, dqCut_(id, 80));
+    if (!x.row) throw new Error('ไม่พบรายการนี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+    if (!String(x.cur.nurse || '')) throw new Error('Nurse ยังไม่ยืนยัน Standing order ของรายการนี้');
+    const f = String(x.cur.soDlF || '').split(',').filter(v => v === 'pdf' || v === 'jpg');
+    if (f.indexOf(fmt) < 0) f.push(fmt);
+    const set = { soDl: dqNow_(), soDlBy: R8_WHO_(u), soDlF: f.join(',') };
+    writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(d => d[0] in set), set, x.vals);
     return Object.assign(x.cur, set);
   });
 }
