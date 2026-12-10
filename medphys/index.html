@@ -1336,6 +1336,11 @@ button.bq-chk{cursor:pointer}
 .cso-sline{position:relative}
 .cso-sline .esig{bottom:100%;margin-bottom:-1.6mm;width:42mm;height:11mm;margin-left:-21mm}
 .so-rev{margin-top:1.5mm;font-weight:600;font-size:10pt}
+.so-cols{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:0 6mm}   /* 2026-12-10.1: ใบรูปแบบใหม่ · ซ้าย วันที่ · ขวา ช่องติ๊ก */
+.so-new .so-it{padding-bottom:3mm}
+.so-fmt{margin:8px 2px 0;text-align:left}
+.so-fmt .linkish{font-size:12px;color:var(--muted)}
+.so-fmt .linkish:hover{color:var(--accent)}
 /* ตั้งค่า → สำรองข้อมูลและความปลอดภัย · แถบเตือนก่อนออกจากระบบอัตโนมัติ */
 .bk-stat{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);font-size:14px}
 .bk-stat dt{color:var(--muted)}
@@ -6652,7 +6657,7 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
 <dialog id="cso-dlg" class="dlg-wide cso-dlg" aria-labelledby="cso-title">
   <div class="dlg">
     <header class="dlg-head"><h2 id="cso-title">ใบสั่ง CT Simulation</h2><span class="ap-acts"><button type="button" class="btn primary sm" id="cso-nurse-btn" hidden>✓ ยืนยัน CT Order</button><button type="button" class="btn ghost sm" id="cso-next-btn" hidden>ใบถัดไป ›</button><button type="button" class="btn primary sm ap-print" id="cso-print-btn">🖨 พิมพ์</button><button type="button" class="btn ghost sm" id="cso-pdf-btn">download PDF</button></span><button type="button" class="icon-btn" data-close aria-label="ปิด">×</button></header>
-    <div class="dlg-body"><div class="so-nf" id="so-nf" hidden></div><div class="cso-prev" id="cso-prev"><div class="cso-prev-in" id="cso-prev-in"></div></div></div>
+    <div class="dlg-body"><div class="so-nf" id="so-nf" hidden></div><div class="cso-prev" id="cso-prev"><div class="cso-prev-in" id="cso-prev-in"></div><div class="so-fmt" id="so-fmt" hidden><button type="button" class="linkish" id="so-fmt-btn">Standing order เดิม</button></div></div></div>
   </div>
 </dialog>
 <!-- 20 พ.ย.: สถานะเครื่อง · ไอคอนชนิดเครื่อง (เครื่องฉาย / CT / ใส่แร่ / อื่นๆ) · หน้าต่างตั้งสถานะ · ประวัติและสถิติ -->
@@ -11012,7 +11017,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-09.13';
+const PAGE_VERSION = '2026-12-10.1';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -18486,9 +18491,10 @@ function soAuto(dq) {
   if (!dq) return o;
   const a = dqAppt(dq), ord = a ? parseOrder(a.order) : {};
   if (a && isDay(a.date)) {
-    if (apEmerg(a)) o.t3d = a.date;
-    else if (apIsCm(a.cm)) { o.t2d = a.date; if (isDay(ord.seeDoc)) o.t2m = ord.seeDoc; }
-    else o.t1d = a.date;
+    const k = apEmerg(a) ? 't3' : apIsCm(a.cm) ? 't2' : 't1';
+    o[k + 'd'] = a.date;
+    if (k === 't2' && isDay(ord.seeDoc)) o.t2m = ord.seeDoc;
+    if (isDay(a.sim) || a.sim === 'on call') o[k + 's'] = a.sim;   // 2026-12-10.1: Start RT (ใบรูปแบบใหม่ · ใบเดิมไม่มีช่องนี้)
   }
   if (Array.isArray(ord.labs)) o.lab = ord.labs.filter(k => SO_LAB.some(([x]) => x === k));
   if (str(ord.labo)) o.labo = str(ord.labo);
@@ -18499,15 +18505,69 @@ function soAuto(dq) {
   return o;
 }
 // หน้า A4 แบบฟอร์มกระดาษ · x = { hn, name, doc, by, at, so, dq } (dq = การแจก: ค่าอัตโนมัติ · พยาบาลที่ยืนยัน)
-function soSheetHtml(x) {
+/* 2026-12-10.1: ใบ Standing order รูปแบบใหม่ (ค่าเริ่มต้น) · แสดงเฉพาะประเภทการนัดของเคส (ข้อที่มีวันที่ / นัด HDR / นัดพบแพทย์ประเมินอาการ)
+ * ข้อ 1–3: นัดทำ CT-Sim วันที่ + Start RT วันที่ · ทุกข้อที่แสดง: ติ๊กรายการประจำเหมือนเดิม + UPT + EKG (ติ๊กไว้เสมอ) · บรรทัดชื่อ: เพศ / อายุ (แถบลงทะเบียน → CT Order)
+ * ลงชื่อพยาบาล · ลงชื่อ call center · ยังไม่มีประเภทการนัด (ยังไม่ลงนัด) = ใบรูปแบบเดิม · หน้าต่าง: Standing order เดิม (มุมซ้ายล่าง) สลับดูใบเดิม */
+const SO_ADD = [['UPT', '( ยกเว้น อายุมากกว่า55ปี /TAH+BSO)'], ['EKG', '(Return, Colorectal Cancer)']];
+let soOldFmt = false;
+const soPicked = o => SO_TYPES.filter(([k, , subs]) => o[k] || str(o[k + 's']) || subs.some(([sk, t]) => t !== 'c' && str(o[sk]))).map(t => t[0]);
+function soSexAge(x) {
+  const rg = byHn(state.reg, x.hn)[0], a = x.dq ? dqAppt(x.dq) : null, ord = a ? parseOrder(a.order) : {}, d = x.at ? new Date(x.at) : null, on = d && !isNaN(d) ? localDay(d.toISOString()) : today();
+  return { sex: str(ord.sex) || str(rg && rg.sex), age: str(ord.age) || (rg ? ageOn(rg.birth, on) : '') };   // เหมือน CT Order: ค่าที่แพทย์กรอก → แถบลงทะเบียน
+}
+function soSheetHtml(x, old = soOldFmt) {
+  const b = soBase(x), pick = soPicked(b.o);
+  return old || !pick.length ? soSheetOld(x, b) : soSheetNew(x, b, pick);
+}
+function soBase(x) {
   const s0 = x.so || {}, au = soAuto(x.dq), o = { ...s0, ...au, lab: [...new Set([...(s0.lab || []), ...(au.lab || [])])], labo: [...new Set([au.labo, s0.labo].map(str).filter(Boolean))].join(' · ') }, dot = (v, w) => (v ? `<u class="so-v">${esc(v)}</u>` : `<span class="so-dots" style="width:${w}mm"></span>`), day = v => (isDay(v) ? thDate(v) : '');   // .77: 27 พฤศจิกายน 2569
   const box = on => `<span class="so-cb">${on ? '√' : ''}</span>`, red = t => (t ? ` <span class="so-red">${esc(t)}</span>` : '');
-  const typ = k => { const [, l, subs] = SO_TYPES.find(t => t[0] === k); return `<div class="so-tt">${k === 't5' ? box(o[k]) + ' ' : ''}${esc(l).replace('case Emergency', '<span class="so-red so-ul">case Emergency</span>')}</div>${subs.map(([sk, t, sl, , r]) => t === 'c' ? `<div class="so-line">${box(o[sk])} ${esc(sl)}${red(r)}</div>` : `<div class="so-line">${esc(sl)}${t === 'd' || isDay(o[sk]) ? dot(day(o[sk]), 60) : dot(o[sk], 60)}</div>`).join('')}`; };
   const docFull = x.doc ? docName(x.doc) || x.doc : '', at = x.at ? new Date(x.at) : new Date();
   const tm = `${String(at.getHours()).padStart(2, '0')}.${String(at.getMinutes()).padStart(2, '0')}`;
   const nz = x.dq && x.dq.nurse ? new Date(x.dq.nurse) : null, nOk = nz && !isNaN(nz), nName = nOk ? str(x.dq.nurseBy) : '';   // ลงชื่อพยาบาลรังสีรักษา = ผู้ยืนยันที่แถบ Nurse → Call center
   const nTm = nOk ? `${String(nz.getHours()).padStart(2, '0')}.${String(nz.getMinutes()).padStart(2, '0')}` : '';
   const sg = (h, k, who) => (x.dq && str(who) ? `<span class="so-sgw">${h}${esigSlot(k, who)}</span>` : h);   // .39: ลายเซ็น (รายการที่บันทึกแล้ว)
+  return { s0, o, dot, day, box, red, docFull, at, tm, nz, nOk, nName, nTm, sg };
+}
+// ช่องความเห็นแพทย์ + ลงชื่อ (ใบเดิม: พยาบาลรังสีรักษา / พยาบาล call center · ใบใหม่: พยาบาล / call center)
+function soOpHtml(x, b, neu) {
+  const { s0, o, dot, day, docFull, at, tm, nz, nOk, nName, nTm, sg } = b, cs = neu ? '' : ' colspan="2"';
+  return `<tr class="so-op-r"><td${cs} class="so-op"><div class="so-op-t">${esc(o.op || '')}${o.op && (s0.oBy || s0.nBy) ? `<small class="so-op-by">บันทึกโดย ${esc(s0.oBy || s0.nBy)}${(s0.oBy ? s0.oAt : s0.nAt) ? ' ' + esc(soNfHm(s0.oBy ? s0.oAt : s0.nAt)) : ''}</small>` : ''}${soDocReqHtml(x.dq)}</div><div class="so-sign">
+      <div>ลงชื่อแพทย์${sg(dot('', 55), 'doc', x.doc)}</div><div class="so-c">( ${docFull ? esc(docFull) : '<span class="so-dots" style="width:50mm"></span>'} )</div>
+      <div>${neu ? 'ลงชื่อพยาบาล' : 'ลงชื่อพยาบาลรังสีรักษา'}${sg(dot(nName, 28), 'rn', nName)}วันที่${dot(nOk ? day(localDay(nz.toISOString())) : '', 18)}เวลา${dot(nTm, 14)}</div>
+      <div>${neu ? 'ลงชื่อ call center' : 'ลงชื่อพยาบาล call center'}${sg(dot(o.rn || x.by, 28), 'cc', o.rn || x.by)}วันที่${dot(day(localDay(at.toISOString())), 18)}เวลา${dot(tm, 14)}</div></div></td></tr>`;
+}
+const soLabsHtml = (b, cs) => `<tr><td${cs} class="so-labs-p"><div>${SO_LAB.map(([k, l]) => `<span>${b.box((b.o.lab || []).includes(k))} ${esc(l)}</span>`).join('')}<span>${b.box(!!b.o.labo)} อื่นๆระบุ${b.dot(b.o.labo, 50)}</span></div></td></tr>`;
+// ใบรูปแบบใหม่: แถวละหนึ่งข้อที่เลือก · ซ้าย = วันที่ · ขวา = ช่องติ๊ก
+function soSheetNew(x, b, pick) {
+  const { o, dot, day, box, red } = b, sa = soSexAge(x), dv = v => dot(isDay(v) ? day(v) : v === 'on call' ? 'On call' : v, 45);
+  const item = k => {
+    const [, l, subs] = SO_TYPES.find(t => t[0] === k), left = [], right = [];
+    for (const [sk, t, sl, , r] of subs) {
+      if (t === 'c') right.push(`<div class="so-line">${box(o[sk])} ${esc(sl)}${red(r)}</div>`);
+      else if (sk === 't2o') continue;
+      else left.push(`<div class="so-line">${esc(sk === k + 'd' ? 'นัดทำ CT-Sim วันที่' : sl)}${dv(o[sk])}</div>`);
+      if (sk === k + 'd' && ['t1', 't2', 't3'].includes(k)) left.push(`<div class="so-line">Start RT วันที่${dv(o[k + 's'])}</div>`);
+    }
+    for (const [l2, r2] of SO_ADD) right.push(`<div class="so-line">${box(true)} ${esc(l2)}${red(r2)}</div>`);
+    if (k === 't2') right.push(`<div class="so-line">อื่นๆ${dot(o.t2o, 55)}</div>`);
+    return `<div class="so-tt">${esc(l).replace('case Emergency', '<span class="so-red so-ul">case Emergency</span>')}</div><div class="so-cols"><div>${left.join('')}</div><div>${right.join('')}</div></div>`;
+  };
+  return `<div class="cso-page so-page so-new"><table class="so-t">
+    <tr><th class="so-h1">Standing order สำหรับผู้ป่วยนัด case call center</th></tr>
+    <tr><td class="so-id">ชื่อ-สกุล${dot(x.name, 55)} HN ${dot(x.hn, 35)} เพศ ${dot(sa.sex, 14)} อายุ ${dot(sa.age, 9)} ปี Dx ${dot(o.dx, 45)}</td></tr>
+    <tr><th class="so-h2">ประเภทการนัด</th></tr>
+    ${pick.map(k => `<tr><td class="so-it">${item(k)}</td></tr>`).join('')}
+    <tr><th class="so-h2">รายการสั่งตรวจเพิ่มเติม</th></tr>
+    ${soLabsHtml(b, '')}
+    <tr><th class="so-h2">ความเห็นแพทย์</th></tr>
+    ${soOpHtml(x, b, true)}
+  </table><div class="so-rev">${esc(SO_REV)}</div></div>`;
+}
+// ใบรูปแบบเดิม (ทุกข้อ 1–5)
+function soSheetOld(x, b) {
+  const { o, dot, day, box, red } = b;
+  const typ = k => { const [, l, subs] = SO_TYPES.find(t => t[0] === k); return `<div class="so-tt">${k === 't5' ? box(o[k]) + ' ' : ''}${esc(l).replace('case Emergency', '<span class="so-red so-ul">case Emergency</span>')}</div>${subs.map(([sk, t, sl, , r]) => t === 'c' ? `<div class="so-line">${box(o[sk])} ${esc(sl)}${red(r)}</div>` : `<div class="so-line">${esc(sl)}${t === 'd' || isDay(o[sk]) ? dot(day(o[sk]), 60) : dot(o[sk], 60)}</div>`).join('')}`; };
   return `<div class="cso-page so-page"><table class="so-t">
     <tr><th colspan="2" class="so-h1">Standing order สำหรับผู้ป่วยนัด case call center</th></tr>
     <tr><td colspan="2" class="so-id">ชื่อ-สกุล${dot(x.name, 55)} HN ${dot(x.hn, 35)} Dx ${dot(o.dx, 45)}</td></tr>
@@ -18516,12 +18576,9 @@ function soSheetHtml(x) {
     <tr><td rowspan="2">${typ('t3')}</td><td>${typ('t4')}</td></tr>
     <tr><td>${typ('t5')}</td></tr>
     <tr><th colspan="2" class="so-h2">รายการสั่งตรวจเพิ่มเติม</th></tr>
-    <tr><td colspan="2" class="so-labs-p"><div>${SO_LAB.map(([k, l]) => `<span>${box((o.lab || []).includes(k))} ${esc(l)}</span>`).join('')}<span>${box(!!o.labo)} อื่นๆระบุ${dot(o.labo, 50)}</span></div></td></tr>
+    ${soLabsHtml(b, ' colspan="2"')}
     <tr><th colspan="2" class="so-h2">ความเห็นแพทย์</th></tr>
-    <tr class="so-op-r"><td colspan="2" class="so-op"><div class="so-op-t">${esc(o.op || '')}${o.op && (s0.oBy || s0.nBy) ? `<small class="so-op-by">บันทึกโดย ${esc(s0.oBy || s0.nBy)}${(s0.oBy ? s0.oAt : s0.nAt) ? ' ' + esc(soNfHm(s0.oBy ? s0.oAt : s0.nAt)) : ''}</small>` : ''}${soDocReqHtml(x.dq)}</div><div class="so-sign">
-      <div>ลงชื่อแพทย์${sg(dot('', 55), 'doc', x.doc)}</div><div class="so-c">( ${docFull ? esc(docFull) : '<span class="so-dots" style="width:50mm"></span>'} )</div>
-      <div>ลงชื่อพยาบาลรังสีรักษา${sg(dot(nName, 28), 'rn', nName)}วันที่${dot(nOk ? day(localDay(nz.toISOString())) : '', 18)}เวลา${dot(nTm, 14)}</div>
-      <div>ลงชื่อพยาบาล call center${sg(dot(o.rn || x.by, 28), 'cc', o.rn || x.by)}วันที่${dot(day(localDay(at.toISOString())), 18)}เวลา${dot(tm, 14)}</div></div></td></tr>
+    ${soOpHtml(x, b, false)}
   </table><div class="so-rev">${esc(SO_REV)}</div></div>`;
 }
 function openSoPreview(x, ctx = '') {
@@ -18530,6 +18587,8 @@ function openSoPreview(x, ctx = '') {
   csoCtx = ctx;
   $('#cso-title').textContent = `Standing order · ${x.hn || ''}${ctx === 'pchart' ? ' · ดูจาก Patient chart' : ''}`;
   $('#cso-pdf-btn').hidden = true;
+  soOldFmt = false;   // 2026-12-10.1: เปิดใหม่ = ใบรูปแบบใหม่เสมอ
+  soFmtSync(x);
   $('#cso-prev-in').innerHTML = soSheetHtml(x);
   if (ctx === 'pchart') csoWm($('#cso-prev-in'));   // .86
   esigFill($('#cso-prev-in'), 'so', esigDqId(x));   // .39
@@ -18539,6 +18598,24 @@ function openSoPreview(x, ctx = '') {
   fitCsoPreview();
   actLog('prev', 'Standing order', x.hn);
 }
+// 2026-12-10.1: ลิงก์สลับใบรูปแบบใหม่ / เดิม (เฉพาะเคสที่มีประเภทการนัดแล้ว · ใบที่ยังไม่ลงนัด = ใบเดิมอยู่แล้ว)
+function soFmtSync(x) {
+  const on = !!x && soPicked(soBase(x).o).length > 0;
+  $('#so-fmt').hidden = !on;
+  $('#so-fmt-btn').textContent = soOldFmt ? 'Standing order ใหม่' : 'Standing order เดิม';
+  $('#so-fmt-btn').title = soOldFmt ? 'กลับไปใบรูปแบบใหม่ (เฉพาะประเภทการนัดของเคสนี้)' : 'ดูใบรูปแบบเดิม (ทุกข้อ 1–5) · พิมพ์ตามใบที่แสดงอยู่';
+}
+$('#so-fmt-btn').addEventListener('click', () => {
+  if (!csoRec || !csoRec.__so) return;
+  soOldFmt = !soOldFmt;
+  soFmtSync(csoRec.__so);
+  if (soNf) return soNfPreview();
+  const inner = $('#cso-prev-in');
+  inner.innerHTML = soSheetHtml(csoRec.__so);
+  if (csoCtx === 'pchart') csoWm(inner);
+  esigFill(inner, 'so', esigDqId(csoRec.__so));
+  fitCsoPreview();
+});
 // 19 พ.ย.: แถบ Nurse → Call center: ดู Standing order ของรายการ · ยืนยัน / ใบถัดไป ในหน้าต่าง (เหมือนใบสั่ง CT Sim)
 const soOfDq = r => ({ hn: r.hn, name: r.name, doc: r.doc, by: r.by, at: r.created, so: soParse(r.so) || {}, dq: r });
 /* 8 ธ.ค. (2026-12-08.10 · Code.gs API 184): คำขอเอกสาร (ห้องตรวจ → ขอเอกสาร / รอเอกสาร) → ช่องความเห็นแพทย์ของใบ Standing order
@@ -18610,8 +18687,8 @@ function soNfRender() {
       ${note && !lock ? `<button type="button" class="linkish so-nf-note" data-nfnote>+ ใส่หมายเหตุจาก CT Order: ${esc(note.length > 60 ? note.slice(0, 60) + '…' : note)}</button>` : ''}</fieldset>
     <fieldset class="so-nf-sec so-nf-sg"><legend>ลงชื่อในใบ (อัตโนมัติ)</legend>
       <div><span>แพทย์</span><b>${esc(docName(r.doc) || r.doc || '—')}</b></div>
-      <div><span>พยาบาลรังสีรักษา</span>${r.nurse ? `<b>${esc(r.nurseBy)}</b><small>${esc(soNfHm(r.nurse))}</small>` : `<small>ลงชื่อเมื่อกด ✓ ยืนยัน order${state.user.name ? ` (${esc(state.user.name)})` : ''}</small>`}</div>
-      <div><span>พยาบาล call center</span><b>${esc(str(s0.rn) || r.by || '—')}</b>${r.created ? `<small>${esc(soNfHm(r.created))}</small>` : ''}</div></fieldset>
+      <div><span>พยาบาล</span>${r.nurse ? `<b>${esc(r.nurseBy)}</b><small>${esc(soNfHm(r.nurse))}</small>` : `<small>ลงชื่อเมื่อกด ✓ ยืนยัน order${state.user.name ? ` (${esc(state.user.name)})` : ''}</small>`}</div>
+      <div><span>call center</span><b>${esc(str(s0.rn) || r.by || '—')}</b>${r.created ? `<small>${esc(soNfHm(r.created))}</small>` : ''}</div></fieldset>
     ${lock ? '' : `<div class="so-nf-acts"><button type="button" class="btn primary sm" id="so-nf-save"${soNf.dirty ? '' : ' disabled'}>บันทึก</button><span class="so-nf-st${soNf.dirty ? ' dirty' : ''}">${esc(st)}</span></div>`}`;
   soNfBox.hidden = false;
 }
@@ -18679,7 +18756,7 @@ async function soNfSave(btn) {
   } catch (e) { toast('บันทึกไม่สำเร็จ: ' + errMsg(e), { err: true }); return false; }
   finally { if (btn && btn.isConnected) btn.disabled = false; }
 }
-$('#cso-dlg').addEventListener('close', () => soNfClose());
+$('#cso-dlg').addEventListener('close', () => { soNfClose(); soOldFmt = false; });
 
 // แถบย่อย ภายใน/Walk in: ผู้ป่วยภายใน (in) หรือ Walk in (walk) · เลือกในฟอร์มแจก ใต้ HN
 const DQ_VIA = [['in', 'ภายใน'], ['walk', 'Walk in']];
@@ -30424,6 +30501,7 @@ function openCsoPreview(a, ctx = '') {
   soNfClose();
   csoRec = a;
   csoCtx = ctx;
+  $('#so-fmt').hidden = true;   // ใบสั่ง CT Simulation ไม่มีรูปแบบเดิม / ใหม่
   syncCsoNurse();
   $('#cso-pdf-btn').hidden = ctx === 'pchart';   // .56: ดูจาก Patient chart = ไม่มี PDF (ไม่มีลายน้ำ)
   $('#cso-title').textContent = `ใบสั่ง CT Simulation${a.hn ? ' · ' + a.hn : ''}${apEmerg(a) ? ' · Emergency' : ''}${ctx === 'pchart' ? ' · ดูจาก Patient chart' : ''}`;
