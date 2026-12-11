@@ -9298,6 +9298,10 @@ const PIN_OF_MODE = { fximg: 'fx', fximgplan: 'fx', vacsave: 'vac', vacdel: 'vac
 // ต้องใส่ PIN ไหม (Code.gs รุ่นเก่า = ต้องใส่ทุกงาน) · ตั้ง/เปลี่ยน PIN ของตัวเองต้องใส่เสมอ
 // กติกาเดียวทุกแถบ ทุกงาน (Code.gs ตรวจแบบเดียวกัน): บันทึกใหม่ = ไม่ต้องใส่ PIN · แก้ไขหรือลบของที่บันทึกไว้แล้ว = ต้องใส่ PIN
 // pinCtx.force = เซิร์ฟเวอร์บอกว่าเป็นการแก้ไข (ข้อมูลเปลี่ยนระหว่างนั้น) หรือกด "ล้าง" ในหน้าต่างที่ยังไม่ได้ขอ PIN
+// 2026-12-11.11: แอดมินหลักกดบันทึกในหน้าตั้งค่า = ใส่รหัส PIN ของตัวเองทุกครั้ง (ปิดในกลุ่มงานไม่ได้) · Code.gs API 193 ตรวจรหัส
+// Code.gs รุ่นก่อน 193 รับรหัส PIN ของการตั้งค่าไม่ได้ = บันทึกแบบเดิม · ปุ่มลัดนอกหน้าตั้งค่า (เช่น คิวถัดไป) บันทึกแบบเดิม
+const CFG_PIN_API = 193;
+const cfgPinOn = () => store.mode !== 'sheet' || serverHas(CFG_PIN_API);
 const pinNeed = mode => {
   if (mode === 'set' || (pinCtx && pinCtx.mode === mode && pinCtx.force)) return true;
   if (window.__pinLegacy === true || (store.mode === 'sheet' && state.loaded && (state.api || 0) < 45)) { const g = PIN_OF_MODE[mode]; return !g || !pinCfgOn() || (state.config.pin || {})[g] !== false; }   // Code.gs เก่า: ตามกลุ่มงานที่ตั้งไว้
@@ -11066,7 +11070,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-11.10';
+const PAGE_VERSION = '2026-12-11.11';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -11126,7 +11130,7 @@ const sheetStore = {
   save: (table, rec) => call('saveRecord', table, rec),
   addCases: recs => call('addCases', recs),
   remove: (table, id) => call('deleteRecord', table, id),
-  saveConfig: cfg => call('saveConfig', cfg),
+  saveConfig: (cfg, pin) => (pin == null ? call('saveConfig', cfg) : call('saveConfig', cfg, pin)),   // API 193: pin = แอดมินหลักกดบันทึกในหน้าตั้งค่า · ไม่ส่ง = แบบเดิม (Code.gs รุ่นเก่า / ปุ่มลัด)
   cfgPropose: (changes, note) => call('cfgPropose', changes, note),
   cfgDecide: (req, ok, why) => call('cfgDecide', req, ok, why),
   moveActCases: () => call('moveActCases'),
@@ -11855,7 +11859,7 @@ function localStore() {
       persist(); return out;
     },
     remove: async (table, id) => { db[table] = db[table].filter(x => x.id !== id); persist(); return true; },
-    saveConfig: async cfg => { db.config = clone(cfg); persist(); return true; },
+    saveConfig: async (cfg, pin) => { if (pin != null) demoCheckPin(pin); db.config = clone(cfg); persist(); return true; },
     // แอดมินรอง: กติกาเดียวกับ cfgPropose / cfgDecide ใน Code.gs
     cfgPropose: async (changes, note) => {
       const u = state.user, tabs = subScope(), raw = db.config || {};
@@ -31957,7 +31961,8 @@ function renderSettings() {
     ${fdSecHtml(d)}${colSecHtml(d)}
     <div class="sec" data-sec="pin"><div class="sec-head"><h2>รหัส PIN</h2><p>กติกาเดียวทุกแถบ ทุกงาน · ยังบันทึกชื่อคนทำจากบัญชีที่เข้าระบบทุกครั้ง</p></div>
       <ul class="pin-rule"><li><b>บันทึกใหม่</b> ไม่ต้องใส่ PIN (แจกเคส ลงนัด ลงทะเบียน เพิ่มผู้ป่วย กิจกรรม ปุ่มขั้นตอน สถานะ fraction ผู้ปฏิบัติงานประจำวัน ลงชื่อ RTT / MP / RC ที่ยังว่าง มาตามนัด ฯลฯ)</li>
-        <li><b>แก้ไขหรือลบ</b> ของที่บันทึกไว้แล้ว ต้องใส่รหัส PIN 4 หลักของตัวเอง (แก้ / ลบเคส ล้างขั้นตอน แก้หรือล้างสถานะ ยกเลิกนัด ยกเลิกวันลา ฯลฯ)</li></ul>
+        <li><b>แก้ไขหรือลบ</b> ของที่บันทึกไว้แล้ว ต้องใส่รหัส PIN 4 หลักของตัวเอง (แก้ / ลบเคส ล้างขั้นตอน แก้หรือล้างสถานะ ยกเลิกนัด ยกเลิกวันลา ฯลฯ)</li>
+        <li><b>บันทึกการตั้งค่า</b> แอดมินหลักกดบันทึกในหน้าตั้งค่า ต้องใส่รหัส PIN ของตัวเองทุกครั้ง (ปิดไม่ได้)${cfgPinOn() ? '' : ' · ต้องใช้ Code.gs รุ่น 2026-12-11.4 ขึ้นไป'}</li></ul>
       ${serverHas(PIN_RULE_API) ? '' : `<p class="notice"><b>ต้องอัปเดต Code.gs</b><span>กติกานี้ทำงานครบเมื่อใช้ Code.gs รุ่น 2026-11-01.8 ขึ้นไป (ที่ใช้อยู่: รุ่น ${esc(state.codeVersion || 'เก่า')})</span></p>`}</div>
     <div class="sec"><div class="sec-head"><h2>ค่าเริ่มต้นและช่องบังคับกรอก</h2><p>ค่าเริ่มต้นใส่ให้ในฟอร์มแจกเคสทุกครั้งที่เปิด แจกเคสเสร็จ หรือกดล้างฟอร์ม แก้ในฟอร์มได้ · ไม่มี = เว้นว่าง · บังคับ = ต้องกรอกก่อนกด "แจกเคส" (Doc, Type, Aim, Technique, CT-Sim และ Start RT บังคับเฉพาะงานวางแผน) · หัวข้อเพิ่มเติมตั้งได้ที่หัวข้อนั้น</p></div>
       <div class="table-wrap set-table def-table"><table><thead><tr><th>ช่อง</th><th>ค่าเริ่มต้น</th><th>บังคับกรอก</th></tr></thead><tbody>${defRows(d)}</tbody></table></div>
@@ -32311,17 +32316,35 @@ async function saveSettings() {
   const next = mergeConfig({ ...draft, queue: state.config.queue, carry: state.config.carry });
   const btn = $('#save-settings');
   if (!state.user.isAdmin) return proposeSettings(next, btn, touched);
+  if (cfgPinOn()) return openCfgPin(next, touched);   // 2026-12-11.11: แอดมินหลัก = ยืนยันด้วยรหัส PIN ก่อนบันทึก
   btn.disabled = true;
   try {
     await store.saveConfig(next);
-    state.config = next; draft = null;
-    idleRemember();
-    renameAll();
-    render();
-    toast('บันทึกการตั้งค่าแล้ว');
-    maybePullBrachy();   // เพิ่งเปิดดึงอัตโนมัติ (ระบบอื่น / Google Drive) = ดึงเลย ไม่ต้องรอรีเฟรชรอบหน้า
+    cfgSaved(next);
   } catch (e) { toast('บันทึกไม่สำเร็จ: ' + errMsg(e), { err: true }); }
   finally { if (btn.isConnected) btn.disabled = false; }
+}
+// บันทึกการตั้งค่าแล้ว (แอดมินหลัก · บันทึกตรงกับ Code.gs รุ่นเก่า หรือผ่านหน้าต่างรหัส PIN)
+function cfgSaved(next) {
+  state.config = next; draft = null;
+  idleRemember();
+  renameAll();
+  render();
+  toast('บันทึกการตั้งค่าแล้ว');
+  maybePullBrachy();   // เพิ่งเปิดดึงอัตโนมัติ (ระบบอื่น / Google Drive) = ดึงเลย ไม่ต้องรอรีเฟรชรอบหน้า
+}
+// 2026-12-11.11: หน้าต่างรหัส PIN ของการบันทึกการตั้งค่า · บอกหัวข้อที่แก้ในร่างนี้ (touched เหมือนคำขอของแอดมินรอง · สูงสุด 6 หัวข้อ) · ยังไม่ได้ตั้ง PIN = ตั้งรหัสใหม่ในหน้าต่างนี้แล้วบันทึกต่อ
+function openCfgPin(next, touched) {
+  const ch = [...new Set(Object.keys(next).filter(k => k !== 'queue' && k !== 'carry' && (!touched || touched.has(k)) && JSON.stringify(next[k]) !== JSON.stringify(state.config[k])).map(cfgKeyLabel))];
+  pinCtx = { mode: 'cfgsave', next, forgot: false, auto: true };
+  $('#pin-title').textContent = 'บันทึกการตั้งค่า';
+  $('#pin-what').innerHTML = `${ch.length ? `หัวข้อที่แก้: ${esc(ch.slice(0, 6).join(', '))}${ch.length > 6 ? ` และอีก ${ch.length - 6} หัวข้อ` : ''}<br>` : ''}แอดมินหลักบันทึกการตั้งค่า · ยืนยันด้วยรหัส PIN ของ <b>${esc(state.user.name || state.user.me || '')}</b>`;
+  $('#pin-val-field').hidden = true;
+  $('#pin-note-field').hidden = true;
+  $('#pin-clear').hidden = true;
+  syncPinForm();
+  pinDlg.showModal();
+  firstPinInput().focus();
 }
 // แอดมินรอง: ส่งเฉพาะส่วนที่แก้เป็นคำขอ (ยังไม่มีผล) · ส่วนนอกหมวดที่ได้รับสิทธิ์ส่งไม่ได้
 async function proposeSettings(next, btn, touched) {
@@ -34423,7 +34446,7 @@ function syncPinForm() {
   $('#pin-proof-lbl').textContent = pinCtx.forgot ? 'รหัสผ่าน LPCH RO Workspace' : 'รหัส PIN เดิม';
   $('#pin-field').hidden = !need || set || !has;
   if (!need) $('#pin-forgot').hidden = $('#pin-proof-box').hidden = true;
-  pinSaveLabel(set ? 'บันทึกรหัส PIN' : pinCtx.mode === 'dnote' ? (pinCtx.text ? 'บันทึก Note' : 'ลบ Note') : pinCtx.mode === 'exmove' || pinCtx.mode === 'nsmove' ? 'เลื่อนนัด' : pinCtx.mode === 'excancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'dqdel' ? 'ลบการแจก' : pinCtx.mode === 'dqldel' ? 'ยกเลิกวันลา' : pinCtx.mode === 'del' ? 'ลบเคส' : pinCtx.mode === 'ptdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'logdel' || pinCtx.mode === 'ctdel' ? 'ลบรายการ' : pinCtx.mode === 'apdel' ? 'ลบนัด' : pinCtx.mode === 'vacdel' ? 'ลบ' : pinCtx.mode === 'rgdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'bqcancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'bqnew' ? 'ลงนัด' : (pinCtx.mode === 'ptadd' || pinCtx.mode === 'ctsave') && pinCtx.isNew ? 'เพิ่มผู้ป่วย' : pinCtx.mode === 'apsave' && pinCtx.isNew ? 'ลงนัด' : pinCtx.mode === 'rgsave' && pinCtx.isNew ? 'ลงทะเบียน' : pinCtx.mode === 'course' ? (pinCtx.status === 'cancel' ? 'Cancel RT' : 'Complete course') : 'บันทึก');
+  pinSaveLabel(set ? 'บันทึกรหัส PIN' : pinCtx.mode === 'cfgsave' ? 'บันทึกการตั้งค่า' : pinCtx.mode === 'dnote' ? (pinCtx.text ? 'บันทึก Note' : 'ลบ Note') : pinCtx.mode === 'exmove' || pinCtx.mode === 'nsmove' ? 'เลื่อนนัด' : pinCtx.mode === 'excancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'dqdel' ? 'ลบการแจก' : pinCtx.mode === 'dqldel' ? 'ยกเลิกวันลา' : pinCtx.mode === 'del' ? 'ลบเคส' : pinCtx.mode === 'ptdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'logdel' || pinCtx.mode === 'ctdel' ? 'ลบรายการ' : pinCtx.mode === 'apdel' ? 'ลบนัด' : pinCtx.mode === 'vacdel' ? 'ลบ' : pinCtx.mode === 'rgdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'bqcancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'bqnew' ? 'ลงนัด' : (pinCtx.mode === 'ptadd' || pinCtx.mode === 'ctsave') && pinCtx.isNew ? 'เพิ่มผู้ป่วย' : pinCtx.mode === 'apsave' && pinCtx.isNew ? 'ลงนัด' : pinCtx.mode === 'rgsave' && pinCtx.isNew ? 'ลงทะเบียน' : pinCtx.mode === 'course' ? (pinCtx.status === 'cancel' ? 'Cancel RT' : 'Complete course') : 'บันทึก');
   $('#pin-save').classList.toggle('danger', danger);
   for (const id of ['#pin', '#pin-new', '#pin-new2', '#pin-proof']) $(id).value = '';
   pinErr('');
@@ -34525,7 +34548,7 @@ function openPinSettings() {
   pinCtx = { mode: 'set', forgot: false };
   $('#pin-title').textContent = state.user.hasPin ? 'เปลี่ยนรหัส PIN' : 'ตั้งรหัส PIN';
   $('#pin-note-field').hidden = true;
-  $('#pin-what').innerHTML = `รหัส PIN ตัวเลข 4 หลักของ <b>${esc(state.user.name || state.user.me || '')}</b> ใช้ยืนยันทุกครั้งที่กดปุ่ม ${STEPS.filter(stepOn).map(x => x.label).join(', ')}${editPinOn() ? ` และตอนบันทึกหรือลบในหน้าแก้ไขเคส${logPinOn() ? 'และหน้าแก้ไขกิจกรรม' : ''}` : ''}`;
+  $('#pin-what').innerHTML = `รหัส PIN ตัวเลข 4 หลักของ <b>${esc(state.user.name || state.user.me || '')}</b> ใช้ยืนยันทุกครั้งที่กดปุ่ม ${STEPS.filter(stepOn).map(x => x.label).join(', ')}${editPinOn() ? ` และตอนบันทึกหรือลบในหน้าแก้ไขเคส${logPinOn() ? 'และหน้าแก้ไขกิจกรรม' : ''}` : ''}${state.user.isAdmin && cfgPinOn() ? ' · แอดมินหลัก: ตอนกดบันทึกในหน้าตั้งค่า' : ''}`;
   $('#pin-val-field').hidden = true;
   $('#pin-clear').hidden = true;
   syncPinForm();
@@ -34599,6 +34622,7 @@ async function submitPin(e, clear) {
       renderAcct();
     }
     if (ctx.mode === 'set') { pinDlg.close(); toast('บันทึกรหัส PIN แล้ว'); return; }
+    if (ctx.mode === 'cfgsave') { await store.saveConfig(ctx.next, pin); pinDlg.close(); cfgSaved(ctx.next); return; }   // 2026-12-11.11: แอดมินหลักบันทึกการตั้งค่า
     if (ctx.mode === 'dnote') { const rec = normDnote(await store.dnote({ hn: ctx.hn, text: ctx.text, base: ctx.base, pin })); pinDlg.close(); dnSaved(rec, ctx); return; }   // .05.5
     if (ctx.mode === 'fx' && !clear && ctx.ret && fxAct(fxSelType()) !== 'skip') await fxReturn(ctx, pin);   // กลับมาฉายระหว่างช่วง Hold ฯลฯ
     if (ctx.mode === 'fx' && !clear && fxAct(fxSelType()) !== 'skip' && (ctx.cont || fxContOld())) await fxContFix(ctx, pin);   // .96: Hold ที่จบด้วย Continue RT แล้ว = ใส่วันกลับมาฉายให้ก่อน (Code.gs ก่อน API 163)

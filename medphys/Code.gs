@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-11.3';
-const API_LEVEL = 192;   // 192: soNurse รับรายการตรวจ Creatinine (cr · ใบ Standing order แยก Creatinine ออกจาก BUN)
+const CODE_VERSION = '2026-12-11.4';
+const API_LEVEL = 193;   // 193: saveConfig รับรหัส PIN (แอดมินหลักกดบันทึกในหน้าตั้งค่า ต้องใส่ PIN)
+// 192: soNurse รับรายการตรวจ Creatinine (cr · ใบ Standing order แยก Creatinine ออกจาก BUN)
 // 191: soNurse รับ labx (Nurse เอารายการที่ติ๊กให้อัตโนมัติ / แพทย์สั่งออกจากใบ Standing order) · คำขอเอกสารที่ส่งกลับแล้ว (stOld) มีเลขครั้งที่ n นับต่อเนื่อง (เก็บ 5 รายการล่าสุดเหมือนเดิม · นับเกิน 5 ได้)
 // 190: apptSave รับวันนัด CT 'no ct' (CT Order ติ๊ก ไม่ทำ CT-Sim เช่น คำนวณ 2D · ไม่ลงนัด CT · ไม่ส่งไป Nurse) · นัดไม่ทำ CT-Sim ไม่กันลงนัดใหม่ (apptDup_) · ctSave ไม่ผูก / ไม่ตรวจ Nurse ยืนยันกับนัดไม่ทำ CT-Sim · เปลี่ยนวันเป็น / จากไม่ทำ CT-Sim ไม่ประกาศเปลี่ยนวัน
 // 189: dqSoDl (แถบลงทะเบียน → Standing order · บันทึกว่าดาวน์โหลดใบ PDF / JPEG แล้ว: soDl soDlBy soDlF) · แถบลงทะเบียนอ่านรายการแจกงานแพทย์ / CT-SIM ได้ (รายชื่อที่พยาบาลยืนยันแล้ว · ตัดยกเลิก Course)
@@ -1304,9 +1305,13 @@ function removeLeave(id, pin, token) {
   return deleteRecord('leaves', id, token);
 }
 
-function saveConfig(config, token) {
+// API 193: แอดมินหลักกดบันทึกในหน้าตั้งค่า = หน้าเว็บส่งรหัส PIN มาด้วย ตรวจแบบเดียวกับงานแก้ไขอื่น (ใส่ผิดเกินกำหนด = ล็อก 5 นาที)
+// หน้าเว็บรุ่นเก่า / ปุ่มลัดที่บันทึกการตั้งค่าบางส่วน (เช่น คิวถัดไป) ส่ง 2 ค่า (ไม่มี pin) = บันทึกได้แบบเดิม
+function saveConfig(config, pin, token) {
+  if (arguments.length < 3) { token = pin; pin = null; }
   const u = who_(token);
   if (!u.isAdmin) throw new Error('แก้การตั้งค่าได้เฉพาะแอดมิน' + (u.name ? ' (' + u.name + ' ไม่ใช่แอดมิน)' : ''));
+  if (pin != null) pinChange_(u, pin, true);
   return withLock_(() => {
     const old = readConfig_(ss_()) || {}, nw = config || {};
     const keys = Object.keys(Object.assign({}, old, nw)).filter(k => JSON.stringify(old[k]) !== JSON.stringify(nw[k]));
