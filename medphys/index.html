@@ -11066,7 +11066,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-11.9';
+const PAGE_VERSION = '2026-12-11.10';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -18625,7 +18625,8 @@ const dqDeskOf = r => (r.desk === 'walk' || r.desk === 'in' ? 'walk' : 'call');
 const SO_API = 78;
 const soOn = () => store.mode !== 'sheet' || serverHas(SO_API);
 const SO_REV = 'ปรับปรุงครั้งที่ 5 1/1/69';
-const SO_LAB = [['cbc', 'CBC'], ['bun', 'BUN , Cr'], ['elyte', 'Electrolyte'], ['lft', 'LFT'], ['hiv', 'Anti HIV'], ['upt', 'UPT( ยกเว้น อายุมากกว่า55ปี /TAH+BSO)'], ['ekg', 'EKG']];
+// 2026-12-11.10: เพิ่ม Creatinine (cr) ต่อจาก BUN · BUN ไม่มี Cr แล้ว · Nurse บันทึก cr ได้เมื่อ Code.gs API 192 ขึ้นไป
+const SO_LAB = [['cbc', 'CBC'], ['bun', 'BUN'], ['cr', 'Creatinine'], ['elyte', 'Electrolyte'], ['lft', 'LFT'], ['hiv', 'Anti HIV'], ['upt', 'UPT( ยกเว้น อายุมากกว่า55ปี /TAH+BSO)'], ['ekg', 'EKG']];
 // ประเภทการนัด: [คีย์, ชื่อ, ช่องย่อย [คีย์, ชนิด d = วันที่ | c = ติ๊ก | t = ข้อความ, ชื่อ, ติ๊กให้เมื่อเลือกประเภทนี้, หมายเหตุสีแดง]]
 const SO_TYPES = [
   ['t1', '1. CT Sim non contrast', [['t1d', 'd', 'นัดทำวันที่'], ['t1p', 'c', 'ส่งกายภาพบำบัด -> วัน Sim+RT', true, '( เฉพาะ ca Breast)']]],
@@ -18714,6 +18715,8 @@ const SO_NOADD = ['t5'];   // 2026-12-11.9: ข้อ 5 นัดพบแพท
 const SO_LINK = { t3c: 'cbc', t4c: 'cbc', t3e: 'elyte' };
 const SO_LABX_API = 191;
 const soLabxOn = () => store.mode !== 'sheet' || serverHas(SO_LABX_API);
+const SO_CR_API = 192;   // 2026-12-11.10: Code.gs ก่อนรุ่นนี้ทิ้งคีย์ cr ตอน Nurse บันทึก
+const soCrOn = () => store.mode !== 'sheet' || serverHas(SO_CR_API);
 let soOldFmt = false;
 const soPicked = o => SO_TYPES.filter(([k, , subs]) => o[k] || str(o[k + 's']) || subs.some(([sk, t]) => t !== 'c' && str(o[sk]))).map(t => t[0]);
 function soSexAge(x) {
@@ -18905,9 +18908,10 @@ function soNfRender() {
   // 2026-12-11.5: ติ๊ก = อยู่ในใบ (แพทย์สั่ง · ติ๊กไว้ในใบ · Nurse เพิ่ม) · ติ๊กออก = เอาออกจากใบ (labx) · Code.gs ก่อน API 191 = รายการที่ติ๊กไว้เอาออกไม่ได้
   const ax = soNfAuto(r), lx = d.labx || [], lxOn = soLabxOn(), isBase = k => doc.has(k) || ax.lab.has(k) || !SO_LAB.some(([x]) => x === k);
   const AUTO_TAG = ' <em class="so-nf-tag auto" title="ติ๊กไว้ในใบตามประเภทการนัด · ติ๊กออก = เอาออกจากใบ">ในใบ</em>';
-  const ck = (k, l, tag) => { const b0 = isBase(k), on = (b0 || d.lab.includes(k)) && !lx.includes(k); return `<label class="check${b0 ? ' so-nf-doc' : ''}${b0 && !on ? ' so-nf-off' : ''}"><input type="checkbox" data-nflab="${k}"${on ? ' checked' : ''}${lock || (b0 && !lxOn) ? ' disabled' : ''}> <span>${esc(l)}${tag}</span></label>`; };
+  const ck = (k, l, tag) => { const b0 = isBase(k), on = (b0 || d.lab.includes(k)) && !lx.includes(k); return `<label class="check${b0 ? ' so-nf-doc' : ''}${b0 && !on ? ' so-nf-off' : ''}"><input type="checkbox" data-nflab="${k}"${on ? ' checked' : ''}${lock || (b0 && !lxOn) || (k === 'cr' && !soCrOn()) ? ' disabled' : ''}${k === 'cr' && !soCrOn() && !lock ? ' title="ต้องใช้ Code.gs รุ่น 2026-12-11.3 ขึ้นไป"' : ''}> <span>${esc(l)}${tag}</span></label>`; };
   const labs = SO_LAB.map(([k, l]) => ck(k, l, doc.has(k) ? ' <em class="so-nf-tag" title="แพทย์ติ๊กไว้ใน CT Order · ติ๊กออก = เอาออกจากใบ">แพทย์สั่ง</em>' : ax.lab.has(k) ? AUTO_TAG : '')).join('') + ax.subs.map(([k, l]) => ck(k, l, AUTO_TAG)).join('');
-  const lxNote = lock ? '' : lxOn ? '<p class="so-nf-docl">ติ๊กออก = เอาออกจากใบ (รวมรายการที่แพทย์สั่ง / ติ๊กไว้ในใบ)</p>' : '<p class="so-nf-docl">เอารายการที่แพทย์สั่ง / ติ๊กไว้ในใบออก ต้องใช้ Code.gs รุ่น 2026-12-11.2 ขึ้นไป</p>';
+  const lxNote = (lock ? '' : lxOn ? '<p class="so-nf-docl">ติ๊กออก = เอาออกจากใบ (รวมรายการที่แพทย์สั่ง / ติ๊กไว้ในใบ)</p>' : '<p class="so-nf-docl">เอารายการที่แพทย์สั่ง / ติ๊กไว้ในใบออก ต้องใช้ Code.gs รุ่น 2026-12-11.2 ขึ้นไป</p>')
+    + (lock || soCrOn() ? '' : '<p class="so-nf-docl">ติ๊ก Creatinine ในแผงนี้ ต้องใช้ Code.gs รุ่น 2026-12-11.3 ขึ้นไป (แพทย์ติ๊กใน CT Order ได้เลย)</p>');   // 2026-12-11.10
   const head = r.nurse ? `ยืนยัน order แล้ว · แก้ได้เมื่อกด ยกเลิก การยืนยันในรายการ Call center` : !soNfOn() ? SO_NF_OLD : !edit ? 'ดูอย่างเดียว' : 'พิมพ์แล้วเติมลงใบทันที · กดบันทึก (หรือกด ✓ ยืนยัน order = บันทึกแล้วยืนยัน)';
   const st = soNf.dirty ? 'ยังไม่บันทึก' : s0.nBy ? `บันทึกล่าสุด ${s0.nBy} ${whenText(s0.nAt)}` : 'ยังไม่มีข้อมูลที่ Nurse กรอก';
   soNfBox.innerHTML = `<div class="so-nf-h"><b>Nurse กรอกเพิ่ม</b><small>${esc(head)}</small></div>

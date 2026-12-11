@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-11.2';
-const API_LEVEL = 191;   // 191: soNurse รับ labx (Nurse เอารายการที่ติ๊กให้อัตโนมัติ / แพทย์สั่งออกจากใบ Standing order) · คำขอเอกสารที่ส่งกลับแล้ว (stOld) มีเลขครั้งที่ n นับต่อเนื่อง (เก็บ 5 รายการล่าสุดเหมือนเดิม · นับเกิน 5 ได้)
+const CODE_VERSION = '2026-12-11.3';
+const API_LEVEL = 192;   // 192: soNurse รับรายการตรวจ Creatinine (cr · ใบ Standing order แยก Creatinine ออกจาก BUN)
+// 191: soNurse รับ labx (Nurse เอารายการที่ติ๊กให้อัตโนมัติ / แพทย์สั่งออกจากใบ Standing order) · คำขอเอกสารที่ส่งกลับแล้ว (stOld) มีเลขครั้งที่ n นับต่อเนื่อง (เก็บ 5 รายการล่าสุดเหมือนเดิม · นับเกิน 5 ได้)
 // 190: apptSave รับวันนัด CT 'no ct' (CT Order ติ๊ก ไม่ทำ CT-Sim เช่น คำนวณ 2D · ไม่ลงนัด CT · ไม่ส่งไป Nurse) · นัดไม่ทำ CT-Sim ไม่กันลงนัดใหม่ (apptDup_) · ctSave ไม่ผูก / ไม่ตรวจ Nurse ยืนยันกับนัดไม่ทำ CT-Sim · เปลี่ยนวันเป็น / จากไม่ทำ CT-Sim ไม่ประกาศเปลี่ยนวัน
 // 189: dqSoDl (แถบลงทะเบียน → Standing order · บันทึกว่าดาวน์โหลดใบ PDF / JPEG แล้ว: soDl soDlBy soDlF) · แถบลงทะเบียนอ่านรายการแจกงานแพทย์ / CT-SIM ได้ (รายชื่อที่พยาบาลยืนยันแล้ว · ตัดยกเลิก Course)
 // 188: dqMark st = notx (ห้องตรวจ → Consult · No Treatment: ไม่รักษา ออกจากรายการรอลงนัด · หน้าเว็บนับ P4P รับผู้ป่วยใหม่ให้แพทย์)
@@ -4020,7 +4021,7 @@ function nurseMark(table, id, on, token) {
  * part = { lab: [คีย์รายการตรวจ], labo: อื่นๆระบุ, op: ความเห็นแพทย์ } · เขียนลงช่อง so (JSON) ของรายการแจก โดยเก็บช่องอื่นไว้ (dx, rn …) · nBy / nAt = ผู้บันทึก
  * lab = เฉพาะที่พยาบาลติ๊กเพิ่ม (ที่แพทย์สั่งใน CT Order อยู่ในนัดอยู่แล้ว) · สิทธิ์ = บันทึกแถบ Nurse ได้ · รายการ Call center เท่านั้น
  * Nurse ยืนยัน order แล้ว = แก้ไม่ได้ (ยกเลิกการยืนยันก่อน) · ประวัติการบันทึกผ่าน writeFields_ */
-const SO_LAB_KEYS_ = ['cbc', 'bun', 'elyte', 'lft', 'hiv', 'upt', 'ekg'];
+const SO_LAB_KEYS_ = ['cbc', 'bun', 'cr', 'elyte', 'lft', 'hiv', 'upt', 'ekg'];   // API 192: + cr (Creatinine)
 const SO_LABX_KEYS_ = SO_LAB_KEYS_.concat(['t1p', 't2c', 't2t']);   // API 191: รายการที่ Nurse เอาออก (รายการตรวจ + ช่องติ๊กของประเภทการนัดที่ไม่มีในรายการตรวจ)
 function soNurse(id, part, token) {
   const u = requireEdit_(token, EDIT_VIEWS.nurse);
