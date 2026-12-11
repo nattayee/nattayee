@@ -1396,6 +1396,7 @@ button.bq-chk{cursor:pointer}
 .dq-st.skip{color:var(--muted)}
 .dq-st.doc{color:var(--late)}
 .dq-st.nort{color:var(--muted);text-decoration:line-through}
+.dq-st.eval{color:var(--fg)}.nurse-who .dq-evtag{font-weight:600;color:var(--fg)}   /* 2026-12-11.8: นัดพบแพทย์ประเมินอาการ (มีวันที่) = ไม่ขีดฆ่า · รอ Nurse ยืนยัน Standing order */
 .dq-st.notx{color:var(--muted)}   /* 2026-12-09.8: No Treatment */
 .dq-st.cx{color:var(--late)}   /* 2026-12-09.9: ยกเลิก Course */
 .cx-stamp{display:inline-block;padding:0 7px;border:1px solid var(--late);border-radius:999px;color:var(--late);font-size:11.5px;font-weight:600;line-height:18px;white-space:nowrap}
@@ -11065,7 +11066,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-11.7';
+const PAGE_VERSION = '2026-12-11.8';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -18096,7 +18097,7 @@ const rgSoDlChip = r => {
 };
 function rgSoRow(r) {
   const a = dqAppt(r), busy = rgSoBusy.has(r.id), dis = busy ? ' disabled' : '';
-  const ap = a ? ` · ${apNoCt(a) ? NOCT_LBL : `CT-Sim ${a.date === 'on call' ? 'On call' : esc(fmtDay(a.date))}`}${str(a.sim) ? ` · Start RT ${esc(exSimTxt(a.sim))}` : ''}` : '';
+  const ap = a ? ` · ${apNoCt(a) ? NOCT_LBL : `CT-Sim ${a.date === 'on call' ? 'On call' : esc(fmtDay(a.date))}`}${str(a.sim) ? ` · Start RT ${esc(exSimTxt(a.sim))}` : ''}` : dqEvalDay(r) ? ` · นัดพบแพทย์ประเมินอาการ ${esc(fmtDay(dqEvalDay(r)))}` : '';   // 2026-12-11.8
   return `<li class="rgso-row${rgSoDone(r) ? ' done' : ''}" data-rgsoid="${esc(r.id)}"><span class="nurse-who"><b class="hn">${esc(r.hn)}</b> ${r.doc ? docChip(r.doc) + ' ' : ''}${pnmH(r)} ${dqEmerTag(r)}<small>ยืนยันโดย ${esc(str(r.nurseBy))} ${esc(whenText(r.nurse))}${ap}</small></span>${rgSoDlChip(r)}<span class="rgso-acts"><button type="button" class="btn ghost sm" data-rgsoprev="${esc(r.id)}" title="ดูตัวอย่างใบ Standing order">Preview</button><button type="button" class="btn ghost sm" data-rgsodl="${esc(r.id)}" data-fmt="pdf"${dis} title="ดาวน์โหลดเป็น PDF (A4)">PDF</button><button type="button" class="btn ghost sm" data-rgsodl="${esc(r.id)}" data-fmt="jpg"${dis} title="ดาวน์โหลดเป็นรูป JPEG">JPEG</button></span></li>`;
 }
 function renderRgSo() {
@@ -19347,7 +19348,7 @@ function renderDqCcOk() {
   const rs = all.filter(r => hit(r) && (!dqOkDoc || str(r.doc).toUpperCase() === dqOkDoc)).sort((a, b) => str(b.nurse).localeCompare(str(a.nurse)));
   const days = [...new Set(rs.map(r => localDay(r.nurse)))];
   $('#dqok-ctl').innerHTML = `<label>แพทย์ <select id="dqok-doc" aria-label="กรองแพทย์"><option value="">ทั้งหมด</option>${docs.map(c => `<option value="${esc(c)}"${c === dqOkDoc ? ' selected' : ''}>${esc(c)}${docName(c) ? ` · ${esc(docName(c))}` : ''}</option>`).join('')}</select></label>`;
-  $('#dqok-body').innerHTML = `<h3 class="ontx-h">ยืนยัน Standing order แล้ว · 60 วันล่าสุด <span class="muted">(${rs.length})</span><small>Call center: แพทย์รับและลงนัด CT+RT แล้ว · พยาบาลกดยืนยัน order แล้ว (ชื่อผู้ยืนยันและเวลา) · ล่าสุดก่อน${edit ? ' · ยกเลิก = กลับไปรอยืนยันที่แถบย่อย ยืนยัน Standing order' : ''}</small></h3>`
+  $('#dqok-body').innerHTML = `<h3 class="ontx-h">ยืนยัน Standing order แล้ว · 60 วันล่าสุด <span class="muted">(${rs.length})</span><small>Call center: แพทย์รับและลงนัด CT+RT / นัดพบแพทย์ประเมินอาการแล้ว · พยาบาลกดยืนยัน order แล้ว (ชื่อผู้ยืนยันและเวลา) · ล่าสุดก่อน${edit ? ' · ยกเลิก = กลับไปรอยืนยันที่แถบย่อย ยืนยัน Standing order' : ''}</small></h3>`
     + (rs.length ? days.map(d => { const l = rs.filter(r => localDay(r.nurse) === d); return `<details class="ontx-g nurse-g dqok-g" open><summary>ยืนยัน${d === td ? 'วันนี้' : ` ${esc(fmtDay(d))}`} <span class="n">${l.length} รายการ</span></summary><ul class="nurse-list">${l.map(r => nurseRow('cc', r, true, edit)).join('')}</ul></details>`; }).join('')
       : `<p class="empty-state">${words.length || dqOkDoc ? 'ไม่พบรายการที่ตรงกับคำค้น / แพทย์ที่เลือก' : 'ยังไม่มีเคสที่ยืนยัน Standing order แล้วใน 60 วันล่าสุด'}</p>`);
 }
@@ -19439,7 +19440,7 @@ function renderDq() {
   $('#dq-docf').hidden = !dqDocF;
   $('#dq-docf').innerHTML = dqDocF ? `รายการเฉพาะแพทย์ <b>${esc(dqDocText(dqDocF))}</b> (กดจากสรุปการแจกในแถบย่อย${esc(subLabel('dq', 'form'))}) <button type="button" class="btn ghost sm" data-dqdoc="${esc(dqDocF)}">ดูทุกแพทย์</button>` : '';
   dqVTabsHtml(view, nDesk);
-  const st = r => { const s = dqState(r), a = s === 'done' ? dqAppt(r) : null, v = dqInfo(r).visit; return `<span class="dq-st ${s === 'his' ? 'skip' : s}">${s === 'wait' ? 'รอลงนัด' : s === 'skip' ? 'ไม่ต้องลงนัด' : s === 'doc' ? 'รอเอกสาร' : s === 'nort' ? (dqEvalDay(r) ? `นัดพบแพทย์ประเมินอาการ ${esc(fmtDay(dqEvalDay(r)))}` : 'ไม่ RT') : s === 'notx' ? 'No Treatment' : s === 'cx' ? (x => `ยกเลิก Course${x && x.at ? ` ${esc(fmtDay(x.at))}` : ''}`)(dqCxOf(r)) : s === 'his' ? (v ? `นัดมา ${esc(fmtDay(v))}` : 'จาก HIS') : `ลงนัดแล้ว${a && isDay(a.date) ? ` · CT ${esc(fmtDay(a.date))}` : ''}`}</span>`; };
+  const st = r => { const s = dqState(r), a = s === 'done' ? dqAppt(r) : null, v = dqInfo(r).visit; return `<span class="dq-st ${s === 'his' ? 'skip' : s === 'nort' && dqEvalDay(r) ? 'eval' : s}">${s === 'wait' ? 'รอลงนัด' : s === 'skip' ? 'ไม่ต้องลงนัด' : s === 'doc' ? 'รอเอกสาร' : s === 'nort' ? (dqEvalDay(r) ? `นัดพบแพทย์ประเมินอาการ ${esc(fmtDay(dqEvalDay(r)))}` : 'ไม่ RT') : s === 'notx' ? 'No Treatment' : s === 'cx' ? (x => `ยกเลิก Course${x && x.at ? ` ${esc(fmtDay(x.at))}` : ''}`)(dqCxOf(r)) : s === 'his' ? (v ? `นัดมา ${esc(fmtDay(v))}` : 'จาก HIS') : `ลงนัดแล้ว${a && isDay(a.date) ? ` · CT ${esc(fmtDay(a.date))}` : ''}`}</span>`; };
   const row = r => { const h = dqHow(r), other = !dqInDesk(r); return `<tr class="ct-row click" data-dqedit="${esc(r.id)}" tabindex="0"${roTip(edit)}><td class="num" title="เดือน/ลำดับที่">${esc(dqSeqText(r))}</td><td>${esc(fmtDay(r.date))}</td><td class="ct-hn"><b class="hn">${esc(r.hn)}</b></td><td>${esc(r.name)}</td><td>${docChip(r.doc)} ${esc(docName(r.doc))}</td><td><span class="dq-how ${h.kind}" title="${esc(h.title)}">${esc(h.label)}</span>${r.desk || other ? ` <span class="dq-desk-tag${r.desk === 'walk' ? ' walk' : ''}" title="แจกจากแถบย่อย ${esc(dqDeskName(dqDeskOf(r)))}">${esc(r.desk ? dqViaName(r.desk) : dqDeskName(dqDeskOf(r)))}</span>` : ''}</td><td>${st(r)}${(k => (k ? `<span class="chip warn dq-dup-tag" title="${esc(`น่าจะแจกซ้ำ: HN นี้มีอีกรายการ (${dqRowText(k)}) · ลบรายการนี้ได้ (กดแถว → ลบ) · ย้ายแพทย์เจ้าของไข้ = แก้แพทย์ที่รายการเดิม`)}">ซ้ำ? ลบรายการนี้ได้</span>` : ''))(dqDupOf(r))}</td><td class="muted">${esc([r.note, r.by].filter(Boolean).join(' · '))}</td><td class="dq-back-c">${dqOkCell(r)}</td></tr>`; };
   $('#dq-tbl').innerHTML = `<thead><tr><th title="เดือน/ลำดับที่">ลำดับ</th><th>วันที่แจก</th><th>HN</th><th>ชื่อ-สกุล</th><th>แพทย์</th><th>การแจก</th><th>สถานะ</th><th>Note · แจกโดย</th><th class="dq-back-h" title="พยาบาลยืนยัน Standing order แล้ว (✓ + วันที่ยืนยัน)">ยืนยันแล้ว</th></tr></thead><tbody>${list.map(row).join('') || `<tr><td colspan="9" class="empty-state">${words.length ? 'ไม่พบรายการที่ตรงกับคำค้น' : `ยังไม่มีการแจกงานแพทย์ใน${esc(fmtMonth(ym))}`}</td></tr>`}</tbody>`;
 }
@@ -21815,7 +21816,9 @@ function nurseTabs() {
 }
 const nurseCur = () => { const t = nurseTabs(), w = subQWant('nurse') || pref.get('nurseTab', t[0]); return t.includes(w) ? w : t[0]; };
 // Call center: แพทย์รับและลงนัด CT+RT แล้ว (แถบย่อย Call center ของแจกงานแพทย์ · 60 วันล่าสุด) · ใช้ใน Nurse และแจกงานแพทย์ → Nurse · Call center
-const nurseCcRows = (td = today()) => state.dq.filter(r => !r.desk && dqState(r) === 'done' && r.date >= plusDays(td, -60) && (r.nurse || !apNoCt(dqAppt(r))));   // 2026-12-11.3: ไม่ทำ CT-Sim = ไม่ส่งไป Nurse
+// 2026-12-11.8: + นัดพบแพทย์ประเมินอาการ (ไม่ RT · มีวันนัด) จาก Consult = รอ Nurse ยืนยัน Standing order (ข้อ 5) เหมือนเคสที่ลงนัด CT+RT
+const nurseCcEval = r => r.st === 'nort' && !!dqEvalDay(r) && !dqCxOf(r);
+const nurseCcRows = (td = today()) => state.dq.filter(r => !r.desk && r.date >= plusDays(td, -60) && (nurseCcEval(r) || (dqState(r) === 'done' && (r.nurse || !apNoCt(dqAppt(r))))));   // 2026-12-11.3: ไม่ทำ CT-Sim = ไม่ส่งไป Nurse
 // 2026-12-09.1: ป้าย Emergency ของรายการ Call center = แจกแบบ Emergency (เวร S1) หรือ CT Order ที่ลงนัดระบุ Emergency
 function dqEmerTag(r) {
   const a = dqAppt(r), e = r.how === 'emer', o = !!a && apEmerg(a);
@@ -21832,7 +21835,7 @@ function nurseData() {
       wait: ap.filter(a => !a.nurse), ok: ap.filter(a => a.nurse), key: a => `${isDay(a.date) ? a.date : '9999'} ${a.created}` },
     rtd: { title: 'คำสั่งแพทย์ระหว่างฉาย (Continue / Hold RT)', sub: `จาก ${esc(navLabel('consult'))} → ระหว่างฉาย (14 วันล่าสุด) · พยาบาลรับคำสั่งแล้วกดยืนยัน`, table: 'rtd',
       wait: rt.filter(r => !r.nurse), ok: rt.filter(r => r.nurse && r.date === td), key: r => `${r.date} ${r.at}` },
-    cc: { title: 'Call center: แพทย์รับและลงนัด CT+RT แล้ว', sub: `จากแถบ${esc(navLabel('dq'))} (Call center · 60 วันล่าสุด) · พยาบาลยืนยัน order`, table: 'dq',
+    cc: { title: 'Call center: แพทย์รับและลงนัด CT+RT / นัดพบแพทย์ประเมินอาการแล้ว', sub: `จากแถบ${esc(navLabel('dq'))} (Call center · 60 วันล่าสุด) · พยาบาลยืนยัน order`, table: 'dq',
       wait: cc.filter(r => !r.nurse), ok: cc.filter(r => r.nurse && localDay(r.nurse) === td), key: r => `${r.date} ${r.created}` },
   };
 }
@@ -21845,7 +21848,7 @@ function nurseRow(k, r, ok, edit) {
   if (k === 'ct') return `<li><span class="nurse-who">${who}${apReCt(r) ? ` <span class="sp-tag rect-tag" title="นัด Re-CT (ส่งมาจากห้องฉาย / ห้องตรวจ / ส่งแก้แผน)">${esc(apReCt(r))}</span>` : ''}${emergTag(r)}<small>นัด CT ${r.date === 'on call' ? 'On Call' : esc(fmtDay(r.date))}${r.ct ? ` · ${esc(ctLabel(r.ct))}` : ''}${r.sim && r.sim !== 'on call' ? ` · Start RT ${esc(fmtDay(r.sim))}` : ''}${r.by ? ` · ลงนัดโดย ${esc(r.by)}` : ''}</small>${apDocOpHtml(r)}</span>${okTxt}<button type="button" class="btn ghost sm" data-appdf="${esc(r.id)}" data-nurseprev="1" title="ดูใบสั่ง · ยืนยันได้ในหน้าต่างใบสั่ง">ใบสั่ง</button>${btn}</li>`;
   if (k === 'rtd') return `<li><span class="nurse-who">${who}<b class="st ${decCls(r)}">${esc(decText(r))}</b><small>${esc(fmtDay(r.date))} · ห้อง ${roomName(r.room)}${r.note ? ` · ${esc(r.note)}` : ''} · สั่งโดย ${esc(r.by)} ${esc(whenText(r.at))}</small></span>${okTxt}${btn}</li>`;
   const a = dqAppt(r);
-  return `<li><span class="nurse-who">${who}${dqEmerTag(r)}<small>แจก ${esc(fmtDay(r.date))}${a ? ` · ${apNoCt(a) ? NOCT_LBL : `ลงนัด CT ${a.date === 'on call' ? 'On Call' : esc(fmtDay(a.date))}`}` : ''}${r.note ? ` · ${esc(r.note)}` : ''}</small>${soNfSum(r) ? `<span class="so-nf-chip" title="กรอกใน Standing order แล้ว">${esc(soNfSum(r))}</span>` : ''}</span>${okTxt}<button type="button" class="btn ghost sm" data-ccso="${esc(r.id)}" title="ดู Standing order · ยืนยันได้ในหน้าต่างนั้น">Standing order</button>${btn}</li>`;
+  return `<li><span class="nurse-who">${who}${dqEmerTag(r)}<small>แจก ${esc(fmtDay(r.date))}${a ? ` · ${apNoCt(a) ? NOCT_LBL : `ลงนัด CT ${a.date === 'on call' ? 'On Call' : esc(fmtDay(a.date))}`}` : dqEvalDay(r) ? ` · <b class="dq-evtag">นัดพบแพทย์ประเมินอาการ ${esc(fmtDay(dqEvalDay(r)))}</b>` : ''}${r.note ? ` · ${esc(r.note)}` : ''}</small>${soNfSum(r) ? `<span class="so-nf-chip" title="กรอกใน Standing order แล้ว">${esc(soNfSum(r))}</span>` : ''}</span>${okTxt}<button type="button" class="btn ghost sm" data-ccso="${esc(r.id)}" title="ดู Standing order · ยืนยันได้ในหน้าต่างนั้น">Standing order</button>${btn}</li>`;
 }
 function renderNurse() {
   syncTabQ('nurse');
