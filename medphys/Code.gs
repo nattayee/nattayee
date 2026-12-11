@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-11.6';
-const API_LEVEL = 195;   // 195: apptBack แอดมินส่งนัด CT-Sim ที่ลงจากแถบ Consult กลับไปรอลงนัด (ลบนัด · แจ้งพยาบาลของนัด · ล้าง Nurse ยืนยัน Standing order · ยกเลิกประกาศของนัด)
+const CODE_VERSION = '2026-12-11.7';
+const API_LEVEL = 196;   // 196: ออนไลน์ตอนนี้ (getData ส่ง online · แอดมินได้รายชื่อ) + สถิติการเข้าเว็บ (visitPing · getData ส่ง visits) · ตั้งค่า online.head / online.foot
+// 195: apptBack แอดมินส่งนัด CT-Sim ที่ลงจากแถบ Consult กลับไปรอลงนัด (ลบนัด · แจ้งพยาบาลของนัด · ล้าง Nurse ยืนยัน Standing order · ยกเลิกประกาศของนัด)
 // 194: cxRemove แอดมินลบรายการยกเลิก Course ที่ลงผิด (นัด CT-Sim ที่ยกเลิก · การแจกงานแพทย์ · รายการแจ้งพยาบาล / ประวัติส่งกลับงานเดิม)
 // 193: saveConfig รับรหัส PIN (แอดมินหลักกดบันทึกในหน้าตั้งค่า ต้องใส่ PIN)
 // 192: soNurse รับรายการตรวจ Creatinine (cr · ใบ Standing order แยก Creatinine ออกจาก BUN)
@@ -544,7 +545,95 @@ function getData(a, b) {
     practiceOn: practiceOn_(),
     prLog: prLogSet_(config),   // API 152: ตั้งกลุ่ม Telegram log ไว้หรือไม่ (ไม่ส่ง id กลุ่ม · หน่วยงานภายนอกก็ได้ค่านี้)
   }, wait ? { lgTok: String(token) } : {});
+  try { Object.assign(res, onlOut_(user, config)); } catch (e) { console.log('online ' + e); }   // API 196: ออนไลน์ตอนนี้ · สถิติการเข้าเว็บ (ผิดพลาด = ไม่ส่ง ไม่กระทบข้อมูล)
   return have && have.js ? JSON.stringify(res) : res;   // API 174: ข้อความ JSON ส่งถึงหน้าเว็บเร็วกว่าวัตถุขนาดใหญ่
+}
+
+/* ---------- API 196 (2026-12-11.7): ออนไลน์ตอนนี้ (หัวเว็บ) + สถิติการเข้าเว็บ (ท้ายเว็บ) ----------
+ * ออนไลน์: มากับ getData (หน้าเว็บรีเฟรชทุก 1 นาทีเฉพาะตอนเปิดดูอยู่) · แคชรายบัญชี 5 นาที + รายการคีย์ · ไม่ใช้ล็อก ไม่อ่าน/เขียนชีต
+ *   ทุกคนได้จำนวน · แอดมินหลักได้รายชื่อ (ชื่อ ตำแหน่ง กี่วินาทีที่แล้ว) · ตั้งค่า online.head = false → ไม่นับ ไม่ส่ง
+ * สถิติ: หน้าเว็บเรียก visitPing ครั้งเดียวหลังโหลด (ไม่รอผล) · 1 ครั้ง = เปิดเว็บ (บัญชีเดิมเปิดซ้ำภายใน 30 นาที = ครั้งเดียว)
+ *   นับคนจากค่าแฮชของบัญชี (ไม่เก็บชื่อ) · Script property vs1 (ตัวเลข · ย้อนหลัง 62 วัน / 24 เดือน) + vs1u (แฮชของวันนี้ / เดือนนี้)
+ *   online.foot = false → ไม่แสดงท้ายเว็บ แต่ยังนับต่อ (แอดมินดูได้ที่ ตั้งค่า) · โหมดฝึกใช้แยกที่เก็บ (pk_)
+ */
+const ONL_TTL = 300, ONL_MAX = 300, VIS_GAP = 1800, VIS_DAYS = 62, VIS_MONS = 24, VIS_UMAX = 300;
+function onlCfg_(config) { const o = config && config.online && typeof config.online === 'object' ? config.online : {}; return { head: o.head !== false, foot: o.foot !== false }; }
+function onlKey_(u) { return String((u && (u.username || u.me || u.email)) || '').trim().toLowerCase(); }
+function visHash_(k) { return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_1, 'vis|' + k, Utilities.Charset.UTF_8)).slice(0, 10); }
+// getData: { online: { n, win, list (แอดมินหลัก) } | null, visits: สรุปสถิติจากแคช (visitPing เขียน) | null }
+function onlOut_(user, config) {
+  const cf = onlCfg_(config), c = CacheService.getScriptCache(), now = Date.now(), ik = pk_('onl_i'), sk = pk_('vs_sum');
+  const pre = c.getAll([ik, sk]) || {};
+  let visits = null, idx = [];
+  if (cf.foot || user.isAdmin || user.isSub) { try { visits = JSON.parse(pre[sk] || 'null'); } catch (e) { visits = null; } }
+  if (!cf.head) return { online: null, visits: visits };
+  try { idx = JSON.parse(pre[ik] || '[]'); } catch (e) { idx = []; }
+  if (!Array.isArray(idx)) idx = [];
+  const k = onlKey_(user), h = k ? visHash_(k) : '';
+  const me = { n: String(user.name || user.username || user.me || '').slice(0, 80), r: String(user.role || (user.isAdmin ? 'Admin' : '')).slice(0, 40), t: now };
+  if (h) c.put(pk_('onl_' + h), JSON.stringify(me), ONL_TTL);
+  const keys = idx.map(x => pk_('onl_' + x)), got = keys.length ? c.getAll(keys) || {} : {};
+  const alive = [], live = [];
+  idx.forEach((x, i) => {
+    let v = null;
+    if (x === h) v = me;
+    else { try { v = JSON.parse(got[keys[i]] || 'null'); } catch (e) { v = null; } }
+    if (v && now - (+v.t || 0) <= ONL_TTL * 1000 && alive.indexOf(x) < 0) { alive.push(x); live.push(v); }
+  });
+  if (h && alive.indexOf(h) < 0) { alive.push(h); live.push(me); }
+  // รายการคีย์เขียนเฉพาะตอนเปลี่ยน (มีคนใหม่ / หมดเวลา) · เขียนชนกัน = คนที่หายไปใส่ตัวเองกลับในรอบถัดไป
+  if (alive.length !== idx.length || alive.some((x, i) => x !== idx[i])) { try { c.put(ik, JSON.stringify(alive.slice(-ONL_MAX)), 21600); } catch (e) { /* รอบหน้า */ } }
+  const online = { n: live.length, win: ONL_TTL };
+  if (user.isAdmin) online.list = live.map(v => ({ n: String(v.n || ''), r: String(v.r || ''), s: Math.max(0, Math.round((now - (+v.t || now)) / 1000)) }))
+    .sort((a, b) => a.s - b.s || a.n.localeCompare(b.n, 'th')).slice(0, 100);
+  return { online: online, visits: visits };
+}
+// API 196: หน้าเว็บเรียกครั้งเดียวหลังโหลดข้อมูล · คืนสรุปสถิติ (+ ย้อนหลังสำหรับแอดมิน / แอดมินรอง)
+function visitPing(token) {
+  const ss = ss_(), config = readConfig_(ss) || {};
+  const user = who_(token, ss, config);
+  const day = today_(ss), k = onlKey_(user), h = k ? visHash_(k) : '', c = CacheService.getScriptCache(), lk = h ? pk_('vsl_' + h) : '';
+  let s = null, seen = false;
+  if (lk) { try { seen = !!c.get(lk); } catch (e) { seen = false; } }
+  if (!seen) {
+    const lock = LockService.getScriptLock();
+    if (lock.tryLock(8000)) {   // ไม่ได้ล็อก = ไม่นับครั้งนี้ (ไม่ให้ผู้ใช้รอ)
+      try { s = visRead_(); visAdd_(s, day, h); visSave_(s); } finally { lock.releaseLock(); }
+      if (lk) { try { c.put(lk, '1', VIS_GAP); } catch (e) { /* นับซ้ำได้ครั้งเดียว */ } }
+    }
+  }
+  if (!s) { s = visRead_(); visRoll_(s, day); }
+  const sum = { d: s.d, dv: s.dv, dn: s.dn, m: s.m, mv: s.mv, mn: s.mn, all: s.all, since: s.since };
+  try { c.put(pk_('vs_sum'), JSON.stringify(sum), 21600); } catch (e) { /* getData อ่านรอบหน้า */ }
+  return user.isAdmin || user.isSub ? Object.assign({ hist: { h: s.h.slice(-31), mh: s.mh.slice(-12) } }, sum) : sum;
+}
+function visRead_() {
+  const p = PropertiesService.getScriptProperties();
+  const j = k => { try { const v = JSON.parse(p.getProperty(pk_(k)) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
+  const a = j('vs1'), u = j('vs1u'), arr = v => (Array.isArray(v) ? v : []), num = v => Math.max(0, Math.floor(+v) || 0);
+  return { since: String(a.since || ''), all: num(a.all), d: String(a.d || ''), dv: num(a.dv), dn: num(a.dn), m: String(a.m || ''), mv: num(a.mv), mn: num(a.mn),
+    h: arr(a.h), mh: arr(a.mh), du: arr(u.du).map(String), mu: arr(u.mu).map(String) };
+}
+// วันใหม่ / เดือนใหม่: ยอดเดิมไปต่อท้ายย้อนหลัง (วันที่ไม่มีคนเข้า = ไม่มีแถว)
+function visRoll_(s, day) {
+  const mon = day.slice(0, 7);
+  if (s.d !== day) { if (s.d && (s.dv || s.dn)) s.h.push([s.d, s.dv, s.dn]); s.h = s.h.slice(-VIS_DAYS); s.d = day; s.dv = 0; s.dn = 0; s.du = []; }
+  if (s.m !== mon) { if (s.m && (s.mv || s.mn)) s.mh.push([s.m, s.mv, s.mn]); s.mh = s.mh.slice(-VIS_MONS); s.m = mon; s.mv = 0; s.mn = 0; s.mu = []; }
+  if (!s.since) s.since = day;
+}
+function visAdd_(s, day, h) {
+  visRoll_(s, day);
+  s.all++; s.dv++; s.mv++;
+  if (!h) { s.dn++; s.mn++; return; }   // ไม่มีบัญชี = นับเป็นคนใหม่
+  if (s.du.indexOf(h) < 0) { s.dn++; if (s.du.length < VIS_UMAX) s.du.push(h); }
+  if (s.mu.indexOf(h) < 0) { s.mn++; if (s.mu.length < VIS_UMAX) s.mu.push(h); }
+}
+function visSave_(s) {
+  const o = {};
+  o[pk_('vs1')] = JSON.stringify({ since: s.since, all: s.all, d: s.d, dv: s.dv, dn: s.dn, m: s.m, mv: s.mv, mn: s.mn, h: s.h, mh: s.mh });
+  o[pk_('vs1u')] = JSON.stringify({ du: s.du, mu: s.mu });
+  PropertiesService.getScriptProperties().setProperties(o);
+  if (PROPS_) Object.assign(PROPS_, o);
 }
 
 /* ---------- API 124 (24 พ.ย.): ข้อความส่วนตัว ----------
@@ -1334,7 +1423,7 @@ const CFG_TABS = {
   tabs: ['reg', 'dq', 'appt', 'order', 'bq', 'ct', 'jobs', 'vac', 'flow', 'tdfApp', 'roP4p', 'sendBook', 'sendBookRtt', 'noShow'],   // sendBookRtt (API 158): ทะเบียนหนังสือส่ง (RTT)   // noShow (API 127): ประกาศเมื่อผู้ป่วยไม่มา   // flow (16 พ.ย.): คอลัมน์ RT Workflow · tdfApp (17 พ.ย.): ลิงก์เว็บ TDF
   form: ['formRules'],   // 13 พ.ย.: ตั้งค่า → ฟอร์ม (ค่าเริ่มต้นของฟอร์มตามตัวเลือก)
   cols: ['cols'],        // 13 พ.ย.: ตั้งค่า → Column แสดงผล (ค่าเริ่มต้นของคอลัมน์)
-  sys: ['pin', 'holidays', 'appName', 'appSub', 'logo', 'nav', 'roles', 'boxes', 'security', 'subHide', 'subRo', 'subOrder', 'subName', 'icons', 'tg', 'iconsOff', 'msg', 'ntfLink', 'xmas', 'navStyle'],   // subRo (2026-12-09.3): แถบย่อยที่ตำแหน่งดูได้อย่างเดียว (แอดมินรองหมวดระบบแก้ได้)   // navStyle (2026-12-07.1): รูปแบบแถบเมนู (แอดมินรองหมวดระบบแก้ได้)   // xmas (2026-12-03.1): ธีมคริสต์มาส   // subName (API 134): ชื่อแถบย่อย   // ntfLink (API 132): ลิงก์ประกาศ   // msg (API 124): ข้อความส่วนตัว   // iconsOff (API 115): ไอคอนบนแถบเมนูที่ปิด   // tg (API 113): ประกาศ → Telegram (กลุ่มของแต่ละอาชีพ · token อยู่ใน Script Properties)   // icons (16 พ.ย.): ลำดับไอคอนหน้าแถบเมนู · subOrder (API 105): ลำดับแถบย่อย
+  sys: ['pin', 'holidays', 'appName', 'appSub', 'logo', 'nav', 'roles', 'boxes', 'security', 'subHide', 'subRo', 'subOrder', 'subName', 'icons', 'tg', 'iconsOff', 'msg', 'ntfLink', 'xmas', 'navStyle', 'online'],   // subRo (2026-12-09.3): แถบย่อยที่ตำแหน่งดูได้อย่างเดียว (แอดมินรองหมวดระบบแก้ได้)   // navStyle (2026-12-07.1): รูปแบบแถบเมนู (แอดมินรองหมวดระบบแก้ได้)   // xmas (2026-12-03.1): ธีมคริสต์มาส   // subName (API 134): ชื่อแถบย่อย   // ntfLink (API 132): ลิงก์ประกาศ   // msg (API 124): ข้อความส่วนตัว   // iconsOff (API 115): ไอคอนบนแถบเมนูที่ปิด   // tg (API 113): ประกาศ → Telegram (กลุ่มของแต่ละอาชีพ · token อยู่ใน Script Properties)   // icons (16 พ.ย.): ลำดับไอคอนหน้าแถบเมนู · subOrder (API 105): ลำดับแถบย่อย
 };
 const CFG_REQ_MAX = 49000;   // ตัวอักษรต่อช่อง (ชีตรับได้ 50,000)
 const CFG_REQ_DAYS = 30;     // คำขอที่ตัดสินแล้วแสดงย้อนหลัง
