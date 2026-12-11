@@ -3567,6 +3567,7 @@ body.practice::before{content:"";position:fixed;inset:0;border:4px solid #c62828
 .cx-mv b{color:var(--late)}
 .cx-why{display:block;margin-top:2px;font-size:13px}
 .cx-why b{font-weight:600}
+.ap-back-list{margin:4px 0 8px;padding-left:20px}.ap-back-list li{margin:2px 0}
 .cx-del-dq{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:8px 0 6px;font-weight:600}.cx-del-dq small{flex-basis:100%;margin-left:26px;font-weight:400;color:var(--muted)}.cx-del-who{display:block;margin-top:4px}
 .cx-via{font-size:11.5px;font-weight:600;padding:0 6px;border-radius:999px;background:var(--sunken);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 .cx-back{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:4px 0 2px;padding:8px 10px;border-radius:10px;background:var(--sunken);border:1px solid var(--line)}
@@ -11071,7 +11072,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-11.12';
+const PAGE_VERSION = '2026-12-11.13';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -11220,6 +11221,7 @@ const sheetStore = {
   ncallAtt: rec => call('ncallAtt', rec),
   ncallNote: rec => call('ncallNote', rec),   // 20 พ.ย. (API 104): Note ของ Hold RT
   holdCancel: (id, reason) => call('holdCancel', id, reason),
+  apptBack: (id, dqs, pin) => call('apptBack', id, dqs, pin),   // 2026-12-11.13 (API 195): แอดมิน · นัด CT Sim → ส่งกลับแถบ Consult
   cxRemove: (rec, pin) => call('cxRemove', rec, pin),   // 2026-12-11.12 (API 194): แอดมินลบรายการยกเลิก Course ที่ลงผิด
   courseBack: rec => call('courseBack', rec),   // 2026-12-09.2 (API 185): Nurse → ยกเลิก Course → ส่งกลับงานเดิม   // ยกเลิก course จากแถบ Hold RT
   nurseMark: (table, id, on) => call('nurseMark', table, id, !!on),
@@ -12642,6 +12644,38 @@ function localStore() {
         db.trash.push({ tid: uid(), at: nowISO(), by: state.user.name || 'ผู้ใช้ตัวอย่าง', table: t, id, hn: str(r.hn), fn: 'cxRemove', sum: trashSumOf(r), rec: clone(r) });
         out[t].push(id);
       }
+      persist();
+      return out;
+    },
+    // 2026-12-11.13: เหมือน apptBack ใน Code.gs (API 195) · แอดมิน · นัด CT Sim → ส่งกลับแถบ Consult
+    apptBack: async (id, dqs, pin) => {
+      if (!state.user.isAdmin) throw new Error('ส่งกลับแถบ Consult ได้เฉพาะแอดมิน');
+      demoCheckPin(pin);
+      id = str(id).trim().slice(0, 120);
+      const want = [...new Set((Array.isArray(dqs) ? dqs : []).slice(0, 10).map(v => str(v).trim().slice(0, 120)).filter(Boolean))];
+      if (!id) throw new Error('ไม่มีนัดที่จะส่งกลับ');
+      if (!want.length) throw new Error('ไม่พบการแจกงานแพทย์ของนัดนี้ (ส่งกลับได้เฉพาะนัดที่ลงจากแถบ Consult)');
+      const a = (db.appt || []).find(x => x.id === id);
+      if (!a) throw new Error('ไม่พบนัดนี้ (อาจถูกลบหรือส่งกลับไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+      if (str(a.took)) throw new Error('ส่งกลับได้เฉพาะนัดที่ยังไม่ได้ลง CT-SIM (นัดนี้ลง CT-SIM หรือยกเลิกแล้ว)');
+      const rs = want.map(k => (db.dq || []).find(x => x.id === k));
+      if (rs.some(r => !r)) throw new Error('ไม่พบการแจกงานแพทย์ของนัดนี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+      if (rs.some(r => !hnKey(a.hn) || hnKey(r.hn) !== hnKey(a.hn) || str(r.st) || r.how === 'import')) throw new Error('การแจกงานแพทย์ที่เลือกไม่ใช่ของนัดนี้ · โหลดหน้าใหม่แล้วลองอีกครั้ง');
+      const out = { appt: id, dq: [], ncall: [], notify: [] }, now = nowISO(), by = state.user.name || 'ผู้ใช้ตัวอย่าง';
+      for (const r of rs) {
+        let o = {};
+        try { const v = JSON.parse(str(r.so) || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) o = v; } catch (e) { o = {}; }
+        delete o.lab; delete o.labx; delete o.labo;
+        Object.assign(r, { nurse: '', nurseBy: '', so: Object.keys(o).length ? JSON.stringify(o) : '', soDl: '', soDlBy: '', soDlF: '', updated: now });
+        out.dq.push(clone(r));
+      }
+      for (const n of db.notify || []) if (str(n.id).startsWith('lk|') && str(n.id).endsWith('|' + id) && !n.cancelAt) { n.cancelAt = now; n.cancelBy = str(state.user.name); out.notify.push(n.id); }
+      if (!Array.isArray(db.trash)) db.trash = [];
+      const toTrash = (t, r) => db.trash.push({ tid: uid(), at: now, by, table: t, id: r.id, hn: str(r.hn), fn: 'apptBack', sum: trashSumOf(r), rec: clone(r) });
+      for (const r of (db.ncall || []).filter(x => x.ref === id)) { toTrash('ncall', r); out.ncall.push(r.id); }
+      db.ncall = (db.ncall || []).filter(x => x.ref !== id);
+      toTrash('appt', a);
+      db.appt = db.appt.filter(x => x.id !== id);
       persist();
       return out;
     },
@@ -19854,7 +19888,7 @@ const TRASH_API = 93, TRASH_DAYS = 90;
 const trashOn = () => store.mode !== 'sheet' || serverHas(TRASH_API);
 // แถบ → ตารางที่ลบได้ในแถบนั้น (เหมือน AUDIT_VIEWS ใน Code.gs)
 const TRASH_TABLES = { work: ['cases'], pend: ['cases'], queue: ['cases', 'leaves'], course: ['cases'], logs: ['logs'], p4p: ['logs'], mpleave: ['leaves'], deptcal: ['events', 'leaves', 'dqLeave'],
-  ctsim: ['ctsim', 'vac', 'appt'], jobs: ['vac'], reg: ['reg'], appt: ['appt'], consult: ['dq', 'appt', 'visit'], nurse: ['appt', 'dq', 'visit', 'ncall'], dq: ['dq', 'dqLeave'], rojobs: ['dqLeave'] };
+  ctsim: ['ctsim', 'vac', 'appt'], jobs: ['vac'], reg: ['reg'], appt: ['appt'], consult: ['dq', 'appt', 'visit', 'ncall'], nurse: ['appt', 'dq', 'visit', 'ncall'], dq: ['dq', 'dqLeave'], rojobs: ['dqLeave'] };
 const trashTabs = () => Object.keys(TRASH_TABLES).filter(v => accessOf(v));
 const trashCanEdit = table => !!state.user.isAdmin || Object.keys(TRASH_TABLES).some(v => TRASH_TABLES[v].includes(table) && accessOf(v) === 'edit');
 // ลบแล้ว: ข้อความยืนยันการลบ
@@ -21368,6 +21402,7 @@ function exRowHtml(x, can, edAp) {   // edAp (2026-12-11.7): ห้องตร�
     const a = x.a, late = isDay(a.date) && a.date < td;
     meta = `<span class="${late ? 'ex-late' : ''}">นัด CT ${esc(isDay(a.date) ? fmtDay(a.date) : 'On call')}${late ? ' · เลยวันนัด' : a.date === td ? ' (วันนี้)' : ''}</span>${mvFromTag('ct', x.hn, a.date)}<span class="muted">${esc(ctLabel(a.ct))}</span><span>Start RT ${esc(exSimTxt(a.sim))}</span>${mvFromTag('sim', x.hn, a.sim)}${a.room ? `<span class="muted">ห้อง ${roomName(a.room)}</span>` : ''}${emergTag(a)}${x.co ? '<span class="ontx-tag walk">รอ CT Order</span>' : ''}${apTxCt(a) ? `<span class="ontx-tag rect">${esc(apTxCt(a))}</span>` : ''}${apNoNurse(a) ? NGATE_TAG : ''}`;
     if (edAp) act = `<button type="button" class="btn sm" data-exapedit="${esc(x.id)}" title="แก้วันนัด / รายละเอียดที่ลงไว้ (ฟอร์มเดียวกับที่ลงนัด)">แก้ไข</button>`;
+    act += apBackBtn(a);   // 2026-12-11.13: แอดมิน · ส่งกลับแถบ Consult
     if (can) act += `<button type="button" class="btn sm" data-exmv="ct|${esc(x.id)}|move">เลื่อนวันนัด CT</button><button type="button" class="btn ghost sm danger" data-exmv="ct|${esc(x.id)}|cancel" title="ยกเลิก Course · ไปอยู่ที่ ${esc(navLabel('nurse'))} → ยกเลิก Course">ยกเลิก Course</button>`;
   } else {
     const late = isDay(x.sim) && x.sim < td;
@@ -21397,6 +21432,58 @@ function renderExAll(cur = 'all', view = 'consult') {
   const tip = [(can || edAp) && G[5] ? G[5] + 'ปฏิทินและลิมิตเดียวกับฟอร์มลงนัด' : '', me ? (mine ? `แสดงเฉพาะเคสของ ${me} · เอาเครื่องหมายออก = ทุกแพทย์` : 'เคสของคุณอยู่บนสุด') : ''].filter(Boolean).join(' · ');
   box.innerHTML = `${old}<div class="ex-head"><h3>${esc(subLabel(view, cur))} · ${esc(fmtDay(today()))}</h3>${me ? `<label class="check"><input type="checkbox" data-exmine${mine ? ' checked' : ''}> เฉพาะของฉัน (${esc(me)})</label>` : ''}<span class="muted" style="font-size:13px">${esc(tip)}</span></div>`
     + grp(G[0], G[1], G[2], G[3].filter(hit), mine ? `${G[4]} (ของ ${me})` : G[4]);
+}
+// 2026-12-11.13 (Code.gs API 195): แอดมิน · นัด CT Sim → ส่งกลับแถบ Consult (ลงนัดผิด / ต้องเริ่มลงนัดใหม่) · ห้องตรวจ และ Nurse
+// นัดที่ลงจากแถบ Consult และยังไม่ลง CT-SIM: ลบนัด (CT Order · Nurse ยืนยัน CT Order) + รายการแจ้งพยาบาลของนัด ไปถังขยะ · ล้าง Nurse ยืนยัน Standing order
+// รายการตรวจที่พยาบาลเพิ่ม และการดาวน์โหลดใบ · ยกเลิกประกาศของนัด = ผู้ป่วยกลับไปรอลงนัดที่ห้องตรวจ → Consult (ความเห็นแพทย์ใน Standing order ยังอยู่)
+const AP_BACK_API = 195;
+const apBackOn = () => store.mode !== 'sheet' || serverHas(AP_BACK_API);
+const AP_BACK_OLD = 'ส่งกลับแถบ Consult ต้องใช้ Code.gs รุ่น 2026-12-11.6 ขึ้นไป · วาง Code.gs ใหม่แล้ว Deploy เวอร์ชันใหม่';
+// การแจกงานแพทย์ที่นัดนี้ปิดไว้ (ส่งกลับแล้วกลับไปรอลงนัดได้: ภายใน DQ_WAIT_DAYS วัน · ไม่มีสถานะ · ไม่ได้ดึงจาก HIS)
+function apBackDqs(a) {
+  if (!a || a.took) return [];
+  const from = plusDays(today(), -DQ_WAIT_DAYS);
+  return state.dq.filter(r => !r.st && r.how !== 'import' && r.date >= from && hnKey(r.hn) === hnKey(a.hn) && (dqAppt(r) || {}).id === a.id);
+}
+const apBackCan = a => !!state.user.isAdmin && !state.viewAs && apBackDqs(a).length > 0;
+const apBackBtn = a => (!apBackCan(a) ? '' : `<button type="button" class="btn ghost sm" data-apback="${esc(a.id)}"${apBackOn() ? ` title="${esc(`แอดมิน: ลบนัดนี้ (ไปถังขยะ) แล้วผู้ป่วยกลับไปรอลงนัดที่ ${navLabel('consult')} → Consult`)}"` : ` disabled title="${esc(AP_BACK_OLD)}"`}>ส่งกลับ Consult</button>`);
+function openApBack(id) {
+  const a = state.appt.find(x => x.id === id);
+  if (!a || a.took) return toast('ไม่พบนัดนี้แล้ว หรือลง CT-SIM / ยกเลิกไปแล้ว · โหลดหน้าใหม่', { err: true });
+  if (!state.user.isAdmin || state.viewAs) return toast('ส่งกลับแถบ Consult ได้เฉพาะแอดมิน', { err: true });
+  if (!apBackOn()) return toast(AP_BACK_OLD, { err: true });
+  const dqs = apBackDqs(a);
+  if (!dqs.length) return toast('นัดนี้ไม่ได้ลงจากแถบ Consult (ไม่มีการแจกงานแพทย์ที่รอลงนัด) · ส่งกลับไม่ได้', { err: true });
+  const ncs = state.ncall.filter(r => r.ref === a.id), ntf = (state.notify || []).filter(n => str(n.id).startsWith('lk|') && str(n.id).endsWith('|' + a.id) && !n.cancelAt);
+  const lab = r => { const o = soParse(r.so) || {}; return !!(o.lab || o.labx || o.labo); }, so = dqs.some(r => r.nurse || lab(r)), dl = dqs.some(r => r.soDl);
+  const items = [
+    `ลบนัดนี้ (${apCtTxt(a)} · Start RT ${exSimTxt(a.sim)}${a.room ? ` · ห้อง ${roomLabel(a.room)}` : ''}) รวม CT Order${a.nurse ? ' และ Nurse ยืนยัน CT Order' : ''} ที่ลงไว้`,
+    ncs.length ? `ลบรายการแจ้งพยาบาลของนัดนี้ ${ncs.length} รายการ (เลื่อนนัด / นัดวันนี้)` : '',
+    so ? `ล้าง Nurse ยืนยัน Standing order และรายการตรวจที่พยาบาลเพิ่ม${dl ? ' · การดาวน์โหลดใบ Standing order' : ''} (ความเห็นแพทย์ยังอยู่)` : dl ? 'ล้างการดาวน์โหลดใบ Standing order' : '',
+    ntf.length ? `ยกเลิกประกาศของนัดนี้ ${ntf.length} รายการ (Telegram ที่ส่งไปแล้วเรียกคืนไม่ได้)` : '',
+  ].filter(Boolean);
+  pinCtx = { mode: 'apback', id: a.id, hn: a.hn, dqs: dqs.map(r => r.id), forgot: false, auto: false };
+  $('#pin-title').textContent = `ส่งกลับแถบ Consult · ${a.hn}`;
+  $('#pin-what').innerHTML = `<ul class="ap-back-list">${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`
+    + `ผู้ป่วยกลับไปรอลงนัดที่ ${esc(navLabel('consult'))} → Consult (${esc(dqs.map(r => `${r.doc} แจก ${fmtDay(r.date)}`).join(', '))}) แล้วลงนัด CT+RT ใหม่ได้ · นัดและรายการที่ลบ${esc(trashUndo())}`
+    + `<span class="cx-del-who">ยืนยันด้วยรหัส PIN ของแอดมิน <b>${esc(state.user.name || state.user.me || '')}</b></span>`;
+  $('#pin-val-field').hidden = true;
+  $('#pin-note-field').hidden = true;
+  $('#pin-clear').hidden = true;
+  syncPinForm();
+  pinDlg.showModal();
+  firstPinInput().focus();
+}
+function apBacked(out, hn) {
+  const o = out || {}, nc = new Set(o.ncall || []), nt = new Set(o.notify || []);
+  state.appt = state.appt.filter(x => x.id !== o.appt);
+  state.ncall = state.ncall.filter(x => !nc.has(x.id));
+  for (const r of o.dq || []) { const n = normDq(r), i = state.dq.findIndex(x => x.id === n.id); if (i >= 0) state.dq[i] = n; }
+  for (const x of state.notify || []) if (nt.has(x.id) && !x.cancelAt) { x.cancelAt = nowISO(); x.cancelBy = str(state.user.name); }
+  dqMemo = null;
+  render();
+  if (nt.size) renderNtf(state.gate != null);
+  toast(`ส่งกลับแถบ Consult แล้ว · HN ${hn} รอลงนัดที่ ${navLabel('consult')} → Consult · นัด${nc.size ? `และรายการแจ้งพยาบาล ${nc.size} รายการ` : ''}อยู่ในถังขยะ กู้คืนได้ ${TRASH_DAYS} วัน`);
 }
 // 2026-12-11.7: ห้องตรวจ → นัด CT Sim · ปุ่ม แก้ไข = เปิดนัดที่ลงไว้ (สิทธิ์ของห้องตรวจ)
 // ลงจาก Consult และยังไม่กรอก CT Order = ฟอร์ม ลงนัด CT+RT (ฟอร์มเดียวกับตอนลง) · กรอก CT Order แล้ว / ลงจากแถบ CT Order = ฟอร์ม CT Order เต็ม
@@ -34518,7 +34605,7 @@ function pinBusy(on) {
 const firstPinInput = () => ['#pin-proof', '#pin-new', '#pin'].map(id => $(id)).find(el => !el.closest('[hidden]')) || $('#pin-save');   // ไม่ต้องใส่ PIN = ปุ่มบันทึก
 function syncPinForm() {
   const has = !!state.user.hasPin, set = pinCtx.mode === 'set', lpch = state.user.via === 'lpch';
-  const del = ['del', 'logdel', 'ptdel', 'ctdel', 'apdel', 'rgdel', 'bqcancel', 'leavedel', 'cxdel'].includes(pinCtx.mode), danger = del || (pinCtx.mode === 'course' && pinCtx.status === 'cancel') || (pinCtx.mode === 'dnote' && !pinCtx.text);
+  const del = ['del', 'logdel', 'ptdel', 'ctdel', 'apdel', 'rgdel', 'bqcancel', 'leavedel', 'cxdel', 'apback'].includes(pinCtx.mode), danger = del || (pinCtx.mode === 'course' && pinCtx.status === 'cancel') || (pinCtx.mode === 'dnote' && !pinCtx.text);
   if (pinCtx.mode !== 'stamp' && pinCtx.mode !== 'vals') $('#pin-at-field').hidden = true;
   $('#pin-fx-box').hidden = pinCtx.mode !== 'fx';
   $('#pin-img-box').hidden = !['fximg', 'fximgplan'].includes(pinCtx.mode);   // 24 พ.ย. (.29) · .98 ล่วงหน้า
@@ -34543,7 +34630,7 @@ function syncPinForm() {
   $('#pin-proof-lbl').textContent = pinCtx.forgot ? 'รหัสผ่าน LPCH RO Workspace' : 'รหัส PIN เดิม';
   $('#pin-field').hidden = !need || set || !has;
   if (!need) $('#pin-forgot').hidden = $('#pin-proof-box').hidden = true;
-  pinSaveLabel(set ? 'บันทึกรหัส PIN' : pinCtx.mode === 'cfgsave' ? 'บันทึกการตั้งค่า' : pinCtx.mode === 'cxdel' ? 'ลบรายการ' : pinCtx.mode === 'dnote' ? (pinCtx.text ? 'บันทึก Note' : 'ลบ Note') : pinCtx.mode === 'exmove' || pinCtx.mode === 'nsmove' ? 'เลื่อนนัด' : pinCtx.mode === 'excancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'dqdel' ? 'ลบการแจก' : pinCtx.mode === 'dqldel' ? 'ยกเลิกวันลา' : pinCtx.mode === 'del' ? 'ลบเคส' : pinCtx.mode === 'ptdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'logdel' || pinCtx.mode === 'ctdel' ? 'ลบรายการ' : pinCtx.mode === 'apdel' ? 'ลบนัด' : pinCtx.mode === 'vacdel' ? 'ลบ' : pinCtx.mode === 'rgdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'bqcancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'bqnew' ? 'ลงนัด' : (pinCtx.mode === 'ptadd' || pinCtx.mode === 'ctsave') && pinCtx.isNew ? 'เพิ่มผู้ป่วย' : pinCtx.mode === 'apsave' && pinCtx.isNew ? 'ลงนัด' : pinCtx.mode === 'rgsave' && pinCtx.isNew ? 'ลงทะเบียน' : pinCtx.mode === 'course' ? (pinCtx.status === 'cancel' ? 'Cancel RT' : 'Complete course') : 'บันทึก');
+  pinSaveLabel(set ? 'บันทึกรหัส PIN' : pinCtx.mode === 'cfgsave' ? 'บันทึกการตั้งค่า' : pinCtx.mode === 'cxdel' ? 'ลบรายการ' : pinCtx.mode === 'apback' ? 'ส่งกลับ Consult' : pinCtx.mode === 'dnote' ? (pinCtx.text ? 'บันทึก Note' : 'ลบ Note') : pinCtx.mode === 'exmove' || pinCtx.mode === 'nsmove' ? 'เลื่อนนัด' : pinCtx.mode === 'excancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'dqdel' ? 'ลบการแจก' : pinCtx.mode === 'dqldel' ? 'ยกเลิกวันลา' : pinCtx.mode === 'del' ? 'ลบเคส' : pinCtx.mode === 'ptdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'logdel' || pinCtx.mode === 'ctdel' ? 'ลบรายการ' : pinCtx.mode === 'apdel' ? 'ลบนัด' : pinCtx.mode === 'vacdel' ? 'ลบ' : pinCtx.mode === 'rgdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'bqcancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'bqnew' ? 'ลงนัด' : (pinCtx.mode === 'ptadd' || pinCtx.mode === 'ctsave') && pinCtx.isNew ? 'เพิ่มผู้ป่วย' : pinCtx.mode === 'apsave' && pinCtx.isNew ? 'ลงนัด' : pinCtx.mode === 'rgsave' && pinCtx.isNew ? 'ลงทะเบียน' : pinCtx.mode === 'course' ? (pinCtx.status === 'cancel' ? 'Cancel RT' : 'Complete course') : 'บันทึก');
   $('#pin-save').classList.toggle('danger', danger);
   for (const id of ['#pin', '#pin-new', '#pin-new2', '#pin-proof']) $(id).value = '';
   pinErr('');
@@ -34719,6 +34806,7 @@ async function submitPin(e, clear) {
       renderAcct();
     }
     if (ctx.mode === 'set') { pinDlg.close(); toast('บันทึกรหัส PIN แล้ว'); return; }
+    if (ctx.mode === 'apback') { const out = await store.apptBack(ctx.id, ctx.dqs, pin); pinDlg.close(); apBacked(out, ctx.hn); return; }   // 2026-12-11.13
     if (ctx.mode === 'cxdel') { const cb = $('#pin-cxdq'), out = await store.cxRemove({ ...ctx.rec, dq: cb && cb.checked ? ctx.dqs : [] }, pin); pinDlg.close(); cxDeleted(out); return; }   // 2026-12-11.12
     if (ctx.mode === 'cfgsave') { await store.saveConfig(ctx.next, pin); pinDlg.close(); cfgSaved(ctx.next); return; }   // 2026-12-11.11: แอดมินหลักบันทึกการตั้งค่า
     if (ctx.mode === 'dnote') { const rec = normDnote(await store.dnote({ hn: ctx.hn, text: ctx.text, base: ctx.base, pin })); pinDlg.close(); dnSaved(rec, ctx); return; }   // .05.5
@@ -36493,6 +36581,7 @@ document.addEventListener('click', e => {
   if (ds.ncdoc) return mvDocOpen(ds.ncdoc);
   if (ds.cxback) return cxBackToggle(ds.cxback);   // 2026-12-09.2: ยกเลิก Course → แก้ไข · ส่งกลับงานเดิม
   if (ds.cxok) return cxBackDo(ds.cxok, t);
+  if (ds.apback) return openApBack(ds.apback);   // 2026-12-11.13: แอดมิน · นัด CT Sim → ส่งกลับแถบ Consult
   if (ds.cxdel) return openCxDel(ds.cxdel);   // 2026-12-11.12: แอดมินลบรายการยกเลิก Course ที่ลงผิด
   if (ds.nsfail) return nsActDo(ds.nsfail, 'fail', t);   // 2026-12-08.4: ผู้ป่วยไม่มาตามนัด · ติดต่อไม่ได้
   if (ds.nsclr) return nsActDo(ds.nsclr, 'clear', t);

@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-11.5';
-const API_LEVEL = 194;   // 194: cxRemove แอดมินลบรายการยกเลิก Course ที่ลงผิด (นัด CT-Sim ที่ยกเลิก · การแจกงานแพทย์ · รายการแจ้งพยาบาล / ประวัติส่งกลับงานเดิม)
+const CODE_VERSION = '2026-12-11.6';
+const API_LEVEL = 195;   // 195: apptBack แอดมินส่งนัด CT-Sim ที่ลงจากแถบ Consult กลับไปรอลงนัด (ลบนัด · แจ้งพยาบาลของนัด · ล้าง Nurse ยืนยัน Standing order · ยกเลิกประกาศของนัด)
+// 194: cxRemove แอดมินลบรายการยกเลิก Course ที่ลงผิด (นัด CT-Sim ที่ยกเลิก · การแจกงานแพทย์ · รายการแจ้งพยาบาล / ประวัติส่งกลับงานเดิม)
 // 193: saveConfig รับรหัส PIN (แอดมินหลักกดบันทึกในหน้าตั้งค่า ต้องใส่ PIN)
 // 192: soNurse รับรายการตรวจ Creatinine (cr · ใบ Standing order แยก Creatinine ออกจาก BUN)
 // 191: soNurse รับ labx (Nurse เอารายการที่ติ๊กให้อัตโนมัติ / แพทย์สั่งออกจากใบ Standing order) · คำขอเอกสารที่ส่งกลับแล้ว (stOld) มีเลขครั้งที่ n นับต่อเนื่อง (เก็บ 5 รายการล่าสุดเหมือนเดิม · นับเกิน 5 ได้)
@@ -3946,6 +3947,61 @@ function cxRemove(rec, pin, token) {
   });
 }
 
+// API 195: แอดมิน · นัด CT Sim → ส่งกลับแถบ Consult (นัดที่ลงจากแถบ Consult และยังไม่ลง CT-SIM · ลงนัดผิด / ต้องเริ่มลงนัดใหม่)
+// ลบนัด (CT Order · Nurse ยืนยัน CT Order) และรายการแจ้งพยาบาลของนัด (NurseCall ref = id) ไปถังขยะ (กู้คืนได้ 90 วัน)
+// dqs = การแจกงานแพทย์ของนัด (HN เดียวกัน): ล้าง Nurse ยืนยัน Standing order · รายการตรวจที่พยาบาลเพิ่ม (so.lab / labx / labo) · การดาวน์โหลดใบ
+// = ผู้ป่วยกลับไปรอลงนัดที่ห้องตรวจ → Consult (ความเห็นแพทย์ so.op ยังอยู่) · ประกาศที่ผูกกับนัด (lk|คีย์|id) ที่ยังไม่ยกเลิก = ยกเลิก
+// แอดมินหลักเท่านั้น · ใส่รหัส PIN ทุกครั้ง · ตรวจทุกแถวก่อนแก้ (ผิดแถวเดียว = ไม่แก้เลย)
+// ไม่ใช้ฟังก์ชันย่อยที่มีชื่อระหว่างนี้กับ delRow_ (ถังขยะจำชื่อฟังก์ชันจาก stack = apptBack)
+function apptBack(id, dqs, pin, token) {
+  const u = who_(token);
+  if (!u.isAdmin) throw new Error('ส่งกลับแถบ Consult ได้เฉพาะแอดมิน');
+  pinChange_(u, pin, true);
+  id = String(id == null ? '' : id).trim().slice(0, 120);
+  if (!id) throw new Error('ไม่มีนัดที่จะส่งกลับ');
+  const want = [];
+  (Array.isArray(dqs) ? dqs : []).slice(0, 10).forEach(v => { const k = String(v == null ? '' : v).trim().slice(0, 120); if (k && want.indexOf(k) < 0) want.push(k); });
+  if (!want.length) throw new Error('ไม่พบการแจกงานแพทย์ของนัดนี้ (ส่งกลับได้เฉพาะนัดที่ลงจากแถบ Consult)');
+  return withLock_(() => {
+    const ss = ss_(), cfg = readConfig_(ss), a = openRow_(ss, 'appt', cfg, id), ap = a.cur || {};
+    if (!a.row) throw new Error('ไม่พบนัดนี้ (อาจถูกลบหรือส่งกลับไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+    if (String(ap.took || '')) throw new Error('ส่งกลับได้เฉพาะนัดที่ยังไม่ได้ลง CT-SIM (นัดนี้ลง CT-SIM หรือยกเลิกแล้ว)');
+    const hn = hnKey_(ap.hn), out = { appt: id, dq: [], ncall: [], notify: [] };
+    for (const k of want) {
+      const x = openRow_(ss, 'dq', cfg, k), r = x.cur || {};
+      if (!x.row) throw new Error('ไม่พบการแจกงานแพทย์ของนัดนี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+      if (!hn || hnKey_(r.hn) !== hn || String(r.st || '') || String(r.how || '') === 'import') throw new Error('การแจกงานแพทย์ที่เลือกไม่ใช่ของนัดนี้ · โหลดหน้าใหม่แล้วลองอีกครั้ง');
+    }
+    for (const k of want) {
+      const x = openRow_(ss, 'dq', cfg, k);
+      let o = {};
+      try { const v = JSON.parse(String(x.cur.so || '') || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) o = v; } catch (e) { o = {}; }
+      delete o.lab; delete o.labx; delete o.labo;
+      const set = { nurse: '', nurseBy: '', so: Object.keys(o).length ? JSON.stringify(o) : '', soDl: '', soDlBy: '', soDlF: '', updated: dqNow_() };
+      writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(f => f[0] in set), set, x.vals);
+      out.dq.push(Object.assign(x.cur, set));
+    }
+    const by = String(u.name || u.username || u.me || ''), now = new Date().toISOString(), tail = '|' + id;
+    for (const n of readTable_(ss, 'notify')) {
+      const nid = String(n.id || '');
+      if (nid.indexOf('lk|') !== 0 || nid.slice(-tail.length) !== tail || String(n.cancelAt || '')) continue;
+      const x = openRow_(ss, 'notify', null, nid);
+      if (!x.row) continue;
+      writeFields_(x.sh, x.row, x.header, TABLES.notify.fields.filter(f => f[0] === 'cancelBy' || f[0] === 'cancelAt'), { cancelBy: by, cancelAt: now }, x.vals);
+      out.notify.push(nid);
+    }
+    for (const r of readTable_(ss, 'ncall')) {
+      if (String(r.ref || '') !== id) continue;
+      const x = openRow_(ss, 'ncall', cfg, String(r.id));
+      if (!x.row) continue;
+      delRow_(x.sh, x.row, x.header, x.vals);
+      out.ncall.push(String(r.id));
+    }
+    const x = openRow_(ss, 'appt', cfg, id);
+    if (x.row) delRow_(x.sh, x.row, x.header, x.vals);
+    return out;
+  });
+}
 function apptRemove(id, pin, token) {
   const u = requireEdit_(token, EDIT_VIEWS.appt);
   pinChange_(u, pin, true);
@@ -9397,7 +9453,7 @@ const TRASH_SHEET = 'Trash';
 const TRASH_HEAD = ['tid', 'ลบเมื่อ', 'ลบโดย', 'บัญชี', 'ตาราง', 'ชีต', 'id', 'HN', 'สรุป', 'ฟังก์ชัน', 'ข้อมูล 1', 'ข้อมูล 2', 'ข้อมูล 3', 'ข้อมูล 4'];
 const TRASH_DAYS = 90, TRASH_CHUNK = 45000;
 // ฟังก์ชันที่ผู้ใช้กดลบ → สิทธิ์ที่ใช้กู้คืน (null = ตามตาราง: เคส กิจกรรม วันลา กิจกรรมแผนก)
-const TRASH_FNS = { deleteRecord: null, cxRemove: null, courseRemove: 'course', ctRemove: 'ctsim', vacRemove: 'vac', regRemove: 'reg', apptRemove: 'appt', visitRemove: 'visit', dqRemove: 'dq', dqLeaveRemove: 'dqLeave' };
+const TRASH_FNS = { deleteRecord: null, cxRemove: null, apptBack: null, courseRemove: 'course', ctRemove: 'ctsim', vacRemove: 'vac', regRemove: 'reg', apptRemove: 'appt', visitRemove: 'visit', dqRemove: 'dq', dqLeaveRemove: 'dqLeave' };
 const TRASH_EDIT = { dqLeave: ['dq', 'rojobs'] };
 const trashViews_ = (fn, table) => { const k = TRASH_FNS[fn] || table; return TRASH_EDIT[k] || EDIT_VIEWS[k] || []; };
 function trashVal_(v, tz) {
