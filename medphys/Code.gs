@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-11.7';
-const API_LEVEL = 196;   // 196: ออนไลน์ตอนนี้ (getData ส่ง online · แอดมินได้รายชื่อ) + สถิติการเข้าเว็บ (visitPing · getData ส่ง visits) · ตั้งค่า online.head / online.foot
+const CODE_VERSION = '2026-12-11.8';
+const API_LEVEL = 197;   // 197: dqMark st = hdr (ห้องตรวจ → Consult · ใส่แร่อย่างเดียว ไม่ฉายภายนอก: ออกจากรายการรอลงนัด CT+RT)
+// 196: ออนไลน์ตอนนี้ (getData ส่ง online · แอดมินได้รายชื่อ) + สถิติการเข้าเว็บ (visitPing · getData ส่ง visits) · ตั้งค่า online.head / online.foot
 // 195: apptBack แอดมินส่งนัด CT-Sim ที่ลงจากแถบ Consult กลับไปรอลงนัด (ลบนัด · แจ้งพยาบาลของนัด · ล้าง Nurse ยืนยัน Standing order · ยกเลิกประกาศของนัด)
 // 194: cxRemove แอดมินลบรายการยกเลิก Course ที่ลงผิด (นัด CT-Sim ที่ยกเลิก · การแจกงานแพทย์ · รายการแจ้งพยาบาล / ประวัติส่งกลับงานเดิม)
 // 193: saveConfig รับรหัส PIN (แอดมินหลักกดบันทึกในหน้าตั้งค่า ต้องใส่ PIN)
@@ -250,7 +251,7 @@ TABLES.dq = {
     ['rev', 'แก้ไขล่าสุด (ระบบ)'],   // = REV_HEAD
     // API 64 ดึงจากรายงาน Consult ของ HIS (how = import · src = his · date = วันที่รับ Consult): ไม่นับในคิว ไม่ไปรอลงนัด · ใช้ในสรุปรายเดือนและไฟล์ส่งออก
     ['visit', 'วันที่นัดมา'], ['chan', 'ช่องทาง'], ['refer', 'ส่งตัวจาก'], ['icd', 'ICD10'], ['src', 'ที่มา'],
-    // API 73: st = doc (ขอเอกสารเพิ่ม · กลับไปแถบแจกงานแพทย์) | nort (ไม่ RT) · รายละเอียด ใคร เมื่อไร (dqMark) · API 188: notx (No Treatment)
+    // API 73: st = doc (ขอเอกสารเพิ่ม · กลับไปแถบแจกงานแพทย์) | nort (ไม่ RT) · รายละเอียด ใคร เมื่อไร (dqMark) · API 188: notx (No Treatment) · API 197: hdr (ใส่แร่อย่างเดียว)
     ['stNote', 'รายละเอียดสถานะ'], ['stBy', 'สถานะโดย'], ['stAt', 'สถานะเมื่อ'],
     // API 75: แถบย่อยที่แจก · '' = Call center (แถบเดิม · ดึงจากรายงาน HIS) · คิวแพทย์ วันลา เวร S1 และรายงานใช้ร่วมกัน
     // API 76: แถบย่อย ภายใน/Walk in เลือกได้ว่า in = ภายใน | walk = Walk in (รุ่น API 75 เก็บ walk อย่างเดียว)
@@ -6290,7 +6291,7 @@ function dqBack(id, on, token) {
 function dqMark(id, st, text, token) {
   const u = requireEdit_(token, EDIT_VIEWS.dq.concat(['consult']));
   const got = st === 'got';   // API 184: ได้เอกสารแล้ว · ส่งกลับ = เหมือน '' และเก็บคำขอเดิมลง stOld (Code.gs รุ่นก่อนถือว่า got = '')
-  st = st === 'doc' || st === 'nort' || st === 'notx' ? st : '';   // API 188: notx = No Treatment
+  st = st === 'doc' || st === 'nort' || st === 'notx' || st === 'hdr' ? st : '';   // API 188: notx = No Treatment · API 197: hdr = ใส่แร่อย่างเดียว
   text = got ? '' : dqCut_(text, 500);
   if (st === 'doc' && !text) throw new Error('กรอกเอกสารที่ขอเพิ่ม');
   return withLock_(() => {
