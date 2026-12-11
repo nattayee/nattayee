@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-10.1';
-const API_LEVEL = 189;   // 189: dqSoDl (แถบลงทะเบียน → Standing order · บันทึกว่าดาวน์โหลดใบ PDF / JPEG แล้ว: soDl soDlBy soDlF) · แถบลงทะเบียนอ่านรายการแจกงานแพทย์ / CT-SIM ได้ (รายชื่อที่พยาบาลยืนยันแล้ว · ตัดยกเลิก Course)
+const CODE_VERSION = '2026-12-11.1';
+const API_LEVEL = 190;   // 190: apptSave รับวันนัด CT 'no ct' (CT Order ติ๊ก ไม่ทำ CT-Sim เช่น คำนวณ 2D · ไม่ลงนัด CT · ไม่ส่งไป Nurse) · นัดไม่ทำ CT-Sim ไม่กันลงนัดใหม่ (apptDup_) · ctSave ไม่ผูก / ไม่ตรวจ Nurse ยืนยันกับนัดไม่ทำ CT-Sim · เปลี่ยนวันเป็น / จากไม่ทำ CT-Sim ไม่ประกาศเปลี่ยนวัน
+// 189: dqSoDl (แถบลงทะเบียน → Standing order · บันทึกว่าดาวน์โหลดใบ PDF / JPEG แล้ว: soDl soDlBy soDlF) · แถบลงทะเบียนอ่านรายการแจกงานแพทย์ / CT-SIM ได้ (รายชื่อที่พยาบาลยืนยันแล้ว · ตัดยกเลิก Course)
 // 188: dqMark st = notx (ห้องตรวจ → Consult · No Treatment: ไม่รักษา ออกจากรายการรอลงนัด · หน้าเว็บนับ P4P รับผู้ป่วยใหม่ให้แพทย์)
 // 187: CT Order ของ Re-CT (ใบสั่งติดธง rect · Re-CT ไม่พบแพทย์ ns · Note มีคำว่า Re-CT) ลง CT-SIM ได้โดยไม่ต้องรอ Nurse ยืนยัน (ctSave)
 // 186: วันลา MP ช่อง kind (off = วันไม่รับเคส · pickNext_ ข้ามไปก่อน คนถัดไปรับแทน แล้วคืนคิวให้ ไม่เสียคิว)
@@ -2265,7 +2266,7 @@ function ctSave(rec, pin, token) {
     let auto = '';
     const gate = !row && !set.hdr && !set.research && !set.img && nurseGate_(readConfig_(ss) || {}), nOk = p => !!String(p.nurse || '').trim() || rectFree_(p);   // API 187: Re-CT ไม่ต้องยืนยัน   // API 162 · 168: ตัดดูภาพไม่ตรวจ
     if (!row && !from && !set.hdr && !set.research && !set.img) {
-      const open = rowsOfHn_(ss, 'appt', set.hn).filter(p => !String(p.took || '').trim());
+      const open = rowsOfHn_(ss, 'appt', set.hn).filter(p => !String(p.took || '').trim() && String(p.date || '') !== 'no ct');
       const pool = gate && open.some(nOk) ? open.filter(nOk) : open;   // API 162: ผูกใบที่ Nurse ยืนยันแล้วก่อน
       if (pool.length) auto = from = String(pool.reduce((p, q) => (String(q.created) > String(p.created) ? q : p)).id);
     }
@@ -2273,7 +2274,7 @@ function ctSave(rec, pin, token) {
     const a = from ? openRow_(ss, 'appt', null, from) : null;
     if (gate) {   // API 162: ใบที่ใช้ต้องยืนยันแล้ว · ไม่ผูกนัด = HN นี้ต้องไม่มี CT Order รอลง CT-SIM ที่ไม่มีใบไหนยืนยัน
       const linked = a && a.row && hnKey_(a.cur.hn) === hnKey_(set.hn) && !String(a.cur.took || '').trim();
-      if (linked ? !nOk(a.cur) : (() => { const open = rowsOfHn_(ss, 'appt', set.hn).filter(p => !String(p.took || '').trim()); return open.length > 0 && !open.some(nOk); })()) throw new Error(NGATE_MSG_(set.hn));
+      if (linked ? !nOk(a.cur) : (() => { const open = rowsOfHn_(ss, 'appt', set.hn).filter(p => !String(p.took || '').trim() && String(p.date || '') !== 'no ct'); return open.length > 0 && !open.some(nOk); })()) throw new Error(NGATE_MSG_(set.hn));
     }
     const out = saveRow_(x, TABLES.ctsim.fields, set);   // รายการหลังบันทึกจากค่าที่เขียน (เดิมอ่านทั้งตาราง CT-SIM กลับมา)
     // API 85: ผูกเฉพาะนัดที่ HN ตรงกับรายการนี้และยังไม่ได้ลง CT-SIM (เดิมผูกทุกกรณี: ใช้ข้อมูลนัดของคนหนึ่งแล้วแก้ HN เป็นอีกคน = นัดถูกผูกผิดคน)
@@ -3844,7 +3845,7 @@ function apptSave(rec, pin, token) {
   const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v);
   if (!cut(rec.hn, 40)) throw new Error('กรอก HN');
   const date = cut(rec.date, 10);
-  if (!isDate(date) && date !== 'on call') throw new Error('วันนัด CT-Sim ไม่ถูกต้อง');
+  if (!isDate(date) && date !== 'on call' && date !== 'no ct') throw new Error('วันนัด CT-Sim ไม่ถูกต้อง');   // API 190: no ct = ไม่ทำ CT-Sim
   const sim = cut(rec.sim, 10);
   if (sim && sim !== 'on call' && !isDate(sim)) throw new Error('วันที่ Start RT ไม่ถูกต้อง');
   const order = String(rec.order == null ? '' : rec.order);
@@ -3894,7 +3895,7 @@ function apptDup_(ss, cfg, hn, except) {
   if (!(v == null || v === true || v === 'on')) return null;
   const k = hnKey_(hn);
   if (!k) return null;
-  const mine = rowsOfHn_(ss, 'appt', hn).filter(a => String(a.id) !== String(except || '') && String(a.took || '') !== 'skip');
+  const mine = rowsOfHn_(ss, 'appt', hn).filter(a => String(a.id) !== String(except || '') && String(a.took || '') !== 'skip' && String(a.date || '') !== 'no ct');   // API 190: ไม่ทำ CT-Sim ไม่กันนัดใหม่
   if (!mine.length) return null;
   const last = mine.reduce((a, b) => (String(b.created) > String(a.created) || (String(b.created) === String(a.created) && String(b.id) > String(a.id)) ? b : a));
   if (String(last.took || '').trim()) return null;   // นัดล่าสุดลง CT-SIM แล้ว = นัดเก่าที่ค้างเป็นนัดซ้ำ ไม่กันนัดใหม่
@@ -4911,7 +4912,7 @@ function chgDate_(table, header, cells, old) {
     let was = old[c.col - 1];
     if (Object.prototype.toString.call(was) === '[object Date]') { if (isNaN(was)) return; was = Utilities.formatDate(was, tz_(ss_()), 'yyyy-MM-dd'); }
     const from = chgDay_(was), to = chgDay_(c.value), hn = str(cv(at('HN')));
-    if (!from || !to || from === to || !hn) return;
+    if (!from || !to || from === to || !hn || from === 'no ct' || to === 'no ct') return;   // API 190: ไม่ทำ CT-Sim = ไม่ประกาศเปลี่ยนวัน
     const dc = at('แพทย์') >= 0 ? at('แพทย์') : at('Doc');
     CHG_.dt.push({ k: k, hn: hn, name: str(cv(at('Name'))).slice(0, 200), doc: ntfDoc_(dc >= 0 ? cv(dc) : ''), room: str(cv(at('ห้องฉาย'))).replace(/\s+/g, ' ').slice(0, 30), from: from, to: to });
   });
@@ -5708,7 +5709,7 @@ function apptMark(id, mark, token) {
 // นัดที่ส่งให้หน้าเว็บ: วันนัด CT ตั้งแต่ 13 เดือนก่อน (รวมนัดล่วงหน้าทั้งหมด)
 function recentAppt_(ss) {
   const from = Utilities.formatDate(new Date(Date.now() - 400 * 864e5), tz_(ss), 'yyyy-MM-dd');
-  return readTable_(ss, 'appt').filter(x => (x.date === 'on call' ? String(x.created).slice(0, 10) : String(x.date)) >= from);   // On Call: นับจากวันที่ลงนัด
+  return readTable_(ss, 'appt').filter(x => (x.date === 'on call' || x.date === 'no ct' ? String(x.created).slice(0, 10) : String(x.date)) >= from);   // On Call: นับจากวันที่ลงนัด
 }
 
 /* ---------- แถบแจกงานแพทย์ (API 62): ใช้แค่ HN และชื่อ · คิววนแบบเดียวกับแจกเคส MP แต่ลาไม่เสียคิว ---------- */
