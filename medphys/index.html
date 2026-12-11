@@ -11066,7 +11066,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-11.8';
+const PAGE_VERSION = '2026-12-11.9';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -18708,6 +18708,7 @@ function soAuto(dq) {
  * ข้อ 1–3: นัดทำ CT-Sim วันที่ + Start RT วันที่ · ทุกข้อที่แสดง: ติ๊กรายการประจำเหมือนเดิม + UPT + EKG (ติ๊กไว้เสมอ) · บรรทัดชื่อ: เพศ / อายุ (แถบลงทะเบียน → CT Order)
  * ลงชื่อพยาบาล · ลงชื่อ call center · ยังไม่มีประเภทการนัด (ยังไม่ลงนัด) = ใบรูปแบบเดิม · หน้าต่าง: Standing order เดิม (มุมซ้ายล่าง) สลับดูใบเดิม */
 const SO_ADD = [['UPT', '( ยกเว้น อายุมากกว่า55ปี /TAH+BSO)', 'upt'], ['EKG', '(Return, Colorectal Cancer)', 'ekg']];
+const SO_NOADD = ['t5'];   // 2026-12-11.9: ข้อ 5 นัดพบแพทย์ประเมินอาการ ไม่มี UPT / EKG (และวันที่ = วันพบแพทย์ ไม่ใช่วันนัดทำ CT-Sim)
 /* 2026-12-11.5 (Code.gs API 191): รายการที่ติ๊กไว้ในใบเอาออกได้ที่ Nurse กรอกเพิ่ม · so.labx = คีย์ที่เอาออก · ช่องติ๊กของแผงลิงก์กับใบ
  * CBC (ข้อ 3 / ข้อ 4) = cbc · Electrolyte (ข้อ 3) = elyte · UPT / EKG (ใบรูปแบบใหม่) = upt / ekg · ส่งกายภาพบำบัด / Creatinin Enz / ส่งทันตกรรม = คีย์ของช่องย่อย */
 const SO_LINK = { t3c: 'cbc', t4c: 'cbc', t3e: 'elyte' };
@@ -18751,10 +18752,10 @@ function soSheetNew(x, b, pick) {
     for (const [sk, t, sl, , r] of subs) {
       if (t === 'c') right.push(`<div class="so-line">${box(o[sk])} ${esc(sl)}${red(r)}</div>`);
       else if (sk === 't2o') continue;
-      else left.push([sk === k + 'd' ? 'นัดทำ CT-Sim วันที่' : sl, dv(o[sk])]);
+      else left.push([sk === k + 'd' ? (SO_NOADD.includes(k) ? 'วันที่' : 'นัดทำ CT-Sim วันที่') : sl, dv(o[sk])]);
       if (sk === k + 'd' && ['t1', 't2', 't3'].includes(k)) left.push(['Start RT วันที่', dv(o[k + 's'])]);
     }
-    for (const [l2, r2, k2] of SO_ADD) right.push(`<div class="so-line">${box(!b.lx.has(k2))} ${esc(l2)}${red(r2)}</div>`);
+    if (!SO_NOADD.includes(k)) for (const [l2, r2, k2] of SO_ADD) right.push(`<div class="so-line">${box(!b.lx.has(k2))} ${esc(l2)}${red(r2)}</div>`);
     if (k === 't2') right.push(`<div class="so-line">อื่นๆ${dot(o.t2o, 55)}</div>`);
     return `<div class="so-tt">${esc(l).replace('case Emergency', '<span class="so-red so-ul">case Emergency</span>')}</div><div class="so-cols"><div><table class="so-dl">${left.map(([l2, v]) => `<tr class="so-line"><th>${esc(l2)}</th><td>${v}</td></tr>`).join('')}</table></div><div>${right.join('')}</div></div>`;   // 2026-12-10.4: หัวข้อวันที่ตัวหนา · วันที่ตรงกันทุกบรรทัด
   };
@@ -18880,7 +18881,7 @@ const SO_NF_XKEYS = [...SO_LAB.map(([k]) => k), 't1p', 't2c', 't2t'];
 function soNfAuto(r) {
   const o = { ...(soParse(r.so) || {}), ...soAuto(r) }, pick = soPicked(o), types = pick.length ? pick : SO_TYPES.map(t => t[0]), lab = new Set(), subs = [];
   for (const [k, , ss] of SO_TYPES) if (types.includes(k)) for (const [sk, t, l] of ss) if (t === 'c' && SO_ALWAYS.includes(sk)) { if (SO_LINK[sk]) lab.add(SO_LINK[sk]); else subs.push([sk, l]); }
-  if (pick.length) for (const [, , k2] of SO_ADD) lab.add(k2);
+  if (pick.some(k => !SO_NOADD.includes(k))) for (const [, , k2] of SO_ADD) lab.add(k2);   // 2026-12-11.9: ข้อ 5 อย่างเดียว = ไม่มี UPT / EKG
   return { lab, subs };
 }
 const soNfFrom = r => { const s = soParse(r.so) || {}, doc = soNfDocLab(r); return { lab: (s.lab || []).filter(k => !doc.has(k) && SO_LAB.some(([x]) => x === k)), labx: (Array.isArray(s.labx) ? s.labx : []).filter(k => SO_NF_XKEYS.includes(k)), labo: str(s.labo), op: str(s.op) }; };
