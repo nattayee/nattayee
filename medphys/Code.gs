@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-11.1';
-const API_LEVEL = 190;   // 190: apptSave รับวันนัด CT 'no ct' (CT Order ติ๊ก ไม่ทำ CT-Sim เช่น คำนวณ 2D · ไม่ลงนัด CT · ไม่ส่งไป Nurse) · นัดไม่ทำ CT-Sim ไม่กันลงนัดใหม่ (apptDup_) · ctSave ไม่ผูก / ไม่ตรวจ Nurse ยืนยันกับนัดไม่ทำ CT-Sim · เปลี่ยนวันเป็น / จากไม่ทำ CT-Sim ไม่ประกาศเปลี่ยนวัน
+const CODE_VERSION = '2026-12-11.2';
+const API_LEVEL = 191;   // 191: soNurse รับ labx (Nurse เอารายการที่ติ๊กให้อัตโนมัติ / แพทย์สั่งออกจากใบ Standing order) · คำขอเอกสารที่ส่งกลับแล้ว (stOld) มีเลขครั้งที่ n นับต่อเนื่อง (เก็บ 5 รายการล่าสุดเหมือนเดิม · นับเกิน 5 ได้)
+// 190: apptSave รับวันนัด CT 'no ct' (CT Order ติ๊ก ไม่ทำ CT-Sim เช่น คำนวณ 2D · ไม่ลงนัด CT · ไม่ส่งไป Nurse) · นัดไม่ทำ CT-Sim ไม่กันลงนัดใหม่ (apptDup_) · ctSave ไม่ผูก / ไม่ตรวจ Nurse ยืนยันกับนัดไม่ทำ CT-Sim · เปลี่ยนวันเป็น / จากไม่ทำ CT-Sim ไม่ประกาศเปลี่ยนวัน
 // 189: dqSoDl (แถบลงทะเบียน → Standing order · บันทึกว่าดาวน์โหลดใบ PDF / JPEG แล้ว: soDl soDlBy soDlF) · แถบลงทะเบียนอ่านรายการแจกงานแพทย์ / CT-SIM ได้ (รายชื่อที่พยาบาลยืนยันแล้ว · ตัดยกเลิก Course)
 // 188: dqMark st = notx (ห้องตรวจ → Consult · No Treatment: ไม่รักษา ออกจากรายการรอลงนัด · หน้าเว็บนับ P4P รับผู้ป่วยใหม่ให้แพทย์)
 // 187: CT Order ของ Re-CT (ใบสั่งติดธง rect · Re-CT ไม่พบแพทย์ ns · Note มีคำว่า Re-CT) ลง CT-SIM ได้โดยไม่ต้องรอ Nurse ยืนยัน (ctSave)
@@ -4020,12 +4021,14 @@ function nurseMark(table, id, on, token) {
  * lab = เฉพาะที่พยาบาลติ๊กเพิ่ม (ที่แพทย์สั่งใน CT Order อยู่ในนัดอยู่แล้ว) · สิทธิ์ = บันทึกแถบ Nurse ได้ · รายการ Call center เท่านั้น
  * Nurse ยืนยัน order แล้ว = แก้ไม่ได้ (ยกเลิกการยืนยันก่อน) · ประวัติการบันทึกผ่าน writeFields_ */
 const SO_LAB_KEYS_ = ['cbc', 'bun', 'elyte', 'lft', 'hiv', 'upt', 'ekg'];
+const SO_LABX_KEYS_ = SO_LAB_KEYS_.concat(['t1p', 't2c', 't2t']);   // API 191: รายการที่ Nurse เอาออก (รายการตรวจ + ช่องติ๊กของประเภทการนัดที่ไม่มีในรายการตรวจ)
 function soNurse(id, part, token) {
   const u = requireEdit_(token, EDIT_VIEWS.nurse);
   part = part && typeof part === 'object' && !Array.isArray(part) ? part : {};
   const cut = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
   const lab = (Array.isArray(part.lab) ? part.lab : []).map(String).filter((k, i, a) => SO_LAB_KEYS_.indexOf(k) >= 0 && a.indexOf(k) === i);
   const labo = cut(part.labo, 120), op = cut(part.op, 1000);
+  const labx = (Array.isArray(part.labx) ? part.labx : []).map(String).filter((k, i, a) => SO_LABX_KEYS_.indexOf(k) >= 0 && a.indexOf(k) === i);   // API 191
   return withLock_(() => {
     const ss = ss_(), x = openRow_(ss, 'dq', null, cut(id, 80));
     if (!x.row) throw new Error('ไม่พบรายการนี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
@@ -4034,6 +4037,7 @@ function soNurse(id, part, token) {
     let o = {};
     try { const v = JSON.parse(String(x.cur.so || '') || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) o = v; } catch (e) { o = {}; }
     if (lab.length) o.lab = lab; else delete o.lab;
+    if (labx.length) o.labx = labx; else delete o.labx;
     if (labo) o.labo = labo; else delete o.labo;
     if (op !== String(o.op || '')) { delete o.oBy; delete o.oAt; }   // API 175: พยาบาลแก้ข้อความที่แพทย์เขียน = ผู้บันทึกเป็นพยาบาล (nBy)
     if (op) o.op = op; else delete o.op;
@@ -6118,7 +6122,8 @@ function dqMark(id, st, text, token) {
 function dqStOld_(cur, u) {
   let a = [];
   try { const v = JSON.parse(String(cur.stOld || '') || '[]'); if (Array.isArray(v)) a = v.filter(d => d && typeof d === 'object' && d.t); } catch (e) { a = []; }
-  a.push({ t: String(cur.stNote || '').trim().slice(0, 500), by: String(cur.stBy || '').slice(0, 120), at: String(cur.stAt || '').slice(0, 40), gBy: R8_WHO_(u), gAt: dqNow_() });
+  const n = a.reduce((m, d, i) => Math.max(m, +d.n || i + 1), 0) + 1;   // API 191: ครั้งที่ส่งกลับ (นับต่อจากรายการเดิม · รายการก่อน API 191 = ลำดับในรายการ)
+  a.push({ t: String(cur.stNote || '').trim().slice(0, 500), by: String(cur.stBy || '').slice(0, 120), at: String(cur.stAt || '').slice(0, 40), gBy: R8_WHO_(u), gAt: dqNow_(), n: n });
   a = a.slice(-5);
   let s = JSON.stringify(a);
   while (s.length > 4000 && a.length > 1) { a.shift(); s = JSON.stringify(a); }
