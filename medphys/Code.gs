@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-11.4';
-const API_LEVEL = 193;   // 193: saveConfig รับรหัส PIN (แอดมินหลักกดบันทึกในหน้าตั้งค่า ต้องใส่ PIN)
+const CODE_VERSION = '2026-12-11.5';
+const API_LEVEL = 194;   // 194: cxRemove แอดมินลบรายการยกเลิก Course ที่ลงผิด (นัด CT-Sim ที่ยกเลิก · การแจกงานแพทย์ · รายการแจ้งพยาบาล / ประวัติส่งกลับงานเดิม)
+// 193: saveConfig รับรหัส PIN (แอดมินหลักกดบันทึกในหน้าตั้งค่า ต้องใส่ PIN)
 // 192: soNurse รับรายการตรวจ Creatinine (cr · ใบ Standing order แยก Creatinine ออกจาก BUN)
 // 191: soNurse รับ labx (Nurse เอารายการที่ติ๊กให้อัตโนมัติ / แพทย์สั่งออกจากใบ Standing order) · คำขอเอกสารที่ส่งกลับแล้ว (stOld) มีเลขครั้งที่ n นับต่อเนื่อง (เก็บ 5 รายการล่าสุดเหมือนเดิม · นับเกิน 5 ได้)
 // 190: apptSave รับวันนัด CT 'no ct' (CT Order ติ๊ก ไม่ทำ CT-Sim เช่น คำนวณ 2D · ไม่ลงนัด CT · ไม่ส่งไป Nurse) · นัดไม่ทำ CT-Sim ไม่กันลงนัดใหม่ (apptDup_) · ctSave ไม่ผูก / ไม่ตรวจ Nurse ยืนยันกับนัดไม่ทำ CT-Sim · เปลี่ยนวันเป็น / จากไม่ทำ CT-Sim ไม่ประกาศเปลี่ยนวัน
@@ -3912,6 +3913,39 @@ function apptDup_(ss, cfg, hn, except) {
 }
 
 // ลบนัดในแถบลงนัด ยืนยันด้วยรหัส PIN (รายการ CT-SIM ที่ลงจากนัดนี้แล้วไม่ถูกลบ) · คืน true เมื่อลบแล้ว
+// API 194: แอดมินลบรายการยกเลิก Course ที่ลงผิด (แถบ Nurse → ยกเลิก Course · ห้องตรวจ → Consult กลุ่มยกเลิก Course)
+// rec = { appt: [นัด CT-Sim ที่ยกเลิกแล้ว], dq: [การแจกงานแพทย์ของนัดนั้น], ncall: [รายการแจ้งพยาบาลแบบยกเลิกนัด / ประวัติส่งกลับงานเดิม] }
+// แอดมินหลักเท่านั้น · ใส่รหัส PIN ทุกครั้ง · ตรวจทุกแถวก่อน (ผิดแถวเดียว = ไม่ลบเลย) · ลบแล้วไปอยู่ถังขยะ (กู้คืนได้ 90 วัน)
+// ไม่ใช้ฟังก์ชันย่อยที่มีชื่อระหว่างนี้กับ delRow_ (ถังขยะจำชื่อฟังก์ชันจาก stack = cxRemove)
+function cxRemove(rec, pin, token) {
+  const u = who_(token);
+  if (!u.isAdmin) throw new Error('ลบรายการยกเลิก Course ได้เฉพาะแอดมิน');
+  pinChange_(u, pin, true);
+  rec = rec && typeof rec === 'object' ? rec : {};
+  const plan = [];
+  ['appt', 'dq', 'ncall'].forEach(t => {
+    const seen = {};
+    (Array.isArray(rec[t]) ? rec[t] : []).slice(0, 20).forEach(v => { const id = String(v == null ? '' : v).trim().slice(0, 120); if (id && !seen[id]) { seen[id] = 1; plan.push([t, id]); } });
+  });
+  if (!plan.length) throw new Error('ไม่มีรายการที่จะลบ');
+  return withLock_(() => {
+    const ss = ss_(), cfg = readConfig_(ss), out = { appt: [], dq: [], ncall: [] };
+    for (const p of plan) {
+      const x = openRow_(ss, p[0], cfg, p[1]), cur = x.cur || {};
+      if (!x.row) continue;
+      if (p[0] === 'appt' && String(cur.took || '') !== 'skip') throw new Error('ลบได้เฉพาะนัด CT-Sim ที่ยกเลิก Course แล้ว (นัดนี้ยังไม่ได้ยกเลิก)');
+      if (p[0] === 'ncall' && !(String(cur.kind) === 'cx' || (String(cur.kind) === 'mv' && !String(cur.to || '') && String(cur.note || '').indexOf('Cancel Treatment') === 0))) throw new Error('ลบได้เฉพาะรายการแจ้งพยาบาลแบบยกเลิกนัด หรือประวัติส่งกลับงานเดิม');
+    }
+    for (const p of plan) {
+      const x = openRow_(ss, p[0], cfg, p[1]);
+      if (!x.row) continue;   // ลบไปแล้ว (กดซ้ำ / อีกเครื่อง)
+      delRow_(x.sh, x.row, x.header, x.vals);
+      out[p[0]].push(p[1]);
+    }
+    return out;
+  });
+}
+
 function apptRemove(id, pin, token) {
   const u = requireEdit_(token, EDIT_VIEWS.appt);
   pinChange_(u, pin, true);
@@ -9363,7 +9397,7 @@ const TRASH_SHEET = 'Trash';
 const TRASH_HEAD = ['tid', 'ลบเมื่อ', 'ลบโดย', 'บัญชี', 'ตาราง', 'ชีต', 'id', 'HN', 'สรุป', 'ฟังก์ชัน', 'ข้อมูล 1', 'ข้อมูล 2', 'ข้อมูล 3', 'ข้อมูล 4'];
 const TRASH_DAYS = 90, TRASH_CHUNK = 45000;
 // ฟังก์ชันที่ผู้ใช้กดลบ → สิทธิ์ที่ใช้กู้คืน (null = ตามตาราง: เคส กิจกรรม วันลา กิจกรรมแผนก)
-const TRASH_FNS = { deleteRecord: null, courseRemove: 'course', ctRemove: 'ctsim', vacRemove: 'vac', regRemove: 'reg', apptRemove: 'appt', visitRemove: 'visit', dqRemove: 'dq', dqLeaveRemove: 'dqLeave' };
+const TRASH_FNS = { deleteRecord: null, cxRemove: null, courseRemove: 'course', ctRemove: 'ctsim', vacRemove: 'vac', regRemove: 'reg', apptRemove: 'appt', visitRemove: 'visit', dqRemove: 'dq', dqLeaveRemove: 'dqLeave' };
 const TRASH_EDIT = { dqLeave: ['dq', 'rojobs'] };
 const trashViews_ = (fn, table) => { const k = TRASH_FNS[fn] || table; return TRASH_EDIT[k] || EDIT_VIEWS[k] || []; };
 function trashVal_(v, tz) {
