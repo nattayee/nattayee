@@ -2790,6 +2790,10 @@ dialog.dlg-wide.ntf-dlg{width:min(880px,calc(100vw - 16px))}
 .tdf-sugs:empty{display:none}
 .tdf-sug{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:2px 10px;font:inherit;cursor:pointer}
 .tdf-sug:hover{background:var(--hover)}
+/* 2026-12-12.10: Linac Monthly QA = เว็บแอปแยก แสดงใน iframe (แถบย่อยของ Planning) */
+.lqa-bar{align-items:center;margin-bottom:8px}
+.lqa-note{font-size:13px;color:var(--muted);min-width:0}
+.lqa-frame{display:block;width:100%;height:max(560px,calc(100vh - var(--pin-h,120px) - 60px));border:1px solid var(--line);border-radius:12px;background:#fff}
 @media (max-width:600px){.tdf-hn{flex:1 1 100%}}
 /* 20 พ.ย. (รอบ 3): Planning → ทะเบียนหนังสือส่ง */
 .sbk-years{display:flex;flex-wrap:wrap;gap:6px}
@@ -5143,6 +5147,7 @@ html:not(.app) .look-pop :is(.look-lbl-h,#look-lbl){display:none}
         <button type="button" data-view="mpleave">วันลา</button>
         <button type="button" data-view="tdfcalc">TDF Dose Calculator</button>
         <button type="button" data-view="sendbook">ทะเบียนหนังสือส่ง</button>
+        <button type="button" data-view="linacqa">Linac Monthly QA</button>
         <button type="button" data-view="rojobs">RO Jobs (แพทย์)</button>
         <button type="button" data-view="jobs">RTT/RA Jobs</button>
         <button type="button" data-view="chartchk">Chart check</button>
@@ -5660,6 +5665,16 @@ html:not(.app) .look-pop :is(.look-lbl-h,#look-lbl){display:none}
   <section id="view-mpleave" hidden>
     <div class="toolbar"><div class="month-nav"><button type="button" data-month="-1" aria-label="เดือนก่อน">‹</button><span class="month-label"></span><button type="button" data-month="1" aria-label="เดือนถัดไป">›</button></div><span class="spacer"></span><button type="button" class="btn lv-offbtn" data-lvoff="mp" hidden title="ไม่แจกเคสให้ MP ในวันที่เลือก · คิวที่ถึงข้ามไปก่อน คนถัดไปรับแทน แล้วคืนคิวให้ (ไม่เสียคิว)">วันไม่รับเคส (ไม่เสียคิว)</button><button type="button" class="btn primary" data-lvnew="mp" hidden>+ เพิ่มวันลา</button></div>
     <div id="mpleave-body"></div>
+  </section>
+  <!-- Planning → Linac Monthly QA (2026-12-12.10): เว็บแอป Linac Monthly QA (Apps Script แยก) ใน iframe · บันทึกลงชีต Linac Monthly QA Records ของเว็บนั้น ไม่ใช่ชีตของระบบนี้ -->
+  <section id="view-linacqa" hidden>
+    <div class="toolbar lqa-bar">
+      <span class="lqa-note" id="lqa-note" aria-live="polite"></span>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost sm" id="lqa-reload" data-ro-ok>โหลดใหม่</button>
+      <button type="button" class="btn ghost sm" id="lqa-open" data-ro-ok>เปิดในแท็บใหม่</button>
+    </div>
+    <iframe id="lqa-frame" class="lqa-frame" title="Linac Monthly QA"></iframe>
   </section>
   <!-- Planning → TDF Dose Calculator (17 พ.ย. รอบ 2): หน้าเครื่องคำนวณ TDF เดิมฝังทั้งหน้า (Shadow DOM) · บันทึกลงชีตเดิมของเว็บ TDF ผ่าน Code.gs · ดึงผู้ป่วยจากระบบนี้ -->
   <section id="view-tdfcalc" hidden>
@@ -9963,12 +9978,12 @@ const patientAct = kind => kind === 'rc' || !!(state.config.acts[kind] && state.
 // เคสเก่าของ Brachy/Hyperthermia → บันทึกกิจกรรม (id เดิม นับแต้มเท่าเดิม)
 const caseToLog = c => normLog({ id: c.id, kind: c.cat, date: c.in, mp: c.mp, hn: c.hn, name: c.name, note: c.note, created: c.created, updated: nowISO() });
 const isCountKind = key => key !== 'mu' && key !== 'acad' && key !== 'admin' && !!state.config.acts[key];
-const VIEWS = ['reg', 'dq', 'consult', 'nurse', 'appt', 'contour', 'evaluate', 'bq', 'work', 'pend', 'queue', 'course', 'ctsim', 'dash', 'logs', 'p4p', 'mpleave', 'tdfcalc', 'sendbook', 'rojobs', 'jobs', 'deptcal', 'flow', 'pchart', 'notify', 'chartchk', 'txsum', 'settings'];
-const NAV_GROUP0 = ['work', 'queue', 'logs', 'p4p', 'mpleave', 'tdfcalc', 'sendbook'];
+const VIEWS = ['reg', 'dq', 'consult', 'nurse', 'appt', 'contour', 'evaluate', 'bq', 'work', 'pend', 'queue', 'course', 'ctsim', 'dash', 'logs', 'p4p', 'mpleave', 'tdfcalc', 'sendbook', 'linacqa', 'rojobs', 'jobs', 'deptcal', 'flow', 'pchart', 'notify', 'chartchk', 'txsum', 'settings'];
+const NAV_GROUP0 = ['work', 'queue', 'logs', 'p4p', 'mpleave', 'tdfcalc', 'sendbook', 'linacqa'];
 // แถบใหม่ที่การตั้งค่าเดิมยังไม่มี: อยู่ใต้แถบเดียวกับแถบนี้ (เช่น วันลา MP อยู่ใต้ Planning เหมือนตารางแจกเคส)
-const NAV_PARENT_LIKE = { evaluate: 'contour', contour: 'appt', mpleave: 'queue', tdfcalc: 'queue', sendbook: 'queue' };   // ค่าเริ่มต้น: แถบที่รวมไว้ใต้แถบ Planning (งานรอ)
-const VIEW_LABEL = { chartchk: 'Chart check', pchart: 'Patient chart', evaluate: 'Evaluation', contour: 'Contouring', notify: 'ประกาศ', txsum: 'Treatment Summary', deptcal: 'ปฏิทินแผนก', flow: 'RT Workflow', tdfcalc: 'TDF Dose Calculator', sendbook: 'ทะเบียนหนังสือส่ง', mpleave: 'วันลา', rojobs: 'RO Jobs (แพทย์)', reg: 'ลงทะเบียน', dq: 'แจกงานแพทย์', consult: 'ห้องตรวจ', nurse: 'Nurse', appt: 'CT Order', bq: 'นัดคิวใส่แร่', work: 'งาน', pend: 'งานรอ', queue: 'ตารางแจกเคส', course: 'Complete', ctsim: 'CT-SIM', dash: 'แดชบอร์ด', logs: 'RC และกิจกรรม', p4p: 'สรุป P4P', jobs: 'RTT/RA Jobs', settings: 'ตั้งค่า' };
-const NAV_LIKE = { pchart: 'reg', evaluate: 'contour', contour: 'appt', reg: 'appt', bq: 'appt', appt: 'ctsim', jobs: 'course', dq: 'reg', consult: 'appt', mpleave: 'queue', rojobs: 'dq', flow: 'course', tdfcalc: 'pend', sendbook: 'pend', nurse: 'dq' };   // ทะเบียนหนังสือส่ง (20 พ.ย.) = เห็นเท่าแถบงานรอ   // Nurse (18 พ.ย.) = เห็นเท่าแถบแจกงานแพทย์   // TDF (17 พ.ย.) = เห็นเท่าแถบงานรอ (Planning) · RT Workflow (ข้อมูลผู้ป่วย) = เท่าแถบห้องฉาย   // แถบใหม่ที่การตั้งค่าเดิมยังไม่มี: สิทธิ์เท่าแถบนี้ (ตรงกับ NAV_LIKE ใน Code.gs)
+const NAV_PARENT_LIKE = { evaluate: 'contour', contour: 'appt', mpleave: 'queue', tdfcalc: 'queue', sendbook: 'queue', linacqa: 'queue' };   // ค่าเริ่มต้น: แถบที่รวมไว้ใต้แถบ Planning (งานรอ)
+const VIEW_LABEL = { chartchk: 'Chart check', pchart: 'Patient chart', evaluate: 'Evaluation', contour: 'Contouring', notify: 'ประกาศ', txsum: 'Treatment Summary', deptcal: 'ปฏิทินแผนก', flow: 'RT Workflow', tdfcalc: 'TDF Dose Calculator', sendbook: 'ทะเบียนหนังสือส่ง', linacqa: 'Linac Monthly QA', mpleave: 'วันลา', rojobs: 'RO Jobs (แพทย์)', reg: 'ลงทะเบียน', dq: 'แจกงานแพทย์', consult: 'ห้องตรวจ', nurse: 'Nurse', appt: 'CT Order', bq: 'นัดคิวใส่แร่', work: 'งาน', pend: 'งานรอ', queue: 'ตารางแจกเคส', course: 'Complete', ctsim: 'CT-SIM', dash: 'แดชบอร์ด', logs: 'RC และกิจกรรม', p4p: 'สรุป P4P', jobs: 'RTT/RA Jobs', settings: 'ตั้งค่า' };
+const NAV_LIKE = { pchart: 'reg', evaluate: 'contour', contour: 'appt', reg: 'appt', bq: 'appt', appt: 'ctsim', jobs: 'course', dq: 'reg', consult: 'appt', mpleave: 'queue', rojobs: 'dq', flow: 'course', tdfcalc: 'pend', sendbook: 'pend', linacqa: 'pend', nurse: 'dq' };   // ทะเบียนหนังสือส่ง (20 พ.ย.) = เห็นเท่าแถบงานรอ   // Nurse (18 พ.ย.) = เห็นเท่าแถบแจกงานแพทย์   // TDF (17 พ.ย.) = เห็นเท่าแถบงานรอ (Planning) · RT Workflow (ข้อมูลผู้ป่วย) = เท่าแถบห้องฉาย   // แถบใหม่ที่การตั้งค่าเดิมยังไม่มี: สิทธิ์เท่าแถบนี้ (ตรงกับ NAV_LIKE ใน Code.gs)
 // สิทธิ์ของผู้ใช้ต่อแถบ ตามตำแหน่งใน LPCH (ตั้งค่า → แถบเมนู) · บัญชี Google: เห็นแถบเดียวกับ MP และบันทึกได้ทุกแถบที่เห็น
 // ยังไม่รู้ผู้ใช้ (กำลังโหลด): เห็นแถบเดียวกับ MP แต่ยังไม่มีฟอร์มและปุ่มบันทึก
 // ตำแหน่งที่ยังไม่อยู่ในรายการ: แบบเดิม (MP บันทึกได้ · ตำแหน่งอื่นดูได้แถบที่ติ๊ก "ตำแหน่งอื่น") · "ตั้งค่า" MP แอดมิน และโหมดตัวอย่างเห็นเสมอ
@@ -11310,7 +11325,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-12.9';
+const PAGE_VERSION = '2026-12-12.10';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -14494,6 +14509,7 @@ const APP_IC = {
   mpleave: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M10 14l4 4M14 14l-4 4"/>',
   tdfcalc: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>',
   sendbook: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M9 7h7M9 11h5"/>',
+  linacqa: '<path d="M4 21V3h9a6 6 0 0 1 6 6v3h-4V9a2 2 0 0 0-2-2H8v14z"/><path d="m12 18 2 2 5-5"/>',
   course: '<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
   chartchk: APP_CLIP + '<path d="m9 14 2 2 4-4"/>',
   txsum: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
@@ -15068,6 +15084,7 @@ function render0() {
   else if (state.view === 'flow') renderFlow();
   else if (state.view === 'tdfcalc') renderTdf();
   else if (state.view === 'sendbook') renderSendBook('mp');
+  else if (state.view === 'linacqa') renderLinacQa();
   else if (state.view === CCK_VIEW) renderCck();
   else if (state.view === TXS_VIEW) renderTxs();
   else renderSettings();
@@ -35852,6 +35869,61 @@ function tdfPtOf(r) {
   const doc = str(r.doc) || str(c && c.doc);
   return { hn: str(r.hn).trim(), prefix: TDF_PREFIX[t] || t, first: i > 0 ? name.slice(0, i) : name, last: i > 0 ? name.slice(i + 1) : '', doctor: docName(doc) || doc };
 }
+/* ---------- Planning → Linac Monthly QA (2026-12-12.10) ----------
+ * เว็บแอป Linac Monthly QA (Apps Script แยก ผูกกับชีต Linac Monthly QA Records) แสดงใน iframe · บันทึกลงชีตของเว็บนั้นเอง ไม่ใช่ชีตของระบบนี้ และไม่เรียก Code.gs ของระบบนี้
+ * เข้าสู่ระบบให้อัตโนมัติ: ขอบัตรผ่านใช้ครั้งเดียว (ssoTicket · อายุ 120 วินาที) จาก LPCH RO Workspace ด้วยบัญชีที่เข้าระบบนี้อยู่ แล้วเปิด …/exec?sso=<บัตร>
+ * บัญชี Google / โหมดตัวอย่าง / ขอบัตรไม่ได้ = เปิดหน้าเว็บเฉยๆ (หน้า QA มีฟอร์มเข้าสู่ระบบด้วยบัญชี LPCH ของตัวเอง)
+ * iframe โหลดครั้งแรกที่เปิดแถบ และเมื่อกด โหลดใหม่ เท่านั้น · สลับแถบ / รีเฟรชเบื้องหลัง ไม่โหลดใหม่ ค่าที่กำลังกรอกไม่หาย
+ */
+const LQA_URL = 'https:\/\/script.google.com/macros/s/AKfycbyO_XJcvmWaVNtSBSgR4aZfWZIYYIlODxzHBxno6e7_KwC-T6AZpZCfJT3gMHPnbf9_Tw/exec';
+const lqa = { src: '', busy: false };
+const lqaSrc = t => LQA_URL + (t ? '?sso=' + encodeURIComponent(t) : '');
+async function lqaTicket() {
+  if (store.mode !== 'sheet' || !lpchToken) return '';
+  const ctl = window.AbortController ? new AbortController() : null, tm = ctl ? setTimeout(() => ctl.abort(), 20000) : 0;
+  try {
+    const r = await fetch(state.homeUrl || LPCH_HOME, { method: 'POST', body: JSON.stringify({ action: 'ssoTicket', token: lpchToken, app: 'Linac Monthly QA', ua: navigator.userAgent }), signal: ctl ? ctl.signal : undefined });
+    const j = await r.json();
+    if (!j || !j.ok || !j.ticket) throw new Error(j && j.error === 'session_expired' ? 'การเข้าสู่ระบบ RT Hub หมดอายุ' : (j && j.error) || 'ขอบัตรผ่านไม่สำเร็จ');
+    return String(j.ticket);
+  } finally { if (tm) clearTimeout(tm); }
+}
+async function lqaLoad(force) {
+  const f = $('#lqa-frame'), note = $('#lqa-note');
+  if (!f || lqa.busy || (lqa.src && !force) || state.gate != null) return;
+  lqa.busy = true;
+  note.textContent = 'กำลังเปิด Linac Monthly QA…';
+  let t = '', why = '';
+  try { t = await lqaTicket(); } catch (e) { why = errMsg(e); }
+  lqa.busy = false;
+  lqa.src = lqaSrc(t);
+  f.src = lqa.src;
+  note.textContent = why ? `เข้าสู่ระบบอัตโนมัติไม่ได้ (${why}) · เข้าสู่ระบบด้วยบัญชีเดียวกับ RT Hub ในหน้านี้ได้` : '';
+}
+function renderLinacQa() { lqaLoad(false); }
+// เปิดในแท็บใหม่: เปิดหน้าต่างทันทีที่กด (ไม่ถูกบล็อก) แล้วค่อยใส่ลิงก์พร้อมบัตรผ่านใบใหม่ (ใบของ iframe ใช้ไปแล้ว)
+async function lqaOpen() {
+  const w = window.open('', '_blank');
+  if (!w) return toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ · อนุญาตป๊อปอัปของหน้านี้แล้วกดอีกครั้ง', { err: true });
+  let t = '';
+  try { t = await lqaTicket(); } catch (e) { t = ''; }
+  try { w.opener = null; } catch (e) { /* ไม่เป็นไร */ }
+  w.location.href = lqaSrc(t);
+}
+// เปิดแถบ: เลื่อนให้หน้า QA อยู่เต็มจอใต้แถบเมนูที่ค้างอยู่ (หน้า QA ออกแบบให้กรอกครบในจอเดียว) · เฉพาะตอนเปิดแถบ ไม่ใช่ทุกครั้งที่วาดหน้าใหม่
+function lqaFit() {
+  const s = $('#view-linacqa');
+  if (s.hidden || state.view !== 'linacqa') return;
+  const pin = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pin-h')) || 0, y = Math.round(s.getBoundingClientRect().top + scrollY - pin - 8);
+  if (y > 0 && Math.abs(scrollY - y) > 4) scrollTo(0, y);
+}
+new MutationObserver(() => { if (!$('#view-linacqa').hidden) requestAnimationFrame(lqaFit); }).observe($('#view-linacqa'), { attributes: true, attributeFilter: ['hidden'] });
+$('#view-linacqa').addEventListener('click', e => {
+  const t = e.target instanceof Element ? e.target : null;
+  if (!t) return;
+  if (t.closest('#lqa-reload')) return lqaLoad(true);
+  if (t.closest('#lqa-open')) return lqaOpen();
+});
 // ผู้ป่วยที่น่าจะคำนวณ: รอวางแผน (Planning, Evaluation, PSQA) และหยุดฉาย (Hold) จาก RT Workflow
 function tdfSuggest() {
   let rows = [];
