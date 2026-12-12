@@ -66,7 +66,7 @@ d = {k: d[k] for k in ['title', 'intro', 'nav', 'roles', 'cases', 'flow', 'guide
 
 # ตรวจ: โทเคนทุกตัวรู้จัก · ไม่เหลือชื่อเริ่มต้นของแถบที่เปลี่ยนชื่อในตำแหน่งที่เป็นชื่อแถบ
 text = json.dumps(d, ensure_ascii=False)
-for t in set(re.findall(r'\{nav:([a-z]+)\}', text)):
+for t in set(re.findall(r'\{nav:([a-z0-9]+)\}', text)):
     assert t in nav, t
 left = [m for m in re.findall(r'(?:แถบ ?\[?|กดแถบ \[)(Complete|งานรอ|นัดคิวใส่แร่)\]?', text)]
 assert not left, left
@@ -75,4 +75,4 @@ print('nav labels changed from default:', {k: v for k, v in nav.items() if v != 
 for a, n in count.items():
     if n:
         print(f'  ×{n}  {a}')
-print('tokens used:', sorted(set(re.findall(r'\{nav:[a-z]+\}', text))))
+print('tokens used:', sorted(set(re.findall(r'\{nav:[a-z0-9]+\}', text))))
