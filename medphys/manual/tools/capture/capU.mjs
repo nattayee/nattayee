@@ -58,7 +58,7 @@ if (which.includes('E')) {
   console.log('mine:', await page.$eval('#cs-all .ex-head', e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '-'));
   await h.snap('u01-ex-all', { area: 'targets', pad: 18, targets: ['#cs-tabs [data-cstab="all"]', '#cs-tabs [data-cstab="exct"]', '#cs-tabs [data-cstab="exsim"]', '#cs-all label:has([data-exmine])'], incl: ['#cs-all [data-exg="tx"]'] });
   await cs('exct');
-  await h.snap('u02-ex-ct', { area: 'targets', pad: 18, targets: ['#cs-all [data-exmv="ct|UA1|move"]', '#cs-all [data-exmv="ct|UA1|cancel"]'], incl: ['#cs-all h3', '#cs-all [data-exrow="ct|UA1"]'] });
+  await h.snap('u02-ex-ct', { area: 'targets', pad: 18, targets: ['#cs-all [data-exmv="ct|UA1|move"]', '#cs-all [data-exapedit="UA1"]', '#cs-all [data-exmv="ct|UA1|cancel"]'], incl: ['#cs-all h3', '#cs-all [data-exrow="ct|UA1"]'] });   // 12-12: + ปุ่ม แก้ไข (หน้าเว็บ 2026-12-11.7)
   await click(page, '#cs-all [data-exmv="ct|UA1|move"]'); await page.waitForTimeout(400);
   await page.evaluate(() => { const d = document.querySelector('#dpk-pop'); if (d) d.hidden = true; });
   await setVal(page, '#x-date', day(4)); await page.waitForTimeout(150);

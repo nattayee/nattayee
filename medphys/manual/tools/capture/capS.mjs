@@ -106,7 +106,8 @@ if (which.includes('H')) {
   await h.pick('#pin-fx-type', 'given');   // the dialog opens on Hold: switch to Complete Fraction
   await h.pick('#pin-fx-see', 'ไม่พบแพทย์');
   await page.fill('#pin', '1234');
-  await h.snap('h06-fx-return', { targets: ['#pin-fx-type label:has(input[value="given"])', '#pin-fx-see label:has(input[value="ไม่พบแพทย์"])', '#pin', { t: '#pin-save', side: 'top' }], area: '#pin-dlg', pad: 0 });
+  // 12-12: บันทึกครั้งแรกของวันไม่ต้องใส่ PIN (ขั้นตอนในคู่มือรวม PIN ไว้กับปุ่มบันทึก) = กรอบ 3 จุด
+  await h.snap('h06-fx-return', { targets: ['#pin-fx-type label:has(input[value="given"])', '#pin-fx-see label:has(input[value="ไม่พบแพทย์"])', { t: '#pin-save', side: 'top' }], area: '#pin-dlg', pad: 0 });
   await page.click('#pin-save'); await page.waitForTimeout(700);
   console.log('dialog still open:', await h.isOpen('pin-dlg'), '| cell now:', (await cell.textContent()).replace(/\s+/g, ' ').trim(), '| class', await cell.getAttribute('class'));
   console.log('return fx:', await h.toast());

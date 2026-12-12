@@ -36,10 +36,10 @@ await page.fill('[data-cnid="MCT1"] [data-cnnote]', 'ผู้ป่วยปฏ
 await h.snap('m02-cn-cancel', { area: '[data-cnid="MCT1"]', pad: 8, targets: ['[data-cnid="MCT1"] [data-cnnote]', '[data-cnactok="MCT1"]'] });
 await page.evaluate(() => document.querySelector('[data-cnactok="MCT1"]').click()); await page.waitForTimeout(800);
 console.log('cancel:', await h.toast());
-/* ---------- m10 Nurse → เลื่อนนัด: ยกเลิกนัด ---------- */
+/* ---------- m10 Nurse → ยกเลิก Course (12-12: แท็บของตัวเอง · เดิมอยู่ในแท็บ เลื่อนนัด) ---------- */
 await h.go('nurse');
-await page.evaluate(() => document.querySelector('#nurse-tabs [data-nursetab="mv"]').click()); await page.waitForTimeout(500);
-await h.snap('m10-nc-cancel', { area: '#nurse-body li.nc-row:has(.hn)', pad: 8, targets: ['#nurse-body li.nc-row .nc-mv b'] });
+await page.evaluate(() => document.querySelector('#nurse-tabs [data-nursetab="cx"]').click()); await page.waitForTimeout(500);
+await h.snap('m10-nc-cancel', { area: '#nurse-body li.cx-row', pad: 8, targets: ['#nurse-body li.cx-row .nc-mv b'] });
 /* ---------- m04 นัดวันนี้: Off RT ---------- */
 await page.evaluate(() => document.querySelector('#nurse-tabs [data-nursetab="today"]').click()); await page.waitForTimeout(500);
 await h.snap('m04-nc-off', { area: '[data-ncsec="off"]', pad: 8, targets: ['[data-ncsec="off"] [data-st="adv"]', '[data-ncsec="off"] [data-st="see"]'] });

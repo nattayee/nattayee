@@ -37,8 +37,16 @@ if (which.includes('N')) {
   await row.scrollIntoViewIfNeeded(); await page.waitForTimeout(250);
   await h.snap('n03-nurse-noshow', { targets: ['#nurse-tabs [data-nursetab="today"]', row.locator('[data-att][data-st="came"]'), row.locator('[data-att][data-st="noshow"]')], area: 'targets', pad: 30, incl: [row], keepScroll: true });   // ทั้งแถว: เห็นช่องหมายเหตุท้ายแถว (หลังปุ่ม)
   await row.locator('[data-att][data-st="noshow"]').click(); await page.waitForTimeout(400);
+  // 12-12 (หน้าเว็บ 2026-12-09.11): ปุ่มนี้เปิดแผงผลการแจ้งผู้ป่วยในแถว → เลือก ไม่มา + สาเหตุ แล้วกด บันทึก
+  const nsq = page.locator('#nurse-body [data-nsqres][value="nocome"]').first();
+  if (await nsq.count()) {
+    await nsq.check(); await page.locator('#nurse-body [data-nsqwhy]').first().fill('ติดธุระ (ตัวอย่าง)');
+    await page.locator('#nurse-body [data-nsqsave]').first().click(); await page.waitForTimeout(500);
+  }
   console.log('noshow:', await h.toast());
   await page.click('#nurse-tabs [data-nursetab="miss"]'); await page.waitForTimeout(300);
+  // 12-12: บันทึก ไม่มา + สาเหตุ = อยู่ในกลุ่ม แจ้งผู้ป่วยแล้ว (พับไว้) → กางออกให้เห็นแถวของผู้ป่วย
+  await page.evaluate(() => document.querySelectorAll('#nurse-body details').forEach(d => { d.open = true; })); await page.waitForTimeout(250);
   const mrow = page.locator('#nurse-body li', { has: page.locator(`.hn:text-is("${HN}")`) }).first();
   await h.snap('n04-nurse-miss', { targets: ['#nurse-tabs [data-nursetab="miss"]', mrow], area: 'targets', pad: 40 });
   await h.go('course');
@@ -91,16 +99,7 @@ if (which.includes('R') && !which.includes('R2') || which.split(' ').includes('R
   await h.snap('r04-co-rect-form', { targets: ['#a-cm label:has(input[value="Non-CM"])', '#a-date', '#a-note', '#ap-save'], area: '#ap-dlg', pad: 0 });
   await page.click('#ap-save'); await page.waitForTimeout(500);
   console.log('co:', await h.toast(), '| pin', await h.isOpen('pin-dlg'));
-  // ห้อง CT ลงข้อมูล CT-SIM ได้เมื่อพยาบาลยืนยัน CT Order แล้ว (Nurse → CT Order · แถวมีป้าย Re-CT)
-  await h.go('nurse');
-  await page.click('#nurse-tabs [data-nursetab="ct"]'); await page.waitForTimeout(300);
-  const nrow = rowOf(page, '#nurse-body li, #nurse-body tr', HN);
-  await nrow.scrollIntoViewIfNeeded(); await page.waitForTimeout(250);
-  const nconf = nrow.locator('[data-nurse^="appt|"][data-on="1"]');
-  console.log('nurse rect row:', (await nrow.textContent()).replace(/\s+/g, ' ').trim().slice(0, 160), '| confirm buttons', await nconf.count());
-  await h.snap('r04n-nurse-rect', { targets: ['.nav [data-view="nurse"]', '#nurse-tabs [data-nursetab="ct"]', nconf], incl: [nrow.locator('.hn').first()] });
-  await nconf.click(); await page.waitForTimeout(400);
-  console.log('nurse ct:', await h.toast());
+  // 12-12 (RC1): Re-CT ไม่ต้องรอพยาบาลยืนยัน CT Order · ใบสั่งเข้านัดรอลง CT-SIM ทันที (เลิกใช้ภาพ r04n-nurse-rect)
   await h.day('2026-11-24T10:00:00+07:00');
   await h.go('ctsim');
   await page.click('#ct-apull'); await page.waitForTimeout(400);

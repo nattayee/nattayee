@@ -16,7 +16,8 @@ const mp = await page.evaluate(([k, lv]) => {
   const me = staff.find(x => x.code === code) || staff[0];
   Object.assign(me, { name: 'นักฟิสิกส์ ตัวอย่าง', title: 'นักฟิสิกส์การแพทย์ชำนาญการ', phone: '08x-xxx-1234' });
   db.config = { ...db.config, staff, leave: lv };
-  db.leaves = (db.leaves || []).filter(x => x.id !== 'LV-MAN-1');
+  // 12-12: วันลาตัวอย่างของหน้าเว็บ (NY 26–27 พ.ย.) ซ้ำวันเดียวกัน = หน้าเว็บแสดงครั้งเดียว (2026-12-09.12) → ตัดของเดิมของ NY ออก
+  db.leaves = (db.leaves || []).filter(x => x.id !== 'LV-MAN-1' && x.mp !== code);
   db.leaves.push({ id: 'LV-MAN-1', mp: code, from: '2026-11-26', to: '2026-11-27', note: '', ltype: 'ลาพักผ่อน', created: '2026-11-23T01:00:00Z', updated: '' });
   db.lvack = [];
   localStorage.setItem(k, JSON.stringify(db));

@@ -83,18 +83,20 @@ if (which.includes('O')) {
   await pref(page, 'csTab', 'cs'); await h.day(AT);
   await h.go('consult');
   await click(page, '#cs-tabs [data-cstab="cs"]'); await page.waitForTimeout(350);
-  const id = await page.$eval('#ap-dq [data-dqop]', e => e.dataset.dqop);
-  const B = `#ap-dq [data-dqop="${id}"]`;
+  // 12-12 (หน้าเว็บ 2026-12-11.5): ปุ่ม ขอเอกสาร+ความเห็นแพทย์ (data-dqreq) แทนปุ่ม ความเห็นแพทย์ · หน้าต่างเดียวกับขอเอกสาร (#dqm-dlg)
+  const id = await page.$eval('#ap-dq [data-dqreq]', e => e.dataset.dqreq);
+  const B = `#ap-dq [data-dqreq="${id}"]`;
   await page.evaluate(b => document.querySelector(b).closest('li').setAttribute('data-manli', '1'), B);
   await h.snap('v03-so-btn', { area: 'targets', pad: 14, targets: ['#cs-tabs [data-cstab="cs"]', B], incl: ['[data-manli]'] });
-  await click(page, B); await page.waitForSelector('#sod-dlg[open]'); await page.waitForTimeout(300);
-  await page.fill('#sod-text', 'ตรวจ CBC, BUN, Cr ก่อนวันนัด CT · ถ้า Cr สูงให้แจ้งแพทย์ก่อนฉีดสารทึบรังสี');
-  await h.snap('v04-so-dlg', { area: '#sod-dlg', pad: 4, targets: ['#sod-text', '#sod-prev', '#sod-save'] });
-  await click(page, '#sod-save'); await page.waitForTimeout(600);
-  console.log('saved:', await h.toast(), '· button:', await page.$eval(B, e => e.textContent.trim()));
-  /* แพทย์ลงนัด CT+RT ของรายการนี้แล้ว (นัดตัวอย่าง) → Nurse → Call center: ใบ Standing order ของรายการเดียวกัน */
+  await click(page, B); await page.waitForSelector('#dqm-dlg[open]'); await page.waitForTimeout(300);
+  await page.fill('#dqm-text', 'ผล CT เดิม (ตัวอย่าง)');
+  await page.fill('#dqm-op', 'ตรวจ CBC, BUN, Cr ก่อนวันนัด CT · ถ้า Cr สูงให้แจ้งแพทย์ก่อนฉีดสารทึบรังสี');
+  await h.snap('v04-so-dlg', { area: '#dqm-dlg', pad: 4, targets: ['#dqm-op', '#dqm-save'] });
+  await click(page, '#dqm-save'); await page.waitForTimeout(600);
+  console.log('saved:', await h.toast());
+  /* ได้เอกสารแล้ว (รอเอกสาร → กลับมารอลงนัด) แล้วแพทย์ลงนัด CT+RT ของรายการนี้ (นัดตัวอย่าง) → Nurse → Call center: ใบ Standing order ของรายการเดียวกัน */
   await page.evaluate(([k, id, td, ctd]) => {
-    const db = JSON.parse(localStorage.getItem(k)), r = db.dq.find(x => x.id === id), ct = ((db.appt || []).find(a => a.ct && a.ct !== 'on call') || {}).ct || 'ct1';
+    const db = JSON.parse(localStorage.getItem(k)), r = db.dq.find(x => x.id === id), _got = r.st === 'doc' && (r.st = 'got'), ct = ((db.appt || []).find(a => a.ct && a.ct !== 'on call') || {}).ct || 'ct1';
     db.appt = (db.appt || []).filter(a => a.id !== 'VA9').concat([{ id: 'VA9', date: ctd, hn: r.hn, name: r.name, doc: r.doc, room: 'Infinity', ct, sim: '', took: '', by: 'แพทย์ ตัวอย่าง', created: td + 'T03:30:00.000Z', nurse: '', nurseBy: '' }]);
     localStorage.setItem(k, JSON.stringify(db));
   }, [KEY, id, TD, day(4)]);

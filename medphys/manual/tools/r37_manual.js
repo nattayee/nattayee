@@ -69,6 +69,10 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.json': 'application/json'
   ok(d1.fh > 600 && d1.fw >= d1.dw - 2 && d1.inside, 'iframe เต็มหน้าต่าง ไม่ล้นขอบล่าง');
   ok(d1.max && d1.tab, 'มีปุ่มเต็มจอ และปุ่มเปิดในแท็บใหม่กดได้');
   ok(hits.local >= 2 && hits.gh === 0, 'โหมดตัวอย่าง: โหลดจากโฟลเดอร์ manual ข้างหน้าเว็บ ไม่แตะ GitHub');
+  // 12-12: หน้าแรกเปิดที่แถบ ภาพรวมทางเดินผู้ป่วย (ค่าเริ่มต้น) · การ์ดวิชาชีพอยู่ในแถบ ตามวิชาชีพ
+  const flow0 = await f.evaluate(() => { const t = document.querySelector('[data-tab="flow"]'); return { t: (document.querySelector('.flow') || {}).textContent || '', sel: t && t.getAttribute('aria-selected'), cards: document.querySelectorAll('.card').length }; });
+  ok(flow0.sel === 'true' && flow0.t.length > 0 && flow0.cards === 0, 'หน้าแรกคู่มือเปิดที่แถบ ภาพรวมทางเดินผู้ป่วย เป็นค่าเริ่มต้น ' + J({ sel: flow0.sel, cards: flow0.cards }));
+  await f.click('[data-tab="role"]'); await p.waitForTimeout(200);
   const h1 = await f.evaluate(() => { const cards = [...document.querySelectorAll('.card')], vis = e => !!e && e.getClientRects().length > 0;
     return { embed: document.documentElement.classList.contains('embed'), theme: document.documentElement.getAttribute('data-theme'), brand: vis(document.querySelector('.brand')), h1: (document.querySelector('.hero h1') || {}).textContent,
       n: cards.length, first: cards[0] && cards[0].querySelector('h3 .ic').textContent + '|' + cards[0].classList.contains('mine'), mine: cards.filter(c => c.classList.contains('mine')).length, me: (document.querySelector('.card .me') || {}).textContent,
@@ -76,7 +80,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.json': 'application/json'
   ok(h1.embed && !h1.brand && !h1.bar && h1.h1 === 'คู่มือ LPCH RT Hub' && h1.n === 10, 'หน้าแรกคู่มือในโหมดฝัง: ไม่มีหัวซ้ำ มีการ์ดวิชาชีพ 8 ใบ + ทุกตำแหน่ง + หมวดแอดมิน (ผู้ใช้ในโหมดตัวอย่างเป็นแอดมิน · 22 พ.ย.) ' + J({ ...h1, flow: undefined }));
   ok(h1.mine === 1 && h1.first === 'MP|true' && h1.me === 'ตำแหน่งของคุณ', 'การ์ดของตำแหน่งผู้ใช้ (MP) ขึ้นก่อนและมีป้าย "ตำแหน่งของคุณ"');
   ok(h1.theme === 'light', 'โหมดสีของคู่มือ = โหมดของ Hub (กลางวัน)');
-  ok(/RTT · แถบ Complete/.test(h1.flow) && /MP · แถบ งาน/.test(h1.flow) && /ใส่แร่ · แถบ นัดคิวใส่แร่/.test(h1.flow) && !/\{nav:/.test(h1.flow), 'ชื่อแถบในคู่มือ = ชื่อที่ Hub ใช้อยู่ (ข้อมูลตัวอย่าง = ชื่อเริ่มต้น) ไม่ใช่ชื่อที่ฝังใน guides.json');
+  ok(/RTT · แถบ Complete/.test(flow0.t) && /MP · แถบ งาน/.test(flow0.t) && /ใส่แร่ · แถบ นัดคิวใส่แร่/.test(flow0.t) && !/\{nav:/.test(flow0.t), 'ชื่อแถบในคู่มือ = ชื่อที่ Hub ใช้อยู่ (ข้อมูลตัวอย่าง = ชื่อเริ่มต้น) ไม่ใช่ชื่อที่ฝังใน guides.json');
 
   // ---------- 3) เปลี่ยนหน้าในคู่มือ: ไม่แตะที่อยู่ของ Hub · ภาพโหลดจากโฟลเดอร์คู่มือ ----------
   const url0 = p.url(), src0 = await p.evaluate(() => document.querySelector('#man-frame').srcdoc.length);
@@ -91,9 +95,11 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.json': 'application/json'
   await f.click('.toc a[data-step="2"]'); await p.waitForTimeout(300);
   ok((await f.evaluate(() => (document.querySelector('.guide-head h1') || {}).textContent)) === 'รับเคสจาก CT-SIM แล้วแจกเคส', 'กดสารบัญขั้นตอน = เลื่อนในหน้าเดิม ไม่เปลี่ยนเรื่อง');
   await f.click('.next a:last-child'); await p.waitForTimeout(300);
-  ok((await f.evaluate(() => (document.querySelector('.guide-head h1') || {}).textContent)) === 'บันทึกขั้นตอนวางแผนจนถึง Plan complete', 'ปุ่ม ถัดไป → เปิดเรื่องถัดไป');
+  const G = JSON.parse(fs.readFileSync(path.join(MAN, 'guides.json'), 'utf8')).guides, nx = G[G.findIndex(g => g.id === 'g-mp-intake') + 1].title;
+  ok((await f.evaluate(() => (document.querySelector('.guide-head h1') || {}).textContent)) === nx, 'ปุ่ม ถัดไป → เปิดเรื่องถัดไป');
   await f.click('#crumb a'); await p.waitForTimeout(300);
   ok(await f.evaluate(() => !!document.querySelector('.hero') && document.querySelector('#crumb').textContent === ''), 'กด "หน้าแรกคู่มือ" = กลับหน้าแรก');
+  await f.click('[data-tab="flow"]'); await p.waitForTimeout(200);
   await f.evaluate(() => document.querySelector('.flow a[href="#g-ctsim"]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))); await p.waitForTimeout(300);
   ok((await f.evaluate(() => (document.querySelector('.guide-head h1') || {}).textContent)) === 'ลงข้อมูล CT-SIM', 'กดกล่องในภาพรวมทางเดินผู้ป่วย = เปิดเรื่องของกล่องนั้น');
   await f.click('#crumb a'); await p.waitForTimeout(200);
@@ -137,9 +143,10 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.json': 'application/json'
   await p.reload(); await p.waitForSelector('.nav'); await p.waitForTimeout(600);
   ok(await p.evaluate(() => [...document.querySelectorAll('.nav [data-view="course"]')].some(e => /ห้องฉายทดสอบ/.test(e.textContent))), 'แถบเมนูของ Hub ใช้ชื่อที่แอดมินตั้ง (ห้องฉายทดสอบ)');
   await openMan(); f = await ready();
+  ok(await f.evaluate(() => document.querySelector('[data-tab="case"]').getAttribute('aria-selected') === 'true'), 'คู่มือจำแท็บที่เลือกไว้ล่าสุด (ตามกรณีผู้ป่วย) หลังโหลดใหม่');
+  await f.click('[data-tab="flow"]'); await p.waitForTimeout(200);
   const nv = await f.evaluate(() => ({ flow: document.querySelector('.flow').textContent, bold: document.querySelectorAll('.flow b').length }));
   ok(/RTT · แถบ ห้องฉายทดสอบ/.test(nv.flow) && /ใส่แร่ · แถบ Brachy <b>&/.test(nv.flow) && nv.bold === 0, 'ภาพรวมทางเดินผู้ป่วยใช้ชื่อใหม่ (อักขระพิเศษไม่กลายเป็น markup)');
-  ok(await f.evaluate(() => document.querySelector('[data-tab="case"]').getAttribute('aria-selected') === 'true'), 'คู่มือจำแท็บที่เลือกไว้ล่าสุด (ตามกรณีผู้ป่วย)');
   await f.click('[data-tab="role"]'); await p.waitForTimeout(200);
   await f.click('.card a[href="#g-fx"]'); await p.waitForTimeout(350);
   ok(/กดแถบ ห้องฉายทดสอบ/.test((await f.evaluate(() => document.querySelector('.acts').textContent)).replace(/\s+/g, ' ')), 'ข้อความขั้นตอนใช้ชื่อใหม่ (กดแถบ ห้องฉายทดสอบ)');
@@ -149,7 +156,10 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.json': 'application/json'
   ok(!!tab, 'ปุ่ม "เปิดในแท็บใหม่" เปิดแท็บใหม่');
   if (tab) {
     await tab.waitForSelector('.hero', { timeout: 8000 }).catch(() => {});
-    const t1 = await tab.evaluate(() => ({ url: location.href.slice(0, 5), embed: document.documentElement.classList.contains('embed'), brand: !!document.querySelector('.brand') && document.querySelector('.brand').getClientRects().length > 0, cards: document.querySelectorAll('.card').length, flow: document.querySelector('.flow').textContent }));
+    const t1 = await tab.evaluate(() => ({ url: location.href.slice(0, 5), embed: document.documentElement.classList.contains('embed'), brand: !!document.querySelector('.brand') && document.querySelector('.brand').getClientRects().length > 0, cards: document.querySelectorAll('.card').length, sel: (document.querySelector('[aria-selected="true"]') || {}).textContent }));
+    await tab.click('[data-tab="flow"]'); await tab.waitForTimeout(200);
+    t1.flow = await tab.evaluate(() => (document.querySelector('.flow') || {}).textContent || '');
+    await tab.click('[data-tab="role"]'); await tab.waitForTimeout(200);
     ok(t1.url === 'blob:' && !t1.embed && t1.brand && t1.cards === 10 && /แถบ ห้องฉายทดสอบ/.test(t1.flow), 'แท็บใหม่: คู่มือเต็มหน้า มีหัวคู่มือ ใช้ชื่อแถบของ Hub ' + J({ ...t1, flow: undefined }));
     await tab.click('.card a[href="#g-reg"]'); await tab.waitForTimeout(300);
     ok((await tab.evaluate(() => (document.querySelector('.guide-head h1') || {}).textContent)) === 'ลงทะเบียนผู้ป่วยใหม่' && /^blob:/.test(tab.url()), 'แท็บใหม่: เปลี่ยนเรื่องได้ ที่อยู่ยังเป็นหน้าเดิม');
@@ -160,7 +170,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.json': 'application/json'
   // ---------- 9) ตั้งค่า: คู่มืออยู่ในลำดับไอคอน ----------
   await go('settings');
   const ic = await p.evaluate(() => { for (const b of document.querySelectorAll('#set-tabs [data-settab]')) { b.click(); const s = document.querySelector('[data-sec="icons"]'); if (s && s.getClientRects().length) return [...s.querySelectorAll('.box-name')].map(e => e.textContent); } return null; });
-  ok(!!ic && ic.includes('คู่มือการใช้งาน') && ic.indexOf('คู่มือการใช้งาน') === ic.indexOf('ถังขยะ') - 1, 'ตั้งค่า → ไอคอนบนแถบเมนู: มี "คู่มือการใช้งาน" ก่อนถังขยะ ' + J(ic));
+  ok(!!ic && ic.includes('คู่มือการใช้งาน') && ic.indexOf('คู่มือการใช้งาน') < ic.indexOf('ถังขยะ'), 'ตั้งค่า → ไอคอนบนแถบเมนู: มี "คู่มือการใช้งาน" ก่อนถังขยะ ' + J(ic));
 
   // ---------- 10) โหลดจาก GitHub (จำลอง) เมื่อไม่มีโฟลเดอร์ manual ข้างหน้าเว็บ / ตัวแสดงข้างหน้าเว็บเป็นรุ่นเก่า ----------
   for (const mode of ['404', 'old']) {
