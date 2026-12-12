@@ -934,6 +934,11 @@
 - **2026-12-12.11: Linac Monthly QA · ช่อง Machine / Physicist เลือกจากรายชื่อใน RT Hub**
   - เปิดแถบ Linac Monthly QA = ส่งรายชื่อเครื่องฉาย (ตั้งค่า → สถานะเครื่อง · ห้องฉายที่เปิดอยู่) ไปกับลิงก์ (`?machines=`) ช่อง Machine ของหน้า QA เป็นรายการให้เลือก
   - ช่อง Physicist ของหน้า QA ดึงสมาชิกตำแหน่ง MP จาก LPCH RO Workspace เอง (ไม่เกี่ยวกับ RT Hub) · ไม่ต้องอัปเดต Code.gs
+- **2026-12-12.12: Planning → TRS-398 Output Calibration (แถบย่อยใหม่ · ไม่ต้องอัปเดต Code.gs)**
+  - เมนู ▾ ของแถบ Planning มี **TRS-398 Output Calibration** (ต่อจาก Linac Monthly QA) = หน้าเว็บ Output Calibration ตาม IAEA TRS-398 (Photon · Electron · print out · ประวัติ) แสดงในแถบนี้
+  - เป็นเว็บแอปแยก (iframe) แบบเดียวกับ Linac Monthly QA บันทึกลงชีต **TRS-398 Calibration Records** ของเว็บนั้นเอง ไม่ใช่ชีตของระบบนี้ และไม่เรียก Code.gs ของระบบนี้
+  - เข้าสู่ระบบให้อัตโนมัติด้วยบัญชีที่เข้าระบบนี้อยู่ (บัตรผ่านใช้ครั้งเดียวจาก LPCH RO Workspace) · ช่อง Medical physicist = ติ๊กเลือกบัญชีตำแหน่ง MP จาก LPCH RO Workspace
+  - ปุ่ม **โหลดใหม่** · **เปิดในแท็บใหม่** · สิทธิ์เห็นแถบ: ยังไม่ตั้ง = เท่าแถบงานรอ (Planning) · ลิงก์เว็บแอป = ค่า `TRS_URL` ใน index.html (เปิดด้วย `?embed=1`)
 - **2026-12-12.10: Planning → Linac Monthly QA (แถบย่อยใหม่ · ไม่ต้องอัปเดต Code.gs)**
   - เมนู ▾ ของแถบ Planning มี **Linac Monthly QA** (ต่อจากทะเบียนหนังสือส่ง) = หน้าเว็บกรอก Linac Monthly QA (Mechanical · Imaging · Flatness/Symmetry/Dose · TG-142 SRS/SRT) แสดงในแถบนี้
   - เป็นเว็บแอปแยก (iframe) บันทึกลงชีต **Linac Monthly QA Records** ของเว็บนั้นเอง ไม่ใช่ชีตของระบบนี้ และไม่เรียก Code.gs ของระบบนี้
