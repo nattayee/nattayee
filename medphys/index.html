@@ -11095,7 +11095,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-11.15';
+const PAGE_VERSION = '2026-12-12.1';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -19512,23 +19512,27 @@ function dqDupCheck() {
 }
 $('#dq-dup').addEventListener('click', e => { const b = e.target.closest('[data-dqdupedit]'); if (b) openDqEdit(b.dataset.dqdupedit); });
 // รอเอกสารเพิ่มเติม (ขอจากแถบ Consult): ได้เอกสารแล้ว = กลับไปรอลงนัดในแถบ Consult
+// 2026-12-12.1: ค้นหาในแถบแจกงานแพทย์ = ทุกแถบย่อย (subQRun เหมือน Nurse / ห้องตรวจ) · รอเอกสาร / ส่งกลับเอกสารแล้ว ค้นทุกช่องทางที่ตำแหน่งนี้เห็น (เหมือนรายการ)
+const dqDeskOk = r => dqDeskList().includes(dqDeskOf(r));
+const dqDeskTag = r => (dqInDesk(r) ? '' : ` <span class="dq-desk-tag${r.desk === 'walk' ? ' walk' : ''}" title="แจกจากแถบย่อย ${esc(dqDeskName(dqDeskOf(r)))}">${esc(r.desk ? dqViaName(r.desk) : dqDeskName(dqDeskOf(r)))}</span>`);
 function renderDqDocWait(edit) {
-  const box = $('#dq-docw'), list = state.dq.filter(r => r.st === 'doc' && dqInDesk(r)).sort((a, b) => b.stAt.localeCompare(a.stAt));
-  if (!list.length) { box.innerHTML = `<h3>รอเอกสารเพิ่มเติม · 0 คน<small>ผู้ป่วยที่แพทย์ขอเอกสารเพิ่มเติมจากแถบ ${esc(navLabel('consult'))} มารอที่นี่ · ได้เอกสารแล้ว = กลับไปรอลงนัด</small></h3><p class="empty-state">ไม่มีผู้ป่วยรอเอกสารเพิ่มเติม</p>`; return; }   // 2026-12-09.2: แถบย่อยของตัวเอง
+  const box = $('#dq-docw'), words = tabWords('dq'), mine = state.dq.filter(r => r.st === 'doc' && dqInDesk(r));
+  const list = (words.length ? state.dq.filter(r => r.st === 'doc' && dqDeskOk(r) && wordsIn(words, dqText(r))) : mine).sort((a, b) => b.stAt.localeCompare(a.stAt));
+  if (!list.length) { box.innerHTML = `<h3>รอเอกสารเพิ่มเติม · ${mine.length} คน<small>ผู้ป่วยที่แพทย์ขอเอกสารเพิ่มเติมจากแถบ ${esc(navLabel('consult'))} มารอที่นี่ · ได้เอกสารแล้ว = กลับไปรอลงนัด</small></h3><p class="empty-state">${words.length ? 'ไม่พบรายการที่ตรงกับคำค้น' : 'ไม่มีผู้ป่วยรอเอกสารเพิ่มเติม'}</p>`; return; }   // 2026-12-09.2: แถบย่อยของตัวเอง
   const note = edit && dqdOn();   // 2026-12-08.3 (API 180): โน้ต / คอมเมนต์กลับไปห้องตรวจ → รอเอกสาร
-  const row = r => `<li${dqCmNew(r, 'dq') ? ' class="dqd-new"' : ''}><div class="ct-pull-main"><b class="hn">${esc(r.hn)}</b> ${esc(r.name)} · แพทย์ ${esc(dqDocText(r.doc))}<small>ขอ: <b>${esc(r.stNote)}</b>${dqReqNTag(r)}${r.stBy ? ` · โดย ${esc(r.stBy)}` : ''}${r.stAt ? ` ${esc(fmtDay(localDay(r.stAt)))}` : ''}</small>${dqOpLine(r)}${dqCmHtml(r, 'dq')}</div>`
+  const row = r => `<li${dqCmNew(r, 'dq') ? ' class="dqd-new"' : ''}><div class="ct-pull-main"><b class="hn">${esc(r.hn)}</b> ${esc(r.name)} · แพทย์ ${esc(dqDocText(r.doc))}${dqDeskTag(r)}<small>ขอ: <b>${esc(r.stNote)}</b>${dqReqNTag(r)}${r.stBy ? ` · โดย ${esc(r.stBy)}` : ''}${r.stAt ? ` ${esc(fmtDay(localDay(r.stAt)))}` : ''}</small>${dqOpLine(r)}${dqCmHtml(r, 'dq')}</div>`
     + `<span class="ct-pull-acts">${histLink([r.id], 'dq', `${r.hn} ${r.name}`)}${note ? `<button type="button" class="btn sm" data-dqdopen="${esc(r.id)}|dq" title="ข้อความไปแสดงที่แถบ ${esc(navLabel('consult'))} → ${esc(subLabel('consult', 'docw'))}">โน้ตถึง${esc(navLabel('consult'))}</button>` : ''}${edit ? `<button type="button" class="btn primary sm" data-dqback="${esc(r.id)}">ได้เอกสารแล้ว · ส่งกลับ ${esc(navLabel('consult'))}</button>` : ''}</span></li>`;
-  box.innerHTML = `<h3>รอเอกสารเพิ่มเติม · ${list.length} คน<small>ขอจากแถบ ${esc(navLabel('consult'))} · ${note ? `ตอบ / โน้ตกลับไปแถบ ${esc(navLabel('consult'))} → ${esc(subLabel('consult', 'docw'))} ได้ · ` : ''}ได้เอกสารแล้วกดส่งกลับไปรอลงนัด</small></h3><ul class="ct-pull">${list.map(row).join('')}</ul>`;
+  box.innerHTML = `<h3>รอเอกสารเพิ่มเติม · ${mine.length} คน${words.length ? ` · ตรงคำค้น ${list.length}` : ''}<small>ขอจากแถบ ${esc(navLabel('consult'))} · ${note ? `ตอบ / โน้ตกลับไปแถบ ${esc(navLabel('consult'))} → ${esc(subLabel('consult', 'docw'))} ได้ · ` : ''}ได้เอกสารแล้วกดส่งกลับไปรอลงนัด</small></h3><ul class="ct-pull">${list.map(row).join('')}</ul>`;
 }
 // 2026-12-11.5: ส่งกลับเอกสารแล้ว = เคสที่ได้เอกสารแล้วกดส่งกลับไปห้องตรวจ (stOld · Code.gs API 184) · จำนวนครั้งที่ส่งกลับ (บางเคสส่งไปมาหลายรอบ) · ส่งกลับล่าสุดก่อน
 function renderDqDocBack() {
   const box = $('#dq-docb'), words = tabWords('dq'), all = state.dq.filter(r => str(r.stOld) && dqInDesk(r) && dqGotN(r) > 0);
-  const list = all.filter(r => !words.length || wordsIn(words, dqText(r))).sort((a, b) => str((dqGotLast(b) || {}).gAt).localeCompare(str((dqGotLast(a) || {}).gAt)));
+  const list = (words.length ? state.dq.filter(r => str(r.stOld) && dqDeskOk(r) && dqGotN(r) > 0 && wordsIn(words, dqText(r))) : all).sort((a, b) => str((dqGotLast(b) || {}).gAt).localeCompare(str((dqGotLast(a) || {}).gAt)));
   const multi = all.filter(r => dqGotN(r) > 1).length;
   const head = `<h3>ส่งกลับเอกสารแล้ว · ${all.length} คน${multi ? ` <span class="chip warn">มากกว่า 1 ครั้ง ${multi} คน</span>` : ''}<small>ได้เอกสารแล้วกดส่งกลับไปแถบ ${esc(navLabel('consult'))} (จากแถบย่อย ${esc(subLabel('dq', 'docw'))}) · จำนวนครั้งที่ส่งกลับ · ส่งกลับล่าสุดก่อน</small></h3>`;
   if (!list.length) { box.innerHTML = head + `<p class="empty-state">${words.length ? 'ไม่พบรายการที่ตรงกับคำค้น' : 'ยังไม่มีเคสที่ส่งกลับเอกสาร'}</p>`; return; }
   const now = r => (r.st === 'doc' ? `ขอเอกสารอีกครั้ง · รอเอกสาร (ขอ: ${str(r.stNote)})` : dqStateText(r));
-  const row = r => { const n = dqGotN(r); return `<li><div class="ct-pull-main"><button type="button" class="hn hn-btn" data-dqopen="${esc(r.id)}" title="${accessOf('dq') === 'edit' ? 'เปิดรายการแจกงานแพทย์ (แก้ได้)' : 'เปิดรายการแจกงานแพทย์ (ดูอย่างเดียว)'}">${esc(r.hn)}</button> ${esc(r.name)} · แพทย์ ${esc(dqDocText(r.doc))} <span class="chip ${n > 1 ? 'warn' : 'ok'} dq-docb-n" title="ได้เอกสารแล้วส่งกลับไป${esc(navLabel('consult'))} ${n} ครั้ง">ส่งกลับ ${n} ครั้ง</span>`
+  const row = r => { const n = dqGotN(r); return `<li><div class="ct-pull-main"><button type="button" class="hn hn-btn" data-dqopen="${esc(r.id)}" title="${accessOf('dq') === 'edit' ? 'เปิดรายการแจกงานแพทย์ (แก้ได้)' : 'เปิดรายการแจกงานแพทย์ (ดูอย่างเดียว)'}">${esc(r.hn)}</button> ${esc(r.name)} · แพทย์ ${esc(dqDocText(r.doc))}${dqDeskTag(r)} <span class="chip ${n > 1 ? 'warn' : 'ok'} dq-docb-n" title="ได้เอกสารแล้วส่งกลับไป${esc(navLabel('consult'))} ${n} ครั้ง">ส่งกลับ ${n} ครั้ง</span>`
     + `<small>ตอนนี้: ${esc(now(r))} · แจก ${esc(fmtDay(r.date))}</small><div class="dq-docb-h">${dqStOld(r).map((d, i) => `<div>ครั้งที่ ${+d.n || i + 1}: ขอ <b>${esc(d.t)}</b>${d.by ? ` · โดย ${esc(d.by)}` : ''}${d.at ? ` ${esc(soNfHm(d.at))}` : ''} → ส่งกลับ ${esc(soNfHm(d.gAt))}${d.gBy ? ` · ${esc(d.gBy)}` : ''}</div>`).join('')}</div></div>`
     + `<span class="ct-pull-acts">${histLink([r.id], 'dq', `${r.hn} ${r.name}`)}</span></li>`; };
   box.innerHTML = head + `<ul class="ct-pull">${list.slice(0, 200).map(row).join('')}</ul>${list.length > 200 ? '<p class="muted">แสดง 200 รายการล่าสุด · พิมพ์ค้นหาเพื่อดูรายการอื่น</p>' : ''}`;
@@ -19538,13 +19542,13 @@ function renderDqDocBack() {
 // 2026-12-09.2: + รอเอกสารเพิ่มเติม (ย้ายกล่องจากแจกงาน) · Call center → ยืนยัน Standing order
 // 2026-12-09.4: + ยืนยันแล้ว (เคสที่พยาบาลกดยืนยัน Standing order แล้ว)
 const DQ_VTABS = SUB_VIEWS.dq;   // 2026-12-09.5: ตั้งค่า → แถบเมนู ตั้งตำแหน่งที่เห็น / ดูได้ / บันทึกได้ ชื่อ และลำดับได้
-const dqVTab = () => { const v = pref.get('dqTab', 'form'), vis = subVisible('dq'); return vis.includes(v) ? v : vis[0] || 'form'; };
+const dqVTab = () => { const v = subQWant('dq') || pref.get('dqTab', 'form'), vis = subVisible('dq'); return vis.includes(v) ? v : vis[0] || 'form'; };
 let dqQSeen = '';
 function dqVTabsHtml(view, nDesk) {
   const docN = state.dq.filter(r => r.st === 'doc' && dqInDesk(r)).length, ccAll = nurseCcRows(), ccN = ccAll.filter(r => !r.nurse).length, okN = ccAll.length - ccN;
   const backN = state.dq.filter(r => str(r.stOld) && dqInDesk(r) && dqGotN(r) > 0).length;
   const n = { ccok: `<span class="n">${okN}</span>`, docb: `<span class="n">${backN}</span>`, form: '', docw: docN ? `<b class="cs-n" title="รอเอกสารเพิ่มเติม ${docN} คน">${docN}</b>` : '', list: `<span class="n">${nDesk}</span>`, sheet: '', cc: ccN ? `<b class="cs-n" title="รอพยาบาลยืนยัน order ${ccN} รายการ">${ccN}</b>` : '' };
-  $('#dq-vtabs').innerHTML = subVisible('dq').map(k => [k, subLabel('dq', k)]).map(([k, l]) => `<button type="button" class="tab" role="tab" data-dqv="${k}" aria-selected="${k === view}"${k === 'cc' ? ` title="แถบเดียวกับ Nurse → ${esc(subLabel('nurse', 'cc'))} · แพทย์รับและลงนัด CT+RT แล้ว พยาบาลยืนยัน order"` : ''}>${esc(l)}${n[k]}</button>`).join('');
+  $('#dq-vtabs').innerHTML = subVisible('dq').map(k => [k, subLabel('dq', k)]).map(([k, l]) => `<button type="button" class="tab" role="tab" data-dqv="${k}" aria-selected="${k === view}"${subQAttr('dq', k)}${k === 'cc' ? ` title="แถบเดียวกับ Nurse → ${esc(subLabel('nurse', 'cc'))} · แพทย์รับและลงนัด CT+RT แล้ว พยาบาลยืนยัน order"` : ''}>${esc(l)}${n[k]}${subQBadge('dq', k)}</button>`).join('');
   // จอแคบ (แถวเดียวเลื่อนซ้าย-ขวา): เลื่อนให้เห็นแถบย่อยที่เลือก
   const row = $('#dq-vtabs'), sel = $('[aria-selected="true"]', row);
   if (sel && row.scrollWidth > row.clientWidth + 1) { const a = row.getBoundingClientRect(), c = sel.getBoundingClientRect(); if (c.right > a.right) row.scrollLeft += c.right - a.right + 16; else if (c.left < a.left) row.scrollLeft -= a.left - c.left + 16; }
@@ -19597,8 +19601,10 @@ function renderDq() {
   // 2026-12-09.1: แถบย่อยมุมมอง (แจกงาน / รายการ / ตารางคิว / Nurse · Call center) · เริ่มพิมพ์ค้นหาในแจกงานหรือตารางคิว = ไปแถบย่อยรายการ (ผลค้นหาอยู่ที่นั่น)
   const qs = tabWords('dq').join(' ');
   let view = dqVTab();
-  if (qs && qs !== dqQSeen && (view === 'form' || view === 'sheet' || view === 'docw')) { view = 'list'; pref.set('dqTab', 'list'); }
-  dqQSeen = qs;
+  if (!subQWant('dq')) {   // 2026-12-12.1: ลองวาดแถบย่อยเพื่อนับผลค้นหา = ไม่ย้ายแถบ ไม่จำคำค้น
+    if (qs && qs !== dqQSeen && (view === 'form' || view === 'sheet')) { view = 'list'; pref.set('dqTab', 'list'); }
+    dqQSeen = qs;
+  }
   // คิวถัดไป
   const nx = run.next, lv = docs.map(c => [c, dqAway(c, td)]).filter(([, l]) => l);
   const ahead = run.ahead(docs.length + 1, td).slice(1).map(x => x.code), s1 = dqS1(td), offToday = dq2On() ? docs.filter(c => dqDayOff(c, td)) : [];
@@ -37548,11 +37554,13 @@ document.addEventListener('click', e => {
 $('#q').addEventListener('input', e => { state.q = e.target.value; state.limit = 60; renderWork(); });
 $('#ct-tbl').addEventListener('keydown', e => { const tr = e.target.closest('tr[data-ctedit]'); if (tr && e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openCtForm(tr.dataset.ctedit); } });
 /* ---------- 4 ธ.ค. (2026-12-04.1): ค้นหาในแถบที่มีแถบย่อย → ไปแถบย่อยที่มีผลลัพธ์ ----------
+ * 2026-12-12.1: + แจกงานแพทย์ (เดิมค้นได้ทุกเดือน / ทุกช่องทางเฉพาะแถบย่อยรายการ · แถบย่อยอื่นกรองเฉพาะของตัวเอง)
  * Nurse · ห้องตรวจ: เดิมช่องค้นหากรองเฉพาะแถบย่อยที่เปิดอยู่ (ต้องคลิกหาแถบย่อยเอง) · แจกงานแพทย์ค้นทุกช่องทาง / ทุกเดือนอยู่แล้ว · ใหม่: หยุดพิมพ์ครู่หนึ่ง (หรือกด Enter) = ลองวาดทุกแถบย่อยด้วยคำค้นเดียวกัน
  * (วาดอย่างเดียว ไม่บันทึก ไม่เรียกเซิร์ฟเวอร์) แล้วนับรายการที่ตรง (แถวที่มี HN และข้อความตรงทุกคำ)
  * แถบย่อยที่มีผล = ขอบสี + "พบ n" · ไม่มี = จาง · แถบย่อยที่เปิดอยู่ไม่มีผล = ย้ายไปแถบย่อยแรกที่มีผล (ตามลำดับแถบ) พร้อมแจ้ง · ล้างคำค้น = เครื่องหมายหายไป */
 const SUBQ = {
   nurse: { tabs: () => nurseTabs(), cur: () => nurseCur(), save: k => pref.set('nurseTab', k), name: k => subLabel('nurse', k) },
+  dq: { tabs: () => subVisible('dq'), cur: () => dqVTab(), save: k => pref.set('dqTab', k), name: k => subLabel('dq', k) },   // 2026-12-12.1
   consult: { tabs: () => subVisible('consult'), cur: () => { const t = subVisible('consult'), w = pref.get('csTab', 'cs'); return t.includes(w) ? w : t[0] || 'cs'; }, save: k => pref.set('csTab', k), name: k => subLabel('consult', k) },
 };
 // รายการที่ตรงในแถบที่วาดอยู่: แถว / การ์ดที่มี HN (.hn) และข้อความของแถว (รวมหัวกลุ่ม เช่น ชื่อแพทย์) มีทุกคำ
