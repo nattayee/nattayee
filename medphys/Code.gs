@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-12.1';
-const API_LEVEL = 198;   // 198: สถานะเครื่อง · QA Weekly / Monthly / Annual (status qaw / qam / qaa · วางแผนไว้ ไม่นับ downtime) + ผลติ๊กรายการตรวจ (คอลัมน์ ผล QA · machineSet rec.qa / rec.qaEnd)
+const CODE_VERSION = '2026-12-12.2';
+const API_LEVEL = 199;   // 199: ผลติ๊ก QA เก็บได้ 200 รายการต่อรอบ (เดิม 60 · หน้าเว็บแยกรายการที่วัดแยกพลังงานเป็นทีละพลังงาน)
+// 198: สถานะเครื่อง · QA Weekly / Monthly / Annual (status qaw / qam / qaa · วางแผนไว้ ไม่นับ downtime) + ผลติ๊กรายการตรวจ (คอลัมน์ ผล QA · machineSet rec.qa / rec.qaEnd)
 // 197: dqMark st = hdr (ห้องตรวจ → Consult · ใส่แร่อย่างเดียว ไม่ฉายภายนอก: ออกจากรายการรอลงนัด CT+RT)
 // 196: ออนไลน์ตอนนี้ (getData ส่ง online · แอดมินได้รายชื่อ) + สถิติการเข้าเว็บ (visitPing · getData ส่ง visits) · ตั้งค่า online.head / online.foot
 // 195: apptBack แอดมินส่งนัด CT-Sim ที่ลงจากแถบ Consult กลับไปรอลงนัด (ลบนัด · แจ้งพยาบาลของนัด · ล้าง Nurse ยืนยัน Standing order · ยกเลิกประกาศของนัด)
@@ -4348,14 +4349,14 @@ const MST_EVENT = 'intr';   // API 103: Interrupt (Reset แล้วหาย �
 const MST_ROLES = ['RTT', 'MP'];   // ตำแหน่งที่ตั้งสถานะได้ (ตั้งค่า → สถานะเครื่อง · config.machine.roles) · แอดมินตั้งได้เสมอ
 const MST_NAME = { ready: 'พร้อมใช้', qc: 'QC / Warm-up', part: 'ใช้ได้บางส่วน', down: 'เครื่องเสีย', repair: 'กำลังซ่อม', test: 'ทดสอบหลังซ่อม', pm: 'PM ตามกำหนด', sys: 'ระบบสนับสนุนล่ม', qaw: 'QA Weekly', qam: 'QA Monthly', qaa: 'QA Annual', intr: 'Interrupt' };
 // API 198: ผลติ๊กรายการตรวจของ QA ตามรอบ · รับ JSON (ข้อความ) หรืออาร์เรย์ [[รายการ, สถานะ], ...] · สถานะ 0 ยังไม่ตรวจ | 1 ผ่าน | 2 ไม่ผ่าน | 3 N/A
-// สูงสุด 60 รายการ รายการละ 150 ตัวอักษร (ซ้ำ = ตัดออก) · ไม่มีรายการ = ว่าง
+// สูงสุด 200 รายการ (API 199 · เดิม 60) รายการละ 150 ตัวอักษร (ซ้ำ = ตัดออก) · ไม่มีรายการ = ว่าง
 function mstQa_(v) {
   let a = v;
   if (typeof a === 'string') { try { a = JSON.parse(a || '[]'); } catch (e) { a = []; } }
   if (!Array.isArray(a)) return '';
   const out = [], seen = {};
   a.forEach(x => {
-    if (!Array.isArray(x) || out.length >= 60) return;
+    if (!Array.isArray(x) || out.length >= 200) return;
     const t = String(x[0] == null ? '' : x[0]).replace(/\s+/g, ' ').trim().slice(0, 150), s = Math.floor(+x[1]);
     if (!t || seen[t]) return;
     seen[t] = 1;

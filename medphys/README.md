@@ -931,6 +931,12 @@
 
 ## ความเร็วเมื่อข้อมูลสะสมหลายปี (รุ่น 2026-11-09.11 · Code.gs 2026-11-09.5 · API 61)
 
+- **2026-12-12.5 (ต้องติดตั้ง Code.gs 2026-12-12.2 · API 199): สถานะเครื่อง · รายการ QA แยกทีละพลังงาน**
+  - เครื่องฉาย: output · backup monitor chamber · dose rate · beam profile · electron energy · wedge factor (Monthly) · output calibration · flatness & symmetry · output factors · PDD / R50 · wedge transmission · MU linearity · output vs dose rate / gantry · off-axis · MLC transmission (Annual) = หนึ่งข้อต่อหนึ่งพลังงาน
+  - พลังงานตามช่อง พลังงาน ของแต่ละเครื่อง (ตั้งค่า → สถานะเครื่อง · ลงท้าย E / MeV = electron) · เครื่องที่ไม่มี electron = ไม่มีข้อ electron · ไม่ได้ตั้งพลังงาน = ข้อเดียว "ทุกพลังงาน"
+  - แก้รายการเองที่ตั้งค่า: {X} = แยก photon · {E} = แยก electron · {A} = แยกทุกพลังงาน
+  - รอบ QA ที่เปิดอยู่: ผลของข้อรวมเดิม (ทุกพลังงาน) ใช้กับทุกพลังงานของข้อนั้น
+  - Code.gs 2026-12-12.2: เก็บผลได้ 200 รายการต่อรอบ (เดิม 60) · ยังไม่ติดตั้งและรอบนั้นเกิน 60 ข้อ = หน้าเว็บบอกและไม่บันทึก
 - **2026-12-12.4: สถานะเครื่อง · รายการ QA ใช้ tolerance SRS/SRT (1 mm) ทุกห้อง**
   - เครื่องฉาย (TG-142) และ CT-Sim (TG-66): tolerance ตำแหน่งที่เคยเป็น 2 mm = ±1 mm (เลเซอร์ · light / radiation field · jaw · couch · MLC · isocenter · kV / MV / CBCT · tabletop) · ติดป้าย SRS/SRT
   - คงเดิม: Electron beam energy (±2% หรือ 2 mm) · MV imager SDD (±5 mm) · TPS dose (±2% / 2 mm) · แก้ได้ที่ ตั้งค่า → สถานะเครื่อง
