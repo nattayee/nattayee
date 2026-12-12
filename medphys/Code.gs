@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-11.8';
-const API_LEVEL = 197;   // 197: dqMark st = hdr (ห้องตรวจ → Consult · ใส่แร่อย่างเดียว ไม่ฉายภายนอก: ออกจากรายการรอลงนัด CT+RT)
+const CODE_VERSION = '2026-12-12.1';
+const API_LEVEL = 198;   // 198: สถานะเครื่อง · QA Weekly / Monthly / Annual (status qaw / qam / qaa · วางแผนไว้ ไม่นับ downtime) + ผลติ๊กรายการตรวจ (คอลัมน์ ผล QA · machineSet rec.qa / rec.qaEnd)
+// 197: dqMark st = hdr (ห้องตรวจ → Consult · ใส่แร่อย่างเดียว ไม่ฉายภายนอก: ออกจากรายการรอลงนัด CT+RT)
 // 196: ออนไลน์ตอนนี้ (getData ส่ง online · แอดมินได้รายชื่อ) + สถิติการเข้าเว็บ (visitPing · getData ส่ง visits) · ตั้งค่า online.head / online.foot
 // 195: apptBack แอดมินส่งนัด CT-Sim ที่ลงจากแถบ Consult กลับไปรอลงนัด (ลบนัด · แจ้งพยาบาลของนัด · ล้าง Nurse ยืนยัน Standing order · ยกเลิกประกาศของนัด)
 // 194: cxRemove แอดมินลบรายการยกเลิก Course ที่ลงผิด (นัด CT-Sim ที่ยกเลิก · การแจกงานแพทย์ · รายการแจ้งพยาบาล / ประวัติส่งกลับงานเดิม)
@@ -296,11 +297,11 @@ TABLES.ncall = {
     ['tBy', 'แจ้งผู้ป่วยโดย'], ['tAt', 'แจ้งผู้ป่วยเมื่อ']],   // API 181: att ไม่มาตามนัด · ผลการแจ้งผู้ป่วย (ncallNsTell) = to (นัดวันที่ที่ตกลง) หรือ why · tries = ติดต่อไม่ได้ · tBy / tAt = ผู้แจ้ง
 };
 // API 100 (20 พ.ย.): สถานะเครื่อง · หนึ่งแถว = หนึ่งช่วงสถานะของเครื่อง: from (เริ่ม) → to (สิ้นสุด = เวลาเริ่มของสถานะถัดไป · ว่าง = สถานะปัจจุบัน)
-// status = ready (พร้อมใช้) | qc | part (ใช้ได้บางส่วน) | down (เครื่องเสีย) | repair (กำลังซ่อม) | test (ทดสอบหลังซ่อม) | pm | sys (ระบบสนับสนุนล่ม) · wait = ผู้ป่วยของห้องที่ยังไม่ได้ฉายตอนตั้งสถานะ
+// status = ready (พร้อมใช้) | qc | part (ใช้ได้บางส่วน) | down (เครื่องเสีย) | repair (กำลังซ่อม) | test (ทดสอบหลังซ่อม) | pm | sys (ระบบสนับสนุนล่ม) | qaw / qam / qaa (API 198: QA Weekly / Monthly / Annual) · wait = ผู้ป่วยของห้องที่ยังไม่ได้ฉายตอนตั้งสถานะ
 TABLES.mlog = {
   sheet: 'MachineLog',
   fields: [['id', 'id'], ['machine', 'เครื่อง'], ['status', 'สถานะ'], ['from', 'เริ่ม'], ['to', 'สิ้นสุด'], ['cat', 'หมวดอาการ'], ['note', 'Note'], ['eta', 'คาดว่าเสร็จ'], ['wait', 'ผู้ป่วยรอฉาย (คน)'],
-    ['by', 'บันทึกโดย'], ['role', 'ตำแหน่ง'], ['at', 'บันทึกเมื่อ'], ['editBy', 'แก้โดย'], ['editAt', 'แก้เมื่อ'], ['energy', 'พลังงาน']],   // energy (API 103): พลังงานที่เกิด Interrupt
+    ['by', 'บันทึกโดย'], ['role', 'ตำแหน่ง'], ['at', 'บันทึกเมื่อ'], ['editBy', 'แก้โดย'], ['editAt', 'แก้เมื่อ'], ['energy', 'พลังงาน'], ['qa', 'ผล QA']],   // energy (API 103): พลังงานที่เกิด Interrupt · qa (API 198): JSON [[รายการตรวจ, 0 ยังไม่ตรวจ | 1 ผ่าน | 2 ไม่ผ่าน | 3 N/A], ...] ของช่วง QA
 };
 // API 109 (21 พ.ย.): ประกาศ · หนึ่งแถว = หนึ่งประกาศ · roles = อาชีพที่แจ้ง (คั่นด้วยจุลภาค) · level = normal | urgent · until = แสดงถึงวันที่
 // acks = JSON { อาชีพ: { by, user, at } } (คนแรกของอาชีพที่กดรับทราบ = ประกาศหายจากทุกคนในอาชีพนั้น) · ยกเลิก = cancelBy / cancelAt · เขียนผ่าน notifyAdd / notifyAck / notifyCancel
@@ -4341,10 +4342,27 @@ function nurseCmt(id, w, token) {
   });
 }
 /* ---------- API 100 (20 พ.ย.): สถานะเครื่อง (Machine status) · แสดงทุกแถบ · ประวัติในชีต MachineLog ใช้วิเคราะห์ uptime / downtime ---------- */
-const MST_STATUS = ['ready', 'qc', 'part', 'down', 'repair', 'test', 'pm', 'sys', 'intr'];
+const MST_STATUS = ['ready', 'qc', 'part', 'down', 'repair', 'test', 'pm', 'sys', 'qaw', 'qam', 'qaa', 'intr'];
+const MST_QA = ['qaw', 'qam', 'qaa'];   // API 198: QA Weekly / Monthly / Annual · รายการตรวจตามชนิดเครื่องอยู่ที่หน้าเว็บ (ตั้งค่า → สถานะเครื่อง) · เซิร์ฟเวอร์เก็บผลติ๊กของช่วงนั้น
 const MST_EVENT = 'intr';   // API 103: Interrupt (Reset แล้วหาย ใช้งานต่อได้) = เหตุการณ์ ณ เวลาหนึ่ง (เริ่ม = สิ้นสุด) · สถานะของเครื่องไม่เปลี่ยน · ไม่อยู่ในลำดับช่วงสถานะ
 const MST_ROLES = ['RTT', 'MP'];   // ตำแหน่งที่ตั้งสถานะได้ (ตั้งค่า → สถานะเครื่อง · config.machine.roles) · แอดมินตั้งได้เสมอ
-const MST_NAME = { ready: 'พร้อมใช้', qc: 'QC / Warm-up', part: 'ใช้ได้บางส่วน', down: 'เครื่องเสีย', repair: 'กำลังซ่อม', test: 'ทดสอบหลังซ่อม', pm: 'PM ตามกำหนด', sys: 'ระบบสนับสนุนล่ม', intr: 'Interrupt' };
+const MST_NAME = { ready: 'พร้อมใช้', qc: 'QC / Warm-up', part: 'ใช้ได้บางส่วน', down: 'เครื่องเสีย', repair: 'กำลังซ่อม', test: 'ทดสอบหลังซ่อม', pm: 'PM ตามกำหนด', sys: 'ระบบสนับสนุนล่ม', qaw: 'QA Weekly', qam: 'QA Monthly', qaa: 'QA Annual', intr: 'Interrupt' };
+// API 198: ผลติ๊กรายการตรวจของ QA ตามรอบ · รับ JSON (ข้อความ) หรืออาร์เรย์ [[รายการ, สถานะ], ...] · สถานะ 0 ยังไม่ตรวจ | 1 ผ่าน | 2 ไม่ผ่าน | 3 N/A
+// สูงสุด 60 รายการ รายการละ 150 ตัวอักษร (ซ้ำ = ตัดออก) · ไม่มีรายการ = ว่าง
+function mstQa_(v) {
+  let a = v;
+  if (typeof a === 'string') { try { a = JSON.parse(a || '[]'); } catch (e) { a = []; } }
+  if (!Array.isArray(a)) return '';
+  const out = [], seen = {};
+  a.forEach(x => {
+    if (!Array.isArray(x) || out.length >= 60) return;
+    const t = String(x[0] == null ? '' : x[0]).replace(/\s+/g, ' ').trim().slice(0, 150), s = Math.floor(+x[1]);
+    if (!t || seen[t]) return;
+    seen[t] = 1;
+    out.push([t, s >= 0 && s <= 3 ? s : 0]);
+  });
+  return out.length ? JSON.stringify(out) : '';
+}
 function mstRoles_(cfg) {
   const r = cfg && cfg.machine && Array.isArray(cfg.machine.roles) ? cfg.machine.roles.map(x => String(x || '').trim()).filter(x => /^[\w -]{1,20}$/.test(x)) : null;
   return r && r.length ? r : MST_ROLES.slice();
@@ -4356,9 +4374,10 @@ function recentMlog_(ss) {
 }
 /**
  * ตั้งสถานะเครื่อง: ปิดช่วงสถานะปัจจุบันของเครื่องนั้น (to = เวลาเริ่มของสถานะใหม่) แล้วเพิ่มแถวใหม่ · สถานะเดิม = แก้รายละเอียดของช่วงปัจจุบัน
- * rec = { machine, status, from (เวลาเริ่ม ISO · ว่าง = ตอนนี้ · ย้อนหลังได้ไม่ก่อนเวลาเริ่มของสถานะปัจจุบัน), cat, note, eta, wait }
+ * rec = { machine, status, from (เวลาเริ่ม ISO · ว่าง = ตอนนี้ · ย้อนหลังได้ไม่ก่อนเวลาเริ่มของสถานะปัจจุบัน), cat, note, eta, wait, qa, qaEnd }
+ * API 198: qa = ผลติ๊กรายการตรวจของสถานะ QA (qaw / qam / qaa) · qaEnd = ผลของช่วง QA ปัจจุบันที่กำลังปิด (ตั้งสถานะใหม่พร้อมติ๊กผลครั้งเดียว)
  * API 101: สถานะเดิม + from = แก้เวลาเริ่มของช่วงปัจจุบัน (เช่น เสียจริงก่อนเวลาที่กด) · ช่วงก่อนหน้า (สิ้นสุด = เวลาเริ่มเดิม) สิ้นสุดตามเวลาใหม่ · ต้องหลังเวลาเริ่มของช่วงก่อนหน้า
- * ตั้งได้: ตำแหน่งใน config.machine.roles (เริ่มต้น RTT, MP) และแอดมิน · กำลังซ่อม / ทดสอบหลังซ่อม → พร้อมใช้ / QC / ใช้ได้บางส่วน = MP หรือแอดมินเท่านั้น (ตรวจ QA ก่อนปล่อยเครื่อง)
+ * ตั้งได้: ตำแหน่งใน config.machine.roles (เริ่มต้น RTT, MP) และแอดมิน · กำลังซ่อม / ทดสอบหลังซ่อม → พร้อมใช้ / QC / ใช้ได้บางส่วน / QA (API 198) = MP หรือแอดมินเท่านั้น (ตรวจ QA ก่อนปล่อยเครื่อง)
  * ไม่ใช้รหัส PIN (กดได้เร็วตอนเครื่องเสีย) · บันทึกผู้ตั้งทุกครั้ง · คืน { rows: [ช่วงที่ปิด, ช่วงใหม่] }
  */
 function machineSet(rec, token) {
@@ -4392,9 +4411,10 @@ function machineSet(rec, token) {
     const mine = readCols_(ss, 'mlog', null, ['machine', 'status', 'from', 'to']).filter(x => x.machine === machine && x.status !== MST_EVENT).sort((a, b) => String(a.from).localeCompare(String(b.from)));
     const open = mine.filter(x => !String(x.to || '').trim()).pop() || null;
     const when = v => Utilities.formatDate(new Date(v), tz_(ss), 'yyyy-MM-dd HH:mm');
-    const info = { cat: status === 'ready' ? '' : cut(rec.cat, 60), note: cut(rec.note, 500), eta: status === 'ready' ? '' : eta };
+    const info = { cat: status === 'ready' ? '' : cut(rec.cat, 60), note: cut(rec.note, 500), eta: status === 'ready' ? '' : eta, qa: MST_QA.indexOf(status) >= 0 ? mstQa_(rec.qa) : '' };   // API 198: qa
     if (open && open.status === status) {   // สถานะเดิม: แก้รายละเอียดของช่วงปัจจุบัน (ไม่เพิ่มแถว)
       const x = openRow_(ss, 'mlog', null, open.id), set = Object.assign({}, info, { editBy: who, editAt: now.toISOString() }), out = [];
+      if (rec.qa == null) delete set.qa;   // API 198: ไม่ได้ส่งผล QA มา (หน้าเว็บรุ่นก่อน) = ผลเดิมคงอยู่
       if (fromSet && from !== String(open.from)) {   // API 101: แก้เวลาเริ่มของช่วงปัจจุบัน · ช่วงก่อนหน้าสิ้นสุดตาม (ช่วงต่อกันไม่มีช่องว่าง)
         const prev = mine.filter(y => y.id !== open.id && String(y.to) === String(open.from)).pop() || null;
         if (prev && from <= String(prev.from)) throw new Error('เวลาเริ่มต้องหลังเวลาเริ่มของสถานะก่อนหน้า (' + MST_NAME[prev.status] + ' เริ่ม ' + when(prev.from) + ')');
@@ -4405,13 +4425,15 @@ function machineSet(rec, token) {
       return { rows: out };
     }
     // ซ่อมเสร็จ: ปล่อยเครื่องให้ใช้ได้เฉพาะ MP / แอดมิน
-    if (open && ['repair', 'test'].indexOf(open.status) >= 0 && ['ready', 'qc', 'part'].indexOf(status) >= 0 && !admin && role.toUpperCase() !== 'MP') {
+    if (open && ['repair', 'test'].indexOf(open.status) >= 0 && ['ready', 'qc', 'part'].concat(MST_QA).indexOf(status) >= 0 && !admin && role.toUpperCase() !== 'MP') {
       throw new Error('ปล่อยเครื่องหลังซ่อม (' + MST_NAME[open.status] + ' → ' + MST_NAME[status] + ') ได้เฉพาะ MP (ตรวจ QA ก่อนใช้งาน) · ตั้งเป็น "ทดสอบหลังซ่อม" แล้วแจ้ง MP');
     }
     if (open && from < String(open.from) && new Date(open.from).getTime() - fd.getTime() < 60000) from = String(open.from);   // ช่องเวลาละเอียดถึงนาที: นาทีเดียวกับเวลาเริ่มของสถานะปัจจุบัน = เริ่มต่อกันพอดี
     if (open && from < String(open.from)) throw new Error('เวลาเริ่มต้องไม่ก่อนเวลาเริ่มของสถานะปัจจุบัน (' + MST_NAME[open.status] + ' เริ่ม ' + when(open.from) + ')');
     const out = [], x = openRow_(ss, 'mlog', null, open ? open.id : '');   // ไม่มีช่วงเปิด = ได้ชีตและหัวคอลัมน์ (ไม่อ่านแถว)
-    if (open && x.row) out.push(saveRow_(x, TABLES.mlog.fields.filter(f => f[0] === 'to'), { to: from }));
+    const end = { to: from };
+    if (open && MST_QA.indexOf(open.status) >= 0 && rec.qaEnd != null && rec.qaEnd !== '') end.qa = mstQa_(rec.qaEnd);   // API 198: ผลติ๊กของช่วง QA ที่กำลังปิด
+    if (open && x.row) out.push(saveRow_(x, TABLES.mlog.fields.filter(f => f[0] in end), end));
     const r = Object.assign({ id: Utilities.getUuid(), machine: machine, status: status, from: from, to: '', wait: wait, by: who, role: admin && !role ? 'Admin' : role, at: now.toISOString(), editBy: '', editAt: '', energy: '' }, info);
     writeFields_(x.sh, x.sh.getLastRow() + 1, x.header, TABLES.mlog.fields, r, null);
     out.push(r);
