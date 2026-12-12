@@ -931,6 +931,9 @@
 
 ## ความเร็วเมื่อข้อมูลสะสมหลายปี (รุ่น 2026-11-09.11 · Code.gs 2026-11-09.5 · API 61)
 
+- **2026-12-12.6: แถบ Planning · เคสของ MP ที่เข้าสู่ระบบอยู่บนสุด**
+  - รายชื่อในการ์ดรอ Finish / Evaluate / Dose check ฯลฯ และผลค้นหา: เคสที่ MP = MP ของผู้ใช้ที่เข้าสู่ระบบ (รายชื่อ MP ในตั้งค่าที่เชื่อมบัญชีไว้) ขึ้นก่อนเป็นค่าเริ่มต้น · ภายในกลุ่มเรียงตาม Start RT แล้ว In เหมือนเดิม
+  - ไม่ใช่ MP หรือยังไม่เชื่อมบัญชี = ลำดับเดิม · กดเรียงตามคอลัมน์ / ปุ่ม ⇅ เรียง ยังเรียงตามที่เลือกได้ (ค่าเริ่มต้น = กลับมาลำดับนี้)
 - **2026-12-12.5 (ต้องติดตั้ง Code.gs 2026-12-12.2 · API 199): สถานะเครื่อง · รายการ QA แยกทีละพลังงาน**
   - เครื่องฉาย: output · backup monitor chamber · dose rate · beam profile · electron energy · wedge factor (Monthly) · output calibration · flatness & symmetry · output factors · PDD / R50 · wedge transmission · MU linearity · output vs dose rate / gantry · off-axis · MLC transmission (Annual) = หนึ่งข้อต่อหนึ่งพลังงาน
   - พลังงานตามช่อง พลังงาน ของแต่ละเครื่อง (ตั้งค่า → สถานะเครื่อง · ลงท้าย E / MeV = electron) · เครื่องที่ไม่มี electron = ไม่มีข้อ electron · ไม่ได้ตั้งพลังงาน = ข้อเดียว "ทุกพลังงาน"

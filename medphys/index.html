@@ -11310,7 +11310,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-12.5';
+const PAGE_VERSION = '2026-12-12.6';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -33753,6 +33753,10 @@ function renderPend() {
   $('#pend-rooms').innerHTML = [['', 'ทุกห้อง'], ...rooms.map(r => [r, roomLabel(r)])].map(([v, l]) => `<button type="button" data-proom="${esc(v)}" aria-pressed="${room === v}">${esc(l)}</button>`).join('');
   renderPending(rooms.includes(room) ? room : '');
 }
+// 2026-12-12.6: เคสของ MP ที่เข้าสู่ระบบ (รายชื่อ MP ในตั้งค่าที่เชื่อมบัญชีไว้) ขึ้นก่อนเป็นค่าเริ่มต้น · ภายในกลุ่มคงลำดับเดิม (Start RT แล้ว In)
+// ไม่ใช่ MP / ยังไม่เชื่อมบัญชี = ลำดับเดิม · กดเรียงคอลัมน์หรือปุ่มเรียง = ตามที่เลือก (ค่าเริ่มต้นของปุ่มเรียง = กลับมาลำดับนี้)
+const isMine = (c, me) => !!me && str(c.mp).toUpperCase() === me.toUpperCase();
+const mineFirst = (list, me) => (list.some(c => isMine(c, me)) ? [...list.filter(c => isMine(c, me)), ...list.filter(c => !isMine(c, me))] : list);
 function renderPending(room) { inMemo(() => renderPending0(room)); }   // .38: ค้นหา / กดการ์ด (นอก render) ก็คำนวณรายการครั้งเดียว
 function renderPending0(room) {
   const steps = PEND_STEPS(), words = tabWords('pend');
@@ -33760,7 +33764,8 @@ function renderPending0(room) {
   syncTabQ('pend');
   const pendOf = (key, r) => { const l = pendingOf(key, r); return words.length ? l.filter(c => wordsIn(words, caseText(c))) : l; };
   if (dash.pend && !steps.some(x => x.key === dash.pend)) dash.pend = '';
-  $('#pend-note').textContent = 'กดการ์ดเพื่อดูรายชื่อ · Dose check / F0 / Delta4 / SRS MapCheck / Plan complete นับเฉพาะเคสที่ยังไม่ Evaluate หรือ Start RT ไม่เกิน 7 วันที่แล้ว';
+  const me = myStaff();
+  $('#pend-note').textContent = 'กดการ์ดเพื่อดูรายชื่อ · Dose check / F0 / Delta4 / SRS MapCheck / Plan complete นับเฉพาะเคสที่ยังไม่ Evaluate หรือ Start RT ไม่เกิน 7 วันที่แล้ว' + (me ? ` · เคสของ MP ${me} (คุณ) อยู่บนสุด` : '');
   $('#pend-cards').innerHTML = steps.map(x => {
     const list = pendOf(x.key, room), soon = list.find(c => isDay(c.sim) && daysFrom(c.sim) >= -7) || list.find(c => isDay(c.sim)), u = soon ? urgency(soon.sim) : '';
     return `<button type="button" class="card" data-dpend="${x.key}" aria-pressed="${dash.pend === x.key}"><div class="card-top"><span>รอ ${esc(x.label)}</span></div><span class="big">${list.length}</span><small class="${u}">${soon ? `${u ? '<i class="pend-dot"></i>' : ''}Start RT เร็วสุด ${esc(fmtDay(soon.sim))}` : '&nbsp;'}</small></button>`;
@@ -33768,7 +33773,7 @@ function renderPending0(room) {
   const box = $('#pend-list');
   if (!dash.pend && !words.length) { box.hidden = true; box.innerHTML = ''; return; }
   // ค้นหาโดยยังไม่ได้เลือกการ์ด: แสดงเคสที่ตรงจากทุกขั้นตอน
-  const list = dash.pend ? pendOf(dash.pend, room) : [...new Set(steps.flatMap(x => pendOf(x.key, room)))].sort((a, b) => (isDay(a.sim) ? a.sim : '9').localeCompare(isDay(b.sim) ? b.sim : '9') || a.in.localeCompare(b.in)), rcs = rcIndex();
+  const list = mineFirst(dash.pend ? pendOf(dash.pend, room) : [...new Set(steps.flatMap(x => pendOf(x.key, room)))].sort((a, b) => (isDay(a.sim) ? a.sim : '9').localeCompare(isDay(b.sim) ? b.sim : '9') || a.in.localeCompare(b.in)), me), rcs = rcIndex();
   batchIndex = {};
   state.cases.forEach(c => { if (c.batch) (batchIndex[c.batch] = batchIndex[c.batch] || []).push(c); });
   box.hidden = false;
