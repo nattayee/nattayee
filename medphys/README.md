@@ -931,13 +931,32 @@
 
 ## ความเร็วเมื่อข้อมูลสะสมหลายปี (รุ่น 2026-11-09.11 · Code.gs 2026-11-09.5 · API 61)
 
-- **2026-12-12.10: สถานะเครื่อง · เครื่องฉาย QC / Warm-up → Daily QA (TG-142 · แยกพลังงาน) · Code.gs 2026-12-12.3 (API 200)**
+- **2026-12-12.15: สถานะเครื่อง · เครื่องฉาย QC / Warm-up → Daily QA (TG-142 · แยกพลังงาน) · Code.gs 2026-12-12.3 (API 200)**
   - ปุ่มสถานะ QC / Warm-up ของเครื่องฉายเป็น **Daily QA**: เลือกแล้วมีรายการตรวจให้กด ผ่าน / ไม่ผ่าน / N/A เหมือน QA Monthly · บันทึกระหว่างทำได้ · ตั้งสถานะถัดไป (เช่น พร้อมใช้) ติ๊กผลของ Daily QA ที่กำลังปิดได้ในครั้งเดียว · มีข้อไม่ผ่าน = เตือน
   - รายการค่าเริ่มต้น 16 ข้อ จาก AAPM TG-142 รายวัน (Table II + imaging Table V): X-ray output constancy แยกทีละพลังงาน photon (`{X}` · ±3%) · laser localization · ODI · collimator size indicator · door interlock / door closing safety · audiovisual monitors · stereotactic interlocks · radiation area monitor · beam on indicator · kV / MV imaging และ CBCT (collision interlocks · positioning / repositioning · imaging & treatment coordinate coincidence) · tolerance แบบ SRS/SRT ±1 mm เหมือนรอบอื่น · electron output อยู่ใน Weekly ตาม TG-142 · เช่น VersaHD (6X 10X 6FFF) = 18 รายการ · เครื่องที่มี 6X 10X = 17
   - คำอธิบายใต้ปุ่ม: จำนวนรายการ · ล่าสุด (เวลา) · "วันนี้ยังไม่ได้ทำ" เมื่อครั้งล่าสุดไม่ใช่วันนี้
   - ยังเป็นสถานะเดิม (qc): นับเป็นเวลาใช้งานได้ ไม่นับเป็นชั่วโมง QA ตามรอบหรือ downtime · ประวัติ QC / Warm-up เดิมของเครื่องฉายแสดงเป็น Daily QA · ปุ่มเครื่องด้านบน ประวัติ สถิติ Excel และแก้ประวัติ ใช้ชื่อ Daily QA และแสดงผล QA
   - CT-Sim / HDR / TPS ยังเป็น QC / Warm-up (ไม่มีรายการ) · ตั้งค่า → สถานะเครื่อง → รายการตรวจ QA ตามรอบ มีคอลัมน์ Daily ทุกชนิดเครื่อง: ใส่รายการ = QC / Warm-up ของชนิดนั้นเป็น Daily QA · พิมพ์ - = กลับเป็น QC / Warm-up
   - **Code.gs 2026-12-12.3 (API 200)**: เก็บผลติ๊ก (คอลัมน์ ผล QA) ของสถานะ qc ด้วย · ยังไม่ได้ติดตั้ง = ปุ่มชื่อ Daily QA แต่ไม่มีรายการให้ติ๊ก และบอกให้แอดมินติดตั้ง Code.gs 2026-12-12.3
+- **2026-12-12.14: Linac Monthly QA · โหมดกลางวัน/กลางคืนตาม RT Hub**
+  - ลิงก์ของแถบส่งโหมดที่ใช้อยู่ไปด้วย (`?theme=light|dark`) และเมื่อสลับโหมด (ปุ่มบนหัวเว็บ หรือโหมดของเครื่องเปลี่ยน) ส่ง `postMessage({type:'rthub-theme', theme})` ให้หน้า QA ที่เปิดอยู่ เปลี่ยนตามทันทีโดยไม่โหลดใหม่
+  - ย้อนกลับ: ลบ `lqaTheme` / `lqaThemeSync` และบรรทัด `q.push('theme=' …)` (หน้า QA ยังใช้โหมดที่เลือกไว้ในหน้า QA เองได้)
+- **2026-12-12.13: Linac Monthly QA · ช่อง Machine ใช้ชื่อห้องฉาย (มีเลขเครื่อง เช่น Infinity-XXXX)**
+  - รายชื่อที่ส่งไปกับลิงก์ (`?machines=`) มาจาก ตั้งค่า → ห้องฉาย (ชื่อเดียวกับปุ่มห้องในแถบ Planning) แทนชื่อในสถานะเครื่อง · ไม่ต้องอัปเดต Code.gs
+- **2026-12-12.11: Linac Monthly QA · ช่อง Machine / Physicist เลือกจากรายชื่อใน RT Hub**
+  - เปิดแถบ Linac Monthly QA = ส่งรายชื่อเครื่องฉาย (ตั้งค่า → สถานะเครื่อง · ห้องฉายที่เปิดอยู่) ไปกับลิงก์ (`?machines=`) ช่อง Machine ของหน้า QA เป็นรายการให้เลือก
+  - ช่อง Physicist ของหน้า QA ดึงสมาชิกตำแหน่ง MP จาก LPCH RO Workspace เอง (ไม่เกี่ยวกับ RT Hub) · ไม่ต้องอัปเดต Code.gs
+- **2026-12-12.12: Planning → TRS-398 Output Calibration (แถบย่อยใหม่ · ไม่ต้องอัปเดต Code.gs)**
+  - เมนู ▾ ของแถบ Planning มี **TRS-398 Output Calibration** (ต่อจาก Linac Monthly QA) = หน้าเว็บ Output Calibration ตาม IAEA TRS-398 (Photon · Electron · print out · ประวัติ) แสดงในแถบนี้
+  - เป็นเว็บแอปแยก (iframe) แบบเดียวกับ Linac Monthly QA บันทึกลงชีต **TRS-398 Calibration Records** ของเว็บนั้นเอง ไม่ใช่ชีตของระบบนี้ และไม่เรียก Code.gs ของระบบนี้
+  - เข้าสู่ระบบให้อัตโนมัติด้วยบัญชีที่เข้าระบบนี้อยู่ (บัตรผ่านใช้ครั้งเดียวจาก LPCH RO Workspace) · ช่อง Medical physicist = ติ๊กเลือกบัญชีตำแหน่ง MP จาก LPCH RO Workspace
+  - ปุ่ม **โหลดใหม่** · **เปิดในแท็บใหม่** · สิทธิ์เห็นแถบ: ยังไม่ตั้ง = เท่าแถบงานรอ (Planning) · ลิงก์เว็บแอป = ค่า `TRS_URL` ใน index.html (เปิดด้วย `?embed=1`)
+- **2026-12-12.10: Planning → Linac Monthly QA (แถบย่อยใหม่ · ไม่ต้องอัปเดต Code.gs)**
+  - เมนู ▾ ของแถบ Planning มี **Linac Monthly QA** (ต่อจากทะเบียนหนังสือส่ง) = หน้าเว็บกรอก Linac Monthly QA (Mechanical · Imaging · Flatness/Symmetry/Dose · TG-142 SRS/SRT) แสดงในแถบนี้
+  - เป็นเว็บแอปแยก (iframe) บันทึกลงชีต **Linac Monthly QA Records** ของเว็บนั้นเอง ไม่ใช่ชีตของระบบนี้ และไม่เรียก Code.gs ของระบบนี้
+  - เข้าสู่ระบบให้อัตโนมัติด้วยบัญชีที่เข้าระบบนี้อยู่ (บัตรผ่านใช้ครั้งเดียวจาก LPCH RO Workspace) · บันทึกได้เฉพาะตำแหน่ง MP และแอดมิน LPCH (ตั้งที่เว็บ QA) · เข้าด้วยบัญชี Google / ขอบัตรไม่ได้ = กรอกบัญชี LPCH ในหน้านั้น
+  - ปุ่ม **โหลดใหม่** · **เปิดในแท็บใหม่** (เข้าสู่ระบบให้เหมือนกัน) · สลับแถบแล้วกลับมา ค่าที่กำลังกรอกยังอยู่ (ไม่โหลดใหม่)
+  - สิทธิ์เห็นแถบ: ยังไม่ตั้ง = เท่าแถบงานรอ (Planning) · ตั้งได้ที่ ตั้งค่า → แถบเมนู · ลิงก์เว็บแอป = ค่า `LQA_URL` ใน index.html
 - **2026-12-12.9: TDF Dose Calculator · dose เป็น cGy**
   - ช่องกรอก dose (Dose / fraction · cGy/fx ของแผนการฉาย / course · Dose/fx ที่เพิ่ม · Total dose ของ Brachytherapy) และผลลัพธ์ทุกแถบ เป็น cGy เหมือนทั้งระบบ เช่น 200 cGy × 30 fx · Physical dose ที่หายไปจากการพัก 191 cGy · เทียบเท่า 200 cGy × 5/wk
   - ตาราง รายงาน PDF และข้อความที่บันทึก (สรุป · ค่าที่กรอก · ผลลัพธ์) ของรายการใหม่ = cGy · รายการเดิมแสดงตามที่บันทึกไว้ (Gy)
