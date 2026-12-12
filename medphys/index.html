@@ -1344,7 +1344,6 @@ button.bq-chk{cursor:pointer}
 .so-op-t{white-space:pre-wrap;min-height:20mm}
 .so-sign{position:absolute;right:4mm;bottom:3mm;display:grid;gap:2mm;max-width:calc(100% - 8mm)}
 .so-sign>div{white-space:nowrap}   /* 20 พ.ย.: ชื่อ วันที่ เวลา อยู่บรรทัดเดียว */
-.so-sign .so-c{text-align:center}
 /* .39: ลายเซ็นอิเล็กทรอนิกส์ในฟอร์ม · วางทับเส้นลงชื่อ ไม่ดันข้อความ (ไม่มีลายเซ็น = ว่าง) */
 .esig{position:absolute;left:50%;bottom:-.4mm;z-index:2;display:flex;align-items:flex-end;justify-content:center;width:40mm;height:12mm;margin-left:-20mm;pointer-events:none}
 .esig:empty{display:none}
@@ -1369,11 +1368,6 @@ button.bq-chk{cursor:pointer}
 .so-t .so-dl th{width:1%;white-space:nowrap;font-weight:700;padding-right:1.5mm}
 .so-dl td .so-dots{display:block;width:auto!important;max-width:none;margin:0 1mm 0 0;position:relative;top:.54em}
 .so-dl td .so-v{margin:0}
-.so-sgd{display:grid;grid-template-columns:auto minmax(55mm,1fr) auto;align-items:baseline}   /* 2026-12-10.2: ใบใหม่ · เส้นลงชื่อแพทย์กึ่งกลางเหนือชื่อแพทย์ (ช่องขวาเว้นเท่าคำว่า ลงชื่อแพทย์) */
-.so-sgd>.so-sgw{display:block}
-.so-sgd .so-dots{display:block;width:auto!important;max-width:none;margin:0 1mm;position:relative;top:.54em}
-.so-sgd .so-sgw .esig{bottom:calc(-.8mm - .54em)}   /* ลายเซ็นแพทย์วางบนเส้นเหมือนเดิม */
-.so-sgd-pad{visibility:hidden}
 .so-fmt{margin:8px 2px 0;text-align:left}
 .so-fmt .linkish{font-size:12px;color:var(--muted)}
 .so-fmt .linkish:hover{color:var(--accent)}
@@ -11310,7 +11304,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-12.6';
+const PAGE_VERSION = '2026-12-12.7';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -19161,10 +19155,18 @@ function soBase(x) {
   return { s0, o, dot, day, box, red, docFull, at, tm, nz, nOk, nName, nTm, sg, lx };
 }
 // ช่องความเห็นแพทย์ + ลงชื่อ (ใบเดิม: พยาบาลรังสีรักษา / พยาบาล call center · ใบใหม่: พยาบาล / call center)
+// 2026-12-12.7: ลงชื่อแพทย์ = ชื่อแพทย์ วันที่ เวลา แบบบรรทัดพยาบาล (ไม่มีเส้นลงลายมือชื่อ / บรรทัดชื่อในวงเล็บ) ทั้งใบใหม่และใบเดิม
+// วันเวลาของแพทย์ = ลงนัดทำ CT-Sim (CT Order) → ลงนัดใส่แร่ → นัดพบแพทย์ประเมินอาการ (สถานะของรายการแจก) · ยังไม่มี = เส้นว่าง
+function soDocAt(dq) {
+  if (!dq) return null;
+  const a = dqAppt(dq), h = a ? null : dqHdr(dq), v = a ? a.created : h ? h.created : dqEvalDay(dq) ? dq.stAt : '', z = v ? new Date(v) : null;
+  return z && !isNaN(z) ? z : null;
+}
+const soHm = z => `${String(z.getHours()).padStart(2, '0')}.${String(z.getMinutes()).padStart(2, '0')}`;
 function soOpHtml(x, b, neu) {
-  const { s0, o, dot, day, docFull, at, tm, nz, nOk, nName, nTm, sg } = b, cs = neu ? '' : ' colspan="2"';
+  const { s0, o, dot, day, docFull, at, tm, nz, nOk, nName, nTm, sg } = b, cs = neu ? '' : ' colspan="2"', dz = soDocAt(x.dq);
   return `<tr class="so-op-r"><td${cs} class="so-op"><div class="so-op-t">${o.dop ? `<span class="so-op-ct">${esc(o.dop)}<small>ขอเอกสาร+ความเห็นแพทย์ · แพทย์เขียนใน CT Order</small></span>` : ''}${esc(o.op || '')}${o.op && (s0.oBy || s0.nBy) ? `<small class="so-op-by">บันทึกโดย ${esc(s0.oBy || s0.nBy)}${(s0.oBy ? s0.oAt : s0.nAt) ? ' ' + esc(soNfHm(s0.oBy ? s0.oAt : s0.nAt)) : ''}</small>` : ''}${soDocReqHtml(x.dq)}</div><div class="so-sign">
-      ${neu ? `<div class="so-sgd"><span>ลงชื่อแพทย์</span>${sg(dot('', 55), 'doc', x.doc)}<span class="so-sgd-pad" aria-hidden="true">ลงชื่อแพทย์</span></div>` : `<div>ลงชื่อแพทย์${sg(dot('', 55), 'doc', x.doc)}</div>`}<div class="so-c">( ${docFull ? esc(docFull) : '<span class="so-dots" style="width:50mm"></span>'} )</div>
+      <div>ลงชื่อแพทย์${sg(dot(docFull, 28), 'doc', x.doc)}วันที่${dot(dz ? day(localDay(dz.toISOString())) : '', 18)}เวลา${dot(dz ? soHm(dz) : '', 14)}</div>
       <div>${neu ? 'ลงชื่อพยาบาล' : 'ลงชื่อพยาบาลรังสีรักษา'}${sg(dot(nName, 28), 'rn', nName)}วันที่${dot(nOk ? day(localDay(nz.toISOString())) : '', 18)}เวลา${dot(nTm, 14)}</div>
       <div>${neu ? 'ลงชื่อ call center' : 'ลงชื่อพยาบาล call center'}${sg(dot(o.rn || x.by, 28), 'cc', o.rn || x.by)}วันที่${dot(day(localDay(at.toISOString())), 18)}เวลา${dot(tm, 14)}</div></div></td></tr>`;
 }
