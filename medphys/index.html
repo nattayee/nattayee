@@ -1119,18 +1119,6 @@ dialog.ms-dlg{width:min(600px,calc(100vw - 20px))}
 .ms-qa li.s2{background:color-mix(in srgb,var(--late) 7%,var(--surface))}
 .ms-qa li.s3 .ms-qa-t{color:var(--muted)}
 .mst-qak td textarea{min-width:300px}
-/* 12 ธ.ค. (.11): ตั้งค่า → รายการ QA ที่ใช้ของแต่ละเครื่อง */
-.mst-qam-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:4px 0 8px}
-.mst-qam-bar select{width:auto;min-width:200px;max-width:100%}
-.mst-qam-bar .chips small{color:var(--muted);font-family:var(--mono);font-size:11.5px}
-.mst-qam-bar .chips input:checked+span small{color:inherit;opacity:.85}
-.mst-qam-n{margin:0 0 6px;font-size:13px;color:var(--muted)}
-.mst-qam-n .link-btn{margin-left:12px}
-.mst-qam-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:0 18px;max-height:440px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px 12px;background:var(--surface)}
-.mst-qam-list label{display:flex;align-items:flex-start;gap:8px;padding:5px 0;font-size:13.5px;line-height:1.45;cursor:pointer}
-.mst-qam-list input{margin-top:3px;flex:none}
-.mst-qam-list small{color:var(--muted)}
-.mst-qam-list label.off span{color:var(--muted);text-decoration:line-through}
 @media (max-width:560px){.ms-qa li{flex-wrap:wrap}.ms-qa-b{margin-left:auto}#ms-dlg .dlg-foot{flex-wrap:wrap}#ms-dlg #ms-stats{flex:1 1 100%}}
 .ms-hist{font-size:13px}
 .ms-hist summary{cursor:pointer;color:var(--muted)}
@@ -9147,6 +9135,7 @@ const MST_FIX_API = 101;   // แก้เวลาเริ่มของส�
 const MST_EDIT_API = 102;   // แอดมินแก้ไข / ลบประวัติ (Code.gs 2026-11-20.5 · machineLogEdit)
 const MST_INTR_API = 103;   // Interrupt (Code.gs 2026-11-20.6)
 const MST_QA_API = 198;   // 12 ธ.ค.: QA Weekly / Monthly / Annual + ผลติ๊กรายการตรวจ (Code.gs 2026-12-12.1)
+const MST_OLD_API = 201;   // 12 ธ.ค. (.16): รอบ QA ที่เริ่มก่อนช่วง 400 วันของ getData (เช่น นำเข้าย้อนหลังจาก Google Site) · โหลดเมื่อเปิดสถิติเดือนที่เก่ากว่านั้น (Code.gs 2026-12-12.3 · machineQaOld)
 const MST_QA_API2 = 199;   // 12 ธ.ค.: ผลติ๊ก QA เก็บได้ 200 รายการต่อรอบ (Code.gs 2026-12-12.2 · เดิม 60)
 const MST_QA_API3 = 200;   // 12 ธ.ค. (.10): Daily QA = สถานะ qc เก็บผลติ๊กรายการตรวจ (Code.gs 2026-12-12.3)
 // up = ใช้งานได้ (ไม่นับ downtime) · unplan = เสีย / ซ่อม (downtime) · ban = แถบเตือนใต้เมนู
@@ -9393,13 +9382,7 @@ const mstQaList = (kind, f, mc) => { mc = mc || state.config.machine; const o = 
 // alt = ข้อความรุ่นก่อนแยกพลังงาน (รอบ QA ที่เปิดอยู่: ผลของข้อรวมใช้กับทุกพลังงานของข้อนั้น)
 const MST_QA_TOK = /\{([XEA])\}/;
 const mstEnIsE = e => /(E|MeV)$/i.test(str(e).trim());
-// 12 ธ.ค. (.11): รายการที่เครื่องนั้นไม่มี (แอดมินเลือก · ตั้งค่า → สถานะเครื่อง → รายการ QA ที่ใช้ของแต่ละเครื่อง) · config.machine.list[].qaOff = { รอบ: [key] }
-// key = ข้อความ (แยกพลังงานแล้ว) ไม่รวมวงเล็บ (tolerance) และแหล่งอ้างอิงท้าย " · " · แก้ tolerance ในรายการตามชนิดเครื่องแล้วข้อที่ไม่ใช้ยังไม่ใช้เหมือนเดิม
-const mstQaKey = t => { const v = str(t).replace(/\([^()]*\)/g, ' ').replace(/\s+/g, ' ').trim(), j = v.lastIndexOf(' · '); return (j > 0 ? v.slice(0, j) : v).trim(); };
-const mstQaOffClean = v => { const o = {}; for (const [f] of MST_QA_F) { const l = [...new Set((Array.isArray(v && v[f]) ? v[f] : []).map(x => mstQaKey(x).slice(0, 150)).filter(Boolean))].slice(0, 200); if (l.length) o[f] = l; } return o; };
-const mstQaOffSet = (m, f) => new Set(((m && m.qaOff) || {})[f] || []);
-// all = รวมข้อที่เครื่องนั้นไม่ใช้ (หน้าตั้งค่า)
-function mstQaItems(m, f, mc, all) {
+function mstQaItems(m, f, mc) {
   const out = [], en = (m && m.en) || [];
   for (const l of mstQaList(m.kind, f, mc)) {
     const k = MST_QA_TOK.exec(l);
@@ -9408,8 +9391,7 @@ function mstQaItems(m, f, mc, all) {
     if (!en.length) { out.push({ t: all, alt }); continue; }
     for (const e of k[1] === 'X' ? en.filter(x => !mstEnIsE(x)) : k[1] === 'E' ? en.filter(mstEnIsE) : en) out.push({ t: l.replace(MST_QA_TOK, e), alt });
   }
-  const off = all ? null : mstQaOffSet(m, f);
-  return off && off.size ? out.filter(x => !off.has(mstQaKey(x.t))) : out;
+  return out;
 }
 const mstQaMax = () => (store.mode !== 'sheet' || serverHas(MST_QA_API2) ? 200 : 60);   // Code.gs ก่อน 2026-12-12.2 เก็บได้ 60 รายการต่อรอบ
 // 12 ธ.ค. (.10 · API 200): สถานะของเครื่องนั้น · QC / Warm-up ของเครื่องที่มีรายการ Daily (ค่าเริ่มต้น: เครื่องฉาย · TG-142 แยกพลังงาน) = Daily QA ติ๊กผลรายการเหมือน QA ตามรอบ
@@ -9417,7 +9399,7 @@ const mstQaMax = () => (store.mode !== 'sheet' || serverHas(MST_QA_API2) ? 200 :
 const mstDqOn = () => store.mode !== 'sheet' || serverHas(MST_QA_API3);
 function mstSt(k, m) {
   const v = MST[k] || MST.ready;
-  if (k !== 'qc' || !m || !mstQaItems(m, 'd').length) return v;   // .11: เครื่องที่ไม่ใช้รายการ Daily ทุกข้อ = QC / Warm-up
+  if (k !== 'qc' || !m || !mstQaList(m.kind, 'd').length) return v;
   return { ...v, label: 'Daily QA', short: 'Daily QA', mark: 'Q', hint: m.kind === 'linac' ? 'Warm-up + Daily QA ตาม TG-142 (ยังไม่เริ่มใช้งาน)' : mstHint(k, m.kind), days: 1, ...(mstDqOn() ? { qa: 'd' } : { dqOld: true }) };
 }
 // ผลติ๊กของช่วง QA (ช่อง qa · JSON [[รายการ, 0 ยังไม่ตรวจ | 1 ผ่าน | 2 ไม่ผ่าน | 3 N/A], ...])
@@ -9443,9 +9425,9 @@ function normMachine(m, cfg) {
     seen.add(id);
     const kind = MST_KINDS.some(k => k[0] === x.kind) ? x.kind : d ? d.kind : 'other', label = d ? d.label : str(x.label).slice(0, 40) || 'เครื่องอื่น';
     list.push({ id, label, short: str(x.short).slice(0, 5) || (d ? d.short : '?'), kind, on: x.on !== false,
-      en: x.en === undefined ? mstEnDef(label, kind) : mstEnClean(x.en), qaOff: mstQaOffClean(x.qaOff) });   // en = พลังงานให้เลือกตอน Interrupt · .11: qaOff = รายการ QA ที่เครื่องนี้ไม่ใช้
+      en: x.en === undefined ? mstEnDef(label, kind) : mstEnClean(x.en) });   // en = พลังงานให้เลือกตอน Interrupt
   }
-  for (const d of def) if (!seen.has(d.id)) list.push({ ...d, en: mstEnDef(d.label, d.kind), qaOff: {} });
+  for (const d of def) if (!seen.has(d.id)) list.push({ ...d, en: mstEnDef(d.label, d.kind) });
   return { list, roles: Array.isArray(m.roles) ? [...new Set(m.roles.map(str).filter(r => ROLE_RE.test(r)))] : ['RTT', 'MP'],
     hours: { from: hm(m.hours && m.hours.from) || '08:00', to: hm(m.hours && m.hours.to) || '20:00' },
     cats: Array.isArray(m.cats) && m.cats.length ? [...new Set(m.cats.map(x => str(x).slice(0, 40)).filter(Boolean))].slice(0, 20) : MST_CATS.slice(),
@@ -10518,7 +10500,7 @@ const SV_RE = /^sv\.[a-zA-Z]{2,60}$/;
 // คำสั่งที่ไม่ใช่จุดบันทึกของงาน (อ่านข้อมูล · ตั้งค่า · บัญชี · ประกาศ / ข้อความเอง · นำเข้า · ผู้ดูแล)
 const SV_SKIP = new Set(['mode', 'load', 'getData', 'printLog', 'saveConfig', 'cfgPropose', 'cfgDecide', 'msgSend', 'msgRead', 'acctMe', 'acctSave', 'selfProfile', 'acctPassword', 'acctSessions', 'acctSignOut', 'acctMembers', 'acctMemberSave', 'acctMemberDelete',
   'tgMe', 'tgLinkStart', 'tgLinkCheck', 'tgMeTest', 'tgUnlink', 'tgPeople', 'tgState', 'tgSetup', 'tgChats', 'tgTest', 'sigMine', 'sigSave', 'sigDelete', 'sigForm', 'sbkState', 'ntfLink', 'notifyAdd', 'notifyAck', 'notifyCancel', 'notifyDelete',
-  'machineLogEdit', 'txsLog', 'txsLogRead', 'txsSetup', 'txsPdf', 'txsRefer', 'bqCheck', 'bqImport', 'bqImportCheck', 'vacImport', 'vacImportCheck', 'dutyMembers', 'members', 'lpchMembers', 'setPin', 'holidays', 'thaiHolidays',
+  'machineLogEdit', 'machineQaOld', 'txsLog', 'txsLogRead', 'txsSetup', 'txsPdf', 'txsRefer', 'bqCheck', 'bqImport', 'bqImportCheck', 'vacImport', 'vacImportCheck', 'dutyMembers', 'members', 'lpchMembers', 'setPin', 'holidays', 'thaiHolidays',
   'brachyCheck', 'brachyPull', 'tdfCheck', 'tdfPull', 'hdrGet', 'regDriveCheck', 'regDrivePull', 'regFind', 'regRestore', 'regArchiveNow', 'spqCheck', 'spqPull', 'backupStatus', 'backupSave', 'backupNow',
   'auditRecent', 'auditRange', 'auditFor', 'auditHn', 'pcSeen', 'trashList', 'trashRestore', 'trashPurge', 'dqImport', 'practiceCall', 'practiceReset', 'practiceSeed', 'login', 'logout', 'visitPing']);
 const SV_FIELD = { prio: 'ความเร่งด่วน', cm: 'CM', room: 'ห้องฉาย', doc: 'แพทย์', type: 'ประเภท', status: 'สถานะ', st: 'สถานะ', act: 'การทำ', step: 'ขั้นตอน', how: 'วิธี', tech: 'เทคนิค', what: 'รายการ', cat: 'เทคนิค', kind: 'ประเภท',
@@ -11523,6 +11505,7 @@ const sheetStore = {
   printLog: rec => call('printLog', rec),   // .79 (API 152)
   notifyAdd: rec => call('notifyAdd', rec), notifyAck: id => call('notifyAck', id), notifyCancel: id => call('notifyCancel', id), notifyDelete: id => call('notifyDelete', id), tgState: () => call('tgState'), tgSetup: t => call('tgSetup', t), tgChats: () => call('tgChats'), tgTest: id => call('tgTest', id),   // 22 พ.ย. (API 112): แอดมินลบประกาศ · 21 พ.ย. (API 109): ประกาศ
   machineLogEdit: rec => call('machineLogEdit', rec),   // 20 พ.ย. (API 102): แอดมินแก้ไข / ลบประวัติสถานะเครื่อง
+  machineQaOld: () => call('machineQaOld', {}),   // 12 ธ.ค. (API 201): รอบ QA ที่เก่ากว่า 400 วัน
   txsLog: (act, info) => call('txsLog', act, info || {}),   // 20 พ.ย. (API 98): Treatment Summary
   txsLogRead: q => call('txsLogRead', q || {}),
   txsRefer: (hn, on, note) => call('txsRefer', hn, !!on, note || ''),
@@ -12092,6 +12075,7 @@ function localStore() {
       out.push(clone(r));
       return { rows: out };
     },
+    machineQaOld: async () => ({ rows: [] }),   // 12 ธ.ค. (API 201): โหมดตัวอย่างมีประวัติทั้งหมดใน state.mlog อยู่แล้ว
     // 20 พ.ย.: เหมือน machineLogEdit ใน Code.gs (API 102)
     machineLogEdit: async rec => {
       const u = state.user, now = new Date(), who = u.name || 'ผู้ใช้ตัวอย่าง';
@@ -13455,8 +13439,8 @@ const demoPin = {
 /* ---------- 18 พ.ย.: แอดมิน "ดูในมุมมอง" ของแต่ละตำแหน่ง (ดูอย่างเดียว) ----------
  * แอดมินเลือกตำแหน่ง (RO MP RTT Nurse …) → หน้าเว็บใช้สิทธิ์ของตำแหน่งนั้นทั้งหมด (แถบ แถบย่อย ปุ่มบันทึก) ตาม ตั้งค่า → แถบเมนู
  * ข้อมูลที่เห็นยังเป็นของแอดมิน (ตำแหน่งนั้นจริง ๆ อาจได้ข้อมูลน้อยกว่า) · ระหว่างดูบันทึกไม่ได้ (กันแก้ข้อมูลโดยไม่ตั้งใจ) · กลับเป็นแอดมินได้ตลอด */
-const VIEWAS_CALL_READ = /^(getData|visitPing|printLog|lpchLogout|lpchMembers|dutyMembers|thaiHolidays|hdrGet|regFind|backupStatus|audit\w*|tdfxList|sbkState|trashList|\w*Check)$/;
-const VIEWAS_STORE_READ = /^(load|dutyMembers|members|holidays|hdrGet|regFind|backupStatus|audit\w*|sbkState|trashList|\w*Check)$/;
+const VIEWAS_CALL_READ = /^(getData|visitPing|printLog|lpchLogout|lpchMembers|dutyMembers|thaiHolidays|hdrGet|regFind|backupStatus|audit\w*|tdfxList|sbkState|trashList|machineQaOld|\w*Check)$/;
+const VIEWAS_STORE_READ = /^(load|dutyMembers|members|holidays|hdrGet|regFind|backupStatus|audit\w*|sbkState|trashList|machineQaOld|\w*Check)$/;
 const viewAsMsg = () => `กำลังดูในมุมมองของ ${state.viewAs} (ดูอย่างเดียว) · กด "กลับเป็นแอดมิน" ที่แถบด้านบนก่อนบันทึก`;
 function viewAsGuard(st) {   // โหมดตัวอย่าง: งานบันทึกของ store ใช้ไม่ได้ระหว่างดูในมุมมอง
   for (const k of Object.keys(st)) {
@@ -24184,8 +24168,7 @@ function mstQaShow(qk) {
     const hit2 = rows.map((r, i) => hit[i] || pick(r.t, (a, b) => key(a) === key(b)));
     const old = r => { const x = saved.find(y => (!used.has(y) || shared.has(y)) && r.alt.some(a => a === y.t || key(a) === key(y.t))); if (x) { used.add(x); shared.add(x); } return x; };
     mstUi.qa[qk] = rows.map((r, i) => { const x = hit2[i] || old(r); return { t: r.t, s: x ? x.s : 0 }; });
-    const off = mstQaOffSet(m, mstSt(qk, m).qa);   // .11: ข้อที่เครื่องนี้ไม่ใช้และยังไม่มีผล = ไม่ต่อท้าย (มีผลแล้ว = แสดง ผลไม่หาย)
-    mstUi.qa[qk].push(...saved.filter(x => !used.has(x) && (x.s || !off.has(mstQaKey(x.t)))));
+    mstUi.qa[qk].push(...saved.filter(x => !used.has(x)));
   }
   $('#ms-qa-lbl').textContent = closing ? `ผล ${mstSt(qk, m).label} ของรอบที่กำลังปิด` : `รายการตรวจ ${mstSt(qk, m).label}`;
   $('#ms-qa-sub').textContent = closing ? 'ติ๊กผลแล้วบันทึกพร้อมสถานะใหม่ได้เลย' : 'กด ผ่าน / ไม่ผ่าน / N/A ทีละรายการ (กดซ้ำ = ยกเลิก) · บันทึกระหว่างทำได้';
@@ -24195,9 +24178,7 @@ function mstQaDraw(focus) {
   const items = mstUi.qa[mstUi.qk] || [], q = mstQaSum(items), B = [[1, 'ผ่าน'], [2, 'ไม่ผ่าน'], [3, 'N/A']];
   $('#ms-qa').innerHTML = items.map((x, i) => { const j = x.t.lastIndexOf(' · '); return `<li class="s${x.s}" data-qi="${i}"><span class="ms-qa-t">${esc(j > 0 ? x.t.slice(0, j) : x.t)}${j > 0 ? `<small>${esc(x.t.slice(j + 3))}</small>` : ''}</span><span class="ms-qa-b" role="group" aria-label="ผลการตรวจข้อ ${i + 1}">${B.map(([v, l]) => `<button type="button" data-qs="${v}" aria-pressed="${x.s === v}">${l}</button>`).join('')}</span></li>`; }).join('');
   $('#ms-qa').hidden = !items.length;
-  const qm = mstOf(mstUi.id), qf = mstSt(mstUi.qk, qm).qa, hid = qf ? mstQaItems(qm, qf, null, true).length - mstQaItems(qm, qf).length : 0;   // .11: ข้อที่เครื่องนี้ไม่ใช้
-  $('#ms-qa-n').textContent = items.length ? `ผ่าน ${q.ok} · ไม่ผ่าน ${q.ng} · N/A ${q.na} · ยังไม่ตรวจ ${q.todo} (จาก ${q.n} รายการ)${hid ? ` · เครื่องนี้ไม่ใช้ ${hid} ข้อ` : ''}`
-    : hid ? 'เครื่องนี้ไม่ใช้รายการรอบนี้ (แอดมินเลือกไว้ที่ ตั้งค่า → สถานะเครื่อง) · บันทึกช่วง QA ได้ตามปกติ' : 'แหล่งอ้างอิงไม่มีรายการรอบนี้ของเครื่องชนิดนี้ · แอดมินเพิ่มได้ที่ ตั้งค่า → สถานะเครื่อง (บันทึกช่วง QA ได้ตามปกติ)';
+  $('#ms-qa-n').textContent = items.length ? `ผ่าน ${q.ok} · ไม่ผ่าน ${q.ng} · N/A ${q.na} · ยังไม่ตรวจ ${q.todo} (จาก ${q.n} รายการ)` : 'แหล่งอ้างอิงไม่มีรายการรอบนี้ของเครื่องชนิดนี้ · แอดมินเพิ่มได้ที่ ตั้งค่า → สถานะเครื่อง (บันทึกช่วง QA ได้ตามปกติ)';
   $('#ms-qa-all').hidden = $('#ms-qa-clr').hidden = !items.length;
   if (items.length > mstQaMax()) $('#ms-qa-n').textContent += ` · รอบนี้ ${items.length} รายการ (แยกพลังงาน) เกิน ${mstQaMax()} ที่ Code.gs ที่ติดตั้งอยู่เก็บได้ · แอดมินติดตั้ง Code.gs 2026-12-12.2 ก่อนบันทึก`;
   if (focus) { const b = $(`#ms-qa [data-qi="${focus[0]}"] [data-qs="${focus[1]}"]`); if (b) b.focus(); }
@@ -24280,9 +24261,26 @@ function mstOpMs(a, b) {
   }
   return t;
 }
+// 12 ธ.ค. (.16 · API 201): getData ส่งประวัติสถานะเครื่องแค่ 400 วันล่าสุด · รอบ QA ที่เก่ากว่านั้น (เช่น นำเข้าย้อนหลัง) เก็บแยกใน state.mlogOld
+// โหลดครั้งเดียวเมื่อเปิดสถิติของเดือนที่เก่ากว่านั้น (โหลดข้อมูลใหม่ไม่ล้าง) · โหลดไม่สำเร็จ = ไม่ลองซ้ำจนกว่าจะเปิดหน้าใหม่
+const mstOldYm = () => iso(new Date(Date.now() - 400 * 864e5)).slice(0, 7);
+function mstLogAll() {
+  const a = state.mlog || [], o = state.mlogOld || [];
+  if (!o.length) return a;
+  const ids = new Set(a.map(r => r.id));
+  return a.concat(o.filter(r => !ids.has(r.id)));
+}
+function mstOldLoad() {
+  if (state.mlogOld || mstUi.oldBusy || store.mode !== 'sheet' || !serverHas(MST_OLD_API)) return;
+  mstUi.oldBusy = true;
+  store.machineQaOld()
+    .then(r => { state.mlogOld = ((r && r.rows) || []).map(normMlog).filter(x => x.machine && x.from); })
+    .catch(err => { state.mlogOld = []; toast('โหลดประวัติ QA ย้อนหลังไม่สำเร็จ: ' + errMsg(err), { err: true }); })
+    .finally(() => { mstUi.oldBusy = false; if (mstStatDlg.open) renderMstStats(); });
+}
 function mstMonthData(ym) {
   const a = parseISO(ym + '-01').getTime(), nx = parseISO(shiftMonth(ym, 1) + '-01').getTime(), b = Math.min(nx, Date.now()), H = 36e5;
-  const rowsOf = id => (state.mlog || []).filter(r => r.machine === id).sort((x, y) => str(x.from).localeCompare(str(y.from)));
+  const rowsOf = id => mstLogAll().filter(r => r.machine === id).sort((x, y) => str(x.from).localeCompare(str(y.from)));
   const clip = r => { const f = Math.max(a, new Date(r.from).getTime()), t = Math.min(b, r.to ? new Date(r.to).getTime() : Date.now()); return t > f ? [f, t] : null; };
   const cats = new Map(), log = [], icats = new Map(), intr = [];
   const machines = mstList().map(m => {
@@ -24311,9 +24309,10 @@ function mstMonthData(ym) {
 const mstNum = (v, dp = 1) => (v == null ? '–' : num(v, dp));
 function renderMstStats() {
   const ym = mstUi.ym || (mstUi.ym = thisMonth()), d = mstMonthData(ym), h = state.config.machine.hours, im = d.machines.filter(x => x.ni);
+  if (ym <= mstOldYm()) mstOldLoad();   // .15: เดือนที่เก่ากว่า 400 วัน = โหลดรอบ QA ย้อนหลัง
   $('#mst-month').textContent = fmtMonth(ym);
   $('#mst-next').disabled = ym >= thisMonth();
-  $('#mst-body').innerHTML = `<h3 class="mst-h">สรุปต่อเครื่อง</h3>
+  $('#mst-body').innerHTML = `${mstUi.oldBusy ? '<p class="mst-note" role="status">กำลังโหลดประวัติ QA ย้อนหลัง…</p>' : ''}<h3 class="mst-h">สรุปต่อเครื่อง</h3>
     <p class="mst-note">ชั่วโมงทำการ = จันทร์–ศุกร์ที่ไม่ใช่วันหยุด ${esc(h.from)}–${esc(h.to)} น. (รวมคิวเย็น · ตั้งค่า → สถานะเครื่อง) · Uptime % = (ชั่วโมงทำการ − เสีย / ซ่อม) ÷ ชั่วโมงทำการ · เสีย / ซ่อม = เครื่องเสีย กำลังซ่อม ทดสอบหลังซ่อม ระบบสนับสนุนล่ม · PM, QA และ QC ไม่นับเป็น downtime${ym === thisMonth() ? ' · เดือนนี้นับถึงตอนนี้' : ''}</p>
     <div class="mst-wrap"><table class="mst-tbl" id="mst-sum"><thead><tr><th>เครื่อง</th><th>ชั่วโมงทำการ</th><th>เสีย / ซ่อม (ชม.)</th><th>PM (ชม.)</th><th>QA (ชม.)</th><th>ใช้ได้บางส่วน (ชม.)</th><th>Uptime %</th><th>เสีย (ครั้ง)</th><th>ซ่อมเฉลี่ย (ชม.)</th><th>Interrupt (ครั้ง)</th></tr></thead>
       <tbody>${d.machines.map(x => `<tr><td>${esc(x.m.label)} <small class="muted">${esc(x.m.short)}</small></td><td>${mstNum(x.op)}</td><td>${mstNum(x.un, 2)}</td><td>${mstNum(x.pm, 2)}</td><td>${mstNum(x.qa, 2)}</td><td>${mstNum(x.part, 2)}</td><td><b>${x.up == null ? '–' : num(x.up * 100, 1) + '%'}</b></td><td>${x.n}</td><td>${mstNum(x.mttr, 2)}</td><td>${x.ni}</td></tr>`).join('')}</tbody></table></div>
@@ -24371,19 +24370,20 @@ const mstActs = r => (mstAdmin() ? `<span class="ms-acts"><button type="button" 
 // ช่วงก่อนหน้า / ถัดไปที่ต่อกับแถวนี้ (สิ้นสุด = เริ่ม)
 function mstNear(r) {
   if (r.status === MST_EVENT) return { prev: null, next: null };
-  const mine = (state.mlog || []).filter(y => y.machine === r.machine && y.id !== r.id && y.status !== MST_EVENT).sort((a, b) => str(a.from).localeCompare(str(b.from)));
+  const mine = mstLogAll().filter(y => y.machine === r.machine && y.id !== r.id && y.status !== MST_EVENT).sort((a, b) => str(a.from).localeCompare(str(b.from)));
   return { prev: mine.filter(y => y.to && y.to === r.from).pop() || null, next: r.to ? mine.find(y => y.from === r.to) || null : null };
 }
 function mstApply(res) {
   const del = new Set((res && res.del) || []);
   state.mlog = (state.mlog || []).filter(x => !del.has(x.id));
-  for (const x of ((res && res.rows) || []).map(normMlog)) { const i = state.mlog.findIndex(y => y.id === x.id); if (i >= 0) state.mlog[i] = x; else state.mlog.push(x); }
+  if (state.mlogOld) state.mlogOld = state.mlogOld.filter(x => !del.has(x.id));   // .15
+  for (const x of ((res && res.rows) || []).map(normMlog)) { const o = state.mlogOld ? state.mlogOld.findIndex(y => y.id === x.id) : -1; if (o >= 0) { state.mlogOld[o] = x; continue; } const i = state.mlog.findIndex(y => y.id === x.id); if (i >= 0) state.mlog[i] = x; else state.mlog.push(x); }
   render();
   if (mstDlg.open) { const d = $('.ms-hist', mstDlg), was = d.open; openMst(mstUi.id); d.open = was; }
   if (mstStatDlg.open) renderMstStats();
 }
 function openMstEdit(id) {
-  const r = (state.mlog || []).find(x => x.id === id);
+  const r = mstLogAll().find(x => x.id === id);
   if (!r || !mstAdmin()) return;
   const ev = r.status === MST_EVENT, m = mstOf(r.machine), cats = mstCatsOf(m.kind, ev);
   mstUi.edit = { id, from0: mstLocal(new Date(r.from)), to0: r.to ? mstLocal(new Date(r.to)) : '' };
@@ -24406,7 +24406,7 @@ function openMstEdit(id) {
 }
 $('#mse-form').addEventListener('submit', async e => {
   e.preventDefault();
-  const ed = mstUi.edit || {}, r = (state.mlog || []).find(x => x.id === ed.id), btn = $('#mse-save');
+  const ed = mstUi.edit || {}, r = mstLogAll().find(x => x.id === ed.id), btn = $('#mse-save');
   if (!r) { mseDlg.close(); return toast('ไม่พบรายการนี้แล้ว (อาจถูกลบไปแล้ว)', { err: true }); }
   // ช่องเวลาละเอียดถึงนาที: ไม่ได้แก้ = ส่งเวลาเดิม (มีวินาที) ช่วงข้างเคียงไม่ขยับ
   const pick = (el, v0, iso0) => { const v = el.value; return !v ? '' : v === v0 ? iso0 : isNaN(new Date(v)) ? null : new Date(v).toISOString(); };
@@ -24440,7 +24440,7 @@ $('#mse-form').addEventListener('submit', async e => {
   finally { btn.disabled = false; }
 });
 async function mstDelete(id) {
-  const r = (state.mlog || []).find(x => x.id === id);
+  const r = mstLogAll().find(x => x.id === id);
   if (!r || !mstAdmin()) return;
   const m = mstOf(r.machine), { prev } = mstNear(r), st = mstSt(r.status, m).label;
   const what = r.status === MST_EVENT ? `ลบ Interrupt ของ ${m.label} (${mstWhen(r.from)}${r.cat ? ` · ${r.cat}` : ''})?` : r.to ? `ลบช่วง "${st}" ของ ${m.label} (${mstWhen(r.from)} → ${mstWhen(r.to)})?\n\n${prev ? `ช่วงก่อนหน้า (${mstSt(prev.status, m).label}) จะยาวต่อถึง ${mstWhen(r.to)}` : 'ไม่มีช่วงก่อนหน้า: ประวัติของเครื่องจะเริ่มที่ช่วงถัดไป'}`
@@ -24482,41 +24482,7 @@ function mstSec(d) {
       <div class="field" style="margin-top:12px"><span class="lbl">รายการตรวจ QA ตามรอบ (Daily / Weekly / Monthly / Annual) ตามชนิดเครื่อง <span class="sub-lbl">Daily = สถานะ QC / Warm-up ของชนิดนั้น (มีรายการ = แสดงเป็น Daily QA ติ๊กผลได้ · เครื่องฉาย = TG-142) · หนึ่งบรรทัด = หนึ่งรายการ · เกณฑ์ใส่ในวงเล็บ · ต่อท้าย " · แหล่งอ้างอิง" ได้ · ค่าเริ่มต้นจาก AAPM TG-142 (เครื่องฉาย) · TG-66 (CT) · TG-56 / MPPG 13.a (HDR) · TG-40 / TG-53 / IAEA TRS-430 (TPS) · ล้างช่อง = กลับเป็นค่าเริ่มต้น · พิมพ์ - = ไม่มีรายการ · แยกทีละพลังงาน: {X} = photon · {E} = electron · {A} = ทุกพลังงาน (ตามช่องพลังงานของเครื่องด้านบน)</span></span>
         <div class="mst-wrap"><table class="mst-tbl mst-catk mst-qak"><thead><tr><th class="l">ชนิดเครื่อง</th>${MST_QA_F.map(([f, l]) => `<th class="l">${l}</th>`).join('')}</tr></thead><tbody>
           ${MST_KINDS.map(([k, l]) => `<tr><td class="l"><b>${esc(l)}</b></td>${MST_QA_F.map(([f, fl]) => { const o = ((m.qaK || {})[k] || {})[f]; return `<td class="l"><textarea rows="6" data-mstqa="${k}.${f}" maxlength="9500" aria-label="รายการ QA ${fl} ของ ${esc(l)}">${esc((Array.isArray(o) ? o : MST_QA_K[k][f]).join('\n'))}</textarea></td>`; }).join('')}</tr>`).join('')}
-        </tbody></table></div></div>
-      <div class="field" id="mst-qam" style="margin-top:12px">${mstQamInner(m)}</div></div>`;
-}
-// 12 ธ.ค. (.11): รายการ QA ที่ใช้ของแต่ละเครื่อง · เลือกเครื่อง + รอบ แล้วเอาติ๊กออกข้อที่เครื่องนั้นไม่มี (แยกพลังงานตามช่องพลังงานของเครื่อง · รายการตามชนิดเครื่องในร่าง)
-function mstQamInner(mc) {
-  const list = (mc && mc.list) || [];
-  if (!list.length) return '';
-  const x = list.find(y => y.id === mstUi.qm) || list.find(y => y.kind === 'linac') || list[0], f = MST_QA_F.some(([k]) => k === mstUi.qf) ? mstUi.qf : 'd';
-  mstUi.qm = x.id; mstUi.qf = f;
-  const use = k => { const a = mstQaItems(x, k, mc, true), o = mstQaOffSet(x, k); return [a, o, a.filter(y => !o.has(mstQaKey(y.t))).length]; }, [all, off, n] = use(f);
-  return `<span class="lbl">รายการ QA ที่ใช้ของแต่ละเครื่อง <span class="sub-lbl">เอาติ๊กออก = เครื่องนั้นไม่มีรายการนี้ ไม่แสดงตอนตั้งสถานะ (เช่น ไม่มี CBCT / gating / wedge / backup diaphragm) · แยกตามพลังงานของเครื่อง · ผลที่บันทึกไว้แล้วไม่หาย · ไม่ใช้รายการ Daily ทุกข้อ = เครื่องนั้นเป็น QC / Warm-up</span></span>
-    <div class="mst-qam-bar"><select data-mstqam="m" aria-label="เครื่องที่เลือกรายการ QA">${list.map(y => opt(y.id, `${y.label}${y.on ? '' : ' (ไม่แสดง)'}`, x.id)).join('')}</select>
-      <div class="chips" role="radiogroup" aria-label="รอบ QA">${MST_QA_F.map(([k, l]) => { const [a, , u] = use(k); return `<label><input type="radio" name="mstqamf" data-mstqam="f" value="${k}"${k === f ? ' checked' : ''}><span>${l} <small>${u}/${a.length}</small></span></label>`; }).join('')}</div></div>
-    ${all.length ? `<p class="mst-qam-n">${esc(x.label)} · ${MST_QA_F.find(([k]) => k === f)[1]}: ใช้ ${n} จาก ${all.length} รายการ<button type="button" class="link-btn" data-mstqoffall="1">ใช้ทั้งหมด</button><button type="button" class="link-btn" data-mstqoffall="0">ไม่ใช้ทั้งหมด</button></p>
-    <div class="mst-qam-list">${all.map((y, i) => { const j = y.t.lastIndexOf(' · '), on = !off.has(mstQaKey(y.t)); return `<label${on ? '' : ' class="off"'}><input type="checkbox" data-mstqoff="${i}"${on ? ' checked' : ''}><span>${esc(j > 0 ? y.t.slice(0, j) : y.t)}${j > 0 ? ` <small>${esc(y.t.slice(j + 3))}</small>` : ''}</span></label>`; }).join('')}</div>`
-    : `<p class="muted" style="margin:0">${esc(x.label)}: ชนิดเครื่องนี้ไม่มีรายการรอบนี้ (เพิ่มได้ในตารางรายการตามชนิดเครื่องด้านบน)</p>`}`;
-}
-function mstQamDraw(focus) {
-  const box = $('#mst-qam');
-  if (!box || !draft || !draft.machine) return;
-  box.innerHTML = mstQamInner(draft.machine);
-  const el = focus && $(focus, box);
-  if (el) el.focus();
-}
-// on: undefined = ตามช่องติ๊ก · true = ใช้ทั้งหมด · false = ไม่ใช้ทั้งหมด
-function mstQamSet(on, focus) {
-  const mc = draft && draft.machine, x = mc && (mc.list || []).find(y => y.id === mstUi.qm), f = mstUi.qf, box = $('#mst-qam');
-  if (!x || !box) return;
-  const keys = mstQaItems(x, f, mc, true).map(y => mstQaKey(y.t));
-  const off = on === true ? [] : on === false ? keys : keys.filter((k, i) => { const c = $(`[data-mstqoff="${i}"]`, box); return c && !c.checked; });
-  const o = { ...(x.qaOff || {}) };
-  if (off.length) o[f] = [...new Set(off)]; else delete o[f];
-  x.qaOff = o;
-  mstQamDraw(focus);
-  updateSaveBar();
+        </tbody></table></div></div></div>`;
 }
 $('#view-settings').addEventListener('click', e => {   // .40: ลิงก์ประกาศ (เพิ่ม / ลบลิงก์) · .41: ตั้งบนหน้าเว็บจริง
   if (e.target.closest('[data-nlpstart]')) {
@@ -24547,17 +24513,6 @@ $('#view-settings').addEventListener('change', e => {   // 20 พ.ย.: พล�
   if (!x) return;
   x.en = mstEnClean(el.value); el.value = x.en.join(', ');
   updateSaveBar();
-});
-$('#view-settings').addEventListener('change', e => {   // 12 ธ.ค. (.11): รายการ QA ที่ใช้ของแต่ละเครื่อง
-  const el = e.target instanceof Element ? e.target : null;
-  if (!el || !draft || !draft.machine) return;
-  if (el.dataset.mstqam !== undefined) { if (el.dataset.mstqam === 'm') mstUi.qm = el.value; else mstUi.qf = el.value; return mstQamDraw(el.dataset.mstqam === 'm' ? '[data-mstqam="m"]' : `[data-mstqam="f"][value="${mstUi.qf}"]`); }
-  if (el.dataset.mstqoff !== undefined) return mstQamSet(undefined, `[data-mstqoff="${el.dataset.mstqoff}"]`);
-  if (el.closest('[data-sec="machine"]')) setTimeout(() => mstQamDraw(), 0);   // รายการตามชนิด / พลังงาน / ชนิดของเครื่องเปลี่ยน = นับใหม่ (หลังตัวจัดการอื่นแก้ร่าง)
-});
-$('#view-settings').addEventListener('click', e => {
-  const b = e.target.closest('[data-mstqoffall]');
-  if (b && draft && draft.machine) mstQamSet(b.dataset.mstqoffall === '1', `[data-mstqoffall="${b.dataset.mstqoffall}"]`);
 });
 /* ---------- 20 พ.ย.: แถบ Treatment Summary (Code.gs API 98) ----------
  * หน่วยงานภายนอกดูสรุปการรักษาของผู้ป่วยกำลังฉาย (On treatment) และ Complete course · มุมมองทั่วไปแสดงชื่อผู้ป่วยแบบย่อ
@@ -42425,7 +42380,7 @@ function showGate(why) {
   gateTab = 'in';
   $('#gate-ok').hidden = true;
   state.loaded = false;
-  state.txsData = null; state.txsRefer = []; state.txsPub = {}; state.mlog = []; state.notify = [];
+  state.txsData = null; state.txsRefer = []; state.txsPub = {}; state.mlog = []; state.mlogOld = null; state.notify = [];
   state.cases = []; state.logs = []; state.leaves = []; state.duty = []; state.ct = []; state.appt = []; state.reg = []; state.bq = []; state.jobs = []; state.vac = []; state.dq = []; state.dqLeave = []; state.dqDuty = [];
   render();
   const u = $('#g-user');

@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-12.3';
-const API_LEVEL = 200;   // 200: Daily QA = สถานะ qc (เดิม QC / Warm-up) เก็บผลติ๊กรายการตรวจได้เหมือน QA ตามรอบ (รายการ Daily ตามชนิดเครื่องอยู่ที่หน้าเว็บ · เครื่องฉาย = TG-142 แยกพลังงาน)
+const CODE_VERSION = '2026-12-12.4';
+const API_LEVEL = 201;   // 201: machineQaOld = รอบ QA (qaw / qam / qaa) ที่เริ่มก่อนช่วง 400 วันของ getData (หน้าเว็บโหลดเมื่อเปิดสถิติเดือนที่เก่ากว่านั้น · เช่น ประวัติ QA ที่นำเข้าย้อนหลัง)
+// 200: Daily QA = สถานะ qc (เดิม QC / Warm-up) เก็บผลติ๊กรายการตรวจได้เหมือน QA ตามรอบ (รายการ Daily ตามชนิดเครื่องอยู่ที่หน้าเว็บ · เครื่องฉาย = TG-142 แยกพลังงาน)
 // 199: ผลติ๊ก QA เก็บได้ 200 รายการต่อรอบ (เดิม 60 · หน้าเว็บแยกรายการที่วัดแยกพลังงานเป็นทีละพลังงาน)
 // 198: สถานะเครื่อง · QA Weekly / Monthly / Annual (status qaw / qam / qaa · วางแผนไว้ ไม่นับ downtime) + ผลติ๊กรายการตรวจ (คอลัมน์ ผล QA · machineSet rec.qa / rec.qaEnd)
 // 197: dqMark st = hdr (ห้องตรวจ → Consult · ใส่แร่อย่างเดียว ไม่ฉายภายนอก: ออกจากรายการรอลงนัด CT+RT)
@@ -4374,6 +4375,13 @@ function mstRoles_(cfg) {
 function recentMlog_(ss) {
   const from = new Date(Date.now() - 400 * 864e5).toISOString();
   return readTable_(ss, 'mlog').filter(x => !String(x.to || '').trim() || String(x.from) >= from);
+}
+// API 201 (12 ธ.ค.): รอบ QA ที่สิ้นสุดแล้วและเริ่มก่อนช่วง 400 วันของ recentMlog_ (เช่น ประวัติที่นำเข้าย้อนหลัง) · อ่านอย่างเดียว · ผู้ที่เข้าสู่ระบบแล้วเห็นได้เหมือนสถานะเครื่อง
+function machineQaOld(rec, token) {
+  const ss = ss_(), cfg = readConfig_(ss) || {};
+  who_(token, ss, cfg);
+  const from = new Date(Date.now() - 400 * 864e5).toISOString();
+  return { rows: readTable_(ss, 'mlog').filter(x => MST_QA.indexOf(String(x.status)) >= 0 && String(x.to || '').trim() && String(x.from) < from) };
 }
 /**
  * ตั้งสถานะเครื่อง: ปิดช่วงสถานะปัจจุบันของเครื่องนั้น (to = เวลาเริ่มของสถานะใหม่) แล้วเพิ่มแถวใหม่ · สถานะเดิม = แก้รายละเอียดของช่วงปัจจุบัน
