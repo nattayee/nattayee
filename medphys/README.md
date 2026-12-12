@@ -931,6 +931,9 @@
 
 ## ความเร็วเมื่อข้อมูลสะสมหลายปี (รุ่น 2026-11-09.11 · Code.gs 2026-11-09.5 · API 61)
 
+- **2026-12-12.11: Linac Monthly QA · ช่อง Machine / Physicist เลือกจากรายชื่อใน RT Hub**
+  - เปิดแถบ Linac Monthly QA = ส่งรายชื่อเครื่องฉาย (ตั้งค่า → สถานะเครื่อง · ห้องฉายที่เปิดอยู่) ไปกับลิงก์ (`?machines=`) ช่อง Machine ของหน้า QA เป็นรายการให้เลือก
+  - ช่อง Physicist ของหน้า QA ดึงสมาชิกตำแหน่ง MP จาก LPCH RO Workspace เอง (ไม่เกี่ยวกับ RT Hub) · ไม่ต้องอัปเดต Code.gs
 - **2026-12-12.10: Planning → Linac Monthly QA (แถบย่อยใหม่ · ไม่ต้องอัปเดต Code.gs)**
   - เมนู ▾ ของแถบ Planning มี **Linac Monthly QA** (ต่อจากทะเบียนหนังสือส่ง) = หน้าเว็บกรอก Linac Monthly QA (Mechanical · Imaging · Flatness/Symmetry/Dose · TG-142 SRS/SRT) แสดงในแถบนี้
   - เป็นเว็บแอปแยก (iframe) บันทึกลงชีต **Linac Monthly QA Records** ของเว็บนั้นเอง ไม่ใช่ชีตของระบบนี้ และไม่เรียก Code.gs ของระบบนี้

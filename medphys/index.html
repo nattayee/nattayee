@@ -11325,7 +11325,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-12.10';
+const PAGE_VERSION = '2026-12-12.11';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -35877,7 +35877,14 @@ function tdfPtOf(r) {
  */
 const LQA_URL = 'https:\/\/script.google.com/macros/s/AKfycbyO_XJcvmWaVNtSBSgR4aZfWZIYYIlODxzHBxno6e7_KwC-T6AZpZCfJT3gMHPnbf9_Tw/exec';
 const lqa = { src: '', busy: false };
-const lqaSrc = t => LQA_URL + (t ? '?sso=' + encodeURIComponent(t) : '');
+// 2026-12-12.11: ส่งรายชื่อเครื่องฉาย (ตั้งค่า → สถานะเครื่อง: ห้องฉาย kind linac ที่เปิดอยู่) ให้ช่อง Machine ของหน้า QA (?machines=A|B|C)
+const lqaMachines = () => ((state.config && state.config.machine && state.config.machine.list) || []).filter(m => m && m.kind === 'linac' && m.on !== false).map(m => String(m.label || m.id || '').trim()).filter(Boolean).slice(0, 20);
+const lqaSrc = t => {
+  const q = [], ms = lqaMachines();
+  if (t) q.push('sso=' + encodeURIComponent(t));
+  if (ms.length) q.push('machines=' + encodeURIComponent(ms.join('|')));
+  return LQA_URL + (q.length ? '?' + q.join('&') : '');
+};
 async function lqaTicket() {
   if (store.mode !== 'sheet' || !lpchToken) return '';
   const ctl = window.AbortController ? new AbortController() : null, tm = ctl ? setTimeout(() => ctl.abort(), 20000) : 0;
