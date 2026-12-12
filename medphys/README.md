@@ -931,6 +931,13 @@
 
 ## ความเร็วเมื่อข้อมูลสะสมหลายปี (รุ่น 2026-11-09.11 · Code.gs 2026-11-09.5 · API 61)
 
+- **2026-12-12.10: สถานะเครื่อง · เครื่องฉาย QC / Warm-up → Daily QA (TG-142 · แยกพลังงาน) · Code.gs 2026-12-12.3 (API 200)**
+  - ปุ่มสถานะ QC / Warm-up ของเครื่องฉายเป็น **Daily QA**: เลือกแล้วมีรายการตรวจให้กด ผ่าน / ไม่ผ่าน / N/A เหมือน QA Monthly · บันทึกระหว่างทำได้ · ตั้งสถานะถัดไป (เช่น พร้อมใช้) ติ๊กผลของ Daily QA ที่กำลังปิดได้ในครั้งเดียว · มีข้อไม่ผ่าน = เตือน
+  - รายการค่าเริ่มต้น 16 ข้อ จาก AAPM TG-142 รายวัน (Table II + imaging Table V): X-ray output constancy แยกทีละพลังงาน photon (`{X}` · ±3%) · laser localization · ODI · collimator size indicator · door interlock / door closing safety · audiovisual monitors · stereotactic interlocks · radiation area monitor · beam on indicator · kV / MV imaging และ CBCT (collision interlocks · positioning / repositioning · imaging & treatment coordinate coincidence) · tolerance แบบ SRS/SRT ±1 mm เหมือนรอบอื่น · electron output อยู่ใน Weekly ตาม TG-142 · เช่น VersaHD (6X 10X 6FFF) = 18 รายการ · เครื่องที่มี 6X 10X = 17
+  - คำอธิบายใต้ปุ่ม: จำนวนรายการ · ล่าสุด (เวลา) · "วันนี้ยังไม่ได้ทำ" เมื่อครั้งล่าสุดไม่ใช่วันนี้
+  - ยังเป็นสถานะเดิม (qc): นับเป็นเวลาใช้งานได้ ไม่นับเป็นชั่วโมง QA ตามรอบหรือ downtime · ประวัติ QC / Warm-up เดิมของเครื่องฉายแสดงเป็น Daily QA · ปุ่มเครื่องด้านบน ประวัติ สถิติ Excel และแก้ประวัติ ใช้ชื่อ Daily QA และแสดงผล QA
+  - CT-Sim / HDR / TPS ยังเป็น QC / Warm-up (ไม่มีรายการ) · ตั้งค่า → สถานะเครื่อง → รายการตรวจ QA ตามรอบ มีคอลัมน์ Daily ทุกชนิดเครื่อง: ใส่รายการ = QC / Warm-up ของชนิดนั้นเป็น Daily QA · พิมพ์ - = กลับเป็น QC / Warm-up
+  - **Code.gs 2026-12-12.3 (API 200)**: เก็บผลติ๊ก (คอลัมน์ ผล QA) ของสถานะ qc ด้วย · ยังไม่ได้ติดตั้ง = ปุ่มชื่อ Daily QA แต่ไม่มีรายการให้ติ๊ก และบอกให้แอดมินติดตั้ง Code.gs 2026-12-12.3
 - **2026-12-12.9: TDF Dose Calculator · dose เป็น cGy**
   - ช่องกรอก dose (Dose / fraction · cGy/fx ของแผนการฉาย / course · Dose/fx ที่เพิ่ม · Total dose ของ Brachytherapy) และผลลัพธ์ทุกแถบ เป็น cGy เหมือนทั้งระบบ เช่น 200 cGy × 30 fx · Physical dose ที่หายไปจากการพัก 191 cGy · เทียบเท่า 200 cGy × 5/wk
   - ตาราง รายงาน PDF และข้อความที่บันทึก (สรุป · ค่าที่กรอก · ผลลัพธ์) ของรายการใหม่ = cGy · รายการเดิมแสดงตามที่บันทึกไว้ (Gy)

@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-12.2';
-const API_LEVEL = 199;   // 199: ผลติ๊ก QA เก็บได้ 200 รายการต่อรอบ (เดิม 60 · หน้าเว็บแยกรายการที่วัดแยกพลังงานเป็นทีละพลังงาน)
+const CODE_VERSION = '2026-12-12.3';
+const API_LEVEL = 200;   // 200: Daily QA = สถานะ qc (เดิม QC / Warm-up) เก็บผลติ๊กรายการตรวจได้เหมือน QA ตามรอบ (รายการ Daily ตามชนิดเครื่องอยู่ที่หน้าเว็บ · เครื่องฉาย = TG-142 แยกพลังงาน)
+// 199: ผลติ๊ก QA เก็บได้ 200 รายการต่อรอบ (เดิม 60 · หน้าเว็บแยกรายการที่วัดแยกพลังงานเป็นทีละพลังงาน)
 // 198: สถานะเครื่อง · QA Weekly / Monthly / Annual (status qaw / qam / qaa · วางแผนไว้ ไม่นับ downtime) + ผลติ๊กรายการตรวจ (คอลัมน์ ผล QA · machineSet rec.qa / rec.qaEnd)
 // 197: dqMark st = hdr (ห้องตรวจ → Consult · ใส่แร่อย่างเดียว ไม่ฉายภายนอก: ออกจากรายการรอลงนัด CT+RT)
 // 196: ออนไลน์ตอนนี้ (getData ส่ง online · แอดมินได้รายชื่อ) + สถิติการเข้าเว็บ (visitPing · getData ส่ง visits) · ตั้งค่า online.head / online.foot
@@ -4345,9 +4346,10 @@ function nurseCmt(id, w, token) {
 /* ---------- API 100 (20 พ.ย.): สถานะเครื่อง (Machine status) · แสดงทุกแถบ · ประวัติในชีต MachineLog ใช้วิเคราะห์ uptime / downtime ---------- */
 const MST_STATUS = ['ready', 'qc', 'part', 'down', 'repair', 'test', 'pm', 'sys', 'qaw', 'qam', 'qaa', 'intr'];
 const MST_QA = ['qaw', 'qam', 'qaa'];   // API 198: QA Weekly / Monthly / Annual · รายการตรวจตามชนิดเครื่องอยู่ที่หน้าเว็บ (ตั้งค่า → สถานะเครื่อง) · เซิร์ฟเวอร์เก็บผลติ๊กของช่วงนั้น
+const MST_QA_RES = ['qc'].concat(MST_QA);   // API 200: สถานะที่เก็บผลติ๊กรายการตรวจ (qc = Daily QA · ยังนับเป็นเวลาใช้งานได้ ไม่ใช่ QA ตามรอบ)
 const MST_EVENT = 'intr';   // API 103: Interrupt (Reset แล้วหาย ใช้งานต่อได้) = เหตุการณ์ ณ เวลาหนึ่ง (เริ่ม = สิ้นสุด) · สถานะของเครื่องไม่เปลี่ยน · ไม่อยู่ในลำดับช่วงสถานะ
 const MST_ROLES = ['RTT', 'MP'];   // ตำแหน่งที่ตั้งสถานะได้ (ตั้งค่า → สถานะเครื่อง · config.machine.roles) · แอดมินตั้งได้เสมอ
-const MST_NAME = { ready: 'พร้อมใช้', qc: 'QC / Warm-up', part: 'ใช้ได้บางส่วน', down: 'เครื่องเสีย', repair: 'กำลังซ่อม', test: 'ทดสอบหลังซ่อม', pm: 'PM ตามกำหนด', sys: 'ระบบสนับสนุนล่ม', qaw: 'QA Weekly', qam: 'QA Monthly', qaa: 'QA Annual', intr: 'Interrupt' };
+const MST_NAME = { ready: 'พร้อมใช้', qc: 'Daily QA / QC', part: 'ใช้ได้บางส่วน', down: 'เครื่องเสีย', repair: 'กำลังซ่อม', test: 'ทดสอบหลังซ่อม', pm: 'PM ตามกำหนด', sys: 'ระบบสนับสนุนล่ม', qaw: 'QA Weekly', qam: 'QA Monthly', qaa: 'QA Annual', intr: 'Interrupt' };
 // API 198: ผลติ๊กรายการตรวจของ QA ตามรอบ · รับ JSON (ข้อความ) หรืออาร์เรย์ [[รายการ, สถานะ], ...] · สถานะ 0 ยังไม่ตรวจ | 1 ผ่าน | 2 ไม่ผ่าน | 3 N/A
 // สูงสุด 200 รายการ (API 199 · เดิม 60) รายการละ 150 ตัวอักษร (ซ้ำ = ตัดออก) · ไม่มีรายการ = ว่าง
 function mstQa_(v) {
@@ -4412,7 +4414,7 @@ function machineSet(rec, token) {
     const mine = readCols_(ss, 'mlog', null, ['machine', 'status', 'from', 'to']).filter(x => x.machine === machine && x.status !== MST_EVENT).sort((a, b) => String(a.from).localeCompare(String(b.from)));
     const open = mine.filter(x => !String(x.to || '').trim()).pop() || null;
     const when = v => Utilities.formatDate(new Date(v), tz_(ss), 'yyyy-MM-dd HH:mm');
-    const info = { cat: status === 'ready' ? '' : cut(rec.cat, 60), note: cut(rec.note, 500), eta: status === 'ready' ? '' : eta, qa: MST_QA.indexOf(status) >= 0 ? mstQa_(rec.qa) : '' };   // API 198: qa
+    const info = { cat: status === 'ready' ? '' : cut(rec.cat, 60), note: cut(rec.note, 500), eta: status === 'ready' ? '' : eta, qa: MST_QA_RES.indexOf(status) >= 0 ? mstQa_(rec.qa) : '' };   // API 198: qa · API 200: + qc (Daily QA)
     if (open && open.status === status) {   // สถานะเดิม: แก้รายละเอียดของช่วงปัจจุบัน (ไม่เพิ่มแถว)
       const x = openRow_(ss, 'mlog', null, open.id), set = Object.assign({}, info, { editBy: who, editAt: now.toISOString() }), out = [];
       if (rec.qa == null) delete set.qa;   // API 198: ไม่ได้ส่งผล QA มา (หน้าเว็บรุ่นก่อน) = ผลเดิมคงอยู่
@@ -4433,7 +4435,7 @@ function machineSet(rec, token) {
     if (open && from < String(open.from)) throw new Error('เวลาเริ่มต้องไม่ก่อนเวลาเริ่มของสถานะปัจจุบัน (' + MST_NAME[open.status] + ' เริ่ม ' + when(open.from) + ')');
     const out = [], x = openRow_(ss, 'mlog', null, open ? open.id : '');   // ไม่มีช่วงเปิด = ได้ชีตและหัวคอลัมน์ (ไม่อ่านแถว)
     const end = { to: from };
-    if (open && MST_QA.indexOf(open.status) >= 0 && rec.qaEnd != null && rec.qaEnd !== '') end.qa = mstQa_(rec.qaEnd);   // API 198: ผลติ๊กของช่วง QA ที่กำลังปิด
+    if (open && MST_QA_RES.indexOf(open.status) >= 0 && rec.qaEnd != null && rec.qaEnd !== '') end.qa = mstQa_(rec.qaEnd);   // API 198: ผลติ๊กของช่วง QA ที่กำลังปิด
     if (open && x.row) out.push(saveRow_(x, TABLES.mlog.fields.filter(f => f[0] in end), end));
     const r = Object.assign({ id: Utilities.getUuid(), machine: machine, status: status, from: from, to: '', wait: wait, by: who, role: admin && !role ? 'Admin' : role, at: now.toISOString(), editBy: '', editAt: '', energy: '' }, info);
     writeFields_(x.sh, x.sh.getLastRow() + 1, x.header, TABLES.mlog.fields, r, null);
