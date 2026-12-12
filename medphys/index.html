@@ -11336,7 +11336,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-12.13';
+const PAGE_VERSION = '2026-12-12.14';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -35893,12 +35893,27 @@ const lqa = { src: '', busy: false };
 // 2026-12-12.11: ส่งรายชื่อเครื่องฉายให้ช่อง Machine ของหน้า QA (?machines=A|B|C)
 // 2026-12-12.13: ใช้ชื่อห้องฉาย (ตั้งค่า → ห้องฉาย เช่น Infinity-6023 · ชื่อเดียวกับปุ่มห้องในแถบ Planning)
 const lqaMachines = () => ((state.config && state.config.rooms) || []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 20);
+// 2026-12-12.14: หน้า QA ใช้โหมดกลางวัน/กลางคืนเดียวกับ RT Hub (?theme= ตอนเปิด · ส่ง postMessage เมื่อสลับโหมด)
+const lqaTheme = () => { const t = document.documentElement.dataset.theme; return t === 'light' || t === 'dark' ? t : (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); };
 const lqaSrc = t => {
   const q = [], ms = lqaMachines();
   if (t) q.push('sso=' + encodeURIComponent(t));
   if (ms.length) q.push('machines=' + encodeURIComponent(ms.join('|')));
-  return LQA_URL + (q.length ? '?' + q.join('&') : '');
+  q.push('theme=' + lqaTheme());
+  return LQA_URL + '?' + q.join('&');
 };
+// หน้า QA อยู่ใน iframe ซ้อนกันหลายชั้น (หน้า exec → sandbox → หน้าเว็บ) จึงส่งให้ทุกชั้น · ข้อความมีแค่ชื่อโหมด
+function lqaThemeSync() {
+  const f = $('#lqa-frame');
+  if (!f || !lqa.src || !f.contentWindow) return;
+  const msg = { type: 'rthub-theme', theme: lqaTheme() };
+  const send = (w, d) => {
+    try { w.postMessage(msg, '*'); for (let i = 0; d < 4 && i < w.length; i++) send(w[i], d + 1); } catch (e) { /* หน้าที่ยังโหลดไม่เสร็จ */ }
+  };
+  send(f.contentWindow, 0);
+}
+new MutationObserver(lqaThemeSync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+if (window.matchMedia) { const mq = matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', lqaThemeSync); }
 async function lqaTicket() {
   if (store.mode !== 'sheet' || !lpchToken) return '';
   const ctl = window.AbortController ? new AbortController() : null, tm = ctl ? setTimeout(() => ctl.abort(), 20000) : 0;
