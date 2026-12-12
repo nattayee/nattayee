@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-12.4';
-const API_LEVEL = 201;   // 201: cxRemove ลบ Start RT / Hold RT ที่ยกเลิก Course ทั้ง course (เคส Cancel RT · รายการ CT-SIM · นัด CT-Sim ที่ลงเป็นรายการนั้น) ไปถังขยะ
+const CODE_VERSION = '2026-12-12.5';
+const API_LEVEL = 202;   // 202: cxRemove ลบ Start RT / Hold RT ที่ยกเลิก Course ทั้ง course (เคส Cancel RT · รายการ CT-SIM · นัด CT-Sim ที่ลงเป็นรายการนั้น) ไปถังขยะ
+// 201: machineQaOld = รอบ QA (qaw / qam / qaa) ที่เริ่มก่อนช่วง 400 วันของ getData (หน้าเว็บโหลดเมื่อเปิดสถิติเดือนที่เก่ากว่านั้น · เช่น ประวัติ QA ที่นำเข้าย้อนหลัง)
 // 200: Daily QA = สถานะ qc (เดิม QC / Warm-up) เก็บผลติ๊กรายการตรวจได้เหมือน QA ตามรอบ (รายการ Daily ตามชนิดเครื่องอยู่ที่หน้าเว็บ · เครื่องฉาย = TG-142 แยกพลังงาน)
 // 199: ผลติ๊ก QA เก็บได้ 200 รายการต่อรอบ (เดิม 60 · หน้าเว็บแยกรายการที่วัดแยกพลังงานเป็นทีละพลังงาน)
 // 198: สถานะเครื่อง · QA Weekly / Monthly / Annual (status qaw / qam / qaa · วางแผนไว้ ไม่นับ downtime) + ผลติ๊กรายการตรวจ (คอลัมน์ ผล QA · machineSet rec.qa / rec.qaEnd)
@@ -4011,7 +4012,7 @@ function apptDup_(ss, cfg, hn, except) {
 // API 194: แอดมินลบรายการยกเลิก Course ที่ลงผิด (แถบ Nurse → ยกเลิก Course · ห้องตรวจ → Consult กลุ่มยกเลิก Course)
 // rec = { appt: [นัด CT-Sim ที่ยกเลิกแล้ว], dq: [การแจกงานแพทย์ของนัดนั้น], ncall: [รายการแจ้งพยาบาลแบบยกเลิกนัด / ประวัติส่งกลับงานเดิม] }
 // แอดมินหลักเท่านั้น · ใส่รหัส PIN ทุกครั้ง · ตรวจทุกแถวก่อน (ผิดแถวเดียว = ไม่ลบเลย) · ลบแล้วไปอยู่ถังขยะ (กู้คืนได้ 90 วัน)
-// API 201: + cases (เคสที่ Cancel RT) · ctsim (รายการ CT-SIM ที่ Cancel Treatment หรือแจกเป็นเคสที่ลบพร้อมกันเท่านั้น) = Start RT / Hold RT ที่ยกเลิก Course ทั้ง course
+// API 202: + cases (เคสที่ Cancel RT) · ctsim (รายการ CT-SIM ที่ Cancel Treatment หรือแจกเป็นเคสที่ลบพร้อมกันเท่านั้น) = Start RT / Hold RT ที่ยกเลิก Course ทั้ง course
 //   นัดที่ลงเป็นรายการ CT-SIM ที่ลบพร้อมกันลบได้ · ทุกแถว (นัด / CT-SIM / เคส) ต้องเป็น HN เดียวกัน · Vac-Lok ของรายการ CT-SIM เหมือน ctRemove
 // ไม่ใช้ฟังก์ชันย่อยที่มีชื่อระหว่างนี้กับ delRow_ (ถังขยะจำชื่อฟังก์ชันจาก stack = cxRemove)
 function cxRemove(rec, pin, token) {
@@ -4049,7 +4050,7 @@ function cxRemove(rec, pin, token) {
       if (!x.row) continue;   // ลบไปแล้ว (กดซ้ำ / อีกเครื่อง)
       delRow_(x.sh, x.row, x.header, x.vals);
       out[p[0]].push(p[1]);
-      if (p[0] === 'ctsim') { vacUnlink_(ss, p[1]); vac = true; }   // API 201: เหมือน ctRemove (Vac-Lok ที่เลือกในฟอร์มลบด้วย · ที่นำเข้า / บันทึกเองถอดการผูก)
+      if (p[0] === 'ctsim') { vacUnlink_(ss, p[1]); vac = true; }   // API 202: เหมือน ctRemove (Vac-Lok ที่เลือกในฟอร์มลบด้วย · ที่นำเข้า / บันทึกเองถอดการผูก)
     }
     if (vac && sheet_(ss, TABLES.vac.sheet)) out.vacAll = readTable_(ss, 'vac');
     return out;
@@ -4390,6 +4391,13 @@ function mstRoles_(cfg) {
 function recentMlog_(ss) {
   const from = new Date(Date.now() - 400 * 864e5).toISOString();
   return readTable_(ss, 'mlog').filter(x => !String(x.to || '').trim() || String(x.from) >= from);
+}
+// API 201 (12 ธ.ค.): รอบ QA ที่สิ้นสุดแล้วและเริ่มก่อนช่วง 400 วันของ recentMlog_ (เช่น ประวัติที่นำเข้าย้อนหลัง) · อ่านอย่างเดียว · ผู้ที่เข้าสู่ระบบแล้วเห็นได้เหมือนสถานะเครื่อง
+function machineQaOld(rec, token) {
+  const ss = ss_(), cfg = readConfig_(ss) || {};
+  who_(token, ss, cfg);
+  const from = new Date(Date.now() - 400 * 864e5).toISOString();
+  return { rows: readTable_(ss, 'mlog').filter(x => MST_QA.indexOf(String(x.status)) >= 0 && String(x.to || '').trim() && String(x.from) < from) };
 }
 /**
  * ตั้งสถานะเครื่อง: ปิดช่วงสถานะปัจจุบันของเครื่องนั้น (to = เวลาเริ่มของสถานะใหม่) แล้วเพิ่มแถวใหม่ · สถานะเดิม = แก้รายละเอียดของช่วงปัจจุบัน
