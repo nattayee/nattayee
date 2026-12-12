@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-12.3';
-const API_LEVEL = 200;   // 200: Daily QA = สถานะ qc (เดิม QC / Warm-up) เก็บผลติ๊กรายการตรวจได้เหมือน QA ตามรอบ (รายการ Daily ตามชนิดเครื่องอยู่ที่หน้าเว็บ · เครื่องฉาย = TG-142 แยกพลังงาน)
+const CODE_VERSION = '2026-12-12.4';
+const API_LEVEL = 201;   // 201: cxRemove ลบ Start RT / Hold RT ที่ยกเลิก Course ทั้ง course (เคส Cancel RT · รายการ CT-SIM · นัด CT-Sim ที่ลงเป็นรายการนั้น) ไปถังขยะ
+// 200: Daily QA = สถานะ qc (เดิม QC / Warm-up) เก็บผลติ๊กรายการตรวจได้เหมือน QA ตามรอบ (รายการ Daily ตามชนิดเครื่องอยู่ที่หน้าเว็บ · เครื่องฉาย = TG-142 แยกพลังงาน)
 // 199: ผลติ๊ก QA เก็บได้ 200 รายการต่อรอบ (เดิม 60 · หน้าเว็บแยกรายการที่วัดแยกพลังงานเป็นทีละพลังงาน)
 // 198: สถานะเครื่อง · QA Weekly / Monthly / Annual (status qaw / qam / qaa · วางแผนไว้ ไม่นับ downtime) + ผลติ๊กรายการตรวจ (คอลัมน์ ผล QA · machineSet rec.qa / rec.qaEnd)
 // 197: dqMark st = hdr (ห้องตรวจ → Consult · ใส่แร่อย่างเดียว ไม่ฉายภายนอก: ออกจากรายการรอลงนัด CT+RT)
@@ -4010,6 +4011,8 @@ function apptDup_(ss, cfg, hn, except) {
 // API 194: แอดมินลบรายการยกเลิก Course ที่ลงผิด (แถบ Nurse → ยกเลิก Course · ห้องตรวจ → Consult กลุ่มยกเลิก Course)
 // rec = { appt: [นัด CT-Sim ที่ยกเลิกแล้ว], dq: [การแจกงานแพทย์ของนัดนั้น], ncall: [รายการแจ้งพยาบาลแบบยกเลิกนัด / ประวัติส่งกลับงานเดิม] }
 // แอดมินหลักเท่านั้น · ใส่รหัส PIN ทุกครั้ง · ตรวจทุกแถวก่อน (ผิดแถวเดียว = ไม่ลบเลย) · ลบแล้วไปอยู่ถังขยะ (กู้คืนได้ 90 วัน)
+// API 201: + cases (เคสที่ Cancel RT) · ctsim (รายการ CT-SIM ที่ Cancel Treatment หรือแจกเป็นเคสที่ลบพร้อมกันเท่านั้น) = Start RT / Hold RT ที่ยกเลิก Course ทั้ง course
+//   นัดที่ลงเป็นรายการ CT-SIM ที่ลบพร้อมกันลบได้ · ทุกแถว (นัด / CT-SIM / เคส) ต้องเป็น HN เดียวกัน · Vac-Lok ของรายการ CT-SIM เหมือน ctRemove
 // ไม่ใช้ฟังก์ชันย่อยที่มีชื่อระหว่างนี้กับ delRow_ (ถังขยะจำชื่อฟังก์ชันจาก stack = cxRemove)
 function cxRemove(rec, pin, token) {
   const u = who_(token);
@@ -4017,25 +4020,38 @@ function cxRemove(rec, pin, token) {
   pinChange_(u, pin, true);
   rec = rec && typeof rec === 'object' ? rec : {};
   const plan = [];
-  ['appt', 'dq', 'ncall'].forEach(t => {
+  ['appt', 'dq', 'ncall', 'ctsim', 'cases'].forEach(t => {
     const seen = {};
     (Array.isArray(rec[t]) ? rec[t] : []).slice(0, 20).forEach(v => { const id = String(v == null ? '' : v).trim().slice(0, 120); if (id && !seen[id]) { seen[id] = 1; plan.push([t, id]); } });
   });
   if (!plan.length) throw new Error('ไม่มีรายการที่จะลบ');
   return withLock_(() => {
-    const ss = ss_(), cfg = readConfig_(ss), out = { appt: [], dq: [], ncall: [] };
+    const ss = ss_(), cfg = readConfig_(ss), out = { appt: [], dq: [], ncall: [] }, want = t => plan.filter(p => p[0] === t).map(p => p[1]);
+    const pc = want('cases'), pt = want('ctsim'), deep = pc.length + pt.length > 0, hns = {};
+    if (pt.length) out.ctsim = [];
+    if (pc.length) out.cases = [];
     for (const p of plan) {
       const x = openRow_(ss, p[0], cfg, p[1]), cur = x.cur || {};
       if (!x.row) continue;
-      if (p[0] === 'appt' && String(cur.took || '') !== 'skip') throw new Error('ลบได้เฉพาะนัด CT-Sim ที่ยกเลิก Course แล้ว (นัดนี้ยังไม่ได้ยกเลิก)');
+      if (p[0] === 'appt' && String(cur.took || '') !== 'skip' && pt.indexOf(String(cur.took || '')) < 0) throw new Error('ลบได้เฉพาะนัด CT-Sim ที่ยกเลิก Course แล้ว (นัดนี้ยังไม่ได้ยกเลิก)');
       if (p[0] === 'ncall' && !(String(cur.kind) === 'cx' || (String(cur.kind) === 'mv' && !String(cur.to || '') && String(cur.note || '').indexOf('Cancel Treatment') === 0))) throw new Error('ลบได้เฉพาะรายการแจ้งพยาบาลแบบยกเลิกนัด หรือประวัติส่งกลับงานเดิม');
+      if (p[0] === 'cases' && String(cur.rt || '') !== 'cancel') throw new Error('ลบได้เฉพาะเคสที่ยกเลิก Course แล้ว (Cancel RT)');
+      if (p[0] === 'ctsim') {
+        const took = String(cur.took || '').trim(), ids = took.split(',').map(v => v.trim()).filter(Boolean);
+        if (!(took === 'skip' && String(cur.cnAct || '') === 'cancel') && !(pc.length && took !== 'skip' && ids.every(id => pc.indexOf(id) >= 0 || !openRow_(ss, 'cases', cfg, id).row))) throw new Error('ลบได้เฉพาะรายการ CT-SIM ของ course ที่ยกเลิกแล้ว (รายการนี้แจกเป็นเคสอื่นที่ยังใช้อยู่)');
+      }
+      if (deep && p[0] !== 'dq' && p[0] !== 'ncall') { const k = hnKey_(cur.hn); if (k) hns[k] = 1; }
     }
+    if (Object.keys(hns).length > 1) throw new Error('รายการไม่ใช่ผู้ป่วยคนเดียวกัน · โหลดหน้าใหม่แล้วลองอีกครั้ง');
+    let vac = false;
     for (const p of plan) {
       const x = openRow_(ss, p[0], cfg, p[1]);
       if (!x.row) continue;   // ลบไปแล้ว (กดซ้ำ / อีกเครื่อง)
       delRow_(x.sh, x.row, x.header, x.vals);
       out[p[0]].push(p[1]);
+      if (p[0] === 'ctsim') { vacUnlink_(ss, p[1]); vac = true; }   // API 201: เหมือน ctRemove (Vac-Lok ที่เลือกในฟอร์มลบด้วย · ที่นำเข้า / บันทึกเองถอดการผูก)
     }
+    if (vac && sheet_(ss, TABLES.vac.sheet)) out.vacAll = readTable_(ss, 'vac');
     return out;
   });
 }
