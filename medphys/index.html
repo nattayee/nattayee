@@ -11304,7 +11304,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-12.7';
+const PAGE_VERSION = '2026-12-12.8';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -14163,7 +14163,7 @@ function onlPill() {
   if (state.gate != null || !o || !state.config.online.head || !onlSrv()) return '';
   const n = Math.max(1, o.n), list = !!o.list && onlAdmin(), min = Math.round(o.win / 60);
   const t = `ผู้ใช้ที่เปิดเว็บอยู่ตอนนี้ (ภายใน ${min} นาทีที่ผ่านมา · บัญชีเดียวเปิดหลายแท็บนับ 1)${list ? ' · กดเพื่อดูรายชื่อ' : ''}`;
-  const body = `<i class="onl-dot" aria-hidden="true"></i><b>${n}</b><span class="onl-t">ออนไลน์</span>`;
+  const body = `<i class="onl-dot" aria-hidden="true"></i><b>${n}</b>`;   // 2026-12-12.8: จุดเขียว + จำนวน (ไม่มีคำว่า ออนไลน์ · ความหมายอยู่ที่ title / aria-label)
   return list ? `<button type="button" class="onl-pill" id="onl-btn" popovertarget="onl-pop" title="${esc(t)}" aria-label="ออนไลน์ตอนนี้ ${n} คน · ดูรายชื่อ">${body}</button>`
     : `<span class="onl-pill" id="onl-pill" title="${esc(t)}" aria-label="ออนไลน์ตอนนี้ ${n} คน">${body}</span>`;
 }
@@ -14401,15 +14401,19 @@ function pinTop() {
 // .33 (ข้อ 3): แถบย่อยที่เลือกอยู่ของแถบที่เปิด (แถวแถบย่อยแรกที่เห็น) · ไม่มีแถบย่อย = ว่าง
 // .38: เห็นอยู่ไหม = มีกล่องแสดงผล · checkVisibility คำนวณแค่ style (getClientRects ต้องคำนวณ layout ทั้งหน้ากลางการวาด)
 const seen = el => (el.checkVisibility ? el.checkVisibility() : el.getClientRects().length > 0);
+// 2026-12-12.8: เฉพาะแถบย่อยจริง (แถบย่อยในตั้งค่า · แถบที่ชื่อว่า แถบย่อย / มุมมองของแถบ / หมวดการตั้งค่า)
+// ตัวกรองในหน้า (ค้าง / เสร็จแล้ว / ทั้งหมด ของรายการเคส · เลือกคน · ช่วง / รอบ) ไม่ใช่แถบย่อย = ไม่นับ
+const SUB_BAR = /แถบย่อย|มุมมองของแถบ|หมวดการตั้งค่า/;
 function curSubName() {
-  const v = $(`#view-${state.view}`);
+  const vw = state.view, v = $(`#view-${vw}`);
   if (!v || v.hidden) return '';
+  const subs = SUB_VIEWS[vw] || [], isSub = t => subs.some(([k, l]) => { const s = subLabel(vw, k); return (s && (t === s || t.startsWith(s))) || t === l || t.startsWith(l); });
   for (const tl of $$('[role="tablist"]', v)) {
     if (!seen(tl)) continue;
     const b = $('[aria-selected="true"]', tl);
     if (!b) continue;
-    const t = [...b.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('').trim() || str(b.textContent);
-    if (t) return t.replace(/\s+/g, ' ').slice(0, 40);
+    const t = ([...b.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('').trim() || str(b.textContent)).replace(/\s+/g, ' ');
+    if (t && (SUB_BAR.test(tl.getAttribute('aria-label') || '') || isSub(t))) return t.slice(0, 40);
   }
   return '';
 }
@@ -14428,7 +14432,7 @@ function mbPlace(force) {
   if (appOn) { mb._k = 'app'; mb.hidden = false; mb.classList.remove('short'); mb.style.top = ''; return appSmall(); }   // 6 ธ.ค.: แบบแอป = โลโก้และชื่อระบบอยู่ในแถบบนเสมอ
   const on = topBar.classList.contains('stuck') && topBar.classList.contains('two-row');
   const right = $('.top-right', topBar), nav = $('.nav', topBar), bar = $('#ntf-bar');
-  const sub = on ? curSubName() : '';   // .33: ชื่อแถบย่อยที่เลือกอยู่ (ค้างใต้ชื่อระบบ)
+  const sub = on ? [navLabel(state.view), curSubName()].filter(Boolean).join(' · ') : '';   // .33: ชื่อแถบย่อยที่เลือกอยู่ (ค้างใต้ชื่อระบบ) · 2026-12-12.8: ชื่อแถบหลัก · แถบย่อย (ไม่มีแถบย่อย = ชื่อแถบหลัก)
   const key = on ? [innerWidth, topBar.offsetWidth, topBar.offsetHeight, pinOffset, nav.offsetWidth, nav.offsetHeight, $('#acct').offsetWidth, $('#mstat-mini').offsetWidth, bar.hidden ? '' : bar.dataset.slot || 'row', sub].join('|') : 'off';
   if (!force && key === mb._k) return;
   mb._k = key;
@@ -19040,7 +19044,8 @@ const dqDeskOf = r => (r.desk === 'walk' || r.desk === 'in' ? 'walk' : 'call');
 // ช่องตามแบบฟอร์มกระดาษ · เลือกประเภทการนัด = ติ๊กรายการที่ทำประจำของประเภทนั้นให้ (แก้ได้) · พิมพ์ / ดูตัวอย่างเป็นหน้า A4
 const SO_API = 78;
 const soOn = () => store.mode !== 'sheet' || serverHas(SO_API);
-const SO_REV = 'ปรับปรุงครั้งที่ 5 1/1/69';
+// 2026-12-12.8: ใต้ตาราง = วันที่ เวลา ที่สร้าง / เปิดดูใบนี้ (เดิม ปรับปรุงครั้งที่ 5 1/1/69) · เวลาตอนแสดงใบ: เปิดดู · สลับใบใหม่/เดิม · ดาวน์โหลด PDF/JPEG · Patient chart
+const soRevHtml = () => { const z = new Date(); return `<div class="so-rev">สร้าง/เปิดดู วันที่ ${esc(thDate(iso(z)))} เวลา ${soHm(z)} น.</div>`; };
 // 2026-12-11.10: เพิ่ม Creatinine (cr) ต่อจาก BUN · BUN ไม่มี Cr แล้ว · Nurse บันทึก cr ได้เมื่อ Code.gs API 192 ขึ้นไป
 const SO_LAB = [['cbc', 'CBC'], ['bun', 'BUN'], ['cr', 'Creatinine'], ['elyte', 'Electrolyte'], ['lft', 'LFT'], ['hiv', 'Anti HIV'], ['upt', 'UPT( ยกเว้น อายุมากกว่า55ปี /TAH+BSO)'], ['ekg', 'EKG']];
 // ประเภทการนัด: [คีย์, ชื่อ, ช่องย่อย [คีย์, ชนิด d = วันที่ | c = ติ๊ก | t = ข้อความ, ชื่อ, ติ๊กให้เมื่อเลือกประเภทนี้, หมายเหตุสีแดง]]
@@ -19195,7 +19200,7 @@ function soSheetNew(x, b, pick) {
     ${soLabsHtml(b, '')}
     <tr><th class="so-h2">ความเห็นแพทย์</th></tr>
     ${soOpHtml(x, b, true)}
-  </table><div class="so-rev">${esc(SO_REV)}</div></div>`;
+  </table>${soRevHtml()}</div>`;
 }
 // ใบรูปแบบเดิม (ทุกข้อ 1–5)
 function soSheetOld(x, b) {
@@ -19212,7 +19217,7 @@ function soSheetOld(x, b) {
     ${soLabsHtml(b, ' colspan="2"')}
     <tr><th colspan="2" class="so-h2">ความเห็นแพทย์</th></tr>
     ${soOpHtml(x, b, false)}
-  </table><div class="so-rev">${esc(SO_REV)}</div></div>`;
+  </table>${soRevHtml()}</div>`;
 }
 function openSoPreview(x, ctx = '') {
   if (ctx !== 'nurse') soNfClose();
