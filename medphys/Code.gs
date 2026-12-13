@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-12.5';
-const API_LEVEL = 202;   // 202: cxRemove ลบ Start RT / Hold RT ที่ยกเลิก Course ทั้ง course (เคส Cancel RT · รายการ CT-SIM · นัด CT-Sim ที่ลงเป็นรายการนั้น) ไปถังขยะ
+const CODE_VERSION = '2026-12-13.1';
+const API_LEVEL = 203;   // 203: cxRemove ไม่ลบ course ที่แจกงานให้ MP แล้ว (เคส Planning ที่ Cancel RT · รายการ CT-SIM ที่แจกเป็นเคส) = เก็บไว้นับ P4P ทุกอาชีพ
+// 202: cxRemove ลบ Start RT / Hold RT ที่ยกเลิก Course ทั้ง course (เคส Cancel RT · รายการ CT-SIM · นัด CT-Sim ที่ลงเป็นรายการนั้น) ไปถังขยะ
 // 201: machineQaOld = รอบ QA (qaw / qam / qaa) ที่เริ่มก่อนช่วง 400 วันของ getData (หน้าเว็บโหลดเมื่อเปิดสถิติเดือนที่เก่ากว่านั้น · เช่น ประวัติ QA ที่นำเข้าย้อนหลัง)
 // 200: Daily QA = สถานะ qc (เดิม QC / Warm-up) เก็บผลติ๊กรายการตรวจได้เหมือน QA ตามรอบ (รายการ Daily ตามชนิดเครื่องอยู่ที่หน้าเว็บ · เครื่องฉาย = TG-142 แยกพลังงาน)
 // 199: ผลติ๊ก QA เก็บได้ 200 รายการต่อรอบ (เดิม 60 · หน้าเว็บแยกรายการที่วัดแยกพลังงานเป็นทีละพลังงาน)
@@ -4014,6 +4015,8 @@ function apptDup_(ss, cfg, hn, except) {
 // แอดมินหลักเท่านั้น · ใส่รหัส PIN ทุกครั้ง · ตรวจทุกแถวก่อน (ผิดแถวเดียว = ไม่ลบเลย) · ลบแล้วไปอยู่ถังขยะ (กู้คืนได้ 90 วัน)
 // API 202: + cases (เคสที่ Cancel RT) · ctsim (รายการ CT-SIM ที่ Cancel Treatment หรือแจกเป็นเคสที่ลบพร้อมกันเท่านั้น) = Start RT / Hold RT ที่ยกเลิก Course ทั้ง course
 //   นัดที่ลงเป็นรายการ CT-SIM ที่ลบพร้อมกันลบได้ · ทุกแถว (นัด / CT-SIM / เคส) ต้องเป็น HN เดียวกัน · Vac-Lok ของรายการ CT-SIM เหมือน ctRemove
+// API 203: course ที่แจกงานให้ MP แล้ว = เก็บไว้ (นับ P4P ทุกอาชีพ) · ลบเคสได้เฉพาะผู้ป่วยที่เพิ่มในแถบห้องฉาย (how = direct)
+//   รายการ CT-SIM ที่แจกเป็นเคสแล้ว (took = id เคส) ลบไม่ได้ · ลบได้เฉพาะที่ Cancel Treatment ก่อนแจกงาน (took = skip) หรือยังรอ MP แจก
 // ไม่ใช้ฟังก์ชันย่อยที่มีชื่อระหว่างนี้กับ delRow_ (ถังขยะจำชื่อฟังก์ชันจาก stack = cxRemove)
 function cxRemove(rec, pin, token) {
   const u = who_(token);
@@ -4037,8 +4040,10 @@ function cxRemove(rec, pin, token) {
       if (p[0] === 'appt' && String(cur.took || '') !== 'skip' && pt.indexOf(String(cur.took || '')) < 0) throw new Error('ลบได้เฉพาะนัด CT-Sim ที่ยกเลิก Course แล้ว (นัดนี้ยังไม่ได้ยกเลิก)');
       if (p[0] === 'ncall' && !(String(cur.kind) === 'cx' || (String(cur.kind) === 'mv' && !String(cur.to || '') && String(cur.note || '').indexOf('Cancel Treatment') === 0))) throw new Error('ลบได้เฉพาะรายการแจ้งพยาบาลแบบยกเลิกนัด หรือประวัติส่งกลับงานเดิม');
       if (p[0] === 'cases' && String(cur.rt || '') !== 'cancel') throw new Error('ลบได้เฉพาะเคสที่ยกเลิก Course แล้ว (Cancel RT)');
+      if (p[0] === 'cases' && String(cur.how || '').trim() !== 'direct') throw new Error('เคสนี้แจกงานให้ MP แล้ว · เก็บไว้นับ P4P ทุกอาชีพ (ลบไม่ได้) · เคสยังอยู่ใน Planning พร้อมป้าย Cancel RT');   // API 203
       if (p[0] === 'ctsim') {
         const took = String(cur.took || '').trim(), ids = took.split(',').map(v => v.trim()).filter(Boolean);
+        if (took && took !== 'skip') throw new Error('รายการ CT-SIM นี้แจกงานให้ MP แล้ว · เก็บไว้นับ P4P ทุกอาชีพ (ลบไม่ได้)');   // API 203
         if (!(took === 'skip' && String(cur.cnAct || '') === 'cancel') && !(pc.length && took !== 'skip' && ids.every(id => pc.indexOf(id) >= 0 || !openRow_(ss, 'cases', cfg, id).row))) throw new Error('ลบได้เฉพาะรายการ CT-SIM ของ course ที่ยกเลิกแล้ว (รายการนี้แจกเป็นเคสอื่นที่ยังใช้อยู่)');
       }
       if (deep && p[0] !== 'dq' && p[0] !== 'ncall') { const k = hnKey_(cur.hn); if (k) hns[k] = 1; }

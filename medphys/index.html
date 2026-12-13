@@ -3616,6 +3616,7 @@ body.practice::before{content:"";position:fixed;inset:0;border:4px solid #c62828
 .ap-back-list{margin:4px 0 8px;padding-left:20px}.ap-back-list li{margin:2px 0}
 .cx-del-dq{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:8px 0 6px;font-weight:600}.cx-del-dq small{flex-basis:100%;margin-left:26px;font-weight:400;color:var(--muted)}.cx-del-who{display:block;margin-top:4px}
 .cx-via{font-size:11.5px;font-weight:600;padding:0 6px;border-radius:999px;background:var(--sunken);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+.chip.cx-keep{background:var(--accent-soft);color:var(--accent);font-weight:600}   /* CK1: course ที่แจกงาน MP แล้ว = เก็บไว้ ลบไม่ได้ */
 .cx-back{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:4px 0 2px;padding:8px 10px;border-radius:10px;background:var(--sunken);border:1px solid var(--line)}
 .cx-back p{margin:0;flex:1 1 100%;font-size:13px}
 .cx-back-note{flex:1 1 260px;min-height:32px;padding:2px 8px}
@@ -11558,7 +11559,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-12.21';
+const PAGE_VERSION = '2026-12-13.1';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -13142,6 +13143,8 @@ function localStore() {
         const r = (db[t] || []).find(x => x.id === id);
         if (!r) continue;
         if (t === 'cases' && r.rt !== 'cancel') throw new Error('ลบได้เฉพาะเคสที่ยกเลิก Course แล้ว (Cancel RT)');
+        if (t === 'cases' && r.how !== 'direct') throw new Error('เคสนี้' + CX_KEPT);   // 2026-12-13.1 (API 203)
+        if (t === 'ctsim' && str(r.took) && r.took !== 'skip') throw new Error('รายการ CT-SIM นี้' + CX_KEPT);
         if (t === 'ctsim' && !(r.took === 'skip' && r.cnAct === 'cancel') && !(pc.size && r.took !== 'skip' && splitList(r.took).every(v => pc.has(v) || !db.cases.some(c => c.id === v)))) throw new Error('ลบได้เฉพาะรายการ CT-SIM ของ course ที่ยกเลิกแล้ว (รายการนี้แจกเป็นเคสอื่นที่ยังใช้อยู่)');
         if ((pc.size || pt.size) && t !== 'dq' && t !== 'ncall' && hnKey(r.hn)) hns.add(hnKey(r.hn));
         if (t === 'appt' && r.took !== 'skip' && !pt.has(r.took)) throw new Error('ลบได้เฉพาะนัด CT-Sim ที่ยกเลิก Course แล้ว (นัดนี้ยังไม่ได้ยกเลิก)');
@@ -15387,6 +15390,10 @@ function caseStatus(c) {
   const st = caseStep(c);
   return st === 'plan' ? ['warn', 'รอ Finish'] : st === 'eval' ? ['warn', 'รอ Evaluate'] : c.pc ? ['ok', 'Plan complete'] : ['', 'Evaluate แล้ว'];
 }
+// 2026-12-13.1 (CK1): ป้าย Cancel RT ในงาน / งานรอ · เคสที่ยกเลิก course แล้วยังค้างในงานรอ (MP อาจวางแผนไปแล้ว ยังไม่กด Finish)
+// และยังนับแต้ม P4P ของ MP ตามวัน In · ไม่นับเป็นเคสด่วน (สีแดง/เหลือง) เพราะไม่มีวัน Start RT แล้ว
+const isCx = c => !!c && c.rt === 'cancel';
+const cxTag = c => (isCx(c) && !isSimple(c) ? `<span class="rp-tag cx-tag" title="${esc(`ยกเลิก course (Cancel RT${isDay(c.rtDate) ? ' ' + fmtDay(c.rtDate) : ''}) · ยังค้างในงานรอ Finish / Evaluate ต่อได้ถ้าวางแผนไปแล้ว · นับแต้ม P4P ของ MP ตามวัน In · ไม่นับเป็นเคสด่วน`)}">Cancel RT</span>` : '');
 const SEARCH_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>';
 const searchDlg = $('#search-dlg');
 function openSearch() {
@@ -21638,7 +21645,7 @@ function renderApDq(edit) {
     + `${edit ? `<span class="ct-pull-acts">${mark ? `${dqReqBtn(r)}<button type="button" class="btn ghost sm" data-dqnort="${esc(r.id)}" title="เลือกวันนัดพบแพทย์ · ไปกรอกใน Standing order ข้อ 5">นัดพบแพทย์ประเมินอาการ</button>` : soDocBtn(r)}<button type="button" class="btn ghost sm" data-dqhdr="${esc(r.id)}" title="ลงนัดใส่แร่ (ปฏิทินเดียวกับแถบ${esc(navLabel('bq'))}) · วันแรกไปกรอกใน Standing order ข้อ 4">HDR</button>${mark && dqHdr(r) ? `<button type="button" class="btn ghost sm" data-dqhdro="${esc(r.id)}" title="ลงนัดใส่แร่แล้ว · ไม่ฉายภายนอก = ออกจากรายการรอลงนัด CT+RT">ใส่แร่อย่างเดียว</button>` : ''}<button type="button" class="btn primary sm" data-dqap="${esc(r.id)}">ลงนัด CT+RT${sub(r)}</button>${mark ? `<button type="button" class="btn ghost danger sm dq-notx" data-dqnotx="${esc(r.id)}" title="ไม่ทำการรักษา · ออกจากรายการรอลงนัด · แพทย์ยังได้คะแนน P4P รับผู้ป่วยใหม่ · กดแล้วถามยืนยันอีกครั้ง">No Treatment</button>` : ''}</span>` : ''}</li>`; };   // 2026-12-09.13: No Treatment ท้ายสุด ตัวหนังสือแดง
   box.innerHTML = `<h3>รอลงนัด · แจกงานแพทย์ ${list.length} คน${cxs.length ? ` <span class="muted" style="font-weight:400;font-size:13px">(ยกเลิก Course ${cxs.length} คน อยู่กลุ่มล่างสุด)</span>` : ''}<small>แจกที่แถบ${esc(navLabel('dq'))} · ลงนัด CT+RT แล้วไปรอ CT Order ในแถบ ${esc(navLabel('appt'))}${me ? ` · เคสของแพทย์คนอื่น = ลงนัด CT+RT(แทน)` : ''}${mark ? ' · ขอเอกสาร+ความเห็นแพทย์ = ส่งกลับแถบ' + esc(navLabel('dq')) + (subVisible('consult').includes('docw') ? ` (ดูที่แถบย่อย ${esc(subLabel('consult', 'docw'))})` : '') : ''}</small></h3>`
     + codes.map(c => { const rs = list.filter(r => r.doc === c); return `<details class="ap-dq-g${c === me ? ' mine' : ''}"${!me || c === me || codes.length === 1 ? ' open' : ''}><summary>${docChip(c)} ${esc(docName(c))} <span class="n">${rs.length} คน</span></summary><ul class="ct-pull">${rs.map(row).join('')}</ul></details>`; }).join('')
-    + (cxs.length ? `<details class="ap-dq-g cx"${words.length ? ' open' : ''}><summary>ยกเลิก Course <span class="n">${cxs.length} คน</span> <small class="muted">ไม่อยู่ในรายการรอลงนัด · ไม่นับคิว CT-Sim / Start RT · ส่งกลับงานเดิมได้ที่แถบ ${esc(navLabel('nurse'))} → ยกเลิก Course</small></summary><ul class="ct-pull">${cxs.map(r => { const x = dqCxOf(r) || {}; return `<li><div class="ct-pull-main"><button type="button" class="hn hn-btn" data-dqopen="${esc(r.id)}" title="เปิดรายการแจกงานแพทย์">${esc(r.hn)}</button>${r.name ? ' ' + pnmH(r) : ''} ${docChip(r.doc)} ${cxStamp(x.at, x.why)}${histLink([r.id], 'consult', `${r.hn} ${r.name}`)}<small>${esc([`แจก ${fmtDay(r.date)}`, `แพทย์ ${dqDocText(r.doc)}`, x.why && `สาเหตุ: ${x.why}`].filter(Boolean).join(' · '))}</small></div>${x.a && cxDelCan() ? `<span class="ct-pull-acts">${cxDelBtn('dq:' + r.id, x.a.took !== 'skip')}</span>` : ''}</li>`; }).join('')}</ul></details>` : '');
+    + (cxs.length ? `<details class="ap-dq-g cx"${words.length ? ' open' : ''}><summary>ยกเลิก Course <span class="n">${cxs.length} คน</span> <small class="muted">ไม่อยู่ในรายการรอลงนัด · ไม่นับคิว CT-Sim / Start RT · ส่งกลับงานเดิมได้ที่แถบ ${esc(navLabel('nurse'))} → ยกเลิก Course</small></summary><ul class="ct-pull">${cxs.map(r => { const x = dqCxOf(r) || {}, kept = !!x.a && x.a.took !== 'skip' && cxKept(cxCourse(r.hn, [], x.a.took)); return `<li><div class="ct-pull-main"><button type="button" class="hn hn-btn" data-dqopen="${esc(r.id)}" title="เปิดรายการแจกงานแพทย์">${esc(r.hn)}</button>${r.name ? ' ' + pnmH(r) : ''} ${docChip(r.doc)} ${cxStamp(x.at, x.why)}${kept ? ' ' + cxKeptChip() : ''}${histLink([r.id], 'consult', `${r.hn} ${r.name}`)}<small>${esc([`แจก ${fmtDay(r.date)}`, `แพทย์ ${dqDocText(r.doc)}`, x.why && `สาเหตุ: ${x.why}`].filter(Boolean).join(' · '))}</small></div>${x.a && !kept && cxDelCan() ? `<span class="ct-pull-acts">${cxDelBtn('dq:' + r.id, x.a.took !== 'skip')}</span>` : ''}</li>`; }).join('')}</ul></details>` : '');
 }
 
 /* ---------- 18 พ.ย. (R8): พบแพทย์วันนี้ (แถบห้องฉาย) · ห้องตรวจ → ระหว่างฉาย · แถบ Nurse ---------- */
@@ -23271,6 +23278,12 @@ function cxCourse(hn, cs, ct) {
   const fx = cases.reduce((n, c) => n + parseFx(c, true).filter(e => e.act === 'given').length, 0);
   return { cases: cases.map(c => c.id), cts: [...ids], aps, fx };
 }
+// 2026-12-13.1 (CK1): แจกงานให้ MP แล้ว (มีเคส Planning ที่ Cancel RT หรือรายการ CT-SIM ที่แจกเป็นเคสแล้ว) = เก็บไว้ ลบออกจากระบบไม่ได้
+// เคสยังค้างในงานรอ (ป้าย Cancel RT) · P4P ของ MP (วัน In) · RTT (ครั้งที่ฉายก่อนยกเลิก · CT-SIM) · RO นับต่อ · ห้องฉายอยู่แถบ Cancel RT
+// ลบได้เหมือนเดิม: นัด CT-Sim ที่ยกเลิก · รายการ CT-SIM ที่ Cancel Treatment ก่อนแจกงาน · ผู้ป่วยที่เพิ่มในแถบห้องฉาย (ไม่ใช่งานของ MP)
+const CX_KEPT = 'แจกงานให้ MP แล้ว · เก็บไว้นับ P4P ทุกอาชีพ (ลบไม่ได้) · เคสยังอยู่ใน Planning พร้อมป้าย Cancel RT · ห้องฉายอยู่แถบ Cancel RT';
+const cxKept = co => co.cases.some(id => { const c = state.cases.find(x => x.id === id); return !!c && !isDirect(c); }) || co.cts.some(id => { const r = state.ct.find(x => x.id === id); return !!r && ctState(r) === 'took'; });
+const cxKeptChip = () => `<span class="chip cx-keep" title="${esc(CX_KEPT)}">แจกงาน MP แล้ว</span>`;
 // การแจกงานแพทย์ที่อยู่กลุ่มยกเลิก Course เพราะนัดเหล่านี้
 const cxDqOf = aps => state.dq.filter(r => { const c = dqCxOf(r); return !!c && !!c.a && aps.includes(c.a.id); });
 // รายการแจ้งพยาบาลแบบยกเลิกนัดของนัดเหล่านี้: กลุ่มเดียวกันในรายการยกเลิก Course + ที่อ้างถึงนัดนั้น
@@ -23297,6 +23310,7 @@ function openCxDel(k) {
         if (!cxDel2On()) return toast(CX_DEL2_OLD, { err: true });
         co = cxCourse(r.hn, [], c.a.took);
         if (!co.cts.length) return gone();
+        if (cxKept(co)) return toast(CX_KEPT, { err: true });   // CK1
         g = cxList().find(y => y.what === 'sim' && y.ct && co.cts.includes(y.ct)) || null;
       }
       aps = co ? co.aps : [c.a.id];
@@ -23309,6 +23323,7 @@ function openCxDel(k) {
         if (!cxDel2On()) return toast(CX_DEL2_OLD, { err: true });
         co = cxCourse(x.hn, x.cs, x.ct);
         if (!co.cases.length && !co.cts.length) return gone();
+        if (cxKept(co)) return toast(CX_KEPT, { err: true });   // CK1
         g = x;
       }
       aps = co ? co.aps : x.aps;
@@ -23370,12 +23385,13 @@ function renderNurseCx(words, ordHtml) {
   const docBtn = key => `<button type="button" class="btn ghost sm nc-docbtn" data-ncdoc="cx:${esc(key)}" title="ใบบันทึกยกเลิก Course สำหรับลงบันทึกใน HIS (ดู · คัดลอกข้อความ · พิมพ์)">ใบ HIS</button>`;
   const row = x => {
     const open = cxOpen.has(x.key) && edit && cxOn() && x.can;
+    const kept = x.what !== 'ct' && (x.cs.length || x.ct) && cxKept(cxCourse(x.hn, x.cs, x.ct));   // CK1: แจกงาน MP แล้ว = เก็บไว้ ไม่มีปุ่มลบ
     // 2026-12-09.3: ไม่มีตัวเลือก แจ้งผู้ป่วยแล้ว / ติดต่อไม่ได้ ในแถบนี้ (แถวแสดงสาเหตุ ผู้ยกเลิก และแถบที่ยกเลิก)
     const backBtn = !edit ? '' : !x.can ? `<button type="button" class="btn ghost sm" disabled title="ไม่พบรายการต้นทางที่ยังยกเลิกอยู่ (อาจส่งกลับหรือแก้ที่แถบอื่นแล้ว)">แก้ไข · ส่งกลับงานเดิม</button>`
       : `<button type="button" class="btn sm" data-cxback="${esc(x.key)}" aria-expanded="${open}"${cxOn() ? ' title="คืนสถานะก่อนยกเลิก · ต้องใส่เหตุผล"' : ` disabled title="${esc(CX_OLD)}"`}>แก้ไข · ส่งกลับงานเดิม ▾</button>`;
-    return `<li class="nc-row cx-row${open ? ' nc-tell-on' : ''}" data-cxkey="${esc(x.key)}"><span class="nurse-who"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x)} <span class="nc-what ${esc(x.what)}">${esc(CX_WHAT[x.what])}</span> <span class="nc-mv cx-mv">${esc(cxFromTxt(x))} → <b>ยกเลิก Course</b></span>${x.via ? ` <span class="cx-via">${esc(cxViaTxt(x.via))}</span>` : ''}`
+    return `<li class="nc-row cx-row${open ? ' nc-tell-on' : ''}" data-cxkey="${esc(x.key)}"><span class="nurse-who"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x)} <span class="nc-what ${esc(x.what)}">${esc(CX_WHAT[x.what])}</span> <span class="nc-mv cx-mv">${esc(cxFromTxt(x))} → <b>ยกเลิก Course</b></span>${x.via ? ` <span class="cx-via">${esc(cxViaTxt(x.via))}</span>` : ''}${kept ? ' ' + cxKeptChip() : ''}`
       + `<span class="cx-why">สาเหตุที่ยกเลิก: <b>${esc(x.why || '-')}</b></span><small>ยกเลิกโดย ${esc(x.by || '-')} ${esc(whenText(x.at) || fmtDay(x.day))}</small></span>`
-      + `<span class="nc-acts">${backBtn}${x.what === 'ct' ? (x.aps.length ? cxDelBtn(x.key) : '') : x.cs.length || x.ct ? cxDelBtn(x.key, 1) : ''}${docBtn(x.key)}</span>${open ? cxBackPanel(x) : ''}</li>`;
+      + `<span class="nc-acts">${backBtn}${x.what === 'ct' ? (x.aps.length ? cxDelBtn(x.key) : '') : !kept && (x.cs.length || x.ct) ? cxDelBtn(x.key, 1) : ''}${docBtn(x.key)}</span>${open ? cxBackPanel(x) : ''}</li>`;
   };
   const hrow = h => `<li class="nc-row cx-hist"><span class="nurse-who"><b class="hn">${esc(h.hn)}</b> ${h.doc ? docChip(h.doc) + ' ' : ''}${pnmH(h)} <span class="nc-what ${esc(h.what)}">${esc(CX_WHAT[h.what] || h.what)}</span> <span class="nurse-ok">↩ ส่งกลับงานเดิมแล้ว</span>`
     + `<small>เหตุผล: ${esc(h.note)} · ${esc(h.by)} ${esc(whenText(h.at))}</small><small class="muted">ยกเลิกเดิม: ${esc(h.why || '-')}${h.tBy ? ` · ${esc(h.tBy)}` : ''}${h.tAt ? ` ${esc(whenText(h.tAt))}` : ''}</small></span><span class="nc-acts">${cxDelBtn('h:' + h.id)}${docBtn('h:' + h.id)}</span></li>`;
@@ -29672,7 +29688,7 @@ function simInfo(c, st) {
   if (!c.sim) return null;
   const dd = daysFrom(c.sim);
   let rel = '', cls = '';
-  if (st !== 'done') {
+  if (st !== 'done' && !isCx(c)) {   // CK1: Cancel RT = ไม่มีวัน Start RT แล้ว ไม่นับเวลาเหลือ
     const n = workdaysUntil(c.sim, Infinity);
     rel = dd < 0 ? `เลย ${-dd} วัน` : dd === 0 ? 'วันนี้' : n ? `อีก ${n} วันทำการ` : `อีก ${dd} วัน`;
     cls = n >= 3 ? 'ok' : n === 2 ? 'warn' : 'late';
@@ -29727,7 +29743,7 @@ function caseRow(c, rcs) {
   const strip = on('steps') && !simple && stampsOn() ? stepStrip(c, k, on('vals')) : '';
   return `<li class="row${state.fresh.includes(c.id) ? ' fresh' : ''}">
     <button type="button" class="c-main" data-edit="${esc(c.id)}"${roTip(canEdit())}>
-      <span class="c-line">${on('cat') ? `<span class="tag">${esc(k.label)}${unitsOf(c) > 1 ? ` <b title="จำนวนครั้ง">×${unitsOf(c)}</b>` : ''}</span>` : ''}<span class="hn">${esc(c.hn || '—')}</span>${rpTag(c)}${revTag(c)}${dupTag(c)}${evTag(c)}${txoTag(c)}${on('name') ? `<span class="pname">${esc(c.name)}</span>` : ''}</span>
+      <span class="c-line">${on('cat') ? `<span class="tag">${esc(k.label)}${unitsOf(c) > 1 ? ` <b title="จำนวนครั้ง">×${unitsOf(c)}</b>` : ''}</span>` : ''}<span class="hn">${esc(c.hn || '—')}</span>${cxTag(c)}${rpTag(c)}${revTag(c)}${dupTag(c)}${evTag(c)}${txoTag(c)}${on('name') ? `<span class="pname">${esc(c.name)}</span>` : ''}</span>
       <span class="c-meta">${meta.filter(Boolean).join('') || '<span>—</span>'}</span>
     </button>
     <div class="c-who">${on('mp') ? av(c.mp) : ''}${on('rc') ? rcHtml(c, rcs) : ''}</div>
@@ -29756,7 +29772,7 @@ function caseLine(c, rcs, cols) {
     if (key.startsWith('x_')) { const f = extraList().find(x => 'x_' + x.id === key); return f ? cut(extraText(f, c[key])) : ''; }
     switch (key) {
       case 'cat': return `<span class="tag">${esc(k.label)}${unitsOf(c) > 1 ? ` <b title="จำนวนครั้ง">×${unitsOf(c)}</b>` : ''}</span>`;
-      case 'hn': return `<button type="button" class="hn hn-btn" data-edit="${esc(c.id)}" title="${edit ? 'แก้ไขเคส' : 'ดูเคส (ดูอย่างเดียว)'}">${esc(c.hn || '—')}</button>` + rpTag(c) + sjDelBtn(c) + revTag(c) + dupTag(c) + evTag(c) + txoTag(c);
+      case 'hn': return `<button type="button" class="hn hn-btn" data-edit="${esc(c.id)}" title="${edit ? 'แก้ไขเคส' : 'ดูเคส (ดูอย่างเดียว)'}">${esc(c.hn || '—')}</button>` + cxTag(c) + rpTag(c) + sjDelBtn(c) + revTag(c) + dupTag(c) + evTag(c) + txoTag(c);
       case 'name': return cut(c.name);
       case 'how': return howChips(c);
       case 'dx': return c.icd || c.dx ? `<span class="cut" title="${esc(dxValue(c))}">${c.icd ? `<b>${esc(c.icd)}</b> ` : ''}${esc(dxShort(c))}</span>` : '';
@@ -34145,8 +34161,8 @@ const urgency = ds => { if (!isDay(ds) || daysFrom(ds) < -7) return ''; const n 
 // วงกลมบนแถบ "งานรอ": จำนวนเคสที่รอ Finish (เท่าตัวเลขบนการ์ด รอ Finish ทุกห้อง)
 // สีตามเคสที่ด่วนที่สุด: Start RT ภายใน 1 วันทำการ = แดง · 2 วันทำการ = เหลือง · ไม่มีเคสด่วน = เทา
 function pendFinish() {
-  const list = pendingOf('fin', ''), u = { n: list.length, late: 0, warn: 0 };
-  for (const c of list) { const x = urgency(c.sim); if (x === 'late') u.late++; else if (x) u.warn++; }
+  const list = pendingOf('fin', ''), u = { n: list.length, late: 0, warn: 0, cx: 0 };
+  for (const c of list) { if (isCx(c)) { u.cx++; continue; } const x = urgency(c.sim); if (x === 'late') u.late++; else if (x) u.warn++; }   // CK1: Cancel RT ไม่นับเป็นเคสด่วน
   return u;
 }
 function renderPendBadge() {
@@ -34158,7 +34174,7 @@ function renderPendBadge() {
   dot.className = 'nav-dot ' + (u.late ? 'late' : u.warn ? 'warn' : 'calm');
   dot.textContent = u.n;
   const soon = [u.late && `ภายใน 1 วันทำการ ${u.late} เคส`, u.warn && `ภายใน 2 วันทำการ ${u.warn} เคส`].filter(Boolean).join(' · ');
-  b.title = `รอ Finish ${u.n} เคส${soon ? ` · Start RT ${soon}` : ''}`;
+  b.title = `รอ Finish ${u.n} เคส${soon ? ` · Start RT ${soon}` : ''}${u.cx ? ` · Cancel RT ${u.cx} เคส` : ''}`;
 }
 // .38: เคสที่อาจรอ (ไม่ใช่กิจกรรม · ยังไม่ส่งแก้แผน) + ขั้นตอนของทุกแผน เรียงตาม Start RT แล้ว In · คำนวณครั้งเดียวต่อการวาด
 // (เรียงก่อนกรองได้ผลเดียวกับกรองก่อนเรียง เพราะ sort คงลำดับเดิมของตัวที่เท่ากัน)
@@ -34197,7 +34213,7 @@ function renderPending0(room) {
   const me = myStaff();
   $('#pend-note').textContent = 'กดการ์ดเพื่อดูรายชื่อ · Dose check / F0 / Delta4 / SRS MapCheck / Plan complete นับเฉพาะเคสที่ยังไม่ Evaluate หรือ Start RT ไม่เกิน 7 วันที่แล้ว' + (me ? ` · เคสของ MP ${me} (คุณ) อยู่บนสุด` : '');
   $('#pend-cards').innerHTML = steps.map(x => {
-    const list = pendOf(x.key, room), soon = list.find(c => isDay(c.sim) && daysFrom(c.sim) >= -7) || list.find(c => isDay(c.sim)), u = soon ? urgency(soon.sim) : '';
+    const list = pendOf(x.key, room), live = list.filter(c => !isCx(c)), soon = live.find(c => isDay(c.sim) && daysFrom(c.sim) >= -7) || live.find(c => isDay(c.sim)), u = soon ? urgency(soon.sim) : '';
     return `<button type="button" class="card" data-dpend="${x.key}" aria-pressed="${dash.pend === x.key}"><div class="card-top"><span>รอ ${esc(x.label)}</span></div><span class="big">${list.length}</span><small class="${u}">${soon ? `${u ? '<i class="pend-dot"></i>' : ''}Start RT เร็วสุด ${esc(fmtDay(soon.sim))}` : '&nbsp;'}</small></button>`;
   }).join('');
   const box = $('#pend-list');
