@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-13.3';
-const API_LEVEL = 205;   // 205: ความปลอดภัย (ข้อ 1–8 จากการตรวจทั้งระบบ) · saveRecord แก้เคส/บันทึกเดิมได้เฉพาะช่องลงชื่อขั้นตอน (ที่เหลือใช้ editCase + PIN) · ชื่อผู้ลงชื่อ = บัญชีที่เข้าสู่ระบบ · deleteRecord ลบเคส/บันทึกได้ภายใน 10 นาทีหลังสร้าง (ที่เหลือ removeCase / removeLog + PIN) · msgSend ส่งได้เฉพาะคนในรายชื่อ + ผู้ใช้ทั่วไปส่งอีเมลได้วันละ 30 ฉบับ · machineSet ปล่อยเครื่องหลังซ่อมได้เฉพาะ MP แม้ผ่านสถานะอื่น · leaveCancel ใช้ชื่อ/ทีมจากแถวที่บันทึกไว้ · ผูกชื่อกับบัญชีแรกที่ใช้ (แถวที่ยังไม่ผูก username) · PIN ผิดซ้ำล็อกนานขึ้น + login ผิด 10 ครั้งรอ 15 นาที · getData ซ่อนอีเมล/โทรศัพท์คนอื่น · admins · ลิงก์ชีต จากผู้ใช้ทั่วไป · ชีต TDF / HDR / บันทึกทะเบียน ข้อความขึ้นต้น = ไม่เป็นสูตร
+const CODE_VERSION = '2026-12-13.4';
+const API_LEVEL = 206;   // 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
+// 205: ความปลอดภัย (ข้อ 1–8 จากการตรวจทั้งระบบ) · saveRecord แก้เคส/บันทึกเดิมได้เฉพาะช่องลงชื่อขั้นตอน (ที่เหลือใช้ editCase + PIN) · ชื่อผู้ลงชื่อ = บัญชีที่เข้าสู่ระบบ · deleteRecord ลบเคส/บันทึกได้ภายใน 10 นาทีหลังสร้าง (ที่เหลือ removeCase / removeLog + PIN) · msgSend ส่งได้เฉพาะคนในรายชื่อ + ผู้ใช้ทั่วไปส่งอีเมลได้วันละ 30 ฉบับ · machineSet ปล่อยเครื่องหลังซ่อมได้เฉพาะ MP แม้ผ่านสถานะอื่น · leaveCancel ใช้ชื่อ/ทีมจากแถวที่บันทึกไว้ · ผูกชื่อกับบัญชีแรกที่ใช้ (แถวที่ยังไม่ผูก username) · PIN ผิดซ้ำล็อกนานขึ้น + login ผิด 10 ครั้งรอ 15 นาที · getData ซ่อนอีเมล/โทรศัพท์คนอื่น · admins · ลิงก์ชีต จากผู้ใช้ทั่วไป · ชีต TDF / HDR / บันทึกทะเบียน ข้อความขึ้นต้น = ไม่เป็นสูตร
 // 204: ข้อมูลทับ / หาย (ข้อ 9–16 จากการตรวจทั้งระบบ) · saveRecord / editCase / ctSave / jobsSave รับ _base (ค่าตอนเปิดฟอร์ม) = เขียนเฉพาะช่องที่แก้ · saveConfig รับ base = เขียนเฉพาะหัวข้อที่แก้ · ล้างความจำ Config เมื่อได้ล็อก · addCases ไม่สร้างงานซ้ำ · ncallAtt ตรวจก่อนเขียน · clearAdvance_ อ่านแถวใหม่ในล็อก · ตรวจ HN ซ้ำแบบ hnLoose_ · ประวัตินอกล็อกขอล็อกก่อน · ย้ายบันทึกเก่าไปไฟล์เก็บถาวร
 // 203: cxRemove ไม่ลบ course ที่แจกงานให้ MP แล้ว (เคส Planning ที่ Cancel RT · รายการ CT-SIM ที่แจกเป็นเคส) = เก็บไว้นับ P4P ทุกอาชีพ
 // 202: cxRemove ลบ Start RT / Hold RT ที่ยกเลิก Course ทั้ง course (เคส Cancel RT · รายการ CT-SIM · นัด CT-Sim ที่ลงเป็นรายการนั้น) ไปถังขยะ
@@ -5020,11 +5021,11 @@ function tgCfgFor_(cfg, u) {
 function tgChatsSaved_() { try { const a = JSON.parse(propRead_(TG_CHATS) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 /** สถานะ: ตั้ง bot แล้วหรือยัง (ไม่ส่ง token) · ชื่อ bot · กลุ่มที่เคยพบ · ผลการส่งล่าสุด */
 function tgState(token) {
-  if (PRACTICE_) return { set: false, bot: '', chats: [], last: null, url: '', practice: true };
+  if (PRACTICE_) return { set: false, bot: '', chats: [], last: null, url: '', practice: true, menu: null };
   tgAdmin_(token, false);
   let last = null;
   try { last = JSON.parse(propRead_(TG_LAST) || 'null'); } catch (e) { last = null; }
-  return { set: !!propRead_(TG_PROP), bot: String(propRead_(TG_BOT) || ''), chats: tgChatsSaved_(), last: last, url: tgUrl_(), mig: tgMig_() };   // API 141: mig = กลุ่มที่อัปเกรด (id เก่า → ใหม่)
+  return { set: !!propRead_(TG_PROP), bot: String(propRead_(TG_BOT) || ''), chats: tgChatsSaved_(), last: last, url: tgUrl_(), mig: tgMig_(), menu: tgMenuSaved_() };   // API 206: menu = ปุ่มเปิด RT Hub ที่ตั้งไว้   // API 141: mig = กลุ่มที่อัปเกรด (id เก่า → ใหม่)
 }
 /** ตั้ง token ของ bot (ตรวจกับ Telegram ก่อนเก็บ) · ว่าง = ลบ bot · แอดมินหลักเท่านั้น · ไม่บันทึก token ในประวัติ */
 function tgSetup(tok, token) {
@@ -5032,13 +5033,16 @@ function tgSetup(tok, token) {
   tok = String(tok == null ? '' : tok).trim();
   const props = PropertiesService.getScriptProperties();
   if (!tok) {
-    [TG_PROP, TG_BOT, TG_CHATS, TG_LAST, TG_MIG].forEach(k => { props.deleteProperty(k); if (PROPS_) delete PROPS_[k]; });
+    const old = String(propRead_(TG_PROP) || '');
+    if (old && tgMenuSaved_()) { try { const r = tgReq_(old, 'setChatMenuButton', { menu_button: { type: 'default' } }); tgFetch_(old, r.url, { method: r.method, contentType: r.contentType, payload: r.payload }); } catch (e) { /* ลบ bot ต่อได้ */ } }   // API 206
+    [TG_PROP, TG_BOT, TG_CHATS, TG_LAST, TG_MIG, TG_MENU].forEach(k => { props.deleteProperty(k); if (PROPS_) delete PROPS_[k]; });
     audit_('config', '', '', 'edit', { 'Telegram': 'ลบ bot' });
     return tgState(token);
   }
   if (!TG_TOKEN_RE.test(tok)) throw new Error('token ไม่ถูกต้อง (รูปแบบ 123456789:ABC… จาก @BotFather)');
   const j = tgFetch_(tok, 'https://api.telegram.org/bot' + tok + '/getMe');
   if (!j.ok || !j.result) throw new Error(/^เชื่อมต่อ Telegram/.test(String(j.description || '')) ? j.description : 'Telegram ไม่รับ token นี้: ' + tgClean_(j.description || 'ตรวจไม่ผ่าน', tok));   // 2026-11-26.1: เชื่อมต่อไม่ได้ ≠ token ผิด
+  if (String(propRead_(TG_BOT) || '') !== String(j.result.username || '')) { props.deleteProperty(TG_MENU); if (PROPS_) delete PROPS_[TG_MENU]; }   // API 206: bot ใหม่ = ยังไม่มีปุ่ม
   propSave_(TG_PROP, tok);
   propSave_(TG_BOT, String(j.result.username || ''));
   audit_('config', '', '', 'edit', { 'Telegram': 'ตั้ง bot @' + String(j.result.username || '') });
@@ -5192,6 +5196,38 @@ function tgTest(chatId, token) {
     j = tgFetch_(tok, r.url, { method: r.method, contentType: r.contentType, payload: JSON.stringify(b) });
   }
   return { ok: !!j.ok, err: j.ok ? '' : tgClean_(j.description || 'ส่งไม่สำเร็จ', tok), mig: nid ? tgMigId_(chatId, tgMig_()) : '' };
+}
+
+/* ---------- API 206 (13 ธ.ค.): ปุ่ม "เปิด RT Hub" ในเมนูของ bot (Telegram Mini App) ----------
+ * แชทส่วนตัวกับ bot มีปุ่มข้างช่องพิมพ์ กดแล้วเปิดหน้าเว็บนี้ (…/exec) ใน Telegram · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเปิดในเบราว์เซอร์
+ * ข้อมูลผู้ป่วยไม่ผ่านแชท Telegram (หน้าเว็บโหลดตรงจาก Google) · Telegram มีปุ่มนี้เฉพาะแชทส่วนตัว (กลุ่มไม่มี)
+ * tgMenu({ act: 'set', text, url } | { act: 'clear' }) · แอดมินหลัก / บัญชี Google · url = ลิงก์ /exec ของ Apps Script เท่านั้น (กันชี้ไปเว็บอื่น)
+ * ปุ่มที่ตั้งไว้จำใน Script property TG_MENU { text, url, at, by } · tgState ส่งกลับ (ไม่ถาม Telegram ทุกครั้ง) · ลบ bot / เปลี่ยน bot = ลืมปุ่ม
+ */
+const TG_MENU = 'TG_MENU', TG_MENU_TEXT = 'เปิด RT Hub', TG_MENU_MAX = 30;
+const TG_EXEC_RE = /^https:\/\/script\.google\.com\/(?:a\/macros\/[A-Za-z0-9.-]{1,100}|macros)\/s\/[A-Za-z0-9_-]{20,200}\/exec$/;
+function tgMenuSaved_() { try { const o = JSON.parse(propRead_(TG_MENU) || 'null'); return o && typeof o === 'object' && o.url ? o : null; } catch (e) { return null; } }
+function tgMenu(req, token) {
+  const a = tgAdmin_(token, true);
+  const tok = String(propRead_(TG_PROP) || '');
+  if (!tok) throw new Error('ยังไม่ได้ตั้ง bot (วาง token ก่อน)');
+  req = req && typeof req === 'object' ? req : {};
+  let btn, log;
+  if (req.act === 'clear') { btn = { type: 'default' }; log = 'เอาปุ่มเปิด RT Hub ออกจากเมนู bot'; }
+  else if (req.act === 'set') {
+    const text = String(req.text == null ? '' : req.text).replace(/\s+/g, ' ').trim().slice(0, TG_MENU_MAX) || TG_MENU_TEXT;
+    const url = String(req.url == null ? '' : req.url).trim() || tgUrl_();
+    if (!TG_EXEC_RE.test(url)) throw new Error('ลิงก์ต้องเป็นลิงก์ /exec ของระบบ (https://script.google.com/…/exec) · ลิงก์ที่ลงท้าย /dev เปิดได้เฉพาะผู้แก้สคริปต์');
+    btn = { type: 'web_app', text: text, web_app: { url: url } };
+    log = 'ตั้งปุ่ม "' + text + '" ในเมนู bot';
+  } else throw new Error('คำสั่งไม่ถูกต้อง');
+  const r = tgReq_(tok, 'setChatMenuButton', { menu_button: btn });
+  const j = tgFetch_(tok, r.url, { method: r.method, contentType: r.contentType, payload: r.payload });
+  if (!j.ok) throw new Error(/^เชื่อมต่อ Telegram/.test(String(j.description || '')) ? j.description : 'Telegram ไม่รับ: ' + tgClean_(j.description || 'ตั้งไม่สำเร็จ', tok));
+  if (btn.type === 'web_app') propSave_(TG_MENU, JSON.stringify({ text: btn.text, url: btn.web_app.url, at: new Date().toISOString(), by: String(a.u.name || a.u.username || a.u.me || '') }));
+  else { PropertiesService.getScriptProperties().deleteProperty(TG_MENU); if (PROPS_) delete PROPS_[TG_MENU]; }
+  audit_('config', '', '', 'edit', { 'Telegram': log });
+  return tgState(token);
 }
 
 /* ---------- API 152 (27 พ.ย.): กดพิมพ์ / ดาวน์โหลด / ดูตัวอย่างฟอร์มในหน้าเว็บ → กลุ่ม Telegram log (ตั้งค่า → ประกาศ → Telegram → กลุ่ม log) ----------
