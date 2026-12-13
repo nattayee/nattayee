@@ -11564,7 +11564,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-13.2';
+const PAGE_VERSION = '2026-12-13.3';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -18070,9 +18070,19 @@ function apReCtHn(r) {
 const reCtNo = (hn, e) => { const l = reCtAll(hn), i = l.findIndex(x => x === e || (x.date === e.date && x.label === e.label && str(x.at) === str(e.at))); return i < 0 ? l.length : i + 1; };
 const NEWPART = 'New CT (New Part)';   // 24 พ.ย. (ข้อ 10): CT Order ของ part ใหม่จากห้องตรวจ (ไม่ใช่ Re-CT · ไม่ใช้ prescription เดิม)
 const reCtName = x => (x.np ? NEWPART : `Re-CT#${x.no}${/^re-?ct\b/i.test(str(x.e.label)) ? '' : ` (${x.e.label})`}`);
+// AU2 (ข้อ 20): Re-CT จาก Contouring (รายการ CT-SIM ที่ยังไม่แจก · cnAct rect) ที่ยังไม่มี CT Order ใหม่ = รอ CT Order ด้วย (ปิดฟอร์มโดยไม่บันทึกแล้วไม่หาย)
+// AU2 (ข้อ 21): นัด CT ที่ยกเลิก Course แล้ว = ปิดรายการ Re-CT นั้น (ไม่กลับมารอ CT Order)
+const cnReCt = r => ({ id: r.id, hn: r.hn, name: r.name, doc: r.doc, room: r.room, icd: r.icd, dx: r.dx, freq: r.freq, dpf: r.dpf, fx: r.fx });
 function reCtWaiting() {
   if (!apptOn()) return [];
   const td = today(), from = plusDays(td, -60), by = new Map();
+  for (const r of state.ct) {
+    if (r.took !== 'skip' || r.cnAct !== 'rect' || !r.hn) continue;
+    const day = cxDay(r.tookAt);
+    if (!day || day < from) continue;
+    const k = hnKey(r.hn), cur = by.get(k);
+    if (!cur || day > cur.e.date) by.set(k, { k, c: cnReCt(r), e: { date: day, label: 'Re-CT', reason: navLabel('contour'), note: str(r.cnNote), at: str(r.tookAt) }, cn: r.id });
+  }
   for (const c of state.cases) {
     if (!c.hn || c.rt) continue;
     const rv = revReCt(c);
@@ -18086,9 +18096,9 @@ function reCtWaiting() {
   const out = [];
   for (const x of by.values()) {
     const at = localDay(x.e.at), since = at && at < x.e.date ? at : x.e.date;
-    if (state.appt.some(a => hnKey(a.hn) === x.k && apState(a) !== 'skip' && (isDay(a.date) ? a.date >= since : localDay(a.created) >= since))) continue;
-    if (state.ct.some(r => hnKey(r.hn) === x.k && isDay(r.date) && r.date >= since)) continue;
-    out.push({ ...x, hn: x.c.hn, name: x.c.name, rx: x.e.rev ? { dpf: x.c.dpf, fx: x.c.fx } : replanRx(x.c, x.e.date), no: reCtNo(x.c.hn, x.e) });
+    if (state.appt.some(a => hnKey(a.hn) === x.k && (apState(a) !== 'skip' || apCx(a)) && (isDay(a.date) ? a.date >= since : localDay(a.created) >= since))) continue;
+    if (state.ct.some(r => hnKey(r.hn) === x.k && r.id !== x.cn && isDay(r.date) && r.date >= since)) continue;
+    out.push({ ...x, hn: x.c.hn, name: x.c.name, rx: x.e.rev || x.cn ? { dpf: x.c.dpf, fx: x.c.fx } : replanRx(x.c, x.e.date), no: x.cn ? reCtAll(x.c.hn).length + 1 : reCtNo(x.c.hn, x.e) });
   }
   return out.sort((a, b) => a.e.date.localeCompare(b.e.date));
 }
@@ -19939,12 +19949,30 @@ function dqRun() {
 const dqAway = (code, d) => dqLeaveQ().find(l => l.doc === code && l.from <= d && d <= (l.to || l.from) && !(l.kind === 'long' && l.assign && d >= l.assign)) || null;
 const dqDocText = code => (code ? `${code}${docName(code) ? ' ' + docName(code) : ''}` : '');
 // ลงนัดแล้ว: นัด HN นี้ที่ลงตั้งแต่วันที่แจก (ไม่นับนัดที่ตั้งว่าไม่มาทำ CT)
-const dqAppt = r => byHn(state.appt, r.hn).find(a => localDay(a.created) >= r.date && apState(a) !== 'skip') || null;
+// AU2 (ข้อ 23): มีทั้งนัด ไม่ทำ CT-Sim และนัด CT จริง = ใช้นัด CT จริง (ไปต่อที่ Call center / ยืนยัน Standing order ได้)
+// AU2 (ข้อ 22): การแจกที่นัดถูกยกเลิก Course แล้วมีการแจกใหม่ของ HN เดียวกัน (course ใหม่) = นัดที่ลงหลังการแจกใหม่เป็นของการแจกใหม่
+// (การแจกซ้ำที่ไม่มีนัดยกเลิกยังใช้นัดเดียวกันเหมือนเดิม)
+const dqNextAt = r => { let t = ''; for (const x of byHn(state.dq, r.hn)) if (x.id !== r.id && str(x.created) > str(r.created) && (!t || str(x.created) < t)) t = str(x.created); return t; };
+const dqCxBefore = (r, nx) => !!nx && byHn(state.appt, r.hn).some(a => apCx(a) && localDay(a.created) >= r.date && str(a.created) < nx);
+function dqAppt(r) {
+  const nx = dqNextAt(r), cut = dqCxBefore(r, nx);
+  const xs = byHn(state.appt, r.hn).filter(a => localDay(a.created) >= r.date && apState(a) !== 'skip' && (!cut || str(a.created) < nx));
+  return xs.find(a => !apNoCt(a)) || xs[0] || null;
+}
 // 2026-12-09.9: การแจกที่นัดถูกยกเลิก Course (นัด CT-Sim ยกเลิก · หรือ CT-SIM ของนัดนั้น Cancel Treatment) = cx · ไม่กลับไปรอลงนัด
+// AU2 (ข้อ 17): รายการ CT-SIM ของนัดแจกเป็นเคสแล้ว และทุกเคสยกเลิก Course ที่นัด Start RT (Nurse / ห้องตรวจ) = cx ด้วย
 function dqCxOf(r) {
   const a = dqAppt(r);
-  if (a) { const c = a.took && a.took !== 'skip' ? state.ct.find(x => x.id === a.took) : null; return c && c.took === 'skip' && c.cnAct === 'cancel' ? { at: cxDay(c.tookAt), why: str(c.cnNote), a } : null; }
-  const b = byHn(state.appt, r.hn).filter(x => localDay(x.created) >= r.date && apCx(x)).sort((p, q) => str(q.tookAt).localeCompare(str(p.tookAt)))[0];
+  if (a) {
+    const c = a.took && a.took !== 'skip' ? state.ct.find(x => x.id === a.took) : null;
+    if (c && c.took === 'skip' && c.cnAct === 'cancel') return { at: cxDay(c.tookAt), why: str(c.cnNote), a };
+    const ks = c && ctState(c) === 'took' ? splitList(c.took).map(id => state.cases.find(x => x.id === id)).filter(Boolean) : [];
+    if (!ks.length || !ks.every(k => k.rt === 'cancel' && CX_VIA_RE.test(str(k.rtBy)))) return null;
+    const k = ks.slice().sort((p, q) => str(q.rtAt).localeCompare(str(p.rtAt)))[0];
+    return { at: isDay(k.rtDate) ? k.rtDate : cxDay(k.rtAt), why: str(k.rtNote), a };
+  }
+  const nx = dqNextAt(r), cut = dqCxBefore(r, nx);
+  const b = byHn(state.appt, r.hn).filter(x => localDay(x.created) >= r.date && apCx(x) && (!cut || str(x.created) < nx)).sort((p, q) => str(q.tookAt).localeCompare(str(p.tookAt)))[0];
   return b ? { at: cxDay(b.tookAt), why: apCxWhy(b).why, a: b } : null;
 }
 const dqState = r => (r.st === 'skip' || r.st === 'doc' || r.st === 'nort' || r.st === 'notx' || (r.st === 'hdr' && !dqAppt(r)) ? r.st : dqCxOf(r) ? 'cx' : dqAppt(r) ? 'done' : r.how === 'import' ? 'his' : 'wait');
@@ -21681,8 +21709,19 @@ const seeDocs = (d, room) => { const x = (state.see || []).find(y => y.date === 
 const roomOnDay = (c, d) => { const mv = parseMoves(c).filter(m => (m.scope === 'on' && m.date <= d) || m.date === d).pop(); return mv ? mv.room : roomOf(c); };
 const whenText = v => { const t = Date.parse(str(v)); if (!Number.isFinite(t)) return ''; const x = new Date(t); return `${fmtDay(iso(x))} ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
 // ผู้ป่วยที่ฉายอยู่ในวันนั้น (เริ่มฉายแล้ว ยังไม่จบ) และที่ Hold อยู่ · ผู้ป่วยหนึ่งคนหนึ่งรายการ
+// AU2 (ข้อ 24): txCasesAll = ทุก part ที่ฉายอยู่ / Hold RT · txCasesOn = หนึ่ง part ต่อ HN (ฉายอยู่ก่อน) เหมือนเดิม
+// txHoldParts = part ที่ Hold RT ของผู้ป่วยที่อีก part ฉายอยู่ → ขึ้นในรายการ Hold RT (ห้องตรวจ / Nurse) ด้วย
 function txCasesOn(d) {
-  const hol = holidayMap(), by = new Map(), from = plusDays(d, -200);
+  const by = new Map();
+  for (const x of txCasesAll(d)) { const k = hnKey(x.c.hn), cur = by.get(k); if (!cur || (cur.st.k === 'hold' && x.st.k === 'tx')) by.set(k, x); }
+  return [...by.values()];
+}
+function txHoldParts(d) {
+  const on = txCasesOn(d), ids = new Set(on.map(x => x.c.id)), tx = new Set(on.filter(x => x.st.k === 'tx').map(x => hnKey(x.c.hn)));
+  return txCasesAll(d).filter(x => x.st.k === 'hold' && !ids.has(x.c.id) && tx.has(hnKey(x.c.hn)));
+}
+function txCasesAll(d) {
+  const hol = holidayMap(), out = [], from = plusDays(d, -200);
   for (const c of state.cases) {
     if (!c.hn || isSimple(c) || (c.replan && (rpOf(c) || {}).kind !== 'revise') || revisedBy(c) || !planReady(c)) continue;
     if (!isDay(c.sim) || c.sim > d || c.sim < from) continue;
@@ -21690,15 +21729,14 @@ function txCasesOn(d) {
     // 2026-12-08.8: Re-CT ที่ยังไม่กลับมาฉาย (ไม่ได้ฉาย · รอ CT ใหม่) = ผู้ป่วยระหว่างฉายที่ Hold อยู่ (ห้องตรวจ / Nurse → Hold RT · รับคำสั่งแพทย์ บัตรเต็ม) · เดิมหลุดเป็น "ไม่ได้ฉายอยู่"
     if (st.k === 'rect') st = { ...st, k: 'hold', rect: true, t: `${st.label} ตั้งแต่ ${fmtDay(st.date)}` };
     if (st.k !== 'tx' && st.k !== 'hold') continue;
-    const k = hnKey(c.hn), cur = by.get(k);
-    if (!cur || (cur.st.k === 'hold' && st.k === 'tx')) by.set(k, { c, st });
+    out.push({ c, st });
   }
-  return [...by.values()];
+  return out;
 }
 // ระหว่างฉาย (วันนี้): แพทย์ที่ติ๊ก "พบแพทย์วันนี้" ในห้องของผู้ป่วย · ผู้ป่วยที่ Hold RT อยู่
 function ontxList() {
   const td = today(), out = [];
-  for (const { c, st } of txCasesOn(td)) {
+  for (const { c, st } of [...txCasesOn(td), ...txHoldParts(td)]) {
     const room = roomOnDay(c, td), see = seeDocs(td, room).includes(str(c.doc).toUpperCase()), hold = st.k === 'hold';
     if (see || hold) out.push({ c, st, room, see, hold });
   }
@@ -22325,13 +22363,16 @@ const NC3_OLD = 'กลุ่ม Off RT ต้องใช้ Code.gs รุ่�
 // .71: early = Nurse → นัดวันนี้ · เฉพาะ Off RT ที่ห้องฉายสั่งจากสถานะ fraction ก่อนครบ (Complete course ก่อนกำหนด / Cancel RT / Off RT)
 // ผู้ป่วยที่จบตรง fraction สุดท้าย (ค่าเริ่มต้นของ fraction สุดท้าย) ไม่ขึ้น · ห้องตรวจ (จบการฉายวันนี้) ยังแสดงทุกคนเหมือนเดิม
 const offEarly = c => { const sc = caseSchedule(c, holidayMap()); return !sc || !sc.planned || fxGiven(sc, nextDate(c.rtDate)) < sc.planned; };
+// AU2 (ข้อ 17): early = ไม่นับ ยกเลิก Course (Nurse / ห้องตรวจ) ของ course ที่ยังไม่เคยฉาย (แจ้งผู้ป่วยที่ Nurse → ยกเลิก Course แล้ว) · part อื่นของผู้ป่วยยังฉาย / Hold อยู่
+const cxNoFx = c => c.rt === 'cancel' && CX_VIA_RE.test(str(c.rtBy)) && !parseFx(c, true).some(e => e.act === 'given');
 function ncOffToday(td, early) {
   const out = new Map();
   for (const c of state.cases) {
     if (!c.hn || isSimple(c) || out.has(hnKey(c.hn))) continue;
     let lbl = '';
-    if ((c.rt === 'complete' || c.rt === 'cancel') && c.rtDate === td) lbl = c.rt === 'cancel' ? 'Cancel RT' : early && !offEarly(c) ? '' : 'Complete course';
+    if ((c.rt === 'complete' || c.rt === 'cancel') && c.rtDate === td) lbl = c.rt === 'cancel' ? (early && cxNoFx(c) ? '' : 'Cancel RT') : early && !offEarly(c) ? '' : 'Complete course';
     else if (str(c.fxlog).includes('"off"')) { const e = parseFx(c).find(x => x.act === 'off' && x.date === td && !x.ord); if (e) lbl = e.label || 'Off RT'; }
+    if (lbl && early && otherParts(c, td).some(p => p.st.k === 'tx' || p.st.k === 'hold')) lbl = '';
     if (lbl) out.set(hnKey(c.hn), { c, lbl });
   }
   return [...out.values()];
@@ -22733,16 +22774,16 @@ function ncCtReHtml(list, edit, rx, keep) {
   if (!re.length && !nv.length) return '';
   return `<section class="nurse-sec" data-ncsec="${rx ? 'ctrx' : 'ctre'}"><h3>${rx ? 'CT Order · ' : ''}Re-CT / New CT (New Part) <span class="muted">(${re.length + nv.length})</span></h3>`
     + `<p>CT Order ของผู้ป่วยระหว่างฉาย (จาก${esc(navLabel('consult'))} / ห้องฉาย / ส่งแก้แผน) · แสดงทั้ง Nurse → CT Order และรับคำสั่งแพทย์ · ยืนยันที่ใดที่หนึ่งก็ได้ (รายการเดียวกัน)</p>`
-    + (nv.length ? `<p class="rcnv-sub"><b>Re-CT ไม่พบแพทย์ (จากแถบ ${esc(navLabel('course'))}) · รอแพทย์กรอก CT Order</b> · เห็นรายชื่อไว้ก่อน · แพทย์กรอกแล้วกดยืนยันได้ตามปกติ</p><ul class="nurse-list" data-rcnvlist>${nv.map(x => rcNvRow(x, edit)).join('')}</ul>` : '')
+    + (nv.length ? `<p class="rcnv-sub"><b>Re-CT ไม่พบแพทย์ (จากแถบ ${esc(navLabel('course'))}) · รอแพทย์กรอก CT Order</b> · เห็นรายชื่อไว้ก่อน · ไม่ต้องยืนยัน (CT Order ของ Re-CT ไม่ต้องรอ Nurse) · แถวหายเองเมื่อแพทย์กรอก CT Order</p><ul class="nurse-list" data-rcnvlist>${nv.map(x => rcNvRow(x, edit)).join('')}</ul>` : '')
     + (re.length ? `<ul class="nurse-list">${re.map(r => nurseRow('ct', r, !!r.nurse, edit)).join('')}</ul>` : '') + '</section>';
 }
 /* .68: Re-CT จากห้องฉายที่เลือก "ไม่พบแพทย์" = ยังรอแพทย์กรอก CT Order ในแถบ CT Order เหมือนเดิม · แถบ Nurse → CT Order (และรับคำสั่งแพทย์) กลุ่ม Re-CT / New CT
  * เห็นรายชื่อที่รออยู่พร้อมกัน (ปุ่มใบสั่ง / ยืนยัน เหมือนแถวอื่น · กดได้เมื่อแพทย์กรอก CT Order แล้ว) · CT Order ที่แพทย์กรอกจาก Re-CT นี้มีป้าย "ไม่พบแพทย์" (order.ns) */
-const rcNvList = () => reCtWaiting().filter(x => !x.np && !x.e.rev && str(x.e.see) !== '1').map(x => ({ ...x, id: x.c.id, doc: str(x.c.doc).toUpperCase() }));
+const rcNvList = () => reCtWaiting().filter(x => !x.np && !x.cn && !x.e.rev && str(x.e.see) !== '1').map(x => ({ ...x, id: x.c.id, doc: str(x.c.doc).toUpperCase() }));
 function rcNvRow(x, edit) {
   const rx = x.rx && (x.rx.dpf || x.rx.fx) ? `เหลือ ${[x.rx.dpf && `${x.rx.dpf} cGy`, x.rx.fx && `${x.rx.fx} fx`].filter(Boolean).join(' × ')}` : '';
   const info = [x.c.room && `ห้อง ${roomLabel(x.c.room) || x.c.room}`, rx, x.e.note, x.e.by && `บันทึกโดย ${x.e.by}`].filter(Boolean);
-  const btn = edit ? '<button type="button" class="btn ghost sm" disabled title="รอแพทย์กรอก CT Order">ใบสั่ง</button><button type="button" class="btn primary sm" disabled title="รอแพทย์กรอก CT Order ก่อน · แพทย์กรอกแล้วกดยืนยันได้">ยืนยัน</button>' : '';
+  const btn = '';   // AU2 (ข้อ 25): ดูอย่างเดียว · CT Order ของ Re-CT ไม่ต้องรอ Nurse ยืนยัน (เดิมมีปุ่มที่กดไม่ได้)
   return `<li class="rcnv-row" data-rcnv="${esc(x.id)}"><span class="nurse-who"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x)} <span class="sp-tag rect-tag">${esc(reCtName(x))}</span><span class="sp-tag ns-tag">ไม่พบแพทย์</span><small>รอแพทย์กรอก CT Order · Re-CT ${esc(fmtDay(x.e.date))}${x.e.reason ? ` (${esc(x.e.reason)})` : ''}${info.length ? ' · ' + info.map(esc).join(' · ') : ''}</small></span>${btn}</li>`;
 }
 
@@ -22931,7 +22972,7 @@ function renderNurseOntx(tab, words, ordHtml) {
  * ส่งพบแพทย์ = รายการพบแพทย์ของวันนี้ → ห้องตรวจ → ระหว่างฉาย (แพทย์สั่ง Continue / Hold → มายืนยันที่รับคำสั่งแพทย์)
  * ยกเลิก course = Cancel RT วันนี้ ต้องใส่สาเหตุ · Note = บันทึกได้หลายครั้ง (เก็บผู้บันทึกและเวลา) */
 const holdUi = { cancel: '', notes: new Map(), reason: new Map() };
-const nurseHoldList = () => { const td = today(); return txCasesOn(td).filter(x => x.st.k === 'hold').map(x => ({ c: x.c, st: x.st, room: roomOnDay(x.c, td) })); };
+const nurseHoldList = () => { const td = today(); return [...txCasesOn(td), ...txHoldParts(td)].filter(x => x.st.k === 'hold').map(x => ({ c: x.c, st: x.st, room: roomOnDay(x.c, td) })); };
 const holdNotes = c => state.ncall.filter(r => r.kind === 'note' && (r.ref === c.id || hnKey(r.hn) === hnKey(c.hn))).sort((a, b) => str(b.at).localeCompare(str(a.at)));
 const holdSent = c => (state.visit || []).find(v => v.date === today() && hnKey(v.hn) === hnKey(c.hn)) || null;
 function renderNurseHold(words, ordHtml) {
@@ -23611,7 +23652,7 @@ function ncTodayList0() {
   const td = today(), out = [], seen = new Set();
   for (const a of state.appt) if (a.date === td && apState(a) !== 'dup' && !apCx(a)) out.push({ what: 'ct', ref: a.id, date: td, hn: a.hn, name: a.name, doc: a.doc, where: a.ct ? ctLabel(a.ct) : '', done: apState(a) === 'took', re: apTxCt(a) });   // .45: re = กลุ่ม Re-CT / New CT
   for (const c of state.cases) if (c.sim === td && c.hn && !isSimple(c) && c.rt !== 'cancel' && !seen.has(hnKey(c.hn))) { seen.add(hnKey(c.hn)); out.push({ what: 'sim', ref: c.id, date: td, hn: c.hn, name: c.name || '', doc: c.doc, where: roomLabel(roomOf(c)) }); }
-  for (const a of state.appt) if (a.sim === td && a.hn && !apCx(a) && !apNoCt(a) && !(a.took && state.ct.some(r => r.id === a.took && r.took === 'skip' && r.cnAct === 'cancel')) && !seen.has(hnKey(a.hn))) {   // 2026-12-09.9: ยกเลิก Course ไม่อยู่ในนัดวันนี้
+  for (const a of state.appt) if (a.sim === td && a.hn && !apCx(a) && !apNoCt(a) && !(a.took && state.ct.some(r => r.id === a.took && r.took === 'skip' && (r.cnAct === 'cancel' || r.cnAct === 'rect'))) && !seen.has(hnKey(a.hn))) {   // 2026-12-09.9: ยกเลิก Course ไม่อยู่ในนัดวันนี้
  seen.add(hnKey(a.hn)); out.push({ what: 'sim', ref: a.id, date: td, hn: a.hn, name: a.name, doc: a.doc, where: a.room ? roomLabel(a.room) : '' }); }
   for (const v of state.visit || []) if (v.date === td && v.note !== NC_SIM_SEE && v.note !== NC_OFF_SEE && v.note !== NC_CT_SEE) out.push({ what: 'see', ref: v.id, date: td, hn: v.hn, name: v.name, doc: v.doc, where: '', visit: v });   // มาแล้วพบแพทย์ก่อน = อยู่ในแถวของ Start RT วันแรกแล้ว
   for (const { c, e } of ontxFxSee(td)) out.push({ what: 'fx', ref: c.id, date: td, hn: c.hn, name: c.name || '', doc: str(c.doc).toUpperCase(), where: roomLabel(roomOnDay(c, td)), ev: e });
@@ -34841,6 +34882,25 @@ function caseDeleted(id, msg = 'ลบเคสแล้ว') {
   caseDlg.close();
   render();
   toast(msg);
+  ctFreeGone(id, msg);
+}
+// AU2 (ข้อ 19): ลบเคสที่แจกจากรายการ CT-SIM แล้วไม่เหลือเคสของรายการนั้น = รายการกลับไปรอแจก (เหมือน เลิกทำ)
+// ผู้ป่วยกลับมาอยู่ใน ดึงจาก CT-SIM และนัด Start RT · Code.gs ctMark คืนรายการที่เคสถูกลบหมดแล้วได้ · ไม่สำเร็จ = เหมือนเดิม (ไม่แจ้ง)
+async function ctFreeGone(id, msg) {
+  const rs = state.ct.filter(r => ctState(r) === 'took' && splitList(r.took).includes(id) && splitList(r.took).every(x => !state.cases.some(c => c.id === x)));
+  const ok = [];
+  for (const r of rs) {
+    try {
+      const out = await store.ctMark(r.id, ''), rec = normCt(out), i = state.ct.findIndex(x => x.id === r.id);
+      if (i >= 0) state.ct[i] = rec;
+      for (const aid of (out && out.apSim) || []) { const a = state.appt.find(x => x.id === aid); if (a) a.sim = rec.sim; }
+      ok.push(rec.hn);
+    } catch (e) { /* ไม่มีสิทธิ์ / Code.gs รุ่นเก่า: รายการคงเดิม */ }
+  }
+  if (!ok.length) return;
+  renderCtPullBtn();
+  render();
+  toast(`${msg} · รายการ CT-SIM ${ok.join(', ')} กลับไปรอแจกเคส`);
 }
 async function stepCase(id, field) {
   const c = state.cases.find(x => x.id === id);
