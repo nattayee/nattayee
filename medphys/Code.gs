@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-13.1';
-const API_LEVEL = 203;   // 203: cxRemove ไม่ลบ course ที่แจกงานให้ MP แล้ว (เคส Planning ที่ Cancel RT · รายการ CT-SIM ที่แจกเป็นเคส) = เก็บไว้นับ P4P ทุกอาชีพ
+const CODE_VERSION = '2026-12-13.2';
+const API_LEVEL = 204;   // 204: ข้อมูลทับ / หาย (ข้อ 9–16 จากการตรวจทั้งระบบ) · saveRecord / editCase / ctSave / jobsSave รับ _base (ค่าตอนเปิดฟอร์ม) = เขียนเฉพาะช่องที่แก้ · saveConfig รับ base = เขียนเฉพาะหัวข้อที่แก้ · ล้างความจำ Config เมื่อได้ล็อก · addCases ไม่สร้างงานซ้ำ · ncallAtt ตรวจก่อนเขียน · clearAdvance_ อ่านแถวใหม่ในล็อก · ตรวจ HN ซ้ำแบบ hnLoose_ · ประวัตินอกล็อกขอล็อกก่อน · ย้ายบันทึกเก่าไปไฟล์เก็บถาวร
+// 203: cxRemove ไม่ลบ course ที่แจกงานให้ MP แล้ว (เคส Planning ที่ Cancel RT · รายการ CT-SIM ที่แจกเป็นเคส) = เก็บไว้นับ P4P ทุกอาชีพ
 // 202: cxRemove ลบ Start RT / Hold RT ที่ยกเลิก Course ทั้ง course (เคส Cancel RT · รายการ CT-SIM · นัด CT-Sim ที่ลงเป็นรายการนั้น) ไปถังขยะ
 // 201: machineQaOld = รอบ QA (qaw / qam / qaa) ที่เริ่มก่อนช่วง 400 วันของ getData (หน้าเว็บโหลดเมื่อเปิดสถิติเดือนที่เก่ากว่านั้น · เช่น ประวัติ QA ที่นำเข้าย้อนหลัง)
 // 200: Daily QA = สถานะ qc (เดิม QC / Warm-up) เก็บผลติ๊กรายการตรวจได้เหมือน QA ตามรอบ (รายการ Daily ตามชนิดเครื่องอยู่ที่หน้าเว็บ · เครื่องฉาย = TG-142 แยกพลังงาน)
@@ -1150,8 +1151,13 @@ function saveRecord_(table, rec, token, edit) {
     // หน้าเว็บรุ่นเก่าไม่ส่งช่อง src: ไม่ล้างที่มาของรายการที่ดึงจากระบบนัด
     if (table === 'logs' && rec.src === undefined) fields = fields.filter(f => f[0] !== 'src');
     if (table === 'leaves') rec.kind = rec.kind === 'off' ? 'off' : '';   // API 186: วันไม่รับเคส MP
-    writeFields_(sh, found || sh.getLastRow() + 1, header, fields, rec, found ? x.vals : null);
-    return rec;
+    // 204: _base = ค่าของรายการตอนเปิดฟอร์ม / ก่อนกด (หน้าเว็บส่งมา) · ช่องที่ไม่ได้แก้ = ไม่เขียน (คงค่าล่าสุดในชีต)
+    // เดิมเขียนทุกช่องจากสำเนาของหน้าเว็บ: เปิดหน้าต่างแก้เคสค้างไว้ คนอื่นเปลี่ยน Start RT / ห้อง / fraction แล้วกดบันทึกแค่ Note = ค่าเก่ากลับมา
+    const base = found && rec._base && typeof rec._base === 'object' && !Array.isArray(rec._base) ? rec._base : null;
+    delete rec._base;
+    if (base) { const t = v => String(v == null ? '' : v); fields = fields.filter(f => t(rec[f[0]]) !== t(base[f[0]])); }
+    const merged = writeFields_(sh, found || sh.getLastRow() + 1, header, fields, rec, found ? x.vals : null);
+    return base ? x.cv.conv(merged) : rec;   // 204: ส่งแถวในชีตหลังบันทึก (รวมช่องที่คนอื่นแก้) ให้หน้าเว็บแสดงค่าล่าสุด · ไม่มี base = แบบเดิม
   });
 }
 
@@ -1172,9 +1178,13 @@ function addCases(recs, token) {
     // คิว (pickNext_) และงานซ้ำ (openJobs_) ใช้แค่ช่องเหล่านี้ · อ่านทั้งชีต Cases (60+ คอลัมน์) ช้าตามจำนวนเคสสะสม
     const cases = readCols_(ss, 'cases', cfg, ['cat', 'mp', 'how', 'n', 'in', 'created', 'hn', 'pc', 'rt', 'replan']);
     const today = Utilities.formatDate(new Date(), tz_(ss), 'yyyy-MM-dd');
-    const out = [];
+    const out = [], made = [], dupAt = [];
     recs.forEach(rec => {
       if (!rec || !rec.cat) throw new Error('เลือกเทคนิคก่อนแจกเคส');
+      // 204: ไม่สร้างงานซ้ำ (P4P นับซ้ำ) · id ที่บันทึกไปแล้ว (ส่งซ้ำตอนเน็ตหลุด) · งานบริเวณเพิ่มเติมของเคสเดิม + บริเวณเดิมที่มีอยู่แล้ว (2 เครื่องแจกพร้อมกัน) = คืนงานที่มีอยู่
+      const sm = jobMeta_(rec), have = (rec.id && cases.filter(c => String(c.id) === String(rec.id))[0])
+        || (sm && sm.kind === 'site' && sm.sid ? cases.filter(c => { const m = jobMeta_(c); return m && m.kind === 'site' && String(m.of) === String(sm.of) && String(m.sid) === String(sm.sid); })[0] : null);
+      if (have) { dupAt.push(out.length); out.push(have); return; }
       const cat = (cfg.cats || []).filter(c => c.id === rec.cat)[0];
       // API 71: HN นี้มีงานเทคนิคเดียวกันที่ยังไม่ Plan complete = ถามยืนยันก่อน (dupOk = ผู้ใช้กดยืนยันแจกเพิ่มแล้ว) · งานบริเวณเพิ่มเติมไม่ตรวจ
       const meta = jobMeta_(rec);
@@ -1207,12 +1217,14 @@ function addCases(recs, token) {
       rec.created = new Date().toISOString();
       cases.push(rec);
       out.push(rec);
+      made.push(rec);
     });
     const sh = tableSheet_(ss, 'cases', cfg);
     const header = headerOf_(sh);
     const fields = tableDef_('cases', cfg).fields;
     const base = sh.getLastRow();
-    out.forEach((rec, i) => writeFields_(sh, base + 1 + i, header, fields, rec, null));
+    made.forEach((rec, i) => writeFields_(sh, base + 1 + i, header, fields, rec, null));
+    dupAt.forEach(i => { const x = openRow_(ss, 'cases', cfg, out[i].id); if (x.cur) out[i] = x.cur; });   // 204: งานที่มีอยู่แล้ว = ทุกช่องจากชีต
     // แจกจากรายการของแถบ CT-SIM (ctFrom = id ของรายการนั้น): บันทึกว่าแจกแล้วเป็นเคสไหน ใครแจก
     const ctFrom = String((recs[0] && recs[0].ctFrom) || '').trim();
     if (ctFrom) {
@@ -1405,19 +1417,43 @@ function removeLeave(id, pin, token) {
 
 // API 193: แอดมินหลักกดบันทึกในหน้าตั้งค่า = หน้าเว็บส่งรหัส PIN มาด้วย ตรวจแบบเดียวกับงานแก้ไขอื่น (ใส่ผิดเกินกำหนด = ล็อก 5 นาที)
 // หน้าเว็บรุ่นเก่า / ปุ่มลัดที่บันทึกการตั้งค่าบางส่วน (เช่น คิวถัดไป) ส่ง 2 ค่า (ไม่มี pin) = บันทึกได้แบบเดิม
-function saveConfig(config, pin, token) {
-  if (arguments.length < 3) { token = pin; pin = null; }
+// 204: base = { keys: หัวข้อที่หน้านี้แก้, v: ค่าเดิมของหัวข้อนั้น } (หน้าเว็บส่ง 4 ค่า) = เขียนเฉพาะหัวข้อที่แก้ หัวข้ออื่นใช้ค่าล่าสุดในชีต
+// (เปิดหน้าตั้งค่าค้างไว้ระหว่างที่คนอื่นแก้เบอร์โทรตัวเอง / ดึง Vac-Lok / อนุมัติคำขอ = ไม่หาย) · ไม่ส่ง base = เขียนทั้งชุดแบบเดิม
+function saveConfig(config, pin, base, token) {
+  if (arguments.length < 3) { token = pin; pin = null; base = null; }
+  else if (arguments.length < 4) { token = base; base = null; }
   const u = who_(token);
   if (!u.isAdmin) throw new Error('แก้การตั้งค่าได้เฉพาะแอดมิน' + (u.name ? ' (' + u.name + ' ไม่ใช่แอดมิน)' : ''));
   if (pin != null) pinChange_(u, pin, true);
   return withLock_(() => {
-    const old = readConfig_(ss_()) || {}, nw = config || {};
+    const cur = readConfig_(ss_()), old = cur || {}, nw = cur ? cfgApply_(old, config || {}, base) : config || {};
     const keys = Object.keys(Object.assign({}, old, nw)).filter(k => JSON.stringify(old[k]) !== JSON.stringify(nw[k]));
     writeConfig_(ss_(), nw);
     if (keys.length) audit_('config', '', '', 'edit', { 'หัวข้อที่แก้': keys.join(', ') });   // API 73: ประวัติการแก้ตั้งค่า (เฉพาะชื่อหัวข้อ)
     try { CacheService.getScriptCache().remove('appName'); } catch (e) { /* แคชใช้ไม่ได้: ชื่อแท็บเปลี่ยนภายใน 6 ชั่วโมง */ }
     return true;
   });
+}
+
+// 204: รวมแบบ 3 ทาง · ค่าของหน้านี้เท่ากับค่าเดิม (ไม่ได้แก้) = ค่าล่าสุดในชีต · object = รวมรายช่องแบบเดียวกัน · อื่น ๆ (รายการ / ข้อความ) = ค่าของหน้านี้
+function cfgMerge_(cur, mine, base) {
+  const obj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (JSON.stringify(mine) === JSON.stringify(base)) return cur;
+  if (!obj(cur) || !obj(mine) || !obj(base)) return mine;
+  const out = {};
+  Object.keys(Object.assign({}, cur, mine)).forEach(k => { if (k === '__proto__') return; const v = cfgMerge_(cur[k], mine[k], base[k]); if (v !== undefined) out[k] = v; });
+  return out;
+}
+function cfgApply_(old, nw, base) {
+  if (!base || typeof base !== 'object' || !Array.isArray(base.keys)) return nw;
+  const v = base.v && typeof base.v === 'object' ? base.v : {}, out = {};
+  Object.keys(old).forEach(k => { out[k] = old[k]; });
+  base.keys.map(String).forEach(k => {
+    if (!k || k === '__proto__') return;
+    const x = cfgMerge_(old[k], nw[k], v[k]);
+    if (x === undefined) delete out[k]; else out[k] = x;
+  });
+  return out;
 }
 
 /* ---------- แอดมินรอง: แก้การตั้งค่าบางหมวด ทุกการแก้เป็นคำขอ มีผลเมื่อแอดมินหลักอนุมัติ ---------- */
@@ -1881,16 +1917,17 @@ function clearAdvance_(ss, cfg, cases) {
   let n = 0;
   try {
     withLock_(() => {
-      const sh = tableSheet_(ss, 'cases', cfg), header = headerOf_(sh);
-      bad.forEach(c => {
-        const row = findRow_(sh, header.indexOf('id') + 1, c.id);
-        if (!row) return;
+      bad.forEach(c0 => {
+        // 204: อ่านแถวใหม่ภายใต้ล็อก (สำเนาที่อ่านก่อนได้ล็อกอาจไม่มี fraction ที่เพิ่งบันทึก = เดิมเขียน fxlog เก่ากลับไปทับ)
+        const x = openRow_(ss, 'cases', cfg, c0.id), c = x.cur;
+        if (!x.row || !c) return;
         const f = fxOf(c), set = {};
         if (f.keep.length !== f.all.length) { set.fxlog = f.keep.length ? JSON.stringify(f.keep) : ''; n += f.all.length - f.keep.length; }
         if (c.rt && String(c.rtDate) > td) { Object.assign(set, { rt: '', rtDate: '', rtAt: '', rtBy: '', rtNote: '' }); n++; }
-        writeFields_(sh, row, header, TABLES.cases.fields.filter(x => x[0] in set), set);
-        Object.assign(c, set);
-        console.log('clearAdvance_ ' + c.id + ' ' + JSON.stringify(Object.keys(set)));
+        if (!Object.keys(set).length) return;
+        writeFields_(x.sh, x.row, x.header, TABLES.cases.fields.filter(k => k[0] in set), set, x.vals);
+        Object.assign(c0, set);
+        console.log('clearAdvance_ ' + c0.id + ' ' + JSON.stringify(Object.keys(set)));
       });
     });
   } catch (e) { return 0; }   // มีคนบันทึกอยู่: ล้างรอบหน้า
@@ -2359,7 +2396,11 @@ function ctSave(rec, pin, token) {
     const ss = ss_(), id = cut(rec.id, 80), x = openRow_(ss, 'ctsim', null, id), row = x.row;
     pinChange_(u, pin, !!row);
     const set = {};
-    CT_FIELDS.forEach(k => { set[k] = cut(rec[k], k === 'extra' ? 4000 : k === 'note' || k === 'dx' ? 2000 : 200); });
+    const L = k => (k === 'extra' ? 4000 : k === 'note' || k === 'dx' ? 2000 : 200);
+    CT_FIELDS.forEach(k => { set[k] = cut(rec[k], L(k)); });
+    // 204: _base = ค่าตอนเปิดฟอร์ม · ช่องที่ไม่ได้แก้ใช้ค่าล่าสุดในชีต (คนอื่นแก้ระหว่างเปิดฟอร์มค้างไว้ = ไม่ถูกทับ)
+    const b = row && rec._base && typeof rec._base === 'object' && !Array.isArray(rec._base) ? rec._base : null;
+    if (b) CT_FIELDS.forEach(k => { if (set[k] === cut(b[k], L(k))) set[k] = String(x.cur[k] == null ? '' : x.cur[k]); });
     set.img = /^(yes|y|true|1)$/i.test(set.img) ? 'YES' : '';   // API 168: ตัดดูภาพ = ไม่ส่งแถบงาน
     set.send = set.send && !set.img ? 'yes' : '';
     const now = new Date().toISOString();
@@ -3727,12 +3768,12 @@ function regSave(rec, pin, token) {
   // รุ่น 2026-11-10.3 (เร็วขึ้น): ไม่อ่านทั้งตาราง · id และ HN อ่านพร้อมกันครั้งเดียว · PIN ตรวจในล็อก (รู้แถวแล้ว) · ที่เก็บถาวรดูคอลัมน์ HN ก่อน (ย้ายเฉพาะเมื่อพบ)
   return withLock_(() => {
     const ss = ss_(), sh = tableSheet_(ss, 'reg'), header = headerOf_(sh);
-    const id = cut(rec.id, 80), key = hnKey_(cut(rec.hn, 40)), look = regLookup_(sh, header, id, key), row = look.row;
+    const id = cut(rec.id, 80), key = hnLoose_(cut(rec.hn, 40)), look = regLookup_(sh, header, id, key), row = look.row;   // 204: hnLoose_ (999-300004 = 0999300004 = 999300004) แบบเดียวกับ Drive / ที่เก็บถาวร
     pinChange_(u, pin, !!row);   // แก้รายการเดิม = ต้องใส่ PIN · ลงทะเบียนใหม่ไม่ต้อง
     const dup = look.dupRow ? regRowAt_(ss, sh, header, look.dupRow) : null;
     if (dup) throw new Error('HN ' + cut(rec.hn, 40) + ' ลงทะเบียนแล้ว (' + regName_(dup) + ')');
     if (!row && key && regArchHas_(ss, key)) {   // HN อยู่ในที่เก็บถาวร: ย้ายกลับ แล้วบันทึกทับรายการนั้น (ไม่สร้างซ้ำ)
-      const back = regMoveBack_(ss, x => hnKey_(x.hn) === key);
+      const back = regMoveBack_(ss, x => hnLoose_(x.hn) === key);
       if (back.length) return regSaveInto_(ss, back[0], rec, cut);
     }
     const set = {};
@@ -3755,7 +3796,7 @@ function regLookup_(sh, header, id, key) {
   if (n < 1 || !cols.length || (!id && !key)) return out;
   const c0 = Math.min.apply(null, cols), v = sh.getRange(2, c0 + 1, n, Math.max.apply(null, cols) - c0 + 1).getValues();
   if (id && ic >= 0) for (let i = 0; i < n; i++) if (String(v[i][ic - c0]) === id) { out.row = i + 2; break; }
-  if (key && hc >= 0) for (let i = 0; i < n; i++) if (i + 2 !== out.row && hnKey_(v[i][hc - c0]) === key) { out.dupRow = i + 2; break; }
+  if (key && hc >= 0) for (let i = 0; i < n; i++) if (i + 2 !== out.row && hnLoose_(v[i][hc - c0]) === key) { out.dupRow = i + 2; break; }
   return out;
 }
 // HN นี้อยู่ในที่เก็บถาวรไหม: อ่านเฉพาะคอลัมน์ HN
@@ -3763,14 +3804,14 @@ function regArchHas_(ss, key) {
   const sh = sheet_(ss, TABLES.regArch.sheet);
   if (!sh || sh.getLastRow() < 2) return false;
   const c = headerOf_(sh).indexOf('HN');
-  return c >= 0 && sh.getRange(2, c + 1, sh.getLastRow() - 1, 1).getValues().some(r => hnKey_(r[0]) === key);
+  return c >= 0 && sh.getRange(2, c + 1, sh.getLastRow() - 1, 1).getValues().some(r => hnLoose_(r[0]) === key);
 }
 // แถวที่มี HN นี้ (ไม่นับแถว skipRow) · อ่านเฉพาะคอลัมน์ HN · ไม่พบ = 0
 function regFindHn_(sh, header, key, skipRow) {
   const c = header.indexOf('HN'), n = sh.getLastRow() - 1;
   if (c < 0 || n < 1) return 0;
   const v = sh.getRange(2, c + 1, n, 1).getValues();
-  for (let i = 0; i < n; i++) if (i + 2 !== skipRow && hnKey_(v[i][0]) === key) return i + 2;
+  for (let i = 0; i < n; i++) if (i + 2 !== skipRow && hnLoose_(v[i][0]) === key) return i + 2;
   return 0;
 }
 // หนึ่งแถวของแถบลงทะเบียน (เลขแถวในชีต) → รายการ · ชื่อว่าง (ชีตรุ่นเก่าที่แยกชื่อ/สกุล) = ต่อจากคอลัมน์ชื่อ สกุล
@@ -5575,6 +5616,10 @@ function ncallAtt(rec, token) {
     const r = { id: id, kind: 'att', what: what, ref: ref, hn: cut(rec.hn, 40), name: cut(rec.name, 200), doc: cut(rec.doc, 10).toUpperCase(), from: '', to: kv('to'), date: date,
       status: status, tries: kv('tries'), note: cut(rec.note, 300), by: x.cur ? x.cur.by : who, at: x.cur ? x.cur.at : now, nBy: keep ? String(x.cur.nBy || who) : status ? who : '', nAt: keep ? String(x.cur.nAt || now) : status ? now : '',
       why: kv('why'), tBy: kv('tBy'), tAt: kv('tAt') };
+    if (v && !v.row && (status === 'see' || status === 'seeadv')) {   // 204: ตรวจก่อนเขียน (เดิมตรวจหลังบันทึกสถานะแล้ว = ขึ้น error แต่สถานะ ส่งพบแพทย์ ค้างอยู่โดยไม่มีรายการพบแพทย์)
+      if (!r.hn || !r.name) throw new Error('ไม่มี HN / ชื่อของผู้ป่วย');
+      if (dqDocs_(readConfig_(ss) || {}).indexOf(r.doc) < 0) throw new Error('ผู้ป่วยนี้ยังไม่ได้ระบุแพทย์ (ส่งพบแพทย์ไม่ได้) · ใส่แพทย์ในเคส / นัดก่อน');
+    }
     writeFields_(x.sh, x.row || x.sh.getLastRow() + 1, x.header, TABLES.ncall.fields, r, x.row ? x.vals : null);
     let appt = null;
     if (what === 'ct') {   // คิว CT: ไม่มา = ไม่มาทำ CT · มาแล้ว / ล้าง = คืนคิว (เฉพาะที่พยาบาลตั้งไว้)
@@ -6564,8 +6609,19 @@ function jobsSave(rec, pin, token) {
     const old = row ? x.cur : null;
     const set = { id: id, ym: ym, who: who, user: own ? String(u.username || '') : (old && old.user) || cut(rec.user, 80), kind: kind, prof: prof, cells: cells, leaves: leaves,
       by: String(u.name || u.username || u.me || ''), updated: new Date().toISOString() };
+    // 204: _base = ค่าตอนเริ่มแก้ · รวมรายช่อง (หัวหน้าทีม / แอดมินแก้แทนพร้อมเจ้าของ = ช่องที่อีกคนแก้ไม่หาย)
+    const b = old && rec._base && typeof rec._base === 'object' && !Array.isArray(rec._base) ? rec._base : null;
+    if (b) ['cells', 'leaves', 'prof'].forEach(k => { set[k] = jobMix_(old[k], set[k], b[k]); });
     return saveRow_(x, TABLES.jobs.fields, set);
   });
+}
+// 204: ค่า JSON ของแถวภาระงาน รวมแบบ 3 ทาง (cfgMerge_) · อ่านไม่ได้ = ค่าของหน้านี้
+function jobMix_(cur, mine, base) {
+  const P = t => { const s = String(t == null ? '' : t); if (!s) return null; try { return JSON.parse(s); } catch (e) { return undefined; } };
+  const c = P(cur), m = P(mine), b = P(base);
+  if (c === undefined || m === undefined || b === undefined) return mine;
+  const v = cfgMerge_(c, m, b);
+  return v == null ? '' : JSON.stringify(v);
 }
 // ภาระงานที่ส่งให้หน้าเว็บ: 13 เดือนล่าสุด · ของตัวเอง (ชื่อตรงกับบัญชี LPCH) · แอดมินและบัญชี Google ได้ทุกคน
 function jobsFor_(ss, user, cfg) {
@@ -9534,7 +9590,14 @@ function audit_(table, id, hn, act, what) {
   AUDIT_BUF_.push([new Date().toISOString(), String(u.name || u.username || u.me || ''), String(u.username || u.me || ''), table, String(id || ''), String(hn || ''), act, fn, auditCut_(JSON.stringify(what || {})).slice(0, 4000)]);
   if (act === 'del') chgDel_(table, hn, fn);   // API 155: ลบผู้ป่วย → กลุ่ม log
   chgAll_(table, hn, act, what);   // API 170: ทุกการบันทึก / แก้ไข / ลบ → กลุ่ม log
-  if (!LOCKED_) auditFlush_();
+  if (!LOCKED_) auditFlushOut_();
+}
+// 204: ประวัติที่เขียนนอกล็อก (เปิดดู Patient chart · Telegram) = ขอล็อกก่อน · คำขอที่ถือล็อกจองแถวท้ายของ AuditLog ไว้ตั้งแต่ประวัติแรก
+// เขียนแทรกระหว่างนั้น = ถูกเขียนทับ (ร่องรอยการเปิดดูข้อมูลผู้ป่วยหาย) · รอล็อกไม่ได้ใน 5 วินาที = เขียนแบบเดิม (ไม่ทิ้งประวัติ)
+function auditFlushOut_() {
+  let lock = null;
+  try { lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) lock = null; } catch (e) { lock = null; }
+  try { auditFlush_(); } finally { if (lock) { try { lock.releaseLock(); } catch (e) { /* หมดเวลาเอง */ } } }
 }
 function auditFlush_() {
   if (!AUDIT_BUF_.length) return;
@@ -9663,7 +9726,7 @@ function trashRestore(tid, token) {
     if (findRow_(sh, header.indexOf('id') + 1, id)) throw new Error('มีรายการนี้อยู่แล้ว (กู้คืนไปแล้ว) ไม่ต้องกู้ซ้ำ');
     if (table === 'reg') {
       const hc = header.indexOf('HN') + 1, hn = String(at.HN || '');
-      if (hc && hn && findRow_(sh, hc, hn)) throw new Error('HN ' + hn + ' ลงทะเบียนใหม่แล้ว กู้คืนไม่ได้ (แก้ไขรายการที่มีอยู่แทน)');
+      if (hc && hn && regFindHn_(sh, header, hnLoose_(hn), 0)) throw new Error('HN ' + hn + ' ลงทะเบียนใหม่แล้ว กู้คืนไม่ได้ (แก้ไขรายการที่มีอยู่แทน)');
     }
     const stamp = new Date().toISOString(), vals = header.map(h => (h === REV_HEAD ? stamp : h in at ? safeText_(at[h]) : ''));
     sh.getRange(sh.getLastRow() + 1, 1, 1, header.length).setNumberFormat('@').setValues([vals]);
@@ -9695,6 +9758,62 @@ function trashPrune_(ss) {
   if (!k) return 0;
   if (typeof t.deleteRows === 'function') t.deleteRows(2, k); else for (let i = k; i >= 1; i--) t.deleteRow(i + 1);
   return k;
+}
+// 204 (ข้อ 16): ชีตบันทึกที่โตไม่หยุด (ประวัติการบันทึก · Nurse นัด/แจ้ง · ประกาศ · ข้อความ) = ทุกคืนย้ายแถวเก่าเกินกำหนด (วัน) ไปไฟล์เก็บถาวร
+// ในโฟลเดอร์สำรองข้อมูล (ไม่แชร์ให้ใคร · เจ้าของเปิดดูได้ใน Drive) · หน้าเว็บใช้ข้อมูลของ 90 วันล่าสุด · ประวัติในแอปเห็นย้อนหลัง LOG_ARCH.audit วัน
+// ย้ายเฉพาะแถวบนสุดที่ต่อเนื่องกัน (แถวเก่าอยู่บน · เจอแถวที่ยังไม่ถึงกำหนดหรือยังรอทำ = หยุด) · คัดลอกก่อนแล้วจึงลบ · ภายใต้ล็อก · คืนละไม่เกิน LOG_ARCH_MAX แถวต่อชีต
+const LOG_ARCH = { audit: 730, ncall: 400, notify: 400, inbox: 400 };
+const LOG_ARCH_MAX = 5000;
+const LOG_ARCH_FILE = 'LOG_ARCHIVE_ID';
+function logArchFile_() {
+  const p = PropertiesService.getScriptProperties(), id = p.getProperty(LOG_ARCH_FILE);
+  if (id) { try { if (!DriveApp.getFileById(id).isTrashed()) return SpreadsheetApp.openById(id); } catch (e) { /* ถูกลบ = สร้างใหม่ */ } }
+  const f = SpreadsheetApp.create('เก็บถาวร ' + appTitle_());
+  try { DriveApp.getFileById(f.getId()).moveTo(backupFolder_()); } catch (e) { console.log('logArchFile_ ' + e); }
+  p.setProperty(LOG_ARCH_FILE, f.getId());
+  return f;
+}
+function logArchive_(ss) {
+  const out = {}, now = Date.now();
+  let file = null;
+  const jobs = [{ k: 'audit', sheet: AUDIT_SHEET, at: 'at' }].concat(['ncall', 'notify', 'inbox'].map(t => ({ k: t, sheet: TABLES[t].sheet, at: (TABLES[t].fields.filter(f => f[0] === 'at')[0] || [])[1] })));
+  jobs.forEach(j => {
+    if (!j.at || !LOG_ARCH[j.k]) return;
+    const from = new Date(now - LOG_ARCH[j.k] * 864e5).toISOString();
+    try {
+      withLock_(() => {
+        const sh = sheet_(ss, j.sheet), last = sh ? sh.getLastRow() : 0;
+        if (last < 2) return;
+        const w = Math.max(1, sh.getLastColumn()), head = sh.getRange(1, 1, 1, w).getValues()[0].map(String);
+        const ac = j.k === 'audit' ? 0 : head.indexOf(j.at), stc = j.k === 'ncall' ? head.indexOf((TABLES.ncall.fields.filter(f => f[0] === 'status')[0] || [])[1]) : -1;
+        if (ac < 0) return;
+        const n = Math.min(last - 1, LOG_ARCH_MAX), vals = sh.getRange(2, 1, n, w).getValues();
+        const kindC = j.k === 'ncall' ? head.indexOf((TABLES.ncall.fields.filter(f => f[0] === 'kind')[0] || [])[1]) : -1;
+        let k = 0;
+        while (k < n) {
+          const r = vals[k], at = r[ac] instanceof Date ? r[ac].toISOString() : String(r[ac] || '');
+          if (!at || at >= from) break;
+          if (j.k === 'ncall' && kindC >= 0 && String(r[kindC]) === 'mv' && String(stc >= 0 ? r[stc] : '') !== 'told') break;   // เลื่อนนัดที่ยังไม่ได้แจ้งผู้ป่วย = หน้าเว็บยังใช้
+          k++;
+        }
+        if (!k) return;
+        file = file || logArchFile_();
+        let dst = file.getSheetByName(j.sheet);
+        if (!dst) { dst = file.insertSheet(j.sheet); dst.getRange(1, 1, 1, w).setValues([head]).setFontWeight('bold'); dst.setFrozenRows(1); }
+        else {
+          const dw = Math.max(1, dst.getLastColumn()), dh = dst.getRange(1, 1, 1, dw).getValues()[0].map(String);
+          if (dh.slice(0, w).join('\u0001') !== head.join('\u0001')) dst.getRange(dst.getLastRow() + 1, 1, 1, w).setValues([head]).setFontWeight('bold');   // หัวคอลัมน์เปลี่ยน = หัวใหม่ต่อท้าย
+        }
+        dst.getRange(dst.getLastRow() + 1, 1, k, w).setNumberFormat('@').setValues(vals.slice(0, k));
+        SpreadsheetApp.flush();   // ไฟล์เก็บถาวรต้องได้ก่อนลบ
+        if (typeof sh.deleteRows === 'function') sh.deleteRows(2, k); else for (let i = k; i >= 1; i--) sh.deleteRow(i + 1);
+        out[j.k] = k;
+        if (j.k !== 'audit') markDirty_(j.k);
+      });
+    } catch (e) { console.log('logArchive_ ' + j.k + ' ' + e); }   // ครั้งหน้า
+  });
+  if (Object.keys(out).length) console.log('logArchive_ ' + JSON.stringify(out));
+  return out;
 }
 // ตารางที่ดูประวัติได้ในแต่ละแถบ (ต้องดูแถบนั้นได้)
 const AUDIT_VIEWS = { pchart: ['reg', 'dq', 'appt', 'ctsim', 'cases', 'bq', 'rtd', 'see', 'visit', 'ncall', 'notify', 'txspub', 'txo', 'dnote'],   // API 139: Patient chart (ตาม HN)
@@ -9814,6 +9933,7 @@ function withLock_(fn) {
   if (!lock.tryLock(20000)) throw new Error('มีคนกำลังบันทึกข้อมูลอยู่ รอสักครู่แล้วลองใหม่');
   LOCKED_ = true;
   REQ_.head = null;   // หัวคอลัมน์: อ่านใหม่หนึ่งครั้งหลังได้ล็อก
+  CFG_MEMO_ = null;   // 204: Config ที่อ่านก่อนได้ล็อก (ตรวจสิทธิ์) อาจเก่า · คนอื่นบันทึกระหว่างรอล็อก = อ่านใหม่ (เดิมเขียนทับค่าที่เพิ่งบันทึก เช่น เบอร์โทร)
   REQ_.auditAt = null;
   CHG_ = { dt: [], del: [], all: [] };
   let done = false;
@@ -10131,7 +10251,8 @@ function snapWarm(e) {
 function backupDaily(e) {
   ownerRun_(e);   // API 140: หน้าเว็บสั่งสำรองเองไม่ได้ (แอดมินใช้ปุ่ม สำรองตอนนี้ ในตั้งค่า)
   try { regArchive_(ss_(), readConfig_(ss_()) || {}, false); } catch (e) { console.log('backupDaily regArchive_ ' + e); }   // API 89: ย้ายผู้ป่วยเก่าตอนกลางคืน
-  try { trashPrune_(ss_()); } catch (e) { console.log('backupDaily trashPrune_ ' + e); }   // API 93: ถังขยะเกิน 90 วัน
+  try { withLock_(() => trashPrune_(ss_())); } catch (e) { console.log('backupDaily trashPrune_ ' + e); }   // API 93: ถังขยะเกิน 90 วัน · 204: ลบแถวภายใต้ล็อก (กู้คืนพร้อมกัน = แถวไม่เลื่อน)
+  try { logArchive_(ss_()); } catch (e) { console.log('backupDaily logArchive_ ' + e); }   // 204: บันทึกเก่า → ไฟล์เก็บถาวร
   const last = backupState_();
   if (last.why === 'auto' && last.ok && Date.now() - Date.parse(last.at) < 12 * 36e5) return 'skip';
   backupRun_('auto');

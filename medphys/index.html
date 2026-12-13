@@ -11564,7 +11564,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-13.3';
+const PAGE_VERSION = '2026-12-13.4';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -11618,20 +11618,42 @@ const parNonce = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), x 
 const settle = p => p.then(v => ({ ok: true, v }), e => ({ ok: false, e }));
 const unJs = v => (typeof v === 'string' && v.charAt(0) === '{' ? JSON.parse(v) : v);
 const earlyP = r => r.p.then(x => { speedLog.unshift({ fn: r.fn, ms: Math.round(r.ms), ok: x.ok, at: Date.now() }); return x; });
+/* ---------- 2026-12-13.4 (AU2c · Code.gs API 204): ส่งค่าตั้งต้นของฟอร์มไปด้วย = Code.gs เขียนเฉพาะช่อง / หัวข้อที่หน้านี้แก้ ----------
+ * เดิมเขียนทั้งแถว / ทั้งชุดจากสำเนาของหน้านี้: เปิดฟอร์มค้างไว้ระหว่างที่คนอื่นแก้ช่องอื่น แล้วกดบันทึก = ค่าที่คนอื่นแก้หายไป
+ * (เคส · CT-SIM · RTT/RA Jobs · การตั้งค่า) · Code.gs รุ่นเก่า / โหมดตัวอย่าง = ไม่ส่ง (แบบเดิม) */
+const AU2C_API = 204;
+const au2cOn = () => store.mode === 'sheet' && serverHas(AU2C_API);
+const withBase = (rec, base) => (base && au2cOn() ? { ...rec, _base: base } : rec);
+// เคสที่ Code.gs ส่งกลับหลังบันทึกแบบมีค่าตั้งต้น = แถวในชีต (รวมช่องที่คนอื่นแก้) · ไม่มี = สำเนาของหน้านี้แบบเดิม
+const savedCase = (rec, sv, base) => (base && au2cOn() && sv && typeof sv === 'object' && sv.id === rec.id ? normCase(sv) : rec);
+// การตั้งค่าล่าสุดที่ได้จาก / บันทึกไป Code.gs (JSON) · ปุ่มลัดที่บันทึกการตั้งค่าทั้งชุด = ส่งเฉพาะหัวข้อที่ต่างจากนี้
+let cfgSrv = '';
+// หน้าตั้งค่าไม่ได้แก้ (ใช้ค่าปัจจุบันของหน้าเว็บ) = ไม่ส่ง ให้ Code.gs ใช้ค่าในชีต
+const CFG_DRAFT_SKIP = ['queue', 'carry'];
+// { keys: หัวข้อที่ต่างจากค่าตั้งต้น, v: ค่าตั้งต้นของหัวข้อนั้น } · ไม่มีค่าตั้งต้น = null (บันทึกทั้งชุดแบบเดิม)
+function cfgBaseFor(cfg, from, skip) {
+  let b = null;
+  try { b = from ? JSON.parse(from) : null; } catch (e) { b = null; }
+  if (!b || typeof b !== 'object' || Array.isArray(b) || !cfg || typeof cfg !== 'object') return null;
+  const keys = [...new Set([...Object.keys(cfg), ...Object.keys(b)])].filter(k => !(skip || []).includes(k) && JSON.stringify(cfg[k]) !== JSON.stringify(b[k]));
+  const v = {};
+  for (const k of keys) if (Object.prototype.hasOwnProperty.call(b, k)) v[k] = b[k];
+  return { keys, v };
+}
 const sheetStore = {
   mode: 'sheet',
   load: have => (have ? call('getData', (+window.MEDPHYS_API || 0) >= PAR_API ? { ...have, js: 1 } : have).then(unJs) : call('getData')),   // have = รุ่นของข้อมูลที่มี (Code.gs API 61 · ส่งเฉพาะที่เปลี่ยน) · API 174: js = ได้ข้อความ JSON (ส่งเร็วกว่า)
-  save: (table, rec) => call('saveRecord', table, rec),
+  save: (table, rec, base) => call('saveRecord', table, withBase(rec, base)),   // base (API 204) = รายการตอนเปิดฟอร์ม
   addCases: recs => call('addCases', recs),
   remove: (table, id) => call('deleteRecord', table, id),
-  saveConfig: (cfg, pin) => (pin == null ? call('saveConfig', cfg) : call('saveConfig', cfg, pin)),   // API 193: pin = แอดมินหลักกดบันทึกในหน้าตั้งค่า · ไม่ส่ง = แบบเดิม (Code.gs รุ่นเก่า / ปุ่มลัด)
+  saveConfig: (cfg, pin, from) => { const b = au2cOn() ? cfgBaseFor(cfg, from || cfgSrv, from ? CFG_DRAFT_SKIP : null) : null, snap = b ? JSON.stringify(cfg) : ''; return (b ? call('saveConfig', cfg, pin == null ? null : pin, b) : pin == null ? call('saveConfig', cfg) : call('saveConfig', cfg, pin)).then(v => { if (b) cfgSrv = snap; return v; }); },   // from (API 204) = JSON ของการตั้งค่าตอนเริ่มแก้ (ร่างในหน้าตั้งค่า) · ไม่ส่ง = เทียบกับค่าล่าสุดจาก Code.gs · API 193: pin = แอดมินหลักกดบันทึกในหน้าตั้งค่า · ไม่ส่ง = แบบเดิม (Code.gs รุ่นเก่า / ปุ่มลัด)
   cfgPropose: (changes, note) => call('cfgPropose', changes, note),
   cfgDecide: (req, ok, why) => call('cfgDecide', req, ok, why),
   moveActCases: () => call('moveActCases'),
   stamp: (id, step, value, pin, at) => (at ? call('stampCaseAt', id, step, value, pin, at) : call('stampCase', id, step, value, pin)),
   stampMany: (id, values, pin, at) => (at ? call('stampStepsAt', id, values, pin, at) : call('stampSteps', id, values, pin)),
   stampBoost: (id, sid, values, pin, at) => call('stampBoost', id, sid, values, pin, at || ''),
-  editCase: (rec, pin) => call('editCase', rec, pin),
+  editCase: (rec, pin, base) => call('editCase', withBase(rec, base), pin),
   removeCase: (id, pin) => call('removeCase', id, pin),
   editLog: (rec, pin) => call('editLog', rec, pin),
   course: (id, status, date, note, pin) => call('courseCase', id, status, date, note, pin),
@@ -11664,7 +11686,7 @@ const sheetStore = {
   courseAdd: (rec, pin) => call('courseAdd', rec, pin),
   courseRemove: (id, pin) => call('courseRemove', id, pin),
   duty: (date, list, pin) => call('dutyDay', date, list, pin),
-  ctSave: (rec, pin) => call('ctSave', rec, pin),
+  ctSave: (rec, pin, base) => call('ctSave', withBase(rec, base), pin),
   ctRemove: (id, pin) => call('ctRemove', id, pin),
   ctMark: (id, mark) => call('ctMark', id, mark),
   ctDraft: (id, rec) => call('ctDraft', id, rec),
@@ -11730,7 +11752,7 @@ const sheetStore = {
   bqCheck: (id, on, pin) => call('bqCheck', id, on, pin),
   bqImport: () => call('bqImport'),
   bqImportCheck: () => call('bqImportCheck'),
-  jobsSave: (rec, pin) => call('jobsSave', rec, pin),
+  jobsSave: (rec, pin, base) => call('jobsSave', withBase(rec, base), pin),
   roJobsSave: (rec, pin) => call('roJobsSave', rec, pin),   // 18 พ.ย. (API 91): P4P แพทย์
   vacSave: (rec, pin) => call('vacSave', rec, pin),
   vacRemove: (id, pin) => call('vacRemove', id, pin),
@@ -13810,6 +13832,9 @@ let draftBase = '';    // การตั้งค่าตอนเริ่ม
 let skipYm = '';       // เดือนที่แสดงในตาราง หักคิวรายเดือน (ว่าง = เดือนนี้)
 const skipMonth = () => skipYm || thisMonth();
 let editingCase = null, editingLog = null, logMpTouched = false;
+// AU2c: เคสตอนเปิดหน้าต่างแก้ไข = ค่าตั้งต้นที่ส่งให้ Code.gs (API 204) เขียนเฉพาะช่องที่แก้
+let caseBase = null;
+const caseBaseOf = rec => (caseBase && rec && caseBase.id === rec.id ? caseBase : null);
 const NOBODY = 'ไม่มีนักฟิสิกส์ที่รับเคสได้ในวันนั้น (ลา ไม่รับเคส หรือปิดการปฏิบัติงานทุกคน)';
 
 /* ---------- กติกางาน ---------- */
@@ -15511,7 +15536,7 @@ function renderCt() {
 
 // ฟอร์มเพิ่ม/แก้ผู้ป่วย (ช่องตาม ตั้งค่า → CT-SIM) · ช่องที่ไม่แสดงยังเก็บค่าเดิมไว้เมื่อแก้
 const ctDlg = $('#ct-dlg'), ctForm = $('#ct-form');
-let editingCt = null;
+let editingCt = null, ctBase = null;   // ctBase (AU2c): รายการตอนเปิดฟอร์ม = ค่าตั้งต้นที่ส่งให้ Code.gs (API 204)
 const ctChips = (id, name, list, v) => chipGroup($(id), name, v && !list.includes(v) ? [...list, v] : list, v);
 // ap = นัดจากแถบลงนัด: ใส่ข้อมูลนัดให้ (รายการใหม่) บันทึกแล้วนัดนี้ผูกกับรายการ CT
 function openCtForm(id, ap) {
@@ -15524,6 +15549,7 @@ function openCtForm(id, ap) {
   ctAppt = !r && ap ? ap.id : '';
   ctNoLink = '';
   ctUnlinked = false;
+  ctBase = r ? clone(r) : null;
   editingCt = r ? clone(r) : normCt({ id: uid(), ct: ap && ctRooms().some(x => x.id === ap.ct) ? ap.ct : ctRoomSel(), date: ap && isDay(ap.date) ? ap.date : today(), send: 'yes', ...(ap ? apToCt(ap) : {}) });
   const c = editingCt, lap = apOfCt(r);
   if (lap && !c.ctcm && !c.special) Object.assign(c, { ctcm: lap.cm, special: lap.special });   // รายการเดิมที่ลงจากนัด (ก่อนมีช่องนี้): ใช้ของนัด
@@ -27346,7 +27372,7 @@ async function addMissingSiteJobs(btn) {
     const recs = inMemo(() => siteJobsMissing().flatMap(c => siteJobRecs(c, c.in, false)));
     if (!recs.length) { render(); toast('ไม่มีงานของบริเวณเพิ่มเติมที่ต้องแจก'); return; }
     const saved = (await store.addCases(recs)).map(normCase);
-    state.cases.push(...saved);
+    casesPut(saved);
     state.fresh = saved.map(x => x.id);
     render();
     toast(`แจกงานของบริเวณเพิ่มเติม ${saved.length} งาน ให้ MP คนเดิม (หักคิวเมื่อวนมาถึง): ${saved.map(x => `${x.hn} ${(rpOf(x) || {}).label} (${catOf(x.cat).label}) → ${x.mp}`).join(' · ')}`);
@@ -27358,7 +27384,7 @@ async function addSiteJobs(parent) {
   if (!recs.length) return;
   try {
     const saved = (await store.addCases(recs)).map(normCase);
-    state.cases.push(...saved);
+    casesPut(saved);
     state.fresh = saved.map(x => x.id);
     render();
     toast(`บริเวณที่ฉายเพิ่มเติมคนละบริเวณ = อีกงาน ให้ MP คนเดิม: ${saved.map(x => `${(rpOf(x) || {}).label} (${catOf(x.cat).label}) → ${x.mp}`).join(' · ')}`);
@@ -30504,6 +30530,8 @@ function jobDraft(who, ym, kind) {
   if (!cur || (!cur.dirty && cur.rev !== (r ? r.updated || r.id : ''))) {
     jobsDrafts[k] = { who, ym, kind: (r && r.kind) || kind, user: r ? r.user : '', cells: clone(r ? r.cells : {}), leaves: clone(r ? r.leaves : []),
       prof: r && r.prof && r.prof.title ? clone(r.prof) : jobProfDefault(who, (r && r.kind) || kind, ym), dirty: false, rev: r ? r.updated || r.id : '' };
+    const d = jobsDrafts[k];   // AU2c: ค่าตอนเริ่มแก้ (แบบเดียวกับที่ส่งตอนบันทึก) · Code.gs API 204 รวมรายช่องกับที่คนอื่นบันทึกระหว่างนั้น
+    d.base = r ? { cells: JSON.stringify(d.cells), leaves: JSON.stringify(d.leaves.filter(l => isDay(l.date))), prof: JSON.stringify(d.prof) } : null;
   }
   return jobsDrafts[k];
 }
@@ -31159,7 +31187,7 @@ function openJobsPin() {
   if (!jobsOn() && store.mode !== 'local') return toast('แถบ RTT/RA Jobs ต้องใช้ Code.gs รุ่น 2026-10-28.6 ขึ้นไป', { err: true });
   const d = v.dr, rec = { ym: v.ym, who: v.who, user: nameKey(v.who) === nameKey(jobMyName()) ? state.user.username || '' : d.user, kind: d.kind,
     prof: JSON.stringify(d.prof), cells: JSON.stringify(d.cells), leaves: JSON.stringify(d.leaves.filter(l => isDay(l.date))) };
-  pinCtx = { mode: 'jobsave', rec, isNew: !jobRec(v.who, v.ym), forgot: false, auto: true };
+  pinCtx = { mode: 'jobsave', rec, base: d.base || null, isNew: !jobRec(v.who, v.ym), forgot: false, auto: true };
   const who = `<b>${esc(state.user.name || state.user.me || '')}</b>`;
   $('#pin-title').textContent = `บันทึกภาระงาน · ${v.who} · ${fmtMonth(v.ym)}`;
   $('#pin-what').innerHTML = `รวม ${esc(fmtN(v.tot.all))} แต้ม · วันลา ${esc(fmtN(v.leave, 1))} วัน · ยืนยันด้วยรหัส PIN ของ ${who}`;
@@ -33447,7 +33475,7 @@ async function saveSettings() {
   if (cfgPinOn()) return openCfgPin(next, touched);   // 2026-12-11.11: แอดมินหลัก = ยืนยันด้วยรหัส PIN ก่อนบันทึก
   btn.disabled = true;
   try {
-    await store.saveConfig(next);
+    await store.saveConfig(next, null, draftBase);   // AU2c: เฉพาะหัวข้อที่แก้ในร่างนี้ (หัวข้ออื่นที่คนอื่นแก้ระหว่างนั้นไม่หาย)
     cfgSaved(next);
   } catch (e) { toast('บันทึกไม่สำเร็จ: ' + errMsg(e), { err: true }); }
   finally { if (btn.isConnected) btn.disabled = false; }
@@ -33464,7 +33492,7 @@ function cfgSaved(next) {
 // 2026-12-11.11: หน้าต่างรหัส PIN ของการบันทึกการตั้งค่า · บอกหัวข้อที่แก้ในร่างนี้ (touched เหมือนคำขอของแอดมินรอง · สูงสุด 6 หัวข้อ) · ยังไม่ได้ตั้ง PIN = ตั้งรหัสใหม่ในหน้าต่างนี้แล้วบันทึกต่อ
 function openCfgPin(next, touched) {
   const ch = [...new Set(Object.keys(next).filter(k => k !== 'queue' && k !== 'carry' && (!touched || touched.has(k)) && JSON.stringify(next[k]) !== JSON.stringify(state.config[k])).map(cfgKeyLabel))];
-  pinCtx = { mode: 'cfgsave', next, forgot: false, auto: true };
+  pinCtx = { mode: 'cfgsave', next, from: draftBase, forgot: false, auto: true };
   $('#pin-title').textContent = 'บันทึกการตั้งค่า';
   $('#pin-what').innerHTML = `${ch.length ? `หัวข้อที่แก้: ${esc(ch.slice(0, 6).join(', '))}${ch.length > 6 ? ` และอีก ${ch.length - 6} หัวข้อ` : ''}<br>` : ''}แอดมินหลักบันทึกการตั้งค่า · ยืนยันด้วยรหัส PIN ของ <b>${esc(state.user.name || state.user.me || '')}</b>`;
   $('#pin-val-field').hidden = true;
@@ -34618,6 +34646,7 @@ function openCase(id) {
   $('#case-del').hidden = false;
   $('#f-cat-lbl').textContent = 'หมวด';
   editingCase = clone(c);
+  caseBase = clone(c);
   fillCaseSelects(editingCase);
   $('#case-title').textContent = `แก้ไขเคส ${c.hn || ''}`.trim();
   for (const f of ['hn', 'name', 'ct', 'in', 'note']) $('#f-' + f).value = editingCase[f] || '';
@@ -34691,7 +34720,7 @@ async function submitRev(e) {
   btn.disabled = true;
   try {
     const saved = (await store.addCases([rec])).map(normCase);
-    state.cases.push(...saved);
+    casesPut(saved);
     revMemo.at = 0;
     revDlg.close();
     if (caseDlg.open) caseDlg.close();
@@ -34740,12 +34769,16 @@ async function submitCase(e) {
   btn.disabled = true;
   try {
     const was = new Set(sjKidsGone(state.cases.find(x => x.id === rec.id) || rec).map(c => c.id));
-    await store.save('cases', rec);
-    caseSaved(rec);
+    const cb = caseBaseOf(rec), done = savedCase(rec, await store.save('cases', rec, cb), cb);
+    caseSaved(done);
     ncNotify(caseMvn.splice(0));
-    await sjPrune(rec, was, id => store.remove('cases', id));
+    await sjPrune(done, was, id => store.remove('cases', id));
   } catch (err) { toast('บันทึกไม่สำเร็จ: ' + errMsg(err), { err: true }); }
   finally { btn.disabled = false; }
+}
+// AU2c (Code.gs API 204): เคสที่ Code.gs ส่งกลับอาจเป็นเคสเดิม (กดแจกซ้ำ / เน็ตช้าแล้วส่งซ้ำ = ไม่สร้างแถวใหม่) → แทนที่ตาม id ไม่เพิ่มซ้ำ
+function casesPut(list) {
+  for (const c of list) { const i = state.cases.findIndex(x => x.id === c.id); if (i >= 0) state.cases[i] = c; else state.cases.push(c); }
 }
 function caseSaved(rec) {
   const i = state.cases.findIndex(x => x.id === rec.id);
@@ -34791,6 +34824,7 @@ function openPatient(id) {
   $('#f-cat-lbl').textContent = ptPlan ? 'หมวด' : 'เทคนิค';
   const room = pref.get('courseRoom', '');
   editingCase = c ? clone(c) : normCase({ id: uid(), how: 'direct', in: today(), room: state.config.rooms.includes(room) ? room : '' });
+  caseBase = null;   // ผู้ป่วย (ห้องฉาย) บันทึกทาง courseAdd
   fillCaseSelects(editingCase);
   const cats = ptPlan ? [catOf(editingCase.cat)] : state.config.cats.filter(k => k.kind !== 'simple' && (k.on || k.id === editingCase.cat));
   $('#f-cat').innerHTML = (c ? '' : opt('', 'เลือกเทคนิค', '')) + cats.map(k => opt(k.id, k.label, editingCase.cat)).join('');
@@ -34911,15 +34945,16 @@ async function stepCase(id, field) {
   c.updated = nowISO();
   render();
   try {
-    await store.save('cases', c);
-    toast(`${c.hn} · ${field === 'fin' ? 'Finish' : 'Evaluate'} ${fmtStamp(c[field])}`, { undo: () => restoreCase(prev) });
+    const sent = clone(c);
+    await store.save('cases', c, prev);
+    toast(`${c.hn} · ${field === 'fin' ? 'Finish' : 'Evaluate'} ${fmtStamp(c[field])}`, { undo: () => restoreCase(prev, sent) });
   } catch (e) { Object.assign(c, prev); render(); toast('บันทึกไม่สำเร็จ: ' + errMsg(e), { err: true }); }
 }
-async function restoreCase(prev) {
+async function restoreCase(prev, sent) {
   const i = state.cases.findIndex(x => x.id === prev.id);
   if (i >= 0) state.cases[i] = prev;
   render();
-  try { await store.save('cases', prev); } catch (e) { toast('เลิกทำไม่สำเร็จ: ' + errMsg(e), { err: true }); }
+  try { await store.save('cases', prev, sent); } catch (e) { toast('เลิกทำไม่สำเร็จ: ' + errMsg(e), { err: true }); }
 }
 
 /* ---------- ฟอร์มกิจกรรม ---------- */
@@ -35473,7 +35508,7 @@ async function submitIntake(e) {
   try {
     const saved = (await store.addCases(recs)).map(normCase);
     if (mv) setTimeout(() => ncNotify([mv]), 0);
-    state.cases.push(...saved);
+    casesPut(saved);
     const ids = saved.map(x => x.id);
     const ctRec = ctFrom && state.ct.find(r => r.id === ctFrom);
     if (ctRec) Object.assign(ctRec, { took: ids.join(', '), tookBy: state.user.name || '', tookAt: nowStamp() });
@@ -35776,13 +35811,14 @@ async function submitPin(e, clear) {
     if (ctx.mode === 'set') { pinDlg.close(); toast('บันทึกรหัส PIN แล้ว'); return; }
     if (ctx.mode === 'apback') { const out = await store.apptBack(ctx.id, ctx.dqs, pin); pinDlg.close(); apBacked(out, ctx.hn); return; }   // 2026-12-11.13
     if (ctx.mode === 'cxdel') { const cb = $('#pin-cxdq'), out = await store.cxRemove({ ...ctx.rec, dq: cb && cb.checked ? ctx.dqs : [] }, pin); pinDlg.close(); cxDeleted(out); return; }   // 2026-12-11.12
-    if (ctx.mode === 'cfgsave') { await store.saveConfig(ctx.next, pin); pinDlg.close(); cfgSaved(ctx.next); return; }   // 2026-12-11.11: แอดมินหลักบันทึกการตั้งค่า
+    if (ctx.mode === 'cfgsave') { await store.saveConfig(ctx.next, pin, ctx.from); pinDlg.close(); cfgSaved(ctx.next); return; }   // 2026-12-11.11: แอดมินหลักบันทึกการตั้งค่า
     if (ctx.mode === 'dnote') { const rec = normDnote(await store.dnote({ hn: ctx.hn, text: ctx.text, base: ctx.base, pin })); pinDlg.close(); dnSaved(rec, ctx); return; }   // .05.5
     if (ctx.mode === 'fx' && !clear && ctx.ret && fxAct(fxSelType()) !== 'skip') await fxReturn(ctx, pin);   // กลับมาฉายระหว่างช่วง Hold ฯลฯ
     if (ctx.mode === 'fx' && !clear && fxAct(fxSelType()) !== 'skip' && (ctx.cont || fxContOld())) await fxContFix(ctx, pin);   // .96: Hold ที่จบด้วย Continue RT แล้ว = ใส่วันกลับมาฉายให้ก่อน (Code.gs ก่อน API 163)
     if (ctx.mode === 'edit') {
       const was = new Set(sjKidsGone(state.cases.find(x => x.id === ctx.rec.id) || ctx.rec).map(c => c.id));   // งานบริเวณที่ค้างอยู่ก่อนบันทึก (ไม่ถามซ้ำ)
-      await store.editCase(ctx.rec, pin);
+      const cb = caseBaseOf(ctx.rec);
+      ctx.rec = savedCase(ctx.rec, await store.editCase(ctx.rec, pin, cb), cb);
       let r = null;
       for (const d of ctx.adjClear || []) r = await store.addFx(ctx.rec.id, d, null, pin);   // .98: ยกเลิกการเพิ่ม / ลบ fraction
       if (r) ctx.rec = normCase(r);
@@ -35792,7 +35828,7 @@ async function submitPin(e, clear) {
     if (ctx.mode === 'ptadd') { const was = new Set(ctx.isNew ? [] : sjKidsGone(state.cases.find(x => x.id === ctx.rec.id) || ctx.rec).map(c => c.id)); const rec = normCase(await store.courseAdd(ctx.rec, pin)); patientSaved(rec, ctx.isNew); pinDlg.close(); if (ctx.isNew) caseMvn = []; else { ncNotify(caseMvn.splice(0)); await sjPrune(rec, was, id => store.removeCase(id, pin)); } return; }
     if (ctx.mode === 'ptdel') { await store.courseRemove(ctx.id, pin); caseDeleted(ctx.id, `ลบ ${ctx.rec.hn || 'ผู้ป่วย'} ออกจากตารางวันฉายแล้ว`); pinDlg.close(); return; }
     if (ctx.mode === 'duty') { await saveDuty(ctx, pin); pinDlg.close(); return; }
-    if (ctx.mode === 'ctsave') { const res = await store.ctSave(ctx.rec, pin); if (res && Array.isArray(res.vacAll)) state.vac = res.vacAll.map(normVac).filter(x => x.no && x.hn); ctSaved(normCt(res), ctx.isNew, ctx.rec.apptFrom && ctx.rec.apptFrom !== '-' ? ctx.rec.apptFrom : str(res && res.apLinked)); pinDlg.close(); return; }
+    if (ctx.mode === 'ctsave') { const res = await store.ctSave(ctx.rec, pin, ctBase && ctBase.id === ctx.rec.id ? ctBase : null); if (res && Array.isArray(res.vacAll)) state.vac = res.vacAll.map(normVac).filter(x => x.no && x.hn); ctSaved(normCt(res), ctx.isNew, ctx.rec.apptFrom && ctx.rec.apptFrom !== '-' ? ctx.rec.apptFrom : str(res && res.apLinked)); pinDlg.close(); return; }
     if (ctx.mode === 'vacsave') { const rec = normVac(await store.vacSave(ctx.rec, pin)); vacSaved(rec, ctx.isNew); pinDlg.close(); return; }
     if (ctx.mode === 'vacdel') { await store.vacRemove(ctx.id, pin); vacDeleted(ctx.id); pinDlg.close(); return; }
     if (ctx.mode === 'ctdel') { await store.ctRemove(ctx.id, pin); ctDeleted(ctx.id); pinDlg.close(); return; }
@@ -35868,7 +35904,7 @@ async function submitPin(e, clear) {
       bqSaved(state.bq.filter(a => r.ids.includes(a.id)).map(a => ({ ...a, status: BQ_ST.cancel, editedBy: who })), one ? `ยกเลิกนัด ${ctx.row.hn} Fx ${ctx.row.fx}/${ctx.row.total} (${fmtDay(ctx.row.date)}) แล้ว` : `ยกเลิกนัด ${ctx.row.hn} ${r.changed} Fx แล้ว`);
       return;
     }
-    if (ctx.mode === 'jobsave') { const rec = await store.jobsSave(ctx.rec, pin); jobsSaved(rec); pinDlg.close(); if (ctx.ask) lvAskHead('rtt', `jl|${ctx.ask.who}|${ctx.ask.from}`, ctx.ask.who, ctx.ask.from, ctx.ask.to, ctx.ask.type); return; }
+    if (ctx.mode === 'jobsave') { const rec = await store.jobsSave(ctx.rec, pin, ctx.base); jobsSaved(rec); pinDlg.close(); if (ctx.ask) lvAskHead('rtt', `jl|${ctx.ask.who}|${ctx.ask.from}`, ctx.ask.who, ctx.ask.from, ctx.ask.to, ctx.ask.type); return; }
     if (ctx.mode === 'rojobsave') { const rec = await store.roJobsSave(ctx.rec, pin); roSaved(rec); pinDlg.close(); return; }
     if (ctx.mode === 'course') {
       const status = clear ? '' : ctx.status;
@@ -37020,7 +37056,8 @@ function lvJobsSave(who, ym, leaves, what, ask) {
   const r = jobRec(who, ym), p0 = jobPeople(ym).find(x => nameKey(x.who) === nameKey(who)), kind = (r && r.kind) || (p0 && p0.kind) || 'rtt';
   const rec = { ym, who, user: nameKey(who) === nameKey(jobMyName()) ? state.user.username || '' : r ? r.user : '', kind,
     prof: JSON.stringify(r && r.prof && r.prof.title ? r.prof : jobProfDefault(who, kind, ym)), cells: JSON.stringify(r ? r.cells : {}), leaves: JSON.stringify(leaves.filter(l => isDay(l.date)).sort((a, b) => a.date.localeCompare(b.date))) };
-  pinCtx = { mode: 'jobsave', rec, isNew: !r, forgot: false, auto: true, ask };   // ask (24 พ.ย.): วันลาใหม่ = ขอรับทราบถึงหัวหน้างานหลังบันทึก
+  const base = r ? { cells: rec.cells, prof: rec.prof, leaves: JSON.stringify((r.leaves || []).filter(l => isDay(l.date)).sort((a, b) => a.date.localeCompare(b.date))) } : null;   // AU2c: เปลี่ยนเฉพาะวันลา
+  pinCtx = { mode: 'jobsave', rec, base, isNew: !r, forgot: false, auto: true, ask };   // ask (24 พ.ย.): วันลาใหม่ = ขอรับทราบถึงหัวหน้างานหลังบันทึก
   $('#pin-title').textContent = `วันลา · ${who} · ${fmtMonth(ym)}`;
   $('#pin-what').innerHTML = `${esc(what)} · ยืนยันด้วยรหัส PIN ของ <b>${esc(state.user.name || state.user.me || '')}</b>`;
   $('#pin-val-field').hidden = true;
@@ -43186,6 +43223,7 @@ async function refresh(quiet) {
     };
     const all = () => true;
     state.config = mergeConfig(d.config);
+    cfgSrv = JSON.stringify(state.config);   // AU2c: ค่าตั้งต้นของปุ่มลัดที่บันทึกการตั้งค่า
     idleRemember();
     // หน้าตั้งค่าที่วาดไว้ก่อนข้อมูลมาถึง (เปิดหน้าเว็บที่หน้าตั้งค่า) ใช้ค่าเริ่มต้นอยู่: ถ้ายังไม่ได้แก้ วาดใหม่จากข้อมูลจริง
     // ไม่อย่างนั้นกดบันทึกจะเอาค่าเริ่มต้นไปทับการตั้งค่าจริง
