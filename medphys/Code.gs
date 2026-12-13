@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-13.2';
-const API_LEVEL = 204;   // 204: ข้อมูลทับ / หาย (ข้อ 9–16 จากการตรวจทั้งระบบ) · saveRecord / editCase / ctSave / jobsSave รับ _base (ค่าตอนเปิดฟอร์ม) = เขียนเฉพาะช่องที่แก้ · saveConfig รับ base = เขียนเฉพาะหัวข้อที่แก้ · ล้างความจำ Config เมื่อได้ล็อก · addCases ไม่สร้างงานซ้ำ · ncallAtt ตรวจก่อนเขียน · clearAdvance_ อ่านแถวใหม่ในล็อก · ตรวจ HN ซ้ำแบบ hnLoose_ · ประวัตินอกล็อกขอล็อกก่อน · ย้ายบันทึกเก่าไปไฟล์เก็บถาวร
+const CODE_VERSION = '2026-12-13.3';
+const API_LEVEL = 205;   // 205: ความปลอดภัย (ข้อ 1–8 จากการตรวจทั้งระบบ) · saveRecord แก้เคส/บันทึกเดิมได้เฉพาะช่องลงชื่อขั้นตอน (ที่เหลือใช้ editCase + PIN) · ชื่อผู้ลงชื่อ = บัญชีที่เข้าสู่ระบบ · deleteRecord ลบเคส/บันทึกได้ภายใน 10 นาทีหลังสร้าง (ที่เหลือ removeCase / removeLog + PIN) · msgSend ส่งได้เฉพาะคนในรายชื่อ + ผู้ใช้ทั่วไปส่งอีเมลได้วันละ 30 ฉบับ · machineSet ปล่อยเครื่องหลังซ่อมได้เฉพาะ MP แม้ผ่านสถานะอื่น · leaveCancel ใช้ชื่อ/ทีมจากแถวที่บันทึกไว้ · ผูกชื่อกับบัญชีแรกที่ใช้ (แถวที่ยังไม่ผูก username) · PIN ผิดซ้ำล็อกนานขึ้น + login ผิด 10 ครั้งรอ 15 นาที · getData ซ่อนอีเมล/โทรศัพท์คนอื่น · admins · ลิงก์ชีต จากผู้ใช้ทั่วไป · ชีต TDF / HDR / บันทึกทะเบียน ข้อความขึ้นต้น = ไม่เป็นสูตร
+// 204: ข้อมูลทับ / หาย (ข้อ 9–16 จากการตรวจทั้งระบบ) · saveRecord / editCase / ctSave / jobsSave รับ _base (ค่าตอนเปิดฟอร์ม) = เขียนเฉพาะช่องที่แก้ · saveConfig รับ base = เขียนเฉพาะหัวข้อที่แก้ · ล้างความจำ Config เมื่อได้ล็อก · addCases ไม่สร้างงานซ้ำ · ncallAtt ตรวจก่อนเขียน · clearAdvance_ อ่านแถวใหม่ในล็อก · ตรวจ HN ซ้ำแบบ hnLoose_ · ประวัตินอกล็อกขอล็อกก่อน · ย้ายบันทึกเก่าไปไฟล์เก็บถาวร
 // 203: cxRemove ไม่ลบ course ที่แจกงานให้ MP แล้ว (เคส Planning ที่ Cancel RT · รายการ CT-SIM ที่แจกเป็นเคส) = เก็บไว้นับ P4P ทุกอาชีพ
 // 202: cxRemove ลบ Start RT / Hold RT ที่ยกเลิก Course ทั้ง course (เคส Cancel RT · รายการ CT-SIM · นัด CT-Sim ที่ลงเป็นรายการนั้น) ไปถังขยะ
 // 201: machineQaOld = รอบ QA (qaw / qam / qaa) ที่เริ่มก่อนช่วง 400 วันของ getData (หน้าเว็บโหลดเมื่อเปิดสถิติเดือนที่เก่ากว่านั้น · เช่น ประวัติ QA ที่นำเข้าย้อนหลัง)
@@ -533,7 +534,7 @@ function getData(a, b) {
   const user = who_(token, ss, config);
   user.hasPin = !!pinRecord_(user);
   const need = guestNeeds_(user, config);
-  const out = { user: user, api: API_LEVEL, codeVersion: CODE_VERSION, homeUrl: lpchUrl_() };
+  const out = { user: cfgFull_(user) ? user : Object.assign({}, user, { owner: '' }), api: API_LEVEL, codeVersion: CODE_VERSION, homeUrl: lpchUrl_() };   // 205 (ข้อ 7): อีเมลเจ้าของไฟล์ = แอดมินเท่านั้น
   if (need.reg) { try { regArchive_(ss, config || {}, false); } catch (e) { /* ครั้งหน้า */ } }   // ผู้ป่วยเก่า → ที่เก็บถาวร (วันละครั้ง)
   Object.assign(out, tablesFor_(ss, config, user, need, have));
   let tw = null;
@@ -545,9 +546,9 @@ function getData(a, b) {
     spqSync: !outer && config && config.appt && config.appt.spq && (config.appt.spq.on || user.isAdmin) ? spqStatus_() : null,
     brachy: !outer && config && config.brachySync && (config.brachySync.on || user.isAdmin) ? brachyStatus_() : null,
     tdf: !outer && config && config.tdfSync && (config.tdfSync.on || user.isAdmin) ? extStatus_('tdf') : null,
-    config: outer ? txsCfgOut_(config) : tgCfgFor_(config, user),   // API 115: ลิงก์กลุ่ม Telegram เฉพาะผู้ที่เห็นประกาศ   // API 98: หน่วยงานภายนอกไม่ได้รายชื่อแอดมิน บัญชีของบุคลากร และรหัสชีต/โฟลเดอร์ของระบบอื่น
+    config: outer ? txsCfgOut_(config) : cfgPrivFor_(tgCfgFor_(config, user), user),   // 205 (ข้อ 7): ผู้ที่ไม่ใช่แอดมินไม่ได้อีเมล / เบอร์โทรของคนอื่น ลิงก์ชีต   // API 115: ลิงก์กลุ่ม Telegram เฉพาะผู้ที่เห็นประกาศ   // API 98: หน่วยงานภายนอกไม่ได้รายชื่อแอดมิน บัญชีของบุคลากร และรหัสชีต/โฟลเดอร์ของระบบอื่น
     cfgReqs: user.isAdmin || (user.sub && user.sub.length) ? cfgReqs_(ss, config || {}, user) : [],
-    sheetUrl: outer ? '' : ss.getUrl(),
+    sheetUrl: outer || !cfgFull_(user) ? '' : ss.getUrl(),   // 205 (ข้อ 7): ลิงก์ชีตฐานข้อมูล = แอดมิน / แอดมินรอง (หน้าตั้งค่า)
     inbox: outer ? null : inboxOut_(ss, user, have),   // API 124: ข้อความถึงฉัน / ที่ฉันส่ง
     practice: PRACTICE_ ? { at: String(propRead_(PRACTICE_AT) || '') } : null,
     practiceOn: practiceOn_(),
@@ -648,6 +649,17 @@ function visSave_(s) {
  * อ่านเฉพาะแถวของผู้ใช้ (ถึงฉัน / ฉันส่ง · 90 วัน) · รุ่นต่อบัญชีในแคช: ไม่มีข้อความใหม่ = ไม่อ่านชีต (รีเฟรชทุกนาทีไม่ช้าลง)
  * อีเมล: ส่งหลังบันทึก (นอกล็อก) · ผู้รับต้องมีอีเมล (ช่องอีเมลในรายชื่อบุคลากร หรือบัญชีเป็นอีเมล) · ปิดได้ที่ ตั้งค่า → ระบบ (config.msg.mail) */
 const MSG_DAYS = 90, MSG_MAX_TO = 20;
+const MSG_MAIL_DAY = 30;   // 205 (ข้อ 2): สำเนาอีเมลจากข้อความที่ผู้ใช้ (ไม่ใช่แอดมิน) ส่ง ต่อคนต่อวัน · เกิน = ข้อความยังเข้ากล่องข้อความในเว็บ ไม่ส่งอีเมล
+// 205 (ข้อ 2): บัญชีที่รับข้อความได้ = คนในระบบ (รายชื่อบุคลากร แพทย์ ทีม · หัวหน้างาน / รักษาการแทน · แอดมิน · เจ้าของไฟล์) · คืน { บัญชี: 1 }
+function msgKnown_(cfg, owner) {
+  const k = {}, add = v => { v = String(v == null ? '' : v).trim().toLowerCase(); if (v) k[v] = 1; };
+  [].concat(cfg.staff || [], cfg.doctors || [], cfg.crew || []).forEach(x => { if (x && typeof x === 'object') { add(x.user); add(x.email); } });
+  const lv = cfg.leave && typeof cfg.leave === 'object' ? cfg.leave : {};
+  ['heads', 'hAct'].forEach(n => { const m = lv[n] && typeof lv[n] === 'object' ? lv[n] : {}; Object.keys(m).forEach(t => add(m[t])); });
+  adminList_(cfg).forEach(add);
+  add(owner);
+  return k;
+}
 function inboxKeys_(u) { return [u.username, u.me, u.email].map(v => String(v == null ? '' : v).trim().toLowerCase()).filter((v, i, a) => v && a.indexOf(v) === i); }
 function inboxVer_(keys) { const c = CacheService.getScriptCache(); return keys.map(k => c.get(pk_('ibv_' + k)) || '').join('.'); }
 function inboxBump_(accs) { const c = CacheService.getScriptCache(), v = 'm' + Date.now().toString(36); accs.forEach(a => { if (a) { try { c.put(pk_('ibv_' + String(a).toLowerCase()), v, 21600); } catch (e) { /* ครั้งหน้าอ่านชีต */ } } }); }
@@ -692,10 +704,22 @@ function msgSend(rec, token) {
   if (!to.length) throw new Error('เลือกผู้รับ');
   if (to.length > MSG_MAX_TO) throw new Error('ส่งได้ครั้งละไม่เกิน ' + MSG_MAX_TO + ' คน');
   if (!title && !text) throw new Error('พิมพ์ข้อความ');
+  // 205 (ข้อ 2): ผู้รับต้องเป็นคนในระบบ หรือบัญชี RO Workspace ที่เคยเข้าสู่ระบบ RT Hub · เดิมใส่อีเมลภายนอกใดก็ได้
+  // = ระบบส่งอีเมลในนาม LPCH RT Hub จากบัญชีเจ้าของไฟล์ไปที่ใดก็ได้ (หลอกลวงได้ · โควตาอีเมลรายวันหมด)
+  const known = msgKnown_(cfg, u.owner), bad = to.filter(x => !known[x.acc] && !lmailOf_(x.acc));
+  if (bad.length) throw new Error('ไม่พบผู้รับในรายชื่อของระบบ: ' + bad.map(x => x.name || x.acc).join(', ') + ' · ส่งได้เฉพาะบุคลากรในรายชื่อ (ตั้งค่า → ทีม)');
   const fromName = String(u.name || u.username || me);
   const sick = kind === 'leave' && rec.mail === 'sick' && (cfg.msg || {}).sickMail !== false;   // API 164: ลาป่วย = อีเมลถึงหัวหน้างานเสมอ
   const leave = (kind === 'leave' || kind === 'ack') && (cfg.msg || {}).leaveMail !== false;   // API 165: เรื่องวันลา (ขอรับทราบ / รับทราบแล้ว) = อีเมลเสมอ
-  return inboxPost_(cfg, { acc: me, name: fromName }, to, kind, title, text, ref, ((cfg.msg || {}).mail !== false && rec.mail !== false) || sick || leave, inboxKeys_(u));
+  let mail = ((cfg.msg || {}).mail !== false && rec.mail !== false) || sick || leave;
+  if (mail && !u.isAdmin) {   // 205 (ข้อ 2): สำเนาอีเมลต่อผู้ส่งต่อวัน (ไม่ใช่แอดมิน) · เกิน = ข้อความในเว็บอย่างเดียว
+    try {
+      const c = CacheService.getScriptCache(), key = pk_('mday_' + me + '_' + Utilities.formatDate(new Date(), tz_(ss0), 'yyyyMMdd')), n = +(c.get(key) || 0);
+      if (n + to.length > MSG_MAIL_DAY) mail = 'cap';
+      else c.put(key, String(n + to.length), 21600);
+    } catch (e) { /* นับไม่ได้: ส่งตามเดิม (MailApp ตรวจโควตารวมอีกชั้น) */ }
+  }
+  return inboxPost_(cfg, { acc: me, name: fromName }, to, kind, title, text, ref, mail, inboxKeys_(u));
 }
 // เขียนข้อความหนึ่งแถวต่อผู้รับ แล้วส่งสำเนาอีเมล (นอกล็อก) · from = { acc, name } (ระบบส่งเอง: acc ว่าง) · bump = บัญชีของผู้ส่ง
 function inboxPost_(cfg, from, to, kind, title, text, ref, mailOn, bump) {
@@ -715,6 +739,7 @@ function inboxPost_(cfg, from, to, kind, title, text, ref, mailOn, bump) {
   if (mailOn) {
     const url = tgUrl_(), done = {};
     rows.forEach(r => {
+      if (mailOn === 'cap') { done[r.id] = 'ไม่ส่งอีเมล: ผู้ส่งส่งอีเมลครบ ' + MSG_MAIL_DAY + ' ฉบับวันนี้แล้ว'; return; }   // 205 (ข้อ 2)
       const mail = msgMailOf_(cfg, r.to);
       if (!mail) { done[r.id] = 'ไม่มีอีเมล'; return; }
       try {
@@ -1156,6 +1181,24 @@ function saveRecord_(table, rec, token, edit) {
     const base = found && rec._base && typeof rec._base === 'object' && !Array.isArray(rec._base) ? rec._base : null;
     delete rec._base;
     if (base) { const t = v => String(v == null ? '' : v); fields = fields.filter(f => t(rec[f[0]]) !== t(base[f[0]])); }
+    // 205 (ข้อ 1): เคส / กิจกรรมที่มีอยู่แล้ว ส่งมาทาง saveRecord (ไม่มี PIN) = เติมช่องขั้นตอนที่ยังว่างได้อย่างเดียว (ปุ่ม Finish / Evaluate ของหมวดงานสั้น · เลิกทำ)
+    // แก้ช่องอื่นต้องผ่าน editCase / editLog (ตรวจ PIN) · เดิมเรียก saveRecord ตรงจากเครื่องมือของเบราว์เซอร์ = แก้เคสได้โดยไม่ใส่ PIN
+    if (found && !edit && (table === 'cases' || table === 'logs')) {
+      const t = v => String(v == null ? '' : v).trim();
+      fields = fields.filter(f => f[0] !== 'created');   // เวลาสร้างของรายการเดิมไม่เปลี่ยน (ใช้ตัดสินการลบที่ไม่ต้องใส่ PIN)
+      if (fields.some(f => STAMP_FIELDS.indexOf(f[0]) < 0 && NOPIN_KEYS.indexOf(f[0]) < 0 && header.indexOf(f[1]) >= 0 && t(rec[f[0]]) !== t(x.cur[f[0]])))
+        throw new Error('แก้ไขรายการที่บันทึกไว้แล้วต้องยืนยันด้วยรหัส PIN · โหลดหน้าเว็บใหม่แล้วกดแก้ไขอีกครั้ง');
+    }
+    // 205 (ข้อ 1): ชื่อผู้กดขั้นตอน (Finish โดย, Dose check โดย ฯลฯ) = บัญชีที่เข้าสู่ระบบ ไม่ใช่ชื่อที่หน้าเว็บส่งมา
+    if (table === 'cases') {
+      const t = v => String(v == null ? '' : v).trim(), name = String(u.name || u.username || u.me || ''), on = k => fields.some(f => f[0] === k);
+      BY_STEPS.forEach(s => {
+        const by = s + 'By';
+        if (!(on(s) && t(rec[s])) && !(on(by) && t(rec[by]))) return;
+        rec[by] = name;
+        if (!on(by) && !(found && t(x.cur[by]))) fields = fields.concat(TABLES.cases.fields.filter(f => f[0] === by));
+      });
+    }
     const merged = writeFields_(sh, found || sh.getLastRow() + 1, header, fields, rec, found ? x.vals : null);
     return base ? x.cv.conv(merged) : rec;   // 204: ส่งแถวในชีตหลังบันทึก (รวมช่องที่คนอื่นแก้) ให้หน้าเว็บแสดงค่าล่าสุด · ไม่มี base = แบบเดิม
   });
@@ -1346,13 +1389,22 @@ function pickNext_(o, trace) {
   return r ? staff[r.i].code : '';
 }
 
-function deleteRecord(table, id, token) {
+function deleteRecord(table, id, token) { return deleteRecord_(table, id, token, false); }
+// 205 (ข้อ 1): ลบเคส / กิจกรรมโดยไม่ผ่าน removeCase / removeLog (ไม่มี PIN) = ได้เฉพาะรายการที่เพิ่งสร้าง (ปุ่ม เลิกทำ หลังแจกเคส)
+// เดิมเรียก deleteRecord ตรงจากเครื่องมือของเบราว์เซอร์ = ลบเคสเก่าได้โดยไม่ใส่ PIN
+const FRESH_DEL_MS = 10 * 60000;
+function deleteRecord_(table, id, token, pinOk) {
   if (OWN_WRITERS.indexOf(table) >= 0) throw new Error('ตาราง ' + table + ' ลบผ่านแถบของตัวเองเท่านั้น');
   requireEdit_(token, EDIT_VIEWS[table]);
   tableDef_(table);
   return withLock_(() => {
     const sh = tableSheet_(ss_(), table), header = headerOf_(sh);
     const row = findRow_(sh, header.indexOf('id') + 1, id);
+    if (row && !pinOk && (table === 'cases' || table === 'logs')) {
+      const col = header.indexOf('Created'), v = col >= 0 ? sh.getRange(row, col + 1).getValue() : '';
+      const at = Object.prototype.toString.call(v) === '[object Date]' ? v.getTime() : Date.parse(String(v == null ? '' : v).trim()), now = Date.now();
+      if (!(at > now - FRESH_DEL_MS && at < now + 5 * 60000)) throw new Error('ลบรายการที่บันทึกไว้แล้วต้องยืนยันด้วยรหัส PIN · โหลดหน้าเว็บใหม่แล้วกดลบอีกครั้ง');
+    }
     if (row) delRow_(sh, row, header);
     return !!row;
   });
@@ -1365,7 +1417,7 @@ function editCase(rec, pin, token) {
 
 function removeCase(id, pin, token) {
   pinChange_(requireEdit_(token, EDIT_VIEWS.cases), pin, true);
-  return deleteRecord('cases', id, token);
+  return deleteRecord_('cases', id, token, true);
 }
 
 // หน้าแก้ไขกิจกรรม (RC งานวิชาการ ฯลฯ): บันทึกการแก้ไขหรือลบต้องยืนยันด้วยรหัส PIN เหมือนหน้าแก้ไขเคส
@@ -1375,7 +1427,7 @@ function editLog(rec, pin, token) {
 
 function removeLog(id, pin, token) {
   pinChange_(requireEdit_(token, EDIT_VIEWS.logs), pin, true);
-  return deleteRecord('logs', id, token);
+  return deleteRecord_('logs', id, token, true);
 }
 
 /* ---------- ปฏิทินแผนก (API 79): กิจกรรมของแผนก · วันลา RTT/RA ของทุกคน ---------- */
@@ -1788,6 +1840,8 @@ function moveActCases(token) {
 
 const STEP_NAMES = { fin: 'Finish', eval: 'Evaluate', mu: 'Dose check', d0: 'F0', d4: 'Delta4', mc: 'SRS MapCheck', pc: 'Plan complete' };
 const STEP_VALUES = ['mu', 'd0', 'd4', 'mc'];   // ต้องกรอกค่า
+const BY_STEPS = Object.keys(STEP_NAMES).concat(['rt']);   // 205: ช่อง <ขั้นตอน>By = ชื่อจากบัญชีที่เข้าสู่ระบบ (saveRecord_)
+const NOPIN_KEYS = ['id', 'updated', 'rev'];   // 205: ช่องที่หน้าเว็บส่งมาเปลี่ยนได้เองโดยไม่นับเป็นการแก้ไข (saveRecord_ ไม่มี PIN)
 const STAMP_FIELDS = ['fin', 'finBy', 'eval', 'evalBy', 'mu', 'muBy', 'muVal', 'd0', 'd0By', 'd0Val', 'd4', 'd4By', 'd4Val', 'mc', 'mcBy', 'mcVal', 'pc', 'pcBy', 'muNote', 'd0Note', 'd4Note', 'mcNote',
   'rt', 'rtDate', 'rtAt', 'rtBy', 'rtNote', 'fxlog', 'ptags', 'rmove', 'bsteps', 'mqt', 'fxadd', 'replan', 'evNote', 'pname', 'imgplan', 'mpNote'];
 // ชื่อคอลัมน์เดิมในแท็บ Cases → ชื่อใหม่ (เปลี่ยนชื่อในชีตตอนเขียนครั้งถัดไป ระหว่างนั้นอ่านจากชื่อเดิมได้)
@@ -4410,6 +4464,13 @@ function nurseCmt(id, w, token) {
 const MST_STATUS = ['ready', 'qc', 'part', 'down', 'repair', 'test', 'pm', 'sys', 'qaw', 'qam', 'qaa', 'intr'];
 const MST_QA = ['qaw', 'qam', 'qaa'];   // API 198: QA Weekly / Monthly / Annual · รายการตรวจตามชนิดเครื่องอยู่ที่หน้าเว็บ (ตั้งค่า → สถานะเครื่อง) · เซิร์ฟเวอร์เก็บผลติ๊กของช่วงนั้น
 const MST_QA_RES = ['qc'].concat(MST_QA);   // API 200: สถานะที่เก็บผลติ๊กรายการตรวจ (qc = Daily QA · ยังนับเป็นเวลาใช้งานได้ ไม่ใช่ QA ตามรอบ)
+const MST_RELEASE = ['ready', 'qc', 'part', 'qaw', 'qam', 'qaa'];   // 205: สถานะที่ใช้งานเครื่องได้ = ปล่อยเครื่อง (หลังซ่อมต้องเป็น MP / แอดมิน)
+// 205 (ข้อ 3): ช่วงซ่อม / ทดสอบหลังซ่อมล่าสุดที่ยังไม่มีการปล่อยเครื่องตามมา (รอ MP ปล่อยเครื่อง) · rows = ช่วงสถานะของเครื่องเดียว เรียงตามเวลาเริ่ม · ไม่มี = null
+function mstFixPending_(rows) {
+  let fix = null;
+  (rows || []).forEach(y => { if (y.status === 'repair' || y.status === 'test') fix = y; else if (MST_RELEASE.indexOf(y.status) >= 0) fix = null; });
+  return fix;
+}
 const MST_EVENT = 'intr';   // API 103: Interrupt (Reset แล้วหาย ใช้งานต่อได้) = เหตุการณ์ ณ เวลาหนึ่ง (เริ่ม = สิ้นสุด) · สถานะของเครื่องไม่เปลี่ยน · ไม่อยู่ในลำดับช่วงสถานะ
 const MST_ROLES = ['RTT', 'MP'];   // ตำแหน่งที่ตั้งสถานะได้ (ตั้งค่า → สถานะเครื่อง · config.machine.roles) · แอดมินตั้งได้เสมอ
 const MST_NAME = { ready: 'พร้อมใช้', qc: 'Daily QA / QC', part: 'ใช้ได้บางส่วน', down: 'เครื่องเสีย', repair: 'กำลังซ่อม', test: 'ทดสอบหลังซ่อม', pm: 'PM ตามกำหนด', sys: 'ระบบสนับสนุนล่ม', qaw: 'QA Weekly', qam: 'QA Monthly', qaa: 'QA Annual', intr: 'Interrupt' };
@@ -4498,8 +4559,10 @@ function machineSet(rec, token) {
       return { rows: out };
     }
     // ซ่อมเสร็จ: ปล่อยเครื่องให้ใช้ได้เฉพาะ MP / แอดมิน
-    if (open && ['repair', 'test'].indexOf(open.status) >= 0 && ['ready', 'qc', 'part'].concat(MST_QA).indexOf(status) >= 0 && !admin && role.toUpperCase() !== 'MP') {
-      throw new Error('ปล่อยเครื่องหลังซ่อม (' + MST_NAME[open.status] + ' → ' + MST_NAME[status] + ') ได้เฉพาะ MP (ตรวจ QA ก่อนใช้งาน) · ตั้งเป็น "ทดสอบหลังซ่อม" แล้วแจ้ง MP');
+    // 205 (ข้อ 3): นับจากการซ่อมครั้งล่าสุด ไม่ใช่แค่สถานะปัจจุบัน · เดิม กำลังซ่อม → เครื่องเสีย → พร้อมใช้ = RTT ปล่อยเครื่องเองได้โดยไม่ผ่าน MP
+    const fixAt = mstFixPending_(mine);
+    if (fixAt && MST_RELEASE.indexOf(status) >= 0 && !admin && role.toUpperCase() !== 'MP') {
+      throw new Error('ปล่อยเครื่องหลังซ่อม (' + MST_NAME[fixAt.status] + (open && open.status !== fixAt.status ? ' → ' + MST_NAME[open.status] : '') + ' → ' + MST_NAME[status] + ') ได้เฉพาะ MP (ตรวจ QA ก่อนใช้งาน) · ตั้งเป็น "ทดสอบหลังซ่อม" แล้วแจ้ง MP');
     }
     if (open && from < String(open.from) && new Date(open.from).getTime() - fd.getTime() < 60000) from = String(open.from);   // ช่องเวลาละเอียดถึงนาที: นาทีเดียวกับเวลาเริ่มของสถานะปัจจุบัน = เริ่มต่อกันพอดี
     if (open && from < String(open.from)) throw new Error('เวลาเริ่มต้องไม่ก่อนเวลาเริ่มของสถานะปัจจุบัน (' + MST_NAME[open.status] + ' เริ่ม ' + when(open.from) + ')');
@@ -4908,6 +4971,44 @@ function tgAdmin_(token, main) {
   return { u: u, cfg: cfg };
 }
 // API 115: ลิงก์เชิญเข้ากลุ่ม Telegram (ใครได้ไปก็เข้ากลุ่มได้) = ส่งเฉพาะผู้ที่เห็นประกาศ (ตั้งค่า → แถบเมนู → ประกาศ)
+// 205 (ข้อ 7): การตั้งค่าที่ส่งให้ผู้ที่ไม่ใช่แอดมิน / แอดมินรอง · เดิมทุกบัญชีได้ครบชุด (อีเมล เบอร์โทรของทุกคน อีเมลแอดมิน ลิงก์ชีต)
+// - อีเมลในรายชื่อบุคลากร: ไม่ส่งในแถวที่เลือกบัญชีแล้ว (ระบุตัว / ส่งข้อความด้วยบัญชี) · แถวที่ยังไม่เลือกบัญชีใช้อีเมลเป็นบัญชี จึงยังส่ง
+// - เบอร์โทร (ใบลา): แถวของตัวเอง · หัวหน้างาน / รักษาการแทน · ผู้แก้วันลาของทีมนั้นได้ (MP = แถบวันลา MP · RTT/RA = แถบ Jobs)
+// - อีเมลแอดมิน = ไม่ส่ง · ลิงก์ชีต / โฟลเดอร์ของระบบอื่น = "(ตั้งไว้แล้ว)" (หน้าเว็บใช้แค่ว่าตั้งไว้หรือยัง)
+// แอดมินรองได้ครบชุด (คำขอแก้หมวดทีมส่งรายชื่อทั้งแถวกลับมา)
+const CFG_URL_MASK = '(ตั้งไว้แล้ว)', CFG_URL_KEYS = [['vac', 'url'], ['brachySync', 'url'], ['tdfSync', 'url'], ['sendBook', 'url'], ['sendBookRtt', 'url'], ['appt', 'spq', 'url'], ['reg', 'drive', 'url']];
+const cfgFull_ = u => !u || u.via === 'google' || !!u.isAdmin || !!u.isSub;
+function cfgPrivFor_(cfg, u) {
+  if (!cfg || typeof cfg !== 'object' || cfgFull_(u)) return cfg;
+  const low = v => String(v == null ? '' : v).trim().toLowerCase(), me = [u.username, u.me, u.email].map(low).filter(String);
+  const lv = cfg.leave && typeof cfg.leave === 'object' ? cfg.leave : {}, heads = [];
+  ['heads', 'hAct'].forEach(n => { const m = lv[n] && typeof lv[n] === 'object' ? lv[n] : {}; Object.keys(m).forEach(t => heads.push(low(m[t]))); });
+  const head = me.some(a => heads.indexOf(a) >= 0), can = views => (views || []).some(v => userAccess_(cfg, v, u) === 'edit');
+  const phoneOk = { staff: head || can(EDIT_VIEWS.leaves), crew: head || can(EDIT_VIEWS.jobs), doctors: head };
+  let self = [];
+  try { self = selfRows_(cfg, u).map(r => r.l + '.' + r.i); } catch (e) { self = []; }
+  const out = Object.assign({}, cfg);
+  ['staff', 'doctors', 'crew'].forEach(l => {
+    if (!Array.isArray(cfg[l])) return;
+    out[l] = cfg[l].map((x, i) => {
+      if (!x || typeof x !== 'object' || self.indexOf(l + '.' + i) >= 0) return x;
+      const y = Object.assign({}, x);
+      if (String(y.user || '').trim() && 'email' in y) delete y.email;
+      if (!phoneOk[l] && 'phone' in y) delete y.phone;
+      return y;
+    });
+  });
+  if (Array.isArray(cfg.admins)) out.admins = [];
+  CFG_URL_KEYS.forEach(p => {
+    let src = cfg;
+    for (let i = 0; i < p.length - 1; i++) src = src && typeof src[p[i]] === 'object' ? src[p[i]] : null;
+    if (!src || !String(src[p[p.length - 1]] || '').trim()) return;
+    let dst = out;
+    for (let i = 0; i < p.length - 1; i++) { dst[p[i]] = Object.assign({}, dst[p[i]]); dst = dst[p[i]]; }
+    dst[p[p.length - 1]] = CFG_URL_MASK;
+  });
+  return out;
+}
 function tgCfgFor_(cfg, u) {
   if (!cfg || !cfg.tg || typeof cfg.tg !== 'object' || !cfg.tg.link) return cfg;
   if (ntfAccess_(cfg, u)) return cfg;
@@ -5859,7 +5960,21 @@ function linkOf_(cfg, list, u) {
   const hit = (user && xs.filter(x => low(x.user) === user)[0]) || (mail && xs.filter(x => low(x.email) === mail)[0]);
   if (hit) return hit;
   const by = u.via === 'lpch' && String(u.name || '').trim() ? xs.filter(x => !x.user && String(x.name || '').trim() && nameKey_(x.name) === nameKey_(u.name)) : [];
-  return by.length === 1 ? by[0] : null;
+  return by.length === 1 && nameBound_(by[0].name, u) ? by[0] : null;   // 205 (ข้อ 5)
+}
+// 205 (ข้อ 5): จับคู่บัญชีกับแถวที่ยังไม่ได้เลือกบัญชีด้วยชื่อ-สกุล = ผูกชื่อนั้นกับบัญชีแรกที่ใช้ (Script Properties NMB_<แฮชของชื่อ>)
+// เดิมบัญชีใดก็ได้ที่เปลี่ยนชื่อใน RO Workspace ให้ตรงกับแพทย์ / บุคลากรที่ยังไม่ผูกบัญชี = ได้สิทธิ์และอีเมลของคนนั้น
+// แอดมินเลือกบัญชีให้แถวนั้น (ตั้งค่า → ทีม) = ใช้บัญชีที่เลือกก่อนเสมอ ไม่ต้องจับคู่ด้วยชื่อ · ล้างการผูกชื่อ = ลบ property NMB_ ของชื่อนั้น
+const NMB_ = 'NMB_';
+function nameBound_(name, u) {
+  const k = nameKey_(name), acc = String((u && (u.username || u.me)) || '').trim().toLowerCase();
+  if (!k || !acc) return false;
+  let key;
+  try { key = NMB_ + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'nm|' + k, Utilities.Charset.UTF_8)).slice(0, 24); } catch (e) { return false; }
+  const cur = String(propRead_(key) || '');
+  if (cur) return cur === acc;
+  try { propSave_(key, acc); } catch (e) { /* บันทึกไม่ได้: ครั้งหน้าผูกใหม่ */ }
+  return true;
 }
 // ตำแหน่งในทีมของเดือนนั้น: roles = [{ from: 'YYYY-MM', role: 'head' | 'staff' }] (แบบทีมนักฟิสิกส์) · แถวที่เริ่มล่าสุดก่อนหรือในเดือนนั้น · ไม่มี = ลูกน้อง
 function teamRole_(x, ym) {
@@ -6355,22 +6470,35 @@ function leaveCancel(req, token) {
   if (!act) throw new Error('ไม่รู้จักคำสั่ง');
   if (!src || !key || !who) throw new Error('ไม่ได้ระบุวันลา');
   if (!isDate(from) || !isDate(to) || to < from) throw new Error('วันที่ลาไม่ถูกต้อง');
-  const ss0 = ss_(), cfg = readConfig_(ss0) || {}, u = who_(token, ss0, cfg), team = leaveTeam_(cfg, src, who);
-  if (!team) throw new Error('ไม่พบผู้ลา ' + who + ' ในรายชื่อบุคลากร (ตั้งค่า → ทีม)');
-  const head = act === 'ok' || act === 'no';
-  if (head && !leaveHeadOk_(cfg, u, team)) throw new Error('อนุมัติการยกเลิกวันลาได้เฉพาะหัวหน้างานหรือรักษาการแทนของทีม ' + team + ' ที่ตั้งไว้ (ตั้งค่า → ทีม)');
-  if (!head && !leaveMine_(cfg, u, src, who) && !leaveEditor_(token, src, who)) throw new Error('ขอยกเลิกได้เฉพาะเจ้าของวันลา (หรือผู้ที่แก้วันลานี้ได้)');
+  const ss0 = ss_(), cfg = readConfig_(ss0) || {}, u = who_(token, ss0, cfg), head = act === 'ok' || act === 'no';
+  // 205 (ข้อ 4): อนุมัติ / ไม่อนุมัติ / ถอนคำขอ = ตรวจสิทธิ์และลบวันลาจากคำขอที่เก็บไว้ (ผู้ลา ทีม วันที่) ไม่ใช่ค่าที่หน้าเว็บส่งมา
+  // เดิมใช้ชื่อผู้ลาที่หน้าเว็บส่งมา = หัวหน้างานทีมหนึ่งส่งชื่อคนในทีมตัวเองแล้วอนุมัติคำขอของอีกทีมได้
+  const check = (who, team, src) => {
+    if (!team) throw new Error('ไม่พบผู้ลา ' + who + ' ในรายชื่อบุคลากร (ตั้งค่า → ทีม)');
+    if (head && !leaveHeadOk_(cfg, u, team)) throw new Error('อนุมัติการยกเลิกวันลาได้เฉพาะหัวหน้างานหรือรักษาการแทนของทีม ' + team + ' ที่ตั้งไว้ (ตั้งค่า → ทีม)');
+    if (!head && !leaveMine_(cfg, u, src, who) && !leaveEditor_(token, src, who)) throw new Error('ขอยกเลิกได้เฉพาะเจ้าของวันลา (หรือผู้ที่แก้วันลานี้ได้)');
+  };
+  const team = leaveTeam_(cfg, src, who);
+  check(who, team, src);   // ค่าที่ส่งมา (ตรวจก่อนได้ล็อก) · คำขอที่มีอยู่แล้วตรวจซ้ำจากค่าที่เก็บไว้ในล็อก
   if (act === 'ask' && !leaveHeadSet_(cfg, team)) throw new Error('ทีม ' + team + ' ยังไม่ได้ตั้งหัวหน้างาน (ตั้งค่า → ทีม) · ยกเลิกวันลาได้ตามเดิมโดยไม่ต้องขออนุมัติ');
   const id = 'can|' + src + '|' + key, now = new Date().toISOString(), me = String(u.name || u.username || u.me || ''), acc = String(u.username || u.me || '');
   return withLock_(() => {
     const ss = ss_(), x = openRow_(ss, 'lvack', null, id), pend = !!x.row && !String(x.cur.dec || '');
     if (act === 'ask') {
       if (pend) throw new Error('ขอยกเลิกวันลานี้ไว้แล้ว · รอหัวหน้างานอนุมัติ');
+      // 205 (ข้อ 4): วันลา MP / แพทย์ = แถวที่จะถูกลบเมื่ออนุมัติ (id = key) ต้องเป็นของผู้ลาที่ขอ
+      if (src === 'mp' || src === 'ro') {
+        const lv = openRow_(ss, src === 'mp' ? 'leaves' : 'dqLeave', null, key), owner = lv.row ? String((src === 'mp' ? lv.cur.mp : lv.cur.doc) || '').trim().toUpperCase() : '';
+        if (!lv.row) throw new Error('ไม่พบวันลานี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่');
+        if (owner !== who.toUpperCase()) throw new Error('วันลานี้ไม่ใช่ของ ' + who + ' · โหลดหน้าใหม่แล้วลองอีกครั้ง');
+      }
       return { row: saveRow_(x, TABLES.lvack.fields, { id: id, src: src, key: key, who: who, team: team, from: from, to: to, type: type, by: me, user: acc, at: now, reason: cut(req.reason, 300), ref: cut(req.ref, 200), dec: '', decBy: '', decAt: '' }) };
     }
     if (!pend) throw new Error('ไม่มีคำขอยกเลิกที่รออนุมัติ (อาจถูกถอนหรือพิจารณาไปแล้ว)');
+    const c = x.cur, sWho = String(c.who || ''), sSrc = LVACK_SRC.indexOf(String(c.src)) >= 0 ? String(c.src) : src;
+    check(sWho, leaveTeam_(cfg, sSrc, sWho) || String(c.team || ''), sSrc);
     const row = saveRow_(x, TABLES.lvack.fields, { dec: act === 'undo' ? 'wd' : act, decBy: me, decAt: now });
-    return act === 'ok' ? { row: row, gone: leaveDrop_(ss, src, key, who, from, to, type) } : { row: row };
+    return act === 'ok' ? { row: row, gone: leaveDrop_(ss, sSrc, String(c.key || key), sWho, String(c.from || ''), String(c.to || '') || String(c.from || ''), LTYPE_(c.type)) } : { row: row };
   });
 }
 // สถานะจากแถบ Consult / แจกงานแพทย์ (API 73 · ไม่ต้องใช้ PIN เหมือนไม่มาทำ CT): doc = ขอเอกสารเพิ่ม (ต้องมีรายละเอียด) · nort = ไม่ RT · '' = กลับไปรอลงนัด
@@ -6633,7 +6761,7 @@ function jobsFor_(ss, user, cfg) {
 }
 // ชื่อของผู้ใช้ในแถบ RTT/RA Jobs: ชื่อใน LPCH และชื่อใน ตั้งค่า → RTT, RA และบุคลากรอื่น ที่เชื่อมบัญชี LPCH นี้ไว้ (เทียบแบบไม่สนคำนำหน้า)
 function jobNames_(user, cfg) {
-  const out = [nameKey_(user.name)], uname = String(user.username || '').toLowerCase();
+  const out = [nameBound_(user.name, user) ? nameKey_(user.name) : ''], uname = String(user.username || '').toLowerCase();   // 205 (ข้อ 5): ชื่อในบัญชีที่ผูกกับบัญชีอื่นไว้แล้ว = ไม่ใช่ของบัญชีนี้
   (Array.isArray(cfg.crew) ? cfg.crew : []).forEach(x => { if (x && uname && String(x.user || '').toLowerCase() === uname && nameKey_(x.name)) out.push(nameKey_(x.name)); });
   return out.filter(Boolean);
 }
@@ -6754,6 +6882,10 @@ function tdfxLocked_(fn) {
   if (!lock.tryLock(20000)) throw new Error('ระบบกำลังบันทึกข้อมูลของผู้ใช้อื่นอยู่ กรุณาลองใหม่อีกครั้งในอีกสักครู่');
   try { return fn(); } finally { lock.releaseLock(); }
 }
+// แถวที่จะเขียนลงชีต TDF: ข้อความขึ้นต้นด้วย = ไม่กลายเป็นสูตร (ค่าที่อ่านกลับมาไม่มี ' นำหน้า จึงต้องกันทุกครั้งที่เขียนซ้ำ)
+function tdfxSafe_(row) {
+  return row.map(v => (typeof v === 'string' ? safeText_(v) : v));
+}
 function tdfxRecord_(row) {
   let j = {};
   try { j = JSON.parse(row[18] || '{}'); } catch (e) { j = {}; }
@@ -6808,7 +6940,7 @@ function tdfxSave(rec, token) {
     if (found.pending) { const kept = tdfxRecord_(found.pending.values); kept.existing = true; return kept; }
     const now = new Date(), row = [tdfxId_(now), now, 'pending', rec.type, String(p.hn).slice(0, 20), tdfxName_(p), String(rec.doctor).slice(0, 80), Number(rec.tdf),
       me.username, me.name, me.role, '', '', '', '', '', '', sig, json, '', ''];
-    sh.appendRow(row);
+    sh.appendRow(tdfxSafe_(row));
     return tdfxRecord_(row);
   });
 }
@@ -6830,13 +6962,13 @@ function tdfxRecheck(rec, username, password, token) {
       const row = found.pending.values;
       if (v.username === row[8]) throw new Error('ผู้ recheck ต้องเป็นนักฟิสิกส์การแพทย์คนละคนกับผู้คำนวณ (' + row[9] + ')');
       row[2] = 'approved'; row[11] = v.username; row[12] = v.name; row[13] = v.role; row[14] = now; row[15] = ''; row[16] = Number(rec.tdf);
-      sh.getRange(found.pending.row, 1, 1, row.length).setValues([row]);
+      sh.getRange(found.pending.row, 1, 1, row.length).setValues([tdfxSafe_(row)]);
       return tdfxRecord_(row);
     }
     if (v.username === me.username) throw new Error('ผู้ recheck ต้องเป็นนักฟิสิกส์การแพทย์คนละคนกับผู้คำนวณ (ผู้ที่เข้าสู่ระบบอยู่)');
     const fresh = [tdfxId_(now), now, 'approved', rec.type, String(p.hn).slice(0, 20), tdfxName_(p), String(rec.doctor).slice(0, 80), Number(rec.tdf),
       me.username, me.name, me.role, v.username, v.name, v.role, now, '', Number(rec.tdf), sig, json, '', ''];
-    sh.appendRow(fresh);
+    sh.appendRow(tdfxSafe_(fresh));
     return tdfxRecord_(fresh);
   });
 }
@@ -6877,7 +7009,7 @@ function tdfxSavePdf(id, base64, fileName, token) {
     file.setDescription('TDF ' + Number(row[7]).toFixed(1) + ' · HN ' + row[4] + ' ' + row[5] + ' · แพทย์ ' + row[6] + ' · คำนวณ ' + row[9] + ' · recheck ' + row[12] + ' · เลขที่ ' + row[0]);
     row[19] = file.getId();
     row[20] = file.getUrl();
-    sh.getRange(found.row, 1, 1, row.length).setValues([row]);
+    sh.getRange(found.row, 1, 1, row.length).setValues([tdfxSafe_(row)]);
     return tdfxRecord_(row);
   });
 }
@@ -7210,7 +7342,7 @@ function hdrAdd(dateIso, planning, mp, token) {
     }
     sh.getRange(row, 1).setValue(Utilities.parseDate(String(dateIso), book.getSpreadsheetTimeZone(), 'yyyy-MM-dd'));
     sh.getRange(row, 5).setValue(value);
-    sh.getRange(row, 6).setValue(String(mp || '').trim().slice(0, 40));
+    sh.getRange(row, 6).setValue(safeText_(String(mp || '').trim().slice(0, 40)));
     SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
@@ -7763,6 +7895,11 @@ function parseIcs_(text) {
 
 const PIN_TRIES = 5;
 const PIN_LOCK_SECONDS = 300;
+// 205 (ข้อ 6): ถูกล็อกซ้ำ = ล็อกนานขึ้นเท่าตัว (5 → 10 → 20 … นาที สูงสุด 6 ชั่วโมง) · นับรอบที่ถูกล็อกไว้ 6 ชั่วโมงหลังใส่ผิดครั้งล่าสุด · ใส่ถูก = เริ่มนับใหม่
+// เดิมล็อก 5 นาทีเท่ากันทุกรอบ = เดา PIN 4 หลักได้ราว 1,440 ครั้งต่อวัน · ตอนนี้ไม่เกินราว 50 ครั้งต่อวัน
+const PIN_LOCK_MAX = 21600;
+const pinLockSecs_ = lv => Math.min(PIN_LOCK_MAX, PIN_LOCK_SECONDS * Math.pow(2, Math.max(0, lv - 1)));
+const lockText_ = s => (s >= 3600 ? Math.ceil(s / 3600) + ' ชั่วโมง' : Math.max(1, Math.ceil(s / 60)) + ' นาที');
 
 function pinKey_(u) {
   return 'PIN_' + (u.via === 'lpch' ? 'lpch:' + String(u.username).toLowerCase() : 'google:' + String(u.me || '').toLowerCase());
@@ -7868,16 +8005,23 @@ function checkPin_(u, pin, act) {
   if (!rec) throw new Error('PIN|ยังไม่ได้ตั้งรหัส PIN');
   const okKey = pinKey_(u) + ':' + String(pin == null ? '' : pin);
   if (REQ_.pinOk === okKey) return;   // ตรวจผ่านแล้วในคำขอนี้ (หลายเคสของผู้ป่วยคนเดียว)
-  const cache = CacheService.getScriptCache(), key = 'pintry_' + pinKey_(u);
+  const cache = CacheService.getScriptCache(), key = 'pintry_' + pinKey_(u), lvKey = 'pinlv_' + pinKey_(u), lkKey = 'pinlk_' + pinKey_(u);
   const tries = +(cache.get(key) || 0);
-  if (tries >= PIN_TRIES) throw new Error('ใส่รหัส PIN ผิด ' + PIN_TRIES + ' ครั้ง รอ 5 นาทีแล้วลองใหม่');
-  if (!/^\d{4}$/.test(String(pin == null ? '' : pin)) || pinHash_(rec.s, String(pin)) !== rec.h) {
-    cache.put(key, String(tries + 1), PIN_LOCK_SECONDS);
-    const left = PIN_TRIES - tries - 1;
-    if (left <= 0) alert_('pin_' + pinKey_(u), 'รหัส PIN ถูกล็อก', String(u.name || u.username || u.me || 'ผู้ใช้') + ' (' + String(u.username || u.me || '-') + ') ใส่รหัส PIN ผิด ' + PIN_TRIES + ' ครั้ง ถูกล็อก 5 นาที · ถ้าไม่ใช่เจ้าของบัญชี อาจมีคนพยายามใช้บัญชีนี้');
-    throw new Error('รหัส PIN ไม่ถูกต้อง' + (left > 0 ? ' (ใส่ได้อีก ' + left + ' ครั้ง)' : ' รอ 5 นาทีแล้วลองใหม่'));
+  if (tries >= PIN_TRIES) {
+    const until = +(cache.get(lkKey) || 0), wait = until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : PIN_LOCK_SECONDS;
+    throw new Error('ใส่รหัส PIN ผิด ' + PIN_TRIES + ' ครั้ง รอ ' + lockText_(wait) + 'แล้วลองใหม่');
   }
-  if (tries) cache.remove(key);   // ไม่เคยใส่ผิด = ไม่มีอะไรให้ล้าง
+  if (!/^\d{4}$/.test(String(pin == null ? '' : pin)) || pinHash_(rec.s, String(pin)) !== rec.h) {
+    const left = PIN_TRIES - tries - 1;
+    if (left > 0) { cache.put(key, String(tries + 1), PIN_LOCK_SECONDS); throw new Error('รหัส PIN ไม่ถูกต้อง (ใส่ได้อีก ' + left + ' ครั้ง)'); }
+    const lv = +(cache.get(lvKey) || 0) + 1, secs = pinLockSecs_(lv);   // 205 (ข้อ 6): ล็อกรอบที่ lv
+    cache.put(key, String(PIN_TRIES), secs);
+    cache.put(lkKey, String(Date.now() + secs * 1000), secs);
+    cache.put(lvKey, String(lv), PIN_LOCK_MAX);
+    alert_('pin_' + pinKey_(u), 'รหัส PIN ถูกล็อก', String(u.name || u.username || u.me || 'ผู้ใช้') + ' (' + String(u.username || u.me || '-') + ') ใส่รหัส PIN ผิด ' + PIN_TRIES + ' ครั้ง ถูกล็อก ' + lockText_(secs) + (lv > 1 ? ' (ครั้งที่ ' + lv + ' ติดกัน)' : '') + ' · ถ้าไม่ใช่เจ้าของบัญชี อาจมีคนพยายามใช้บัญชีนี้');
+    throw new Error('รหัส PIN ไม่ถูกต้อง รอ ' + lockText_(secs) + 'แล้วลองใหม่');
+  }
+  if (tries || cache.get(lvKey)) { cache.remove(key); cache.remove(lvKey); cache.remove(lkKey); }   // ใส่ถูก = เริ่มนับใหม่
   REQ_.pinOk = okKey;
 }
 
@@ -7894,7 +8038,7 @@ function setPin(pin, proof, token) {
   }
   const salt = Utilities.getUuid();
   propSave_(pinKey_(u), JSON.stringify({ s: salt, h: pinHash_(salt, pin), at: new Date().toISOString() }));
-  CacheService.getScriptCache().remove('pintry_' + pinKey_(u));
+  ['pintry_', 'pinlv_', 'pinlk_'].forEach(k => CacheService.getScriptCache().remove(k + pinKey_(u)));
   return true;
 }
 
@@ -8074,10 +8218,30 @@ function lpchFinish_(out, late) {
 // ช่องเข้าสู่ระบบในหน้าเว็บ: ชื่อผู้ใช้ (หรืออีเมล) และรหัสผ่านตรวจที่ LPCH ไม่เก็บที่นี่
 // API 89: have = { pack } (หน้าเว็บรุ่นใหม่) = ส่งข้อมูลทั้งหมดมาพร้อมผลเข้าสู่ระบบ (ไม่ต้องเรียก getData อีกรอบ)
 // API 174: have.nonce = หน้าเว็บเรียก getData({wait: nonce}) พร้อมกัน (อ่านข้อมูลระหว่างรอ LPCH) · ไม่ส่งข้อมูลกลับในคำขอนี้
+// 205 (ข้อ 6): นับรหัสผ่านผิดต่อชื่อผู้ใช้ · ผิด LOGIN_TRIES ครั้งภายใน 15 นาที = ไม่ส่งไปตรวจที่ LPCH อีกจนครบ 15 นาที (เดิมไม่นับ)
+const LOGIN_TRIES = 10, LOGIN_LOCK_SECONDS = 900;
+const loginKey_ = name => 'lgf_' + String(name == null ? '' : name).trim().toLowerCase().slice(0, 120);
 function lpchLogin(username, password, have) {
   const ua = have && typeof have === 'object' ? signupText_(have.ua, 300) : '';   // API 126: เบราว์เซอร์ (บัญชีของฉัน → อุปกรณ์)
   const nonce = parNonce_(have && typeof have === 'object' ? have.nonce : '');
-  const r = parLogin_(nonce, () => lpchCall_(Object.assign({ action: 'login', username: String(username || ''), password: String(password || '') }, ua ? { ua: ua } : {})),
+  const lk = loginKey_(username), cache = CacheService.getScriptCache();
+  let fails = 0;
+  try { fails = +(cache.get(lk) || 0); } catch (e) { fails = 0; }
+  if (String(username || '').trim() && fails >= LOGIN_TRIES) {
+    if (nonce) parMark_('lgw_' + nonce, '{"e":1}');
+    throw new Error('ใส่รหัสผ่านผิด ' + LOGIN_TRIES + ' ครั้ง รอ 15 นาทีแล้วลองใหม่ · ลืมรหัสผ่าน = กด "ลืมรหัสผ่าน" ที่ LPCH RO Workspace');
+  }
+  const ask = () => {
+    try {
+      const out = lpchCall_(Object.assign({ action: 'login', username: String(username || ''), password: String(password || '') }, ua ? { ua: ua } : {}));
+      if (fails) { try { cache.remove(lk); } catch (e) { /* หมดอายุเอง */ } }
+      return out;
+    } catch (e) {   // LPCH ตอบว่าไม่สำเร็จ (ชื่อผู้ใช้ / รหัสผ่าน) = นับ · เชื่อมต่อไม่ได้ / ระบบไม่ว่าง = ไม่นับ
+      if (!e.lpchBusy && !/^เชื่อมต่อ LPCH|^ยังไม่ได้เชื่อม/.test(String(e && e.message || '')) && String(username || '').trim()) { try { cache.put(lk, String(fails + 1), LOGIN_LOCK_SECONDS); } catch (x) { /* นับไม่ได้ */ } }
+      throw e;
+    }
+  };
+  const r = parLogin_(nonce, ask,
     'กรอกชื่อผู้ใช้และรหัสผ่าน', 'ชื่อผู้ใช้ + รหัสผ่าน', ua);   // API 98 บันทึกการเข้าสู่ระบบ · API 154 กลุ่ม Telegram login
   if (!nonce && have && typeof have === 'object' && have.pack && r.token) { try { r.data = getData({ pack: 1 }, r.token); } catch (e) { console.log('lpchLogin data ' + e); } }
   return r;
@@ -8351,7 +8515,7 @@ function selfRows_(cfg, u) {
   if (!out.length && String(u.name || '').trim()) {
     const k = nameKey_(u.name), hit = [];
     each((l, i, x) => { if (k && !String(x.user || '').trim() && nameKey_(x.name) === k) hit.push({ l: l, i: i }); });
-    if (hit.length === 1) out.push(hit[0]);
+    if (hit.length === 1 && nameBound_(u.name, u)) out.push(hit[0]);   // 205 (ข้อ 5)
   }
   return out;
 }
@@ -9002,7 +9166,7 @@ function txsAppend_(ss, cfg, u, act, doc, hn, detail) {
   const w = u ? txsWho_(cfg, u) : null;
   const row = [new Date().toISOString(), TXS_ACTS[act] || act, w ? w.label : '', u ? String(u.role || (u.via === 'google' ? 'Google' : '')) : '',
     u ? String(u.username || u.me || '') : '', u ? String(u.name || '') : '', String(doc || ''), String(hn || ''), String(detail || '').slice(0, 300)];
-  txsLogSheet_(ss).appendRow(row);
+  txsLogSheet_(ss).appendRow(row.map(safeText_));
 }
 function txsLoginLog_(p, how) {
   try {

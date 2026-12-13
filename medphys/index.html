@@ -1090,6 +1090,7 @@ dialog.ms-dlg{width:min(600px,calc(100vw - 20px))}
 .ms-cur{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 12px;border-radius:10px;background:var(--sunken);font-size:13.5px}
 .ms-cur .ms-m{cursor:default}
 .ms-cur small{flex-basis:100%;color:var(--muted);font-size:12.5px}
+.ms-cur small.ms-fix{color:var(--warn);font-weight:600}
 .ms-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .ms-grid label{--ms-c:var(--ok);position:relative;display:flex;align-items:flex-start;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer}
 .ms-grid label.info{--ms-c:var(--viz-1)}.ms-grid label.warn{--ms-c:var(--warn)}.ms-grid label.bad{--ms-c:var(--late)}
@@ -11564,7 +11565,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-13.4';
+const PAGE_VERSION = '2026-12-13.5';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -12282,7 +12283,8 @@ function localStore() {
         out.push(clone(open));
         return { rows: out };
       }
-      if (open && ['repair', 'test'].includes(open.status) && (['ready', 'qc', 'part'].includes(rec.status) || !!MST[rec.status].qa) && !admin && role.toUpperCase() !== 'MP') throw new Error(`ปล่อยเครื่องหลังซ่อม (${MST[open.status].label} → ${mstSt(rec.status, mstOf(rec.machine)).label}) ได้เฉพาะ MP (ตรวจ QA ก่อนใช้งาน) · ตั้งเป็น "ทดสอบหลังซ่อม" แล้วแจ้ง MP`);
+      const fixAt = mstFixPending(db.mlog.filter(x => x.machine === rec.machine && x.status !== MST_EVENT).sort((a, b) => str(a.from).localeCompare(str(b.from))));   // AU2d: เหมือน Code.gs 205
+      if (fixAt && mstRelease(rec.status) && !admin && role.toUpperCase() !== 'MP') throw new Error(`ปล่อยเครื่องหลังซ่อม (${MST[fixAt.status].label}${open && open.status !== fixAt.status ? ` → ${MST[open.status].label}` : ''} → ${mstSt(rec.status, mstOf(rec.machine)).label}) ได้เฉพาะ MP (ตรวจ QA ก่อนใช้งาน) · ตั้งเป็น "ทดสอบหลังซ่อม" แล้วแจ้ง MP`);
       const out = [];
       if (open && from < str(open.from) && new Date(open.from) - fd < 60000) from = open.from;   // นาทีเดียวกับเวลาเริ่มของสถานะปัจจุบัน
       if (open) { if (from < str(open.from)) throw new Error('เวลาเริ่มต้องไม่ก่อนเวลาเริ่มของสถานะปัจจุบัน'); open.to = from; if (MST[open.status] && (MST[open.status].qa || open.status === 'qc') && rec.qaEnd) open.qa = mstQaJson(rec.qaEnd); out.push(clone(open)); }
@@ -24369,6 +24371,15 @@ function mstCurMap() {
   return m;
 }
 const mstCur = (id, map = mstCurMap()) => map.get(id) || { machine: id, status: 'ready', from: '', to: '', cat: '', note: '', eta: '', by: '', wait: '', qa: '' };
+// AU2d (ข้อ 3 · Code.gs 205): ซ่อม / ทดสอบหลังซ่อมครั้งล่าสุดที่ยังไม่มีการปล่อยเครื่อง (พร้อมใช้ / QC / ใช้ได้บางส่วน / QA) ตามมา = รอ MP ปล่อยเครื่อง
+// แม้ระหว่างนั้นเปลี่ยนเป็น เครื่องเสีย / PM · เดิมดูแค่สถานะปัจจุบัน = RTT ตั้ง เครื่องเสีย แล้ว พร้อมใช้ ได้เอง
+const mstRelease = k => ['ready', 'qc', 'part'].includes(k) || !!(MST[k] && MST[k].qa);
+function mstFixPending(rows) {
+  let fix = null;
+  for (const y of rows || []) { if (y.status === 'repair' || y.status === 'test') fix = y; else if (mstRelease(y.status)) fix = null; }
+  return fix;
+}
+const mstFixOf = id => mstFixPending((state.mlog || []).filter(r => r.machine === id && r.status !== MST_EVENT).sort((a, b) => str(a.from).localeCompare(str(b.from))));
 const mstHM = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const mstWhen = v => { const d = new Date(v); if (!v || isNaN(d)) return ''; const day = iso(d); return day === today() ? mstHM(d) : `${fmtDay(day)} ${mstHM(d)}`; };
 const mstLocal = d => `${iso(d)}T${mstHM(d)}`;   // ค่าของช่อง datetime-local
@@ -24423,8 +24434,9 @@ function openMst(id) {
     <span>${esc([cur.from ? `ตั้งแต่ ${mstWhen(cur.from)} (${mstDur(cur.from)})` : 'ยังไม่เคยตั้งสถานะ', cur.eta && `คาดเสร็จ ${mstWhen(cur.eta)}`].filter(Boolean).join(' · '))}</span>
     ${cur.cat || cur.note || cur.by ? `<small>${esc([cur.cat, st.qa && cur.qa && `ผล QA: ${mstQaText(cur.qa)}`, cur.note, cur.by && `บันทึกโดย ${cur.by}${cur.role ? ` (${cur.role})` : ''}`, cur.editBy && `แก้รายละเอียดโดย ${cur.editBy}`].filter(Boolean).join(' · '))}</small>` : ''}
     ${intrs.length ? `<small class="ms-intr-n"><b>↻ Interrupt วันนี้ ${intrs.length} ครั้ง</b> · ล่าสุด ${esc(mstWhen(intrs[0].from))}${intrs[0].cat ? ` (${esc(intrs[0].cat)})` : ''}</small>` : ''}`;
-  // ซ่อมเสร็จ: ปล่อยเครื่องได้เฉพาะ MP / แอดมิน
-  const lock = k => ['repair', 'test'].includes(cur.status) && (['ready', 'qc', 'part'].includes(k) || !!MST[k].qa) && !mp;   // 12 ธ.ค.: QA ด้วย
+  // ซ่อมเสร็จ: ปล่อยเครื่องได้เฉพาะ MP / แอดมิน · AU2d: นับจากการซ่อมครั้งล่าสุด (ซ่อม → เครื่องเสีย → พร้อมใช้ ยังต้องเป็น MP)
+  const fixAt = mstFixOf(id), lock = k => !!fixAt && mstRelease(k) && !mp;   // 12 ธ.ค.: QA ด้วย
+  if (fixAt && !['repair', 'test'].includes(cur.status)) $('#ms-cur').insertAdjacentHTML('beforeend', `<small class="ms-fix">รอ MP ปล่อยเครื่องหลังซ่อม · ${esc(MST[fixAt.status].label)} ${esc(mstWhen(fixAt.from))}</small>`);
   $('#ms-status').innerHTML = Object.entries(MST).filter(([k, v]) => (!v.event || intrOn) && (!v.qa || qaOn || k === cur.status)).map(([k]) => [k, mstSt(k, m)]).map(([k, v]) => `<label class="${v.cls}"${lock(k) ? ' title="ปล่อยเครื่องหลังซ่อมได้เฉพาะ MP"' : ''}><input type="radio" name="msst" value="${k}"${k === cur.status ? ' checked' : ''}${lock(k) ? ' disabled' : ''}><i aria-hidden="true">${v.mark}</i><span><b>${esc(v.label)}</b><small>${esc(v.qa ? mstQaHint(m, k) : v.dqOld ? `${v.hint} · ติ๊กผลรายการได้เมื่อแอดมินติดตั้ง Code.gs 2026-12-12.3` : mstHint(k, m.kind))}${lock(k) ? ' · เฉพาะ MP' : ''}</small></span></label>`).join('');
   mstUi.enN = mstEnChips($('#ms-energy'), id, '');
   mstUi.ev = null;   // syncMst เติมหมวดอาการตามชนิด (ช่วงสถานะ / Interrupt)
