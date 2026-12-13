@@ -237,6 +237,12 @@ CGY_APP = [
 ]
 for old, new, n in CGY_APP:
     app = many(app, old, new, n, 'cGy (สคริปต์)')
+
+# 2026-12-13.2: ฉบับร่าง (ยังไม่มีที่บันทึกกลาง) เก็บที่ env.drafts ที่หน้านี้ส่งมา (ระบบจริง = หน่วยความจำของหน้า ไม่เก็บชื่อ/HN ผู้ป่วยไว้ในเครื่อง)
+# · ไม่ส่ง env.drafts = localStorage เหมือนเว็บ TDF เดิม
+app = one(app, '  const localKey = () =>', '  const draftStore = () => env.drafts || localStorage;   // RT Hub: ที่เก็บฉบับร่างจากหน้านี้\n  const localKey = () =>', 'ฉบับร่าง')
+app = many(app, 'localStorage.getItem(localKey())', 'draftStore().getItem(localKey())', 1, 'ฉบับร่าง')
+app = many(app, 'localStorage.setItem(localKey(), ', 'draftStore().setItem(localKey(), ', 2, 'ฉบับร่าง')
 for bad in ('document.getElementById(', 'location.', 'window.TDFApp', 'document.body'):
     rest = app.replace('root.getElementById(id) || document.getElementById(id)', '')
     if bad in rest:

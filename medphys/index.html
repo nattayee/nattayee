@@ -1209,6 +1209,7 @@ button.bq-chk{cursor:pointer}
 .dq-dup-tag{margin-left:6px;cursor:help}
 .dqe-dup{margin:0;padding:8px 12px;border-radius:8px;border:1px solid var(--warn);background:var(--warn-soft);font-size:13.5px}
 .dqe-dup[hidden]{display:none}
+#dqe-dlg .dlg-body{grid-template-columns:minmax(0,1fr)}#dqe-dlg .check{white-space:normal;align-items:flex-start;max-width:100%}   /* AU2: จอโทรศัพท์ ข้อความติ๊กยาวไม่ดันหน้าต่างกว้างเกินจอ */
 #dq-who small{margin-left:4px;font-size:11px;font-weight:600;color:var(--warn)}
 #dq-who small.dq-nm{font-size:12px;font-weight:400;color:inherit;opacity:.8}
 .dq-nos1{align-self:center;font-size:13px}
@@ -1409,6 +1410,8 @@ button.bq-chk{cursor:pointer}
 #bk-box .check span{white-space:normal;min-width:0;overflow-wrap:anywhere}
 .idle-warn{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 32px);padding:12px 16px;border:1px solid var(--warn);border-radius:var(--r);background:var(--warn-soft);color:var(--fg);box-shadow:var(--shadow-sm);font-size:14px}
 .idle-warn[hidden]{display:none}
+.stale-warn{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:61;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 32px);padding:10px 14px;border:1px solid var(--warn);border-radius:var(--r);background:var(--warn-soft);color:var(--fg);box-shadow:var(--shadow-sm);font-size:14px}   /* AU2: รีเฟรชเบื้องหลังล้มเหลวติดกัน */
+.stale-warn[hidden]{display:none}
 /* RTT/RA Jobs → ระบบงาน RTT: ปุ่มเปิดเว็บระบบงาน RTT + ปุ่มลัด */
 .rtt-sys{max-width:980px}
 .rtt-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;padding:18px 20px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);box-shadow:var(--shadow-sm)}
@@ -7363,6 +7366,7 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
 <div class="toast" id="toast" role="status" aria-live="polite" popover="manual"></div>
 <div class="save-chip" id="save-chip" role="status" aria-live="polite" popover="manual"><span class="save-spin" aria-hidden="true"></span><span>กำลังบันทึก…</span></div>
 <div class="idle-warn" id="idle-warn" role="alert" hidden><span id="idle-warn-t"></span><button type="button" class="btn primary sm" id="idle-stay">ใช้งานต่อ</button></div>
+<div class="stale-warn" id="stale-warn" role="status" hidden><span id="stale-warn-t"></span><button type="button" class="btn ghost sm" id="stale-retry">ลองโหลดอีกครั้ง</button></div>
 <div class="save-fails" id="save-fails" role="alert" popover="manual"></div>
 
 <!-- TDF-EMBED:BEGIN js -->
@@ -8463,11 +8467,12 @@ window.tdfxMount = function (root, wrap, env) {
     $("viewOnlyNote").hidden = !ro;
     wrap.classList.toggle("view-only", ro);
   }
+  const draftStore = () => env.drafts || localStorage;   // RT Hub: ที่เก็บฉบับร่างจากหน้านี้
   const localKey = () => "tdf-history" + (user && user.username ? ":" + user.username : "");
   const localBackend = {
     shared: false,
     list() {
-      try { const v = JSON.parse(localStorage.getItem(localKey()) || "[]"); return Promise.resolve(Array.isArray(v) ? v.filter((r) => r.snap) : []); }
+      try { const v = JSON.parse(draftStore().getItem(localKey()) || "[]"); return Promise.resolve(Array.isArray(v) ? v.filter((r) => r.snap) : []); }
       catch (e) { return Promise.resolve([]); }
     },
     submit(rec) {
@@ -8475,12 +8480,12 @@ window.tdfxMount = function (root, wrap, env) {
         const full = { ...rec, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), status: "draft",
           calc: { username: user ? user.username : "", name: user ? user.name : "", role: user ? user.role : "", at: Date.now() }, review: null };
         const next = [full].concat(list.filter((r) => sigOf(r) !== rec.sig)).slice(0, 300);
-        try { localStorage.setItem(localKey(), JSON.stringify(next)); } catch (e) { throw new Error("เบราว์เซอร์นี้ไม่อนุญาตให้เก็บข้อมูล"); }
+        try { draftStore().setItem(localKey(), JSON.stringify(next)); } catch (e) { throw new Error("เบราว์เซอร์นี้ไม่อนุญาตให้เก็บข้อมูล"); }
         return full;
       });
     },
     withdraw(id) {
-      return this.list().then((list) => { try { localStorage.setItem(localKey(), JSON.stringify(list.filter((r) => r.id !== id))); } catch (e) { /* ignore */ } });
+      return this.list().then((list) => { try { draftStore().setItem(localKey(), JSON.stringify(list.filter((r) => r.id !== id))); } catch (e) { /* ignore */ } });
     },
     recheck() { return Promise.reject(new Error("การ recheck ต้องใช้งานผ่าน Apps Script ที่เข้าสู่ระบบแล้ว")); },
   };
@@ -11559,7 +11564,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-13.1';
+const PAGE_VERSION = '2026-12-13.2';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -18023,7 +18028,7 @@ const apExamText = r => { const o = parseOrder(r.order); return (o.exam || []).f
 const apVal = (r, k) => (k === 'dose' ? doseText(r) : k === 'sim' ? apSimText(r) : k === 'doc' ? ctDocText(r.doc) : k === 'ct' ? (r.ct ? ctLabel(r.ct) : '') : k === 'dx' ? dxShort(r) : k === 'exam' ? apExamText(r) : r[k]);
 const apText = r => [r.hn, r.name, r.cm, r.special, apExamText(r), doseText(r), r.doc, ctDocText(r.doc), r.room, ctLabel(r.ct), dxValue(r), r.note].join(' ').toLowerCase();
 // เดือนที่แสดงนัด: วันนัด CT · On Call (ไม่มีวันนัด) = เดือนที่ลงนัด และเดือนนี้ถ้ายังรอลง CT-SIM
-const apInMonth = (r, ym) => (isDay(r.date) ? r.date.slice(0, 7) === ym : str(r.created).slice(0, 7) === ym || (apState(r) === 'wait' && ym === thisMonth()));
+const apInMonth = (r, ym) => (isDay(r.date) ? r.date.slice(0, 7) === ym : (localDay(r.created) || str(r.created)).slice(0, 7) === ym || (apState(r) === 'wait' && ym === thisMonth()));   // AU2: เดือนตามเวลาไทย (ไม่ใช่ UTC)
 // Re-CT ในแถบห้องฉาย → รอลงนัด CT ในแถบลงนัด (ผู้ป่วยละรายการ: Re-CT ล่าสุดของ HN) · ลงนัดจากรายการได้ ข้อมูลจากเคสใส่ให้
 // ออกจากรายการเมื่อ: มีนัด CT ของ HN นี้ตั้งแต่วัน Re-CT (วันนัด CT · on call = วันที่ลงนัด · ไม่นับนัดที่ไม่มาทำ CT) · ลง CT-SIM ตั้งแต่วันนั้น ·
 // Complete course / Cancel RT / Off RT · ล้างหรือเปลี่ยนสถานะ · ใส่วันกลับมาฉายไว้และถึงวันนั้นแล้ว · Re-CT เกิน 60 วัน
@@ -19191,8 +19196,8 @@ function ptNameOf(hn) {
   const r = regByHn(hn);
   if (r && ptNameOk(r.name)) return regName(r);
   for (const list of [state.cases, state.appt, state.ct, state.bq, state.dq, state.rtd, state.ncall, state.logs]) {
-    const xs = list || [];
-    for (let i = xs.length - 1; i >= 0; i--) if (ptNameOk(xs[i].name) && hnKey(xs[i].hn) === k) return str(xs[i].name).replace(/\s+/g, ' ').trim();
+    const xs = list ? byHn(list, hn) : [];   // AU2: ดัชนี HN (เดิมไล่ทุกรายการทุกแถว = ช้ามากเมื่อข้อมูลสะสม) · ลำดับเดิม = ล่าสุดก่อน
+    for (let i = xs.length - 1; i >= 0; i--) if (ptNameOk(xs[i].name)) return str(xs[i].name).replace(/\s+/g, ' ').trim();
   }
   return ptNameMemo.get(k) || '';
 }
@@ -21613,7 +21618,8 @@ function renderConsult() {
   // 18 พ.ย.: แถบย่อย Consult · ระหว่างฉาย (ตั้งค่า → แถบเมนู เลือกตำแหน่งที่เห็นแต่ละแถบย่อย)
   const subs = subVisible('consult'), want = subQWant('consult') || pref.get('csTab', 'cs'), cur = subs.includes(want) ? want : subs[0] || 'cs';
   const all = subs.includes('ontx') || subs.includes('hold') ? ontxAll() : [], sep = subs.includes('hold');
-  const nOn = all.filter(x => !(sep && x.hold) && (x.c || !x.visit.seen)).length, nHold = sep ? all.filter(x => x.hold).length : 0;
+  const nOn = all.filter(x => (!(sep && x.hold) || ontxSent(x)) && (x.c || !x.visit.seen)).length,   // AU2: นับตรงกับรายการ (Hold ที่ส่งพบแพทย์วันนี้อยู่ในรายการระหว่างฉายด้วย)
+    nHold = sep ? all.filter(x => x.hold).length : 0;
   const dw = subs.includes('docw') ? dqDocList() : [], dwNew = dw.some(r => dqCmNew(r, 'ex'));   // 2026-12-08.3: รอเอกสาร
   const lbl = { docw: `${esc(subLabel('consult', 'docw'))}${dw.length ? `<b class="cs-n${dwNew ? ' new' : ' wait'}"${dwNew ? ' title="มีข้อความใหม่จากแถบแจกงานแพทย์"' : ''}>${dw.length}</b>` : ''}`, cs: esc(subLabel('consult', 'cs')), ontx: `${esc(subLabel('consult', 'ontx'))}${nOn ? `<b class="cs-n">${nOn}</b>` : ''}`, hold: `${esc(subLabel('consult', 'hold'))}${nHold ? `<b class="cs-n hold">${nHold}</b>` : ''}`, all: esc(subLabel('consult', 'all')), exct: esc(subLabel('consult', 'exct')), exsim: esc(subLabel('consult', 'exsim')) };
   $('#cs-tabs').innerHTML = subs.length > 1 ? subs.map(k => `<button type="button" class="tab" role="tab" data-cstab="${k}" aria-selected="${k === cur}"${subQAttr('consult', k)}>${lbl[k]}${subQBadge('consult', k)}</button>`).join('') : '';
@@ -36456,6 +36462,24 @@ function tdfxTheme() {
   if (t) h.dataset.theme = t; else delete h.dataset.theme;
 }
 new MutationObserver(tdfxTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+// 2026-12-13.2 (AU2): ฉบับร่าง TDF (ยังไม่มีชีต TDF กลาง) ระบบจริงเก็บในหน่วยความจำของหน้านี้ (หายเมื่อปิด / โหลดหน้าใหม่ / ออกจากระบบ)
+// เดิมเก็บใน localStorage = ชื่อ/HN/dose ของผู้ป่วยค้างในเครื่อง ผู้ใช้คนถัดไปเห็นได้ · ฉบับร่างเดิมในเครื่อง = ย้ายมาไว้ในหน่วยความจำ (ยังเห็นรอบนี้) แล้วลบออกจากเครื่อง
+// โหมดตัวอย่าง (file://) = localStorage เหมือนเดิม
+const tdfxMem = new Map();
+const tdfxDrafts = { getItem: k => (tdfxMem.has(k) ? tdfxMem.get(k) : null), setItem: (k, v) => { tdfxMem.set(k, String(v)); } };
+function tdfxDraftsMove() {
+  if (store.mode === 'local') return;
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = str(localStorage.key(i));
+      if (k !== 'tdf-history' && !k.startsWith('tdf-history:')) continue;
+      const v = localStorage.getItem(k);
+      if (v && !tdfxMem.has(k)) tdfxMem.set(k, v);
+      localStorage.removeItem(k);
+    }
+  } catch (e) { /* ไม่มีที่เก็บก็ไม่เป็นไร */ }
+}
+tdfxDraftsMove();
 function tdfxMountOnce() {
   if (tdfx.api) return tdfx.api;
   const host = $('#tdfx-host'), tpl = $('#tdfx-tpl');
@@ -36468,10 +36492,11 @@ function tdfxMountOnce() {
     document.body.appendChild(r);
   }
   tdfxTheme();
-  tdfx.api = window.tdfxMount(root, root.querySelector('.tdfx-body'), { doctors: tdfxDoctors(), print: tdfxPrint });
+  tdfx.api = window.tdfxMount(root, root.querySelector('.tdfx-body'), { doctors: tdfxDoctors(), print: tdfxPrint, drafts: store.mode === 'local' ? null : tdfxDrafts });   // AU2: ฉบับร่าง = หน่วยความจำ
   root.getElementById('pt-hn').addEventListener('change', e => { const r = ptByHn(str(e.target.value).trim()); if (r) tdfx.api.prefill(tdfPtOf(r)); });
   return tdfx.api;
 }
+const TDFX_TMP = 'ฉบับร่างชั่วคราวในหน้านี้ (หายเมื่อปิด / โหลดหน้าใหม่ / ออกจากระบบ · ไม่เก็บข้อมูลผู้ป่วยไว้ในเครื่อง)';   // AU2
 function renderTdf() {
   const api = tdfxMountOnce(), shared = tdfxShared(), can = !!api && api.canEdit(), u = state.user;
   if (api) {
@@ -36485,8 +36510,8 @@ function renderTdf() {
   $('#tdf-sugs').innerHTML = sug.length ? `<span class="muted">Planning / Hold:</span>${sug.map(x => `<button type="button" class="tdf-sug" data-tdfpt="${esc(x.hn)}" title="${esc(x.tip || '')}"><b>${esc(x.hn)}</b> ${esc(x.name || '')}</button>`).join('')}` : '';
   $('#tdfx-note').innerHTML = !api ? '<p class="notice"><b>โหลดหน้า TDF ไม่ได้</b><span>ลองโหลดหน้าใหม่ (F5)</span></p>' : shared ? ''
     : `<p class="notice"><b>${store.mode === 'local' ? 'โหมดตัวอย่าง' : 'ยังไม่ได้บันทึกลงชีตของเว็บ TDF'}</b><span>${store.mode === 'local' ? 'บันทึกเป็นฉบับร่างในเบราว์เซอร์นี้ · ระบบจริงบันทึกลงชีตเดิมของเว็บ TDF'
-      : !serverHas(TDFX_API) ? 'ต้องอัปเดต Code.gs รุ่น 2026-11-17.2 ขึ้นไป · ระหว่างนี้คำนวณได้ และบันทึกเป็นฉบับร่างในเบราว์เซอร์นี้'
-      : `ยังไม่ได้ตั้งลิงก์ชีตบันทึกของ TDF · ${u.isAdmin ? 'ตั้งที่ ตั้งค่า → แถบงานอื่น → TDF Dose Calculator' : 'แจ้งแอดมิน'} · ระหว่างนี้บันทึกเป็นฉบับร่างในเบราว์เซอร์นี้`}</span></p>`;
+      : !serverHas(TDFX_API) ? `ต้องอัปเดต Code.gs รุ่น 2026-11-17.2 ขึ้นไป · ระหว่างนี้คำนวณได้ และบันทึกเป็น${TDFX_TMP}`
+      : `ยังไม่ได้ตั้งลิงก์ชีตบันทึกของ TDF · ${u.isAdmin ? 'ตั้งที่ ตั้งค่า → แถบงานอื่น → TDF Dose Calculator' : 'แจ้งแอดมิน'} · ระหว่างนี้บันทึกเป็น${TDFX_TMP}`}</span></p>`;
 }
 function tdfPick(r) {
   const api = tdfxMountOnce();
@@ -37572,6 +37597,7 @@ document.addEventListener('click', e => {
   if (t.id === 'acct-btn') return openAcct();   // 24 พ.ย. (.31): บัญชีของฉัน
   if (ds.practice) return practiceAct(ds.practice, t);   // 19 พ.ย.: โหมดฝึกใช้
   if (t.id === 'idle-stay') return idleSeen(true);
+  if (t.id === 'stale-retry') return refresh(true);   // AU2
   if (t.id === 'theme-btn') return toggleTheme();
   if (ds.lookfs) { const was = lookGet().fs; lookSet({ fs: ds.lookfs }); if (was !== ds.lookfs) dispatchEvent(new Event('resize')); return; }   // 6 ธ.ค.: ตัวอักษรใหญ่ = หน้าขยาย · ส่วนที่วัดขนาดตามจอ (ตารางห้องฉาย แถบล่าง ฯลฯ) คำนวณใหม่ทันที
   if (ds.lookcolor) return lookSet({ accent: ds.lookcolor });
@@ -42363,14 +42389,17 @@ function ntfDlgHtml() {
 }
 // 22 พ.ย.: ผู้ป่วยล่าสุด = ที่เพิ่งเลือก / เปิดจากกระดิ่งข้าง HN (เครื่องนี้) ต่อด้วยประกาศผู้ป่วยล่าสุด · ไม่เกิน 6 คน
 const NTF_RECENT_N = 6;
+// AU2: เก็บในหน่วยความจำเท่านั้น (เดิม localStorage = ผู้ใช้คนถัดไปบนเครื่องเดียวกันเห็น HN/ชื่อผู้ป่วยล่าสุด) · ลบค่าที่เคยเก็บไว้ · ออกจากระบบ = ล้าง
+let ntfRecentMem = [];
+try { localStorage.removeItem('medphys-pref:ntfRecent'); } catch (e) { /* ไม่มีที่เก็บก็ไม่เป็นไร */ }
 function ntfRecent() {
-  const mine = pref.get('ntfRecent', []), out = [], seen = new Set();
+  const mine = ntfRecentMem, out = [], seen = new Set();
   const add = (hn, pname) => { const k = hnKey(hn); if (!k || seen.has(k) || out.length >= NTF_RECENT_N) return; seen.add(k); out.push({ hn: str(hn), pname: str(pname) }); };
   for (const x of Array.isArray(mine) ? mine : []) add(x.hn, x.pname);
   for (const n of (state.notify || []).filter(n => n.kind === 'patient' && ntfSees(n)).sort((a, b) => str(b.at).localeCompare(str(a.at)))) add(n.hn, n.pname);
   return out;
 }
-const ntfRemember = (hn, pname) => { if (!hnKey(hn)) return; const xs = (pref.get('ntfRecent', []) || []).filter(x => hnKey(x.hn) !== hnKey(hn)); pref.set('ntfRecent', [{ hn: str(hn), pname: str(pname) }, ...xs].slice(0, NTF_RECENT_N)); };
+const ntfRemember = (hn, pname) => { if (!hnKey(hn)) return; const xs = ntfRecentMem.filter(x => hnKey(x.hn) !== hnKey(hn)); ntfRecentMem = [{ hn: str(hn), pname: str(pname) }, ...xs].slice(0, NTF_RECENT_N); };
 const ntfRecentHtml = () => { const xs = ntfRecent(); return xs.length ? `<div class="ntf-recent" role="group" aria-label="ผู้ป่วยล่าสุด"><span class="lbl">ล่าสุด:</span>${xs.map(x => `<button type="button" data-ntfpick="${esc(x.hn)}" data-ntfpname="${esc(x.pname)}" title="ประกาศผู้ป่วย HN ${esc(x.hn)}"><b>${esc(x.hn)}</b>${esc(x.pname)}</button>`).join('')}</div>` : ''; };
 const ntfPtName = p => (p ? (p.src && p.src[0] === 'reg' ? regName(p) : str(p.name)) : '');
 let ntfHnHits = [], ntfHnAct = -1;
@@ -42734,6 +42763,11 @@ function showGate(why) {
   state.loaded = false;
   state.txsData = null; state.txsRefer = []; state.txsPub = {}; state.mlog = []; state.mlogOld = null; state.notify = [];
   state.cases = []; state.logs = []; state.leaves = []; state.duty = []; state.ct = []; state.appt = []; state.reg = []; state.bq = []; state.jobs = []; state.vac = []; state.dq = []; state.dqLeave = []; state.dqDuty = [];
+  // AU2: หมดเวลาเข้าระบบ / ออกจากระบบ = ปิดหน้าต่างที่เปิดค้าง (มี HN/ชื่อผู้ป่วย) และล้างข้อมูลผู้ป่วยที่เหลือในหน่วยความจำ (เดิมปิดเฉพาะตอนไม่ได้ใช้งานนาน)
+  for (const d of $$('dialog[open]')) { try { d.close(); } catch (e) { /* ปิดไม่ได้ก็ข้าม */ } }
+  state.lvack = []; state.cck = []; state.dnote = []; state.txo = []; state.events = []; state.jobLeaves = []; state.see = []; state.rtd = []; state.visit = []; state.ncall = []; state.cfgReqs = [];
+  ntfRecentMem = []; ptNameMemo.clear(); ptNameAsked.clear(); tdfxMem.clear();
+  quietFail = 0; staleSync();
   render();
   const u = $('#g-user');
   if (u && !document.activeElement.closest('#gate-card')) u.focus();
@@ -42999,6 +43033,62 @@ let lastFull = 0, fixAsk = 0, preData = null;
 // .88: รีเฟรชเบื้องหลังที่ผลเหมือนครั้งก่อนทุกอย่าง (ทุกตารางรุ่นเดิม · ตั้งค่า · ผู้ใช้ · ข้อความ) = วาดเฉพาะส่วนหัว ไม่วาดหน้าแถบใหม่
 // (หน้าแถบใหญ่ เช่น ห้องฉาย ใช้เวลาวาดมาก ทุก 1 นาที) · วาดเต็มอย่างน้อยทุก VIEW_REDRAW_MS (ข้อความที่ขึ้นกับเวลา) / วันใหม่
 const VIEW_REDRAW_MS = 5 * 60000;
+// AU2: รีเฟรชเบื้องหลัง (ทุก 1 นาที) ล้มเหลวติดกัน 3 ครั้ง = แถบเตือนบนจอว่าข้อมูลอาจเก่า (เดิมเงียบ จอค้างข้อมูลเก่าโดยไม่รู้) · โหลดได้ = ซ่อน · var: showGate เรียกได้ก่อนบรรทัดนี้
+var quietFail = 0, lastOkAt = 0;
+function staleSync() {
+  const el = $('#stale-warn');
+  if (!el) return;
+  const on = quietFail >= 3 && state.gate == null && state.loaded;
+  el.hidden = !on;
+  if (on) $('#stale-warn-t').textContent = `โหลดข้อมูลใหม่ไม่สำเร็จ ${quietFail} ครั้งติดกัน · ข้อมูลบนจอล่าสุดเมื่อ ${lastOkAt ? whenText(new Date(lastOkAt).toISOString()) : '—'} · ระบบลองใหม่เองทุก 1 นาที`;
+}
+// AU2: รีเฟรชเบื้องหลังไม่ลบสิ่งที่กำลังพิมพ์ในหน้าหลัก (เดิมวาดใหม่ = ช่องหมายเหตุ / ตาราง P4P / ผู้ป่วยที่ส่งต่อ ว่าง · เคอร์เซอร์หลุด)
+// รีเฟรชตามเวลา + มีเคอร์เซอร์ในช่องพิมพ์ของแถบที่เปิดอยู่ = ไม่วาดหน้าแถบใหม่รอบนี้ (ตัวเลขบนแถบเมนูยังอัปเดต · ค้างเกิน 10 นาที = วาดใหม่แล้วใส่ค่าคืน)
+// ช่องที่พิมพ์ค้างไว้ (ยังไม่บันทึก) = ใส่ค่าคืนหลังวาด เมื่อค่าบนระบบของช่องนั้นไม่เปลี่ยน · ไม่ยุ่งกับหน้าต่าง (dialog) และหน้าตั้งค่า
+const KEEP_TYPES = /^(text|search|number|tel|email|url|date|time|datetime-local|month|week)$/i;
+const keepOk = el => !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && KEEP_TYPES.test(el.type || 'text'))) && !el.disabled && !el.readOnly && !el.closest('dialog') && !el.closest('#view-settings') && !!el.closest('[id^="view-"]');
+function keepKey(el) {
+  if (el.id) return '#' + CSS.escape(el.id);
+  const nm = el.name ? `[name="${CSS.escape(el.name)}"]` : '';
+  const ds = [...el.attributes].filter(a => a.name.startsWith('data-')).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+  return nm || ds ? el.tagName.toLowerCase() + nm + ds : '';
+}
+const typingInView = () => { const a = document.activeElement; return state.view !== 'settings' && keepOk(a) && !!a.closest('#view-' + state.view); };
+function keepSnap() {
+  const view = state.view && state.view !== 'settings' ? document.getElementById('view-' + state.view) : null;
+  if (!view) return null;
+  const act = document.activeElement, out = [];
+  for (const el of view.querySelectorAll('input, textarea')) {
+    const foc = el === act;
+    if ((!foc && el.value === el.defaultValue) || !keepOk(el)) continue;
+    const k = keepKey(el);
+    if (!k || view.querySelectorAll(k).length !== 1) continue;   // หาช่องเดิมหลังวาดไม่ได้แน่นอน = ข้าม
+    out.push({ k, v: el.value, d: el.defaultValue, foc, s: foc ? [el.selectionStart, el.selectionEnd] : null });
+    if (out.length >= 100) break;
+  }
+  return out.length ? { view: state.view, out } : null;
+}
+function keepRestore(snap) {
+  const view = snap && state.view === snap.view ? document.getElementById('view-' + snap.view) : null;
+  if (!view) return;
+  for (const x of snap.out) {
+    const els = view.querySelectorAll(x.k), el = els.length === 1 ? els[0] : null;
+    if (!el || !keepOk(el)) continue;
+    if (el.value !== x.v && el.value === x.d) el.value = x.v;   // ค่าบนระบบเท่าเดิม = ใส่ที่พิมพ์ค้างคืน · มีคนแก้ค่าใหม่แล้ว = ใช้ค่าใหม่
+    if (x.foc && document.activeElement !== el && el.value === x.v) {
+      try { el.focus({ preventScroll: true }); } catch (e) { /* โฟกัสไม่ได้ก็ข้าม */ }
+      try { if (x.s && x.s[0] != null) el.setSelectionRange(x.s[0], x.s[1]); } catch (e) { /* ช่องชนิดนี้ไม่มีเคอร์เซอร์ */ }
+      if (el.value !== el.defaultValue) keepChangeOnBlur(el);
+    }
+  }
+}
+// ช่องที่ใส่ค่าคืนขณะมีเคอร์เซอร์: ออกจากช่องโดยไม่พิมพ์เพิ่ม = ส่ง change ให้บันทึกเหมือนพิมพ์เอง (change ของเบราว์เซอร์มาก่อน blur เสมอ = ไม่ส่งซ้ำ)
+function keepChangeOnBlur(el) {
+  let fired = false;
+  const onChange = () => { fired = true; };
+  el.addEventListener('change', onChange);
+  el.addEventListener('blur', () => { el.removeEventListener('change', onChange); if (!fired && el.isConnected && el.value !== el.defaultValue) el.dispatchEvent(new Event('change', { bubbles: true })); }, { once: true });
+}
 let quietSig = '', viewDrawnAt = 0, skipViewOnce = false, quietSame = false;   // preData = ข้อมูลที่มากับผลเข้าสู่ระบบ (ใช้ครั้งเดียว)
 const unpackRows = x => (x && Array.isArray(x.c) && Array.isArray(x.r) ? x.r.map(a => { const o = {}; x.c.forEach((k, i) => { o[k] = i < a.length ? a[i] : ''; }); return o; }) : Array.isArray(x) ? x : []);
 function idsHash(list) {   // เหมือน idsHash_ ใน Code.gs
@@ -43110,6 +43200,7 @@ async function refresh(quiet) {
     state.demo = !!d.demo;
     state.loaded = true;
     state.error = '';
+    quietFail = 0; lastOkAt = Date.now(); staleSync();   // AU2
     txsOpenLog();
     visitOnce();   // 2026-12-11.14: นับการเข้าเว็บ (ครั้งเดียวต่อการเปิดหน้า · ไม่รอผล)
     if (store.mode === 'sheet' && !movedOnce && state.cases.some(c => MOVED_CATS.includes(c.cat))) {
@@ -43119,7 +43210,7 @@ async function refresh(quiet) {
   } catch (e) {
     if (e && e.login) return;   // แสดงช่องเข้าสู่ระบบแล้ว
     if (e && e.practiceOff) return;   // แอดมินปิดโหมดฝึก: โหลดระบบจริงใหม่อยู่แล้ว (practiceKick)
-    if (quiet) return;
+    if (quiet) { quietFail++; staleSync(); return; }   // AU2: นับครั้งที่ล้มเหลวติดกัน
     state.error = errMsg(e);
   }
   if (advCleared) toast(`ล้างการบันทึกล่วงหน้า ${advCleared} รายการ (ฉายแล้ว / Off RT / Complete course / Cancel RT ของวันหลังวันนี้)`);
@@ -43128,10 +43219,13 @@ async function refresh(quiet) {
   visitDupClean();   // 24 พ.ย.: รายการพบแพทย์ที่ลงซ้ำ
   if (PRACTICE.on && state.practice && !PRACTICE.seedTried && practiceEmpty()) { PRACTICE.seedTried = true; practiceSeedNow(false); }   // ไฟล์ฝึกใหม่: ใส่ผู้ป่วยตัวอย่างให้ครั้งแรก
   if (quiet && state.view === 'settings') { if (!draft && !settingsEl.contains(document.activeElement)) renderSettings(); return; }
-  skipViewOnce = quiet && quietSame;   // ตั้งก่อนวาดทันที (ไม่ค้างไปถึงการวาดจากปุ่มอื่น)
+  const typing = quiet === 'auto' && !quietSame && typingInView() && Date.now() - viewDrawnAt < 2 * VIEW_REDRAW_MS;   // AU2: กำลังพิมพ์ = ไม่วาดหน้าแถบใหม่
+  skipViewOnce = quiet && (quietSame || typing);   // ตั้งก่อนวาดทันที (ไม่ค้างไปถึงการวาดจากปุ่มอื่น)
   quietSame = false;
+  const keep = quiet && !skipViewOnce ? keepSnap() : null;   // AU2: ช่องที่พิมพ์ค้าง = ใส่คืนหลังวาด
   render();
   skipViewOnce = false;
+  if (keep) keepRestore(keep);
 }
 // ดึงจากระบบอื่น (Brachytherapy, TDF): เปิดหน้าเว็บแล้วดึงครั้งล่าสุดเกิน 10 นาที = ขอให้ Code.gs ดึง (เบื้องหลัง ไม่รอ) · มีเพิ่ม/แก้/ลบ = โหลดข้อมูลใหม่
 const srcAsk = {};
@@ -43193,8 +43287,8 @@ if (store.mode === 'sheet') {
   setInterval(idleCheck, 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
   const idle = () => state.gate == null && !document.hidden && !caseDlg.open && !logDlg.open && !leaveDlg.open && !settingsDirty();
-  setInterval(() => { if (idle()) refresh(true); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (idle()) refresh(true); });
+  setInterval(() => { if (idle()) refresh('auto'); }, 60000);   // AU2: 'auto' = รีเฟรชตามเวลา (กำลังพิมพ์ = ไม่วาดหน้าแถบใหม่)
+  document.addEventListener('visibilitychange', () => { if (idle()) refresh('auto'); });
 }
 })();
 </script>
