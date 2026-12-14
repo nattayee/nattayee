@@ -4368,6 +4368,7 @@ dialog.bg-hide::backdrop{opacity:0}
 .set-row .lvf{grid-column:2/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:-4px 0 6px;font-size:12.5px;color:var(--muted)}
 .set-row .lvf input{width:min(240px,100%);padding-top:4px;padding-bottom:4px;font-size:12.5px}
 .set-row .lvf input[type="tel"]{width:min(170px,100%)}
+.set-row .lvf input.jno-in{width:72px}
 @media print{
   body.printing-lf>*:not(#lf-print){display:none !important}
   body.printing-lf #lf-print{display:block !important}
@@ -10588,6 +10589,8 @@ function normLeave(o) {
 }
 // บัญชี LPCH RO Workspace ที่แอดมินเชื่อมให้นักฟิสิกส์ / แพทย์ (ตั้งค่า): user = ชื่อผู้ใช้ · email (จากรายชื่อสมาชิกหรือพิมพ์เอง)
 const acctOf = x => (x && typeof x === 'object' ? { user: str(x.user).trim(), email: str(x.email).trim().toLowerCase() } : { user: '', email: '' });
+// 14 ธ.ค. (PJ1): ลำดับในชื่อไฟล์ RTT/RA Jobs (Excel) ของแต่ละคน 1–999 · ว่าง = ตามลำดับในรายชื่อ
+const jobNoVal = v => { const n = Math.floor(+v); return n >= 1 && n <= 999 ? n : 0; };
 // 23 พ.ย.: เทียบชื่อ-สกุลแบบไม่สนคำนำหน้า (ซ้อนกันได้ เช่น ผศ.นพ.) ช่องว่าง และตัวอักษรที่มองไม่เห็น · ใช้ทุกที่ที่จับคู่คนจากชื่อ (รายชื่อในตั้งค่า ↔ RO Workspace ↔ ผู้ปฏิบัติงาน ↔ ภาระงาน)
 const NM_TITLE = /^(?:ว่าที่\s*(?:ร้อยตรี|ร\.\s*ต\.)(?:\s*หญิง)?|นายแพทย์|แพทย์หญิง|ทันตแพทย์หญิง|ทันตแพทย์|เภสัชกรหญิง|เภสัชกร|นางสาว|นาง|นาย|ทพญ\.|ทพ\.|ภญ\.|ภก\.|นพ\.|พญ\.|น\.ส\.|นส\.|ด\.ช\.|ด\.ญ\.|ผศ\.|รศ\.|ศ\.|ดร\.|(?:mrs|mr|ms|dr)\.|(?:mrs|mr|ms|miss|dr)\s)/i;
 function nmKey(v) {
@@ -11153,7 +11156,7 @@ function mergeConfig(c) {
   const seenCrew = new Set();
   // 18 พ.ย. (R9): ตำแหน่งหัวหน้า / ลูกน้อง (roles = [{ from: 'YYYY-MM', role: head | staff }] เหมือนทีมนักฟิสิกส์) ของแพทย์และรายชื่อ RTT, RA และบุคลากรอื่น
   const teamRoles = v => (Array.isArray(v) ? v.filter(r => r && /^\d{4}-\d{2}$/.test(str(r.from)) && (r.role === 'head' || r.role === 'staff')).map(r => ({ from: str(r.from), role: r.role })).sort((a, b) => a.from.localeCompare(b.from)) : []);
-  out.crew = (Array.isArray(c.crew) ? c.crew : []).filter(x => x && typeof x === 'object').map(x => ({ name: str(x.name).replace(/\s+/g, ' ').trim().slice(0, 120), role: ROLE_RE.test(str(x.role)) ? str(x.role) : '', active: x.active !== false, roles: teamRoles(x.roles), title: lvTxt(x.title, 120), phone: lvTxt(x.phone, 40), ...acctOf(x) }))
+  out.crew = (Array.isArray(c.crew) ? c.crew : []).filter(x => x && typeof x === 'object').map(x => ({ name: str(x.name).replace(/\s+/g, ' ').trim().slice(0, 120), role: ROLE_RE.test(str(x.role)) ? str(x.role) : '', active: x.active !== false, roles: teamRoles(x.roles), title: lvTxt(x.title, 120), phone: lvTxt(x.phone, 40), ...acctOf(x), ...(jobNoVal(x.no) ? { no: jobNoVal(x.no) } : {}) }))
     .filter(x => x.name || x.user)
     // 23 พ.ย.: สองแถวเชื่อมบัญชีเดียวกัน · ชื่อเดียวกัน = แถวซ้ำ (เก็บแถวแรก) · ชื่อต่างกัน = เก็บทั้งคู่ แถวหลังเอาบัญชีออก (เดิมแถวหลังหายไปเงียบ ๆ)
     .filter(x => { if (!x.user) return true; const k = x.user + '|' + nmKey(x.name); if (seenCrew.has(k)) return false; seenCrew.add(k); return true; })
@@ -11569,7 +11572,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-13.6';
+const PAGE_VERSION = '2026-12-14.1';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -30571,14 +30574,45 @@ function jobPeople(ym) {
   for (const x of state.config.crew || []) if (x.active && crewGroup(x.role)) add(x.name, crewGroup(x.role));   // ทุกคนในรายชื่อ (แอดมินเลือกได้)
   for (const j of state.jobs) if (j.ym === ym) add(j.who, j.kind);
   for (const x of state.duty) if (x.date.slice(0, 7) === ym) { x.rtt.forEach(n => add(n, 'rtt')); x.ra.forEach(n => add(n, 'ra')); x.qc.forEach(n => add(n, 'rtt')); }
-  return [...m.values()].sort((a, b) => a.who.localeCompare(b.who, 'th'));
+  // PJ1: เรียงตามลำดับไฟล์ (คนในรายชื่อ) · คนที่ไม่อยู่ในรายชื่อต่อท้ายตามชื่อ · no = เลขหน้าชื่อไฟล์ Excel
+  const cn = jobCrewNo(), list = [...m.values()].sort((a, b) => (cn.get(nameKey(a.who)) || 1e6) - (cn.get(nameKey(b.who)) || 1e6) || a.who.localeCompare(b.who, 'th'));
+  let max = Math.max(0, ...cn.values());
+  for (const p of list) p.no = cn.get(nameKey(p.who)) || ++max;
+  return list;
 }
+// PJ1: ลำดับของคนในรายชื่อ RTT / RA (ตั้งค่า → RTT, RA และบุคลากรอื่น · ปฏิบัติงาน): ช่อง ลำดับไฟล์ ก่อน · ไม่ได้ใส่ = ต่อจากเลขสูงสุด
+// ตามลำดับทีม (RTT → RA) และลำดับในทีม (ปุ่ม ↑) · ชื่อไฟล์ export "15.ชื่อ พย 69.xlsx" ตามแบบไฟล์เดิม
+function jobCrewNo(cfg = state.config) {
+  const dr = cfg.dutyRoles || { rtt: [], ra: [] }, grp = r => !!r && (dr.rtt.includes(r) || dr.ra.includes(r));
+  const crew = (cfg.crew || []).filter(x => x.active && grp(x.role) && nameKey(x.name)), m = new Map();
+  const list = [...new Set(crew.map(x => x.role))].sort(teamSort).flatMap(t => crew.filter(x => x.role === t));
+  for (const x of list) { const n = jobNoVal(x.no); if (n && !m.has(nameKey(x.name))) m.set(nameKey(x.name), n); }
+  let max = Math.max(0, ...m.values());
+  for (const x of list) if (!m.has(nameKey(x.name))) m.set(nameKey(x.name), ++max);
+  return m;
+}
+// ตั้งค่า: ข้อความใต้ช่อง ลำดับไฟล์ (ตามร่าง) · เลขซ้ำกับคนอื่น = เตือน
+function crewNoHint(x, m) {
+  if (!x.active) return 'ไม่ได้ปฏิบัติงาน = ไม่นับลำดับ';
+  const n = m.get(nameKey(x.name)), dup = n && [...m.values()].filter(v => v === n).length > 1;
+  return `ชื่อไฟล์ ${n || '?'}.${jobFirstName(x.name)} …xlsx · ว่าง = ตามลำดับในทีม${dup ? ' · ⚠ เลขซ้ำกับคนอื่น' : ''}`;
+}
+function crewNoPaint() {
+  const m = jobCrewNo(draft);
+  for (const el of $$('input.jno-in', settingsEl)) {
+    const x = draft.crew[+el.dataset.k.split('.')[1]], sm = el.closest('.jno') && el.closest('.jno').querySelector('small');
+    if (!x) continue;
+    el.placeholder = String(m.get(nameKey(x.name)) || '');
+    if (sm) sm.textContent = crewNoHint(x, m);
+  }
+}
+const jobNoOf = (who, ym) => (jobPeople(ym).find(p => nameKey(p.who) === nameKey(who)) || {}).no || 0;
 const jobsSel = { who: '' };   // แอดมินเลือกคน (ผู้ใช้ทั่วไป = ตัวเองเสมอ)
 // ภาระงานที่แสดง: ตัวเอง (RTT / RA) · แอดมินเลือกได้ทุกคน
 function jobsTarget(ym) {
   const u = state.user, cr = myCrew(), myName = jobMyName(), people = jobPeople(ym), mine = myName ? people.find(p => nameKey(p.who) === nameKey(myName)) : null;
   const meKind = (cr && crewGroup(cr.role)) || jobKindOfRole(u.role) || (mine && mine.kind) || '';
-  const me = myName && u.via !== 'google' && meKind ? { who: myName, kind: meKind } : null;
+  const me = myName && u.via !== 'google' && meKind ? { who: myName, kind: meKind, no: mine ? mine.no : 0 } : null;
   if (!u.isAdmin && !crewHeadNow()) return { list: me ? [me] : [], cur: me };   // R9: หัวหน้าทีม RTT / RA ดูของทุกคนได้ (บันทึกได้เฉพาะของตัวเอง)
   const list = [...(me ? [me] : []), ...people.filter(p => !me || nameKey(p.who) !== nameKey(me.who))];
   if (jobsSel.who && !list.some(p => nameKey(p.who) === nameKey(jobsSel.who))) list.push({ who: jobsSel.who, kind: (jobRec(jobsSel.who, ym) || {}).kind || 'rtt' });
@@ -30704,8 +30738,11 @@ function jobRule(sec, text) {
 }
 // ห้อง CT: ข้อจัดท่านับข้อเดียวต่อผู้ป่วย · Immobilize รวม Bitelock และ Vac-Lok
 const JOB_POS_NOTE = ' · นับข้อเดียวต่อคน: C-RAD > เปลนอน > CM > เปลนั่ง > Non-CM';
-const jobRuleText = (rule, st) => (rule.startsWith('tech:') ? `ผู้ป่วยเทคนิค ${rule.slice(5)} ของห้องวันนั้น`
-  : st === 'ct' || st === 'sim' ? (rule === 'mask' ? JOB_RULE_TEXT.ctmask : (JOB_RULE_TEXT[rule] || '') + (['crad', 'lie', 'cm', 'sit', 'nocm'].includes(rule) ? JOB_POS_NOTE : '')) : JOB_RULE_TEXT[rule] || '');
+// 14 ธ.ค. (PJ1): ห้องฉาย ผู้ป่วยเปลนอน (เปลนอน รถนอน O2) ได้คะแนนที่ข้อเปลนอนข้อเดียว (คะแนนสูงสุด) · ไม่นับในข้อจัดท่าอื่น (เทคนิค 2D–VMAT · เปลนั่ง)
+const JOB_LIE_NOTE = ' · ไม่นับผู้ป่วยเปลนอน (ได้คะแนนที่ข้อเปลนอนข้อเดียว)', JOB_LIE_ONLY = ' · ผู้ป่วยเปลนอนได้คะแนนข้อนี้ข้อเดียว (ไม่นับข้อเทคนิค / เปลนั่ง)';
+const jobRuleText = (rule, st) => (rule.startsWith('tech:') ? `ผู้ป่วยเทคนิค ${rule.slice(5)} ของห้องวันนั้น${st === 'lin' ? JOB_LIE_NOTE : ''}`
+  : st === 'ct' || st === 'sim' ? (rule === 'mask' ? JOB_RULE_TEXT.ctmask : (JOB_RULE_TEXT[rule] || '') + (['crad', 'lie', 'cm', 'sit', 'nocm'].includes(rule) ? JOB_POS_NOTE : ''))
+  : (JOB_RULE_TEXT[rule] || '') + (st === 'lin' && rule === 'sit' ? JOB_LIE_NOTE : st === 'lin' && rule === 'lie' ? JOB_LIE_ONLY : ''));
 function jobAuto(rule, sec, d, du, stats, who) {
   const x = jobAutoSrc(rule, sec, d, du, stats, who);
   return x ? x.n : null;
@@ -30732,6 +30769,10 @@ function jobAutoSrc(rule, sec, d, du, stats, who) {
   if (rule === 'qc') return { n: qc ? 1 : 0, keys: [], why: qc ? 'เป็นคน Daily QC ของห้องนี้' : 'ไม่ได้เป็นคน Daily QC' };
   const ks = get => [...new Set(bs.flatMap(b => [...(get(b) || [])]))];
   const keys = rule === 'pts' ? ks(b => b.pts) : rule.startsWith('tech:') ? ks(b => b.tech[rule.slice(5)]) : ks(b => b[rule]);
+  if (sec.t === 'lin' && (rule === 'sit' || rule.startsWith('tech:'))) {   // PJ1: ข้อจัดท่าของห้องฉาย ไม่นับผู้ป่วยเปลนอน (นับที่ข้อเปลนอนข้อเดียว)
+    const lie = new Set(ks(b => b.lie)), out = keys.filter(k => !lie.has(k)), n = keys.length - out.length;
+    return { n: out.length, keys: out, why: n ? `ผู้ป่วยของห้องวันนั้น · ไม่นับเปลนอน ${n} ราย (ได้คะแนนที่ข้อเปลนอน)` : '' };
+  }
   return { n: keys.length, keys };
 }
 const round2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
@@ -31047,7 +31088,7 @@ function renderJobs() {
   $('#jobs-api').hidden = jobsOn() || store.mode === 'local' || !canEdit();
   const pick = !!state.user.isAdmin || crewHeadNow();
   sel.hidden = !pick;
-  if (pick) sel.innerHTML = tg.list.length ? tg.list.map(p => `<option value="${esc(p.who)}"${cur && nameKey(cur.who) === nameKey(p.who) ? ' selected' : ''}>${esc(p.who)}${p.kind ? ` (${p.kind.toUpperCase()})` : ''}</option>`).join('') : '<option value="">ยังไม่มีผู้ปฏิบัติงานในเดือนนี้</option>';
+  if (pick) sel.innerHTML = tg.list.length ? tg.list.map(p => `<option value="${esc(p.who)}"${cur && nameKey(cur.who) === nameKey(p.who) ? ' selected' : ''}>${p.no ? `${p.no}. ` : ''}${esc(p.who)}${p.kind ? ` (${p.kind.toUpperCase()})` : ''}</option>`).join('') : '<option value="">ยังไม่มีผู้ปฏิบัติงานในเดือนนี้</option>';
   if (!cur) {
     jobsCur = null;
     kindSel.hidden = true;
@@ -31373,7 +31414,8 @@ function xlSheet(xml) {
     },
   };
 }
-// ชื่อแผ่นงาน = ชื่อ (ไม่มีคำนำหน้า) เหมือนไฟล์เดิม · ชื่อไฟล์ "ชื่อ สค 69.xlsx"
+// ชื่อแผ่นงาน = ชื่อ (ไม่มีคำนำหน้า) เหมือนไฟล์เดิม · ชื่อไฟล์ "15.ชื่อ พย 69.xlsx" (PJ1: เลขลำดับ = jobPeople · ตั้งค่า → ช่อง ลำดับไฟล์)
+const jobFileName = (v, sheet) => { const [y, m] = v.ym.split('-').map(Number), mon = MON_FMT.format(new Date(y, m - 1, 1)).replace(/\./g, ''), no = jobNoOf(v.who, v.ym); return `${no ? no + '.' : ''}${sheet} ${mon} ${String(y + 543).slice(-2)}.xlsx`; };
 const jobFirstName = who => str(who).trim().replace(/^(นางสาว|นาง|นาย|น\.ส\.|ดร\.)/, '').trim().split(/\s+/)[0] || 'ผู้ปฏิบัติงาน';
 async function jobsWorkbook(v) {
   const M = v.M, files = await unzipParts(b64uBytes(JOB_TPL[v.kind])), dec = new TextDecoder(), enc = new TextEncoder(), txt = p => dec.decode(files[p]);
@@ -31428,8 +31470,8 @@ async function exportJobs(btn) {
   btn.textContent = 'กำลังสร้างไฟล์…';
   try {
     const { blob, sheet } = await jobsWorkbook(jobsTotals(v));
-    const [y, m] = v.ym.split('-').map(Number), mon = MON_FMT.format(new Date(y, m - 1, 1)).replace(/\./g, '');
-    if (await saveBlob(blob, `${sheet} ${mon} ${String(y + 543).slice(-2)}.xlsx`, { form: 'RTT/RA Jobs (Excel)' })) toast(`ส่งออก ${sheet} · ${fmtMonth(v.ym)} แล้ว`);
+    // PJ1: ไฟล์ใช้ค่าที่แก้อยู่ (ยังไม่บันทึกก็ได้) · เตือนให้บันทึก ไม่งั้นเปิดใหม่ค่าในระบบยังเป็นค่าเดิม (เช่น แต้ม/นาที กลุ่มที่)
+    if (await saveBlob(blob, jobFileName(v, sheet), { form: 'RTT/RA Jobs (Excel)' })) toast(v.dr.dirty ? `ส่งออก ${sheet} · ${fmtMonth(v.ym)} แล้ว · ค่าที่แก้ยังไม่ได้บันทึกในระบบ กดบันทึกด้วย` : `ส่งออก ${sheet} · ${fmtMonth(v.ym)} แล้ว`, v.dr.dirty ? { err: true } : undefined);
   } catch (e) { toast('ส่งออกไม่สำเร็จ: ' + errMsg(e), { err: true }); }
   finally { btn.disabled = false; btn.textContent = label; }
 }
@@ -32728,7 +32770,7 @@ function renderSettings() {
   const grpOf = r => (d.dutyRoles.rtt.includes(r) ? 'RTT' : d.dutyRoles.ra.includes(r) ? 'RA' : '');
   const crewRoles = [...new Set([...d.roles, ...d.dutyRoles.rtt, ...d.dutyRoles.ra, ...(state.lpchDir ? state.lpchDir.roles : []), ...d.crew.map(x => x.role)])].filter(r => r && r !== 'MP' && r !== 'RO');
   // R9: แยกตามทีม (ตำแหน่งใน LPCH) · ตำแหน่งในทีม หัวหน้า / ลูกน้อง แบบทีมนักฟิสิกส์ (มีผลตั้งแต่เดือนนี้ · เก็บประวัติ)
-  const crewTeams = [...new Set(d.crew.map(x => x.role || ''))].sort(teamSort);
+  const crewTeams = [...new Set(d.crew.map(x => x.role || ''))].sort(teamSort), crewNo = jobCrewNo(d);   // PJ1: ลำดับไฟล์ RTT/RA Jobs (ตามร่าง)
   const crewRows = crewTeams.map(team => {
     const ms = d.crew.map((x, i) => [x, i]).filter(([x]) => (x.role || '') === team), heads = ms.filter(([x]) => teamRole(x, ymNow) === 'head').map(([x]) => x.name);
     return `<div class="team-grp" data-team="${esc(team)}"><h3 class="sub-h">ทีม${/^[A-Za-z]/.test(teamName(team)) ? ' ' : ''}${esc(teamName(team))} <small class="muted">${ms.length} คน${team ? ` · ${esc(teamCfg(team, d).head)}เดือนนี้: ${esc(heads.join(', ') || '—')}` : ''}</small></h3>` + ms.map(([x, i], j) => `<div class="set-row crew-row">
@@ -32740,6 +32782,7 @@ function renderSettings() {
       <span class="btns"><button type="button" class="icon-btn" data-crewup="${i}|${j ? ms[j - 1][1] : ''}" aria-label="เลื่อนขึ้น"${j ? '' : ' disabled'}>↑</button><button type="button" class="icon-btn" data-del="crew.${i}" aria-label="ลบ ${esc(x.name)}">×</button></span>
       ${acctHtml('crew', i)}
       ${lfRowHtml('crew', i, x, true)}
+      ${grpOf(x.role) ? `<div class="lvf jno"><span>RTT/RA Jobs:</span><label>ลำดับไฟล์ Excel <input type="number" class="num jno-in" min="1" max="999" step="1" data-k="crew.${i}.no" value="${esc(x.no || '')}" placeholder="${esc(String(crewNo.get(nameKey(x.name)) || ''))}" aria-label="ลำดับไฟล์ RTT/RA Jobs ของ ${esc(x.name || 'บุคลากร')}"></label><small>${esc(crewNoHint(x, crewNo))}</small></div>` : ''}
     </div>`).join('') + '</div>';
   }).join('');
   // ตำแหน่งในทีม: ชื่อตำแหน่ง · หัวหน้าเดือนนี้ · เชื่อมกับ P4P ของทีม
@@ -38873,6 +38916,7 @@ function settingsEdit(el) {
     if (imC) { const o = draft.igrt.img.types[+imC[1]].code, n = String(v).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); draft.igrt.img.types[+imC[1]].code = n; for (const r of Object.keys(draft.igrt.img.rooms)) draft.igrt.img.rooms[r] = draft.igrt.img.rooms[r].map(x => (x === o ? n : x)); return renderSettings(); }
     setPath(draft, el.dataset.k, el.dataset.k.endsWith('.code') ? String(v).toUpperCase().trim() : el.dataset.k.endsWith('.guarantee') && v !== '' ? Math.abs(v) : v);
     if (/^crew\.\d+\.role$/.test(el.dataset.k) && el.tagName === 'SELECT') return renderSettings();   // R9: เปลี่ยนตำแหน่ง = ย้ายไปทีมนั้น
+    if (/^crew\.\d+\.(no|name|active)$/.test(el.dataset.k)) crewNoPaint();   // PJ1: ลำดับไฟล์ RTT/RA Jobs
     const qaRow = /^qa\.(\w+)\./.exec(el.dataset.k);
     if (qaRow) {   // สีของค่า QA: อัปเดตเครื่องหมายและคำอธิบายของแถวนั้น
       const r = draft.qa[qaRow[1]];
