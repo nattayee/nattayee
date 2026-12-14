@@ -3866,8 +3866,12 @@ button.lchk:hover{border-color:var(--accent);color:var(--accent)}
 .cal-day li button:hover .hn{text-decoration:underline}
 .cal-day .muted{font-size:12.5px}
 .pend-cards{margin-bottom:12px}
-.pend-cards .card .big{margin-top:8px}
-.pend-cards .card small{display:block;margin-top:4px;font-size:12px;color:var(--muted)}
+.cards.pend-cards{gap:8px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}   /* 2026-12-14.13: การ์ดงานรอแคบลง เตี้ยลง (ตัวเลข + วันที่ Start RT เร็วสุดบรรทัดเดียว) */
+@media (min-width:1200px){.cards.pend-cards{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}}   /* จอกว้าง = ทุกการ์ดอยู่แถวเดียว */
+.pend-cards .card{display:flex;flex-direction:column;justify-content:flex-start;min-width:0;padding:9px 10px}   /* เนื้อหาชิดบนเมื่อการ์ดข้างๆ สูงกว่า */
+.pend-cards .pc-n{display:flex;align-items:baseline;gap:8px;min-width:0;margin-top:4px}   /* ตัวเลข + วันที่ บรรทัดเดียว */
+.pend-cards .card .big{margin-top:0}
+.pend-cards .card small{display:block;min-width:0;margin:0;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* .13: วันที่ Start RT เร็วสุด หลังตัวเลข (ข้อความเต็มอยู่ใน title) */
 .pend-cards .card small.late{color:var(--late);font-weight:500}
 .pend-cards .card.cn-card .card-top span::before{content:"\2713  ";color:var(--ok,#1a7f37);font-weight:700}
 .pend-cn{margin-bottom:12px}
@@ -11775,7 +11779,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-14.12';
+const PAGE_VERSION = '2026-12-14.13';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -35049,9 +35053,9 @@ function renderPending0(room) {
   const me = myStaff();
   $('#pend-note').textContent = (cnOk ? 'Contoured = แพทย์ contour เสร็จแล้ว รอแจกงาน · ' : '') + 'กดการ์ดเพื่อดูรายชื่อ · Dose check / F0 / Delta4 / SRS MapCheck / Plan complete นับเฉพาะเคสที่ยังไม่ Evaluate หรือ Start RT ไม่เกิน 7 วันที่แล้ว' + (me ? ` · เคสของ MP ${me} (คุณ) อยู่บนสุด` : '');
   const cnl = contouredOf(room, words), cs = cnl.find(r => isDay(r.sim) && daysFrom(r.sim) >= -7) || cnl.find(r => isDay(r.sim)), cu = cs ? urgency(cs.sim) : '';
-  $('#pend-cards').innerHTML = (cnOk ? `<button type="button" class="card cn-card" data-dpend="${CN_PEND}" aria-pressed="${dash.pend === CN_PEND}" title="${esc(`แพทย์กด Contour เสร็จแล้วในแถบ ${navLabel('contour')} · ยังไม่แจกงานที่แถบ ${navLabel('work')}`)}"><div class="card-top"><span>Contoured</span></div><span class="big">${cnl.length}</span><small class="${cu}">${cs ? `${cu ? '<i class="pend-dot"></i>' : ''}Start RT เร็วสุด ${esc(fmtDay(cs.sim))}` : '&nbsp;'}</small></button>` : '') + steps.map(x => {
+  $('#pend-cards').innerHTML = (cnOk ? `<button type="button" class="card cn-card" data-dpend="${CN_PEND}" aria-pressed="${dash.pend === CN_PEND}" title="${esc(`แพทย์กด Contour เสร็จแล้วในแถบ ${navLabel('contour')} · ยังไม่แจกงานที่แถบ ${navLabel('work')}`)}"><div class="card-top"><span>Contoured</span></div><div class="pc-n"><span class="big">${cnl.length}</span><small class="${cu}"${cs ? ` title="${esc(`Start RT เร็วสุด ${fmtDay(cs.sim)}`)}"` : ''}>${cs ? `${cu ? '<i class="pend-dot"></i>' : ''}<span class="pc-d">${esc(fmtDay(cs.sim))}</span>` : ''}</small></div></button>` : '') + steps.map(x => {
     const list = pendOf(x.key, room), live = list.filter(c => !isCx(c)), soon = live.find(c => isDay(c.sim) && daysFrom(c.sim) >= -7) || live.find(c => isDay(c.sim)), u = soon ? urgency(soon.sim) : '';
-    return `<button type="button" class="card" data-dpend="${x.key}" aria-pressed="${dash.pend === x.key}"><div class="card-top"><span>รอ ${esc(x.label)}</span></div><span class="big">${list.length}</span><small class="${u}">${soon ? `${u ? '<i class="pend-dot"></i>' : ''}Start RT เร็วสุด ${esc(fmtDay(soon.sim))}` : '&nbsp;'}</small></button>`;
+    return `<button type="button" class="card" data-dpend="${x.key}" aria-pressed="${dash.pend === x.key}"><div class="card-top"><span>รอ ${esc(x.label)}</span></div><div class="pc-n"><span class="big">${list.length}</span><small class="${u}"${soon ? ` title="${esc(`Start RT เร็วสุด ${fmtDay(soon.sim)}`)}"` : ''}>${soon ? `${u ? '<i class="pend-dot"></i>' : ''}<span class="pc-d">${esc(fmtDay(soon.sim))}</span>` : ''}</small></div></button>`;
   }).join('');
   const box = $('#pend-list'), cbox = $('#pend-cn'), cnSel = dash.pend === CN_PEND, showCn = cnSel || (!dash.pend && words.length > 0 && cnl.length > 0);   // CT2
   cbox.hidden = !showCn;
