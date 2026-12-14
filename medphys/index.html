@@ -6499,6 +6499,7 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
             <div class="field freq-field" data-ptf="freq"><span class="lbl">ความถี่ในการฉาย</span><div class="chips" id="f-freq" role="radiogroup" aria-label="ความถี่ในการฉาย"></div><input id="f-freq-other" autocomplete="off" placeholder="กรอกเอง เช่น Weekly, 3 ครั้ง/สัปดาห์" aria-label="ความถี่ (กรอกเอง)" hidden></div>
           </div>
         <div class="fxadj-note" id="f-fxadj" hidden></div>
+        <div class="fxadj-note rx-link" id="f-rxlink" hidden></div>
         <div class="sites" id="f-sites" data-ptf="sites"></div>
         <div class="add-site-row" data-ptf="sites"><button type="button" class="btn ghost" id="f-addsite" data-addsite="f">+ เพิ่มบริเวณที่ฉาย</button></div>
       </div>
@@ -11770,7 +11771,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-14.10';
+const PAGE_VERSION = '2026-12-14.11';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -35404,6 +35405,7 @@ function openCase(id) {
   syncCaseForm();
   caseMvnInit();   // .98
   caseAdjInit(!ro);
+  rxNoteInit();   // RX1
   formRo($('#case-form'), ro);
   caseDlg.showModal();
 }
@@ -35506,8 +35508,11 @@ async function submitCase(e) {
   btn.disabled = true;
   try {
     const was = new Set(sjKidsGone(state.cases.find(x => x.id === rec.id) || rec).map(c => c.id));
+    const rxPrev = state.cases.find(x => x.id === rec.id);   // RX1: prescription ก่อนแก้
     const cb = caseBaseOf(rec), done = savedCase(rec, await store.save('cases', rec, cb), cb);
-    caseSaved(done);
+    const lk = await rxLinkSave(rxPrev, done, (r, b) => store.save('cases', r, b));
+    caseSaved(done, lk.ok);
+    if (lk.bad) toast(lk.bad, { err: true });
     ncNotify(caseMvn.splice(0));
     await sjPrune(done, was, id => store.remove('cases', id));
   } catch (err) { toast('บันทึกไม่สำเร็จ: ' + errMsg(err), { err: true }); }
@@ -35531,6 +35536,122 @@ function rmNtfNote(prev, cur) {
   if (!prev || !cur || !nlOn('rm.mv')) return '';
   if (cur !== true) { const a = rmRooms(prev), b = rmRooms(cur); if (!b.some((r, i) => a[i] && r && a[i] !== r)) return ''; }   // true = ย้ายห้องในตารางวันฉาย
   return ` · ประกาศย้ายห้องถึง ${ntfRa(ntflOf('rm.mv').roles).join(', ')} แล้ว`;
+}
+/* ---------- RX1: prescription ลิงก์ระหว่างงานใน Planning กับเคสที่ใช้ในห้องฉาย ---------- */
+// งานวางแผนใหม่ (CP · ย้ายห้อง ฯลฯ ที่บันทึกในตารางวันฉาย) = แผนของ fraction ที่เหลือของเคสเดิม: Fx ±n = เคสเดิม ±n · Dose/fx และความถี่ใหม่ใช้กับเคสเดิม
+//   Prescription รวมของเคสเดิม = เดิม − ของงานก่อนแก้ + ของงานหลังแก้ (ฉายไปแล้วด้วย Dose/fx เดิม = รวมไม่เท่า Dose/fx × Fx ก็ถูกต้อง)
+// งานของบริเวณเพิ่มเติม (คนละบริเวณ) = บริเวณนั้นของเคสเดิม: ช่องที่แก้คัดลอกไปตรงๆ
+// แก้เคสเดิม (ห้องฉาย หรือ Planning) = ปรับงานวางแผนใหม่ล่าสุดและงานของบริเวณเพิ่มเติมแบบเดียวกัน · งานที่ส่งแก้แผนแล้ว = ใช้งานใหม่ที่ส่งแก้
+// บันทึกทางเดียวกับรายการที่แก้ (ไม่มี PIN / PIN / แถบห้องฉาย) หลังรายการที่แก้บันทึกสำเร็จ · ไม่ต้องใช้ Code.gs รุ่นใหม่
+const RX_KEYS = ['dpf', 'fx', 'rx', 'freq'];
+const rxTot = x => (+x.rx > 0 ? +x.rx : (+x.dpf || 0) * (+x.fx || 0));
+const rxNear = (a, b) => Math.abs(a - b) < 1e-6;
+const rxFx = v => Math.floor(+v) || 0;
+const rxById = id => state.cases.find(x => x.id === id) || null;
+const rxOrd = (a, b) => `${rpOf(a).date || ''}|${a.created || ''}`.localeCompare(`${rpOf(b).date || ''}|${b.created || ''}`);
+const rxSiteName = m => str(m.label).split(' · ')[0];
+function rxLive(c) { let x = c; for (let i = 0; i < 9 && x && revisedBy(x); i++) x = revisedBy(x); return x; }
+// งานส่งแก้แผน → งานต้นทาง (เคสหลัก / งานของบริเวณ / งานวางแผนใหม่) · ids = ทุกรายการในสาย (ใช้หางานลูกของเคสหลัก)
+function rxChain(c) {
+  const ids = [c.id];
+  let x = c;
+  for (let i = 0; i < 9; i++) { const m = rpOf(x); if (!m || m.kind !== 'revise') break; const o = rxById(m.of); if (!o) break; x = o; ids.push(o.id); }
+  return { root: x, ids };
+}
+const rxPart = (c, sid) => { if (!sid) return { dpf: str(c.dpf), fx: str(c.fx), rx: str(c.rx), freq: str(c.freq) }; const x = parseSites(c).find(v => v.sid === sid); return x ? { dpf: x.dpf, fx: x.fx, rx: x.rx, freq: x.freq } : null; };
+const rxDiff = (a, b) => RX_KEYS.filter(k => str(a[k]) !== str(b[k]));
+const rxSig = c => JSON.stringify(RX_KEYS.map(k => str(c[k])).concat(str(c.sites)));
+function rxPut(c, sid, v) {
+  if (!sid) return { ...c, ...v };
+  let a = [];
+  try { a = JSON.parse(c.sites || '[]'); } catch (e) { a = []; }
+  const raw = Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : [], i = parseSites(c).findIndex(x => x.sid === sid);
+  if (i < 0 || !raw[i]) return c;
+  raw[i] = { ...raw[i], ...v };
+  return { ...c, sites: JSON.stringify(raw) };
+}
+// งานวางแผนใหม่ ↔ เคสเดิม: [บริเวณของงาน, บริเวณของเคสเดิม] ('' = บริเวณหลัก) · บริเวณหลักของงาน = บริเวณที่ 1 ของเคสเดิม
+// เว้นแต่บริเวณที่ 1 ฉายครบแล้วตอนสร้างงาน (งานใช้บริเวณแรกที่ยังเหลือ = บริเวณของเคสเดิมที่ชื่อตรงกันและไม่อยู่ในบริเวณเพิ่มเติมของงาน)
+function rxPairs(job, p) {
+  const ps = parseSites(p), js = parseSites(job), have = new Set(js.map(x => x.sid));
+  const alt = str(job.area) && str(job.area) !== str(p.area) ? ps.find(x => !have.has(x.sid) && x.area === str(job.area)) : null;
+  return [['', alt ? alt.sid : ''], ...js.filter(x => ps.some(v => v.sid === x.sid)).map(x => [x.sid, x.sid])];
+}
+// ค่าของอีกฝั่งหลังแก้: t = ค่าเดิมของอีกฝั่ง · from / to = ก่อน / หลังแก้ของฝั่งที่แก้
+// whole = อีกฝั่งเป็นเคสเดิม (Prescription รวม = เดิม − from + to) · ไม่ใช่ = อีกฝั่งเป็นงาน (ส่วนที่เหลือ: Prescription ที่คำนวณไว้ = Dose/fx × Fx ใหม่)
+function rxShift(t, from, to, whole) {
+  const o = { ...t }, d = rxFx(to.fx) - rxFx(from.fx);
+  if (d) { if (rxFx(t.fx) > 0) { if (rxFx(t.fx) + d >= 1) o.fx = String(rxFx(t.fx) + d); } else if (whole) o.fx = str(to.fx); }
+  if (str(to.dpf) !== str(from.dpf)) o.dpf = str(to.dpf);
+  if (str(to.freq) !== str(from.freq)) o.freq = str(to.freq);
+  const calc = (+o.dpf || 0) * (+o.fx || 0), auto = str(t.rx) === '' || rxNear(+t.rx, (+t.dpf || 0) * (+t.fx || 0));
+  const tot = whole || !auto ? rxTot(t) - rxTot(from) + rxTot(to) : calc;
+  o.rx = str(t.rx) === '' && rxNear(tot, calc) ? '' : tot > 0 ? trimNum(tot, 6) : '';
+  return o;
+}
+// เคส / งานที่ prescription ลิงก์กับ c: [{ rec, kind: 'up' (c เป็นงาน → เคสเดิม) | 'down' (c เป็นเคสเดิม → งาน), m: meta ของงาน, what }]
+function rxLinksOf(c) {
+  if (!c || !c.id || isSimple(c)) return [];
+  const { root, ids } = rxChain(c), m = rpOf(root);
+  if (m && m.kind !== 'revise') {
+    const p = rxLive(rxById(m.of));
+    if (!p || p.id === c.id || (m.kind === 'site' && !parseSites(p).some(x => x.sid === m.sid))) return [];
+    return [{ rec: p, kind: 'up', m, what: m.kind === 'site' ? `${rxSiteName(m)} ของเคสในห้องฉาย` : 'เคสในห้องฉาย' }];
+  }
+  const kids = state.cases.filter(x => { const r = rpOf(x); return r && r.kind !== 'revise' && ids.includes(r.of); }), out = [];
+  const rp = kids.filter(x => rpOf(x).kind !== 'site').sort(rxOrd).pop(), j = rp && rxLive(rp);
+  if (j && j.id !== c.id) out.push({ rec: j, kind: 'down', m: rpOf(rp), what: `งาน ${rpOf(rp).label} ใน Planning` });
+  for (const x of kids) {
+    const r = rpOf(x), s = rxLive(x);
+    if (r.kind === 'site' && s && s.id !== c.id && parseSites(c).some(v => v.sid === r.sid)) out.push({ rec: s, kind: 'down', m: r, what: `งาน${rxSiteName(r)} ใน Planning` });
+  }
+  return out;
+}
+// รายการที่ต้องปรับเมื่อแก้ prev → cur: [{ rec: ค่าใหม่, base: รายการเดิม, what }]
+function rxLinked(prev, cur) {
+  if (!prev || !cur || prev.id !== cur.id) return [];
+  const out = new Map(), get = b => (out.get(b.id) || { rec: b }).rec, put = (b, rec, what) => out.set(b.id, { base: b, rec, what });
+  for (const L of rxLinksOf(prev)) {
+    const b = L.rec, m = L.m;
+    if (L.kind === 'up' && m.kind === 'site') {
+      const from = rxPart(prev, ''), to = rxPart(cur, ''), ch = rxDiff(from, to);
+      if (ch.length && rxPart(b, m.sid)) put(b, rxPut(get(b), m.sid, Object.fromEntries(ch.map(k => [k, to[k]]))), L.what);
+    } else if (L.kind === 'up') {
+      for (const [js, ps] of rxPairs(prev, b)) {
+        const from = rxPart(prev, js), to = rxPart(cur, js), q = get(b), t = rxPart(q, ps);
+        if (to && t && rxDiff(from, to).length) put(b, rxPut(q, ps, rxShift(t, from, to, true)), L.what);
+      }
+    } else if (m.kind === 'site') {
+      const from = rxPart(prev, m.sid), to = rxPart(cur, m.sid), ch = from && to ? rxDiff(from, to) : [];
+      if (ch.length) put(b, rxPut(get(b), '', Object.fromEntries(ch.map(k => [k, to[k]]))), L.what);
+    } else {
+      for (const [js, ps] of rxPairs(b, prev)) {
+        const from = rxPart(prev, ps), to = rxPart(cur, ps), q = get(b), t = rxPart(q, js);
+        if (from && to && t && rxDiff(from, to).length) put(b, rxPut(q, js, rxShift(t, from, to, false)), L.what);
+      }
+    }
+  }
+  return [...out.values()].filter(x => rxSig(x.rec) !== rxSig(x.base));
+}
+// บันทึกรายการที่ลิงก์ · save(rec, base) = ทางเดียวกับรายการที่แก้ · ok = ข้อความต่อท้าย · bad = ข้อผิดพลาด (รายการที่แก้บันทึกแล้ว)
+async function rxLinkSave(prev, cur, save) {
+  const done = [], bad = [];
+  for (const x of rxLinked(prev, cur)) {
+    try {
+      const rec = normCase({ ...x.rec, updated: nowISO() });
+      casesPut([savedCase(rec, await save(rec, x.base), x.base)]);
+      done.push(x.what);
+    } catch (e) { bad.push(`${x.what}: ${errMsg(e)}`); }
+  }
+  return { ok: done.length ? ` · ปรับ prescription ของ${[...new Set(done)].join(', ')} ให้ตรงกันแล้ว` : '', bad: bad.length ? `บันทึกแล้ว แต่ปรับ prescription ที่ลิงก์ไม่สำเร็จ (${bad.join(' · ')}) · แก้ให้ตรงกันเองอีกครั้ง` : '' };
+}
+// หน้าแก้ไขเคส: บอกว่า prescription ลิงก์กับอะไร
+function rxNoteInit() {
+  const box = $('#f-rxlink'), c = editingCase && state.cases.find(x => x.id === editingCase.id), list = c ? rxLinksOf(c) : [];
+  box.hidden = !list.length;
+  if (!list.length) { box.textContent = ''; return; }
+  const up = list.find(L => L.kind === 'up' && L.m.kind !== 'site');
+  box.textContent = `🔗 Prescription ลิงก์กับ${list.map(L => L.what).join(', ')} · แก้ Dose/fx, Fx, Prescription หรือความถี่แล้วระบบปรับให้ตรงกัน${up ? ` (งานนี้ = fraction ที่เหลือตั้งแต่ ${fmtDay(up.m.date)}: Fx ±n = เคสเดิม ±n)` : ''}`;
 }
 async function deleteCase(btn) {
   if (ptMode) return openPtPin('ptdel', editingCase);
@@ -35596,6 +35717,7 @@ function openPatient(id) {
   syncCaseForm();
   caseMvnInit();   // .98
   caseAdjInit(false);
+  rxNoteInit();   // RX1
   formRo($('#case-form'), ro);
   caseDlg.showModal();
   if (!c) $('#f-hn').focus();
@@ -35648,13 +35770,13 @@ function openPtPin(mode, rec) {
   pinDlg.showModal();
   firstPinInput().focus();
 }
-function patientSaved(rec, isNew) {
+function patientSaved(rec, isNew, more) {
   const i = state.cases.findIndex(x => x.id === rec.id);
   if (i < 0) state.cases.push(rec); else state.cases[i] = rec;
   caseDlg.close();
   if (isNew && state.view === 'course') state.courseTab = courseTabOf(rec);
   render();
-  toast(isNew ? `เพิ่ม ${rec.hn} ในตารางวันฉายแล้ว${rec.sim && isDay(rec.sim) ? '' : ' · ใส่ Start RT เพื่อคำนวณวันฉาย'}` : 'บันทึกการแก้ไขแล้ว');
+  toast(isNew ? `เพิ่ม ${rec.hn} ในตารางวันฉายแล้ว${rec.sim && isDay(rec.sim) ? '' : ' · ใส่ Start RT เพื่อคำนวณวันฉาย'}` : 'บันทึกการแก้ไขแล้ว' + (more || ''));
 }
 function caseDeleted(id, msg = 'ลบเคสแล้ว') {
   state.cases = state.cases.filter(c => c.id !== id);
@@ -36570,10 +36692,11 @@ async function submitPin(e, clear) {
       let r = null;
       for (const d of ctx.adjClear || []) r = await store.addFx(ctx.rec.id, d, null, pin);   // .98: ยกเลิกการเพิ่ม / ลบ fraction
       if (r) ctx.rec = normCase(r);
-      caseSaved(ctx.rec, rmNtfNote(rmPrev, ctx.rec)); pinDlg.close(); ncNotify(caseMvn.splice(0)); await addSiteJobs(ctx.rec); await sjPrune(ctx.rec, was, id => store.removeCase(id, pin)); return;
+      const lk = await rxLinkSave(rmPrev, ctx.rec, (r, b) => store.editCase(r, pin, b));   // RX1
+      caseSaved(ctx.rec, rmNtfNote(rmPrev, ctx.rec) + lk.ok); if (lk.bad) toast(lk.bad, { err: true }); pinDlg.close(); ncNotify(caseMvn.splice(0)); await addSiteJobs(ctx.rec); await sjPrune(ctx.rec, was, id => store.removeCase(id, pin)); return;
     }
     if (ctx.mode === 'del') { await store.removeCase(ctx.id, pin); caseDeleted(ctx.id, ctx.sj ? `ลบงาน ${sjJobText(ctx.rec)} ของ ${ctx.rec.hn} แล้ว` : undefined); pinDlg.close(); return; }
-    if (ctx.mode === 'ptadd') { const was = new Set(ctx.isNew ? [] : sjKidsGone(state.cases.find(x => x.id === ctx.rec.id) || ctx.rec).map(c => c.id)); const rec = normCase(await store.courseAdd(ctx.rec, pin)); patientSaved(rec, ctx.isNew); pinDlg.close(); if (ctx.isNew) caseMvn = []; else { ncNotify(caseMvn.splice(0)); await sjPrune(rec, was, id => store.removeCase(id, pin)); } return; }
+    if (ctx.mode === 'ptadd') { const was = new Set(ctx.isNew ? [] : sjKidsGone(state.cases.find(x => x.id === ctx.rec.id) || ctx.rec).map(c => c.id)); const rxPrev = ctx.isNew ? null : state.cases.find(x => x.id === ctx.rec.id), rec = normCase(await store.courseAdd(ctx.rec, pin)), lk = await rxLinkSave(rxPrev, rec, r => store.courseAdd(r, pin)); patientSaved(rec, ctx.isNew, lk.ok); if (lk.bad) toast(lk.bad, { err: true }); pinDlg.close(); if (ctx.isNew) caseMvn = []; else { ncNotify(caseMvn.splice(0)); await sjPrune(rec, was, id => store.removeCase(id, pin)); } return; }
     if (ctx.mode === 'ptdel') { await store.courseRemove(ctx.id, pin); caseDeleted(ctx.id, `ลบ ${ctx.rec.hn || 'ผู้ป่วย'} ออกจากตารางวันฉายแล้ว`); pinDlg.close(); return; }
     if (ctx.mode === 'duty') { await saveDuty(ctx, pin); pinDlg.close(); return; }
     if (ctx.mode === 'ctsave') { const res = await store.ctSave(ctx.rec, pin, ctBase && ctBase.id === ctx.rec.id ? ctBase : null); if (res && Array.isArray(res.vacAll)) state.vac = res.vacAll.map(normVac).filter(x => x.no && x.hn); ctSaved(normCt(res), ctx.isNew, ctx.rec.apptFrom && ctx.rec.apptFrom !== '-' ? ctx.rec.apptFrom : str(res && res.apLinked)); pinDlg.close(); return; }
