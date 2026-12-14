@@ -198,9 +198,9 @@ const DSF = 1.5, VW = 1440, VH = 1300, VIEW_H = 940;   // ชุดเดีย�
   await snap('b17-bq-dash', await band('#view-bq .toolbar', '#bq-body .bq-chart'), ['#view-bq [data-bqv="dash"]', '#bq-body .bq-kpis', '#bq-body .bq-chart .bq-svg']);
   await click('#view-bq [data-bqv="queue"]');
   // b15 (Nurse → เลื่อนนัด) → capture/capV.mjs v08–v10 (แจ้งผู้ป่วยแล้ว ▾ นัดวันที่ / ไม่มา · ใบ HIS · หน้าเว็บ 2026-12-04.6)
-  // ---------- b18: ห้องตรวจ → Consult ปุ่ม HDR ----------
+  // ---------- b18: ห้องตรวจ → Consult ปุ่ม ใส่แร่อย่างเดียว / HDR + ลงนัด CT + ลงนัด RT (หน้าเว็บ 2026-12-14.7) ----------
   await go('consult'); await top();
-  await snap('b18-consult-hdr', await band('.nav', ['#ap-dq .ct-pull li', 1], 8, 16), ['.nav [data-view="consult"]', ['#ap-dq [data-dqhdr]', 0]]);
+  await snap('b18-consult-hdr', await band('.nav', ['#ap-dq .ct-pull li', 1], 8, 16), ['.nav [data-view="consult"]', { u: [['#ap-dq [data-dqhdr]', 0], ['#ap-dq [data-dqhdrct]', 0]] }]);
 
   fs.writeFileSync(path.join(out, 'shots.json'), JSON.stringify(META, null, 1));
   console.log('errs', errs.length, errs.slice(0, 3).join(' | '));

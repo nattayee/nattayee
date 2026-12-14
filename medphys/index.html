@@ -11696,7 +11696,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-14.6';
+const PAGE_VERSION = '2026-12-14.7';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -20953,17 +20953,37 @@ function openDqMark(id, st) {
 // 19 พ.ย. (R18): HDR = ฟอร์มลงนัดใส่แร่ (ปฏิทินเดียวกัน) พร้อม HN ชื่อ แพทย์ · ยังรอลงนัด CT+RT ต่อ (ป้าย HDR วันแรก)
 const dqEvalTag = r => { const d = dqEvalDay(r); return d ? ` <span class="cs-dq-src ev" title="แพทย์นัดพบแพทย์ประเมินอาการ (Standing order ข้อ 5) · ถึงวันนัดแล้วจึงกลับมารอลงนัด">${NC_EV_LBL} ${esc(d === today() ? 'วันนี้' : fmtDay(d))}</span>` : ''; };   // 2026-12-14.4 (EV1)
 const dqHdrTag = r => { const h = dqHdr(r); return h ? ` <span class="cs-dq-src hdr" title="นัดใส่แร่วันแรก · Standing order ข้อ 4">HDR ${esc(fmtDay(h.date))}</span>` : ''; };
-function openDqHdr(id) {
+// 2026-12-14.7 (HB1): ปุ่ม ใส่แร่อย่างเดียว (เดิมชื่อ HDR) = ลงนัดใส่แร่เสร็จแล้วไปรอ Nurse ยืนยัน Standing order เลย (ไม่ถาม) · มีนัดใส่แร่แล้ว = กดแล้วไปเลย
+// ปุ่ม HDR + ลงนัด CT + ลงนัด RT (เดิมชื่อ ใส่แร่อย่างเดียว) = ลงนัดใส่แร่ แล้วเปิดลงนัด CT+RT ต่อ · มีนัดใส่แร่แล้ว = ลงนัด CT+RT เลย · Code.gs รุ่นก่อน API 197 = ปุ่ม HDR แบบเดิม
+const dqHdrOnlyOk = () => hdrOnlyOn() && dqMarkOn();
+function dqHdrBtns(r) {
+  const id = esc(r.id), h = dqHdr(r), bq = esc(navLabel('bq')), first = h ? `มีนัดใส่แร่แล้ว (วันแรก ${esc(fmtDay(h.date))})` : '';
+  if (!dqHdrOnlyOk()) return `<button type="button" class="btn ghost sm" data-dqhdr="${id}" title="ลงนัดใส่แร่ (ปฏิทินเดียวกับแถบ${bq}) · วันแรกไปกรอกใน Standing order ข้อ 4">HDR</button>`;
+  const so = r.desk ? 'ออกจากรายการรอลงนัด CT+RT' : 'รอ Nurse ยืนยัน Standing order (ข้อ 4 นัด HDR)';
+  return `<button type="button" class="btn ghost sm" data-dqhdr="${id}" title="${h ? `${first} · กด = ใส่แร่อย่างเดียว ไม่ฉายภายนอก → ${so}` : `ลงนัดใส่แร่ (ปฏิทินเดียวกับแถบ${bq}) · ลงเสร็จ = ใส่แร่อย่างเดียว ไม่ฉายภายนอก → ${so}`}">ใส่แร่อย่างเดียว</button>`
+    + `<button type="button" class="btn ghost sm" data-dqhdrct="${id}" title="${h ? `${first} · กด = ลงนัด CT+RT (ใส่แร่ร่วมกับฉายภายนอก)` : `ลงนัดใส่แร่ (ปฏิทินเดียวกับแถบ${bq}) แล้วลงนัด CT+RT ต่อ (ใส่แร่ร่วมกับฉายภายนอก)`}">HDR + ลงนัด CT + ลงนัด RT</button>`;
+}
+async function dqHdrOnly(r, booked) {
+  const prev = { st: r.st, note: r.stNote }, so = r.desk ? 'ออกจากรายการรอลงนัด CT+RT' : `รอ Nurse ยืนยัน Standing order (แถบ${navLabel('dq')} → ${subLabel('dq', 'cc')})`;
+  try {
+    const x = await setDqMark(r.id, 'hdr', '');
+    toast(`${x.hn} · ${booked ? 'ลงนัดใส่แร่แล้ว · ' : ''}ใส่แร่อย่างเดียว → ${so}`, { undo: () => setDqMark(r.id, prev.st, prev.note).then(y => toast(`${y.hn} · กลับไปรอลงนัด`), e => toast('เลิกทำไม่สำเร็จ: ' + errMsg(e), { err: true })) });
+  } catch (e) { toast(`${booked ? 'ลงนัดใส่แร่แล้ว แต่' : ''}บันทึก ใส่แร่อย่างเดียว ไม่สำเร็จ: ${errMsg(e)}`, { err: true }); }
+}
+function openDqHdr(id, how) {
   const r = state.dq.find(x => x.id === id);
   if (!r) return toast('ไม่พบรายการนี้แล้ว', { err: true });
+  const ct = how === 'ct', only = !ct && dqHdrOnlyOk();   // 2026-12-14.7 (HB1)
+  if (dqHdr(r) && ct) return openApForm(null, null, null, r.id, 'consult');
+  if (dqHdr(r) && only) return dqHdrOnly(r, false);
   if (accessOf('bq') !== 'edit') return toast(`ลงนัดใส่แร่ต้องเป็นตำแหน่งที่บันทึกในแถบ${navLabel('bq')}ได้ (ตั้งค่า → แถบเมนู)`, { err: true });
   const rg = byHn(state.reg, r.hn)[0];
   openBqForm({ ...(rg || { title: '', name: r.name }), hn: r.hn, doc: r.doc });
-  if (bqDlg.open && hdrOnlyOn() && dqMarkOn()) dqHdrPend = { id: r.id, hn: hnKey(r.hn), at: Date.now() };   // 2026-12-11.15
+  if (bqDlg.open && (ct || only)) dqHdrPend = { id: r.id, hn: hnKey(r.hn), at: Date.now(), how: ct ? 'ct' : 'only' };   // 2026-12-11.15 · 2026-12-14.7 (HB1)
 }
 /* ---------- 2026-12-11.15 (Code.gs API 197): ใส่แร่อย่างเดียว ----------
- * ลงนัด HDR จากปุ่ม HDR ของรายการรอลงนัดแล้ว ถามต่อ: ใส่แร่อย่างเดียว ไม่ฉายภายนอก? · ใช่ = st hdr ออกจากรายการรอลงนัด CT+RT · ไม่ใช่ = รอต่อเหมือนเดิม
- * รายการที่มีนัดใส่แร่อยู่แล้วมีปุ่ม ใส่แร่อย่างเดียว · กลับไปรอลงนัดได้ที่หน้าแก้ไขการแจก */
+ * 2026-12-14.7 (HB1): ปุ่ม ใส่แร่อย่างเดียว ลงนัดใส่แร่เสร็จ = st hdr เลย (ไม่ถาม) · ปุ่ม HDR + ลงนัด CT + ลงนัด RT = ลงนัดใส่แร่แล้วลงนัด CT+RT ต่อ
+ * กลับไปรอลงนัดได้ที่ปุ่ม เลิกทำ ของข้อความแจ้ง หรือหน้าแก้ไขการแจก */
 const DQHO_API = 197;
 const hdrOnlyOn = () => store.mode !== 'sheet' || serverHas(DQHO_API);
 const DQHO_OLD = 'ใส่แร่อย่างเดียวต้องใช้ Code.gs รุ่น 2026-12-11.8 ขึ้นไป · วาง Code.gs ใหม่แล้ว Deploy เวอร์ชันใหม่';
@@ -20973,8 +20993,8 @@ function dqHdrAsk(hn) {
   dqHdrPend = null;
   if (!p || p.hn !== hnKey(hn) || Date.now() - p.at > 1800000) return;
   const r = state.dq.find(x => x.id === p.id);
-  if (!r || r.st || dqAppt(r) || dqCxOf(r)) return;
-  setTimeout(() => openDqMark(p.id, 'hdr'), 0);
+  if (!r || !dqWaiting().some(x => x.id === r.id)) return;
+  setTimeout(() => (p.how === 'ct' ? openApForm(null, null, null, r.id, 'consult') : dqHdrOnly(r, true)), 0);   // 2026-12-14.7 (HB1): ไม่ถามแล้ว
 }
 // 2026-12-14.4 (EV1): ลงนัด CT+RT หลังนัดพบแพทย์ประเมินอาการ = ล้างสถานะ (เป็นการแจกที่ลงนัดแล้ว · Code.gs 2026-12-14.2 ล้างการยืนยัน Standing order เดิม ให้ Nurse ยืนยันใบใหม่)
 async function dqEvalClear(id) {
@@ -21965,7 +21985,7 @@ function renderApDq(edit) {
   // เคสของแพทย์คนอื่น (แพทย์ที่เข้าระบบ) = ปุ่มเดียวกัน แต่ลงนัด CT+RT(แทน)
   const mark = dqMarkOn(), sub = r => (me && r.doc !== me ? '(แทน)' : '');
   const row = r => { const h = dqHow(r); return `<li><div class="ct-pull-main"><button type="button" class="hn hn-btn" data-dqopen="${esc(r.id)}" title="${accessOf('dq') === 'edit' ? 'เปิดรายการแจกงานแพทย์ (แก้ได้)' : 'เปิดรายการแจกงานแพทย์ (ดูอย่างเดียว)'}">${esc(r.hn)}</button>${r.name ? ' ' + dnName(r) : ''}${histLink([r.id], 'consult', `${r.hn} ${r.name}`)}${csSrcTag(r)}${dqResendTag(r)}${dqHdrTag(r)}${dqEvalTag(r)}${ncNoShowTag(r.hn)}<small>${[`แจก ${fmtDay(r.date)}`, h.kind === 'own' ? '' : h.label, r.note].filter(Boolean).map(esc).join(' · ')}</small>${dqResendWhy(r)}</div>`
-    + `${edit ? `<span class="ct-pull-acts">${mark ? `${dqReqBtn(r)}<button type="button" class="btn ghost sm" data-dqnort="${esc(r.id)}" title="เลือกวันนัดพบแพทย์ · ไปกรอกใน Standing order ข้อ 5">นัดพบแพทย์ประเมินอาการ</button>` : soDocBtn(r)}<button type="button" class="btn ghost sm" data-dqhdr="${esc(r.id)}" title="ลงนัดใส่แร่ (ปฏิทินเดียวกับแถบ${esc(navLabel('bq'))}) · วันแรกไปกรอกใน Standing order ข้อ 4">HDR</button>${mark && dqHdr(r) ? `<button type="button" class="btn ghost sm" data-dqhdro="${esc(r.id)}" title="ลงนัดใส่แร่แล้ว · ไม่ฉายภายนอก = ออกจากรายการรอลงนัด CT+RT">ใส่แร่อย่างเดียว</button>` : ''}<button type="button" class="btn primary sm" data-dqap="${esc(r.id)}">ลงนัด CT+RT${sub(r)}</button>${mark ? `<button type="button" class="btn ghost danger sm dq-notx" data-dqnotx="${esc(r.id)}" title="ไม่ทำการรักษา · ออกจากรายการรอลงนัด · แพทย์ยังได้คะแนน P4P รับผู้ป่วยใหม่ · กดแล้วถามยืนยันอีกครั้ง">No Treatment</button>` : ''}</span>` : ''}</li>`; };   // 2026-12-09.13: No Treatment ท้ายสุด ตัวหนังสือแดง
+    + `${edit ? `<span class="ct-pull-acts">${mark ? `${dqReqBtn(r)}<button type="button" class="btn ghost sm" data-dqnort="${esc(r.id)}" title="เลือกวันนัดพบแพทย์ · ไปกรอกใน Standing order ข้อ 5">นัดพบแพทย์ประเมินอาการ</button>` : soDocBtn(r)}${dqHdrBtns(r)}<button type="button" class="btn primary sm" data-dqap="${esc(r.id)}">ลงนัด CT+RT${sub(r)}</button>${mark ? `<button type="button" class="btn ghost danger sm dq-notx" data-dqnotx="${esc(r.id)}" title="ไม่ทำการรักษา · ออกจากรายการรอลงนัด · แพทย์ยังได้คะแนน P4P รับผู้ป่วยใหม่ · กดแล้วถามยืนยันอีกครั้ง">No Treatment</button>` : ''}</span>` : ''}</li>`; };   // 2026-12-09.13: No Treatment ท้ายสุด ตัวหนังสือแดง
   box.innerHTML = `<h3>รอลงนัด · แจกงานแพทย์ ${list.length} คน${cxs.length ? ` <span class="muted" style="font-weight:400;font-size:13px">(ยกเลิก Course ${cxs.length} คน อยู่กลุ่มล่างสุด)</span>` : ''}<small>แจกที่แถบ${esc(navLabel('dq'))} · ลงนัด CT+RT แล้วไปรอ CT Order ในแถบ ${esc(navLabel('appt'))}${me ? ` · เคสของแพทย์คนอื่น = ลงนัด CT+RT(แทน)` : ''}${mark ? ' · ขอเอกสาร+ความเห็นแพทย์ = ส่งกลับแถบ' + esc(navLabel('dq')) + (subVisible('consult').includes('docw') ? ` (ดูที่แถบย่อย ${esc(subLabel('consult', 'docw'))})` : '') : ''}</small></h3>`
     + codes.map(c => { const rs = list.filter(r => r.doc === c); return `<details class="ap-dq-g${c === me ? ' mine' : ''}"${!me || c === me || codes.length === 1 ? ' open' : ''}><summary>${docChip(c)} ${esc(docName(c))} <span class="n">${rs.length} คน</span></summary><ul class="ct-pull">${rs.map(row).join('')}</ul></details>`; }).join('')
     + (cxs.length ? `<details class="ap-dq-g cx"${words.length ? ' open' : ''}><summary>ยกเลิก Course <span class="n">${cxs.length} คน</span> <small class="muted">ไม่อยู่ในรายการรอลงนัด · ไม่นับคิว CT-Sim / Start RT · ส่งกลับงานเดิมได้ที่แถบ ${esc(navLabel('nurse'))} → ยกเลิก Course</small></summary><ul class="ct-pull">${cxs.map(r => { const x = dqCxOf(r) || {}, kept = !!x.a && x.a.took !== 'skip' && cxKept(cxCourse(r.hn, [], x.a.took)); return `<li><div class="ct-pull-main"><button type="button" class="hn hn-btn" data-dqopen="${esc(r.id)}" title="เปิดรายการแจกงานแพทย์">${esc(r.hn)}</button>${r.name ? ' ' + pnmH(r) : ''} ${docChip(r.doc)} ${cxStamp(x.at, x.why)}${kept ? ' ' + cxKeptChip() : ''}${histLink([r.id], 'consult', `${r.hn} ${r.name}`)}<small>${esc([`แจก ${fmtDay(r.date)}`, `แพทย์ ${dqDocText(r.doc)}`, x.why && `สาเหตุ: ${x.why}`].filter(Boolean).join(' · '))}</small></div>${x.a && !kept && cxDelCan() ? `<span class="ct-pull-acts">${cxDelBtn('dq:' + r.id, x.a.took !== 'skip')}</span>` : ''}</li>`; }).join('')}</ul></details>` : '');
@@ -38079,7 +38099,7 @@ document.addEventListener('click', e => {
   if (ds.ntxcx) return ntxCxOpen(ds.ntxcx, $('#dqm-text').value);   // 2026-12-09.9: นัดค้างของผู้ป่วย No Treatment
   if (ds.dqop) return openSoDoc(ds.dqop);   // 2026-12-04.2: ความเห็นแพทย์ → Standing order
   if (ds.dqhdr) return openDqHdr(ds.dqhdr);   // 19 พ.ย. (R18)
-  if (ds.dqhdro) return openDqMark(ds.dqhdro, 'hdr');   // 2026-12-11.15: ใส่แร่อย่างเดียว
+  if (ds.dqhdrct) return openDqHdr(ds.dqhdrct, 'ct');   // 2026-12-14.7 (HB1): HDR + ลงนัด CT + ลงนัด RT
   if (ds.dqback) return dqBack(ds.dqback);
   if (ds.apco) return openApForm(ds.apco);   // แถบ CT Order: รอ CT Order → ฟอร์มเต็ม
   if (ds.ctoedit) return openApForm(ds.ctoedit, null, null, null, 'ct');   // หน้าต่าง CT-SIM แท็บ CT Order
