@@ -1452,7 +1452,8 @@ button.bq-chk{cursor:pointer}
 .dq-st.nort{color:var(--muted);text-decoration:line-through}
 .dq-st.eval{color:var(--fg)}.nurse-who .dq-evtag{font-weight:600;color:var(--fg)}   /* 2026-12-11.8: นัดพบแพทย์ประเมินอาการ (มีวันที่) = ไม่ขีดฆ่า · รอ Nurse ยืนยัน Standing order */
 .dq-st.notx{color:var(--muted)}   /* 2026-12-09.8: No Treatment */
-.dq-st.hdr{color:var(--ok)}   /* 2026-12-11.15: ใส่แร่อย่างเดียว */
+.dq-st.hdr{color:var(--ok)}
+.dqbq-list{margin:10px 0 0;padding-left:22px;display:grid;gap:4px}   /* 2026-12-14.8 (HB2): มีนัดใส่แร่แล้ว */   /* 2026-12-11.15: ใส่แร่อย่างเดียว */
 .dq-st.cx{color:var(--late)}   /* 2026-12-09.9: ยกเลิก Course */
 .cx-stamp{display:inline-block;padding:0 7px;border:1px solid var(--late);border-radius:999px;color:var(--late);font-size:11.5px;font-weight:600;line-height:18px;white-space:nowrap}
 tr.ct-day.cx-day td{background:var(--late-soft)}
@@ -7301,6 +7302,13 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
     <div class="dlg-body" id="jsrc-body"></div>
   </form>
 </dialog>
+<dialog id="dqbq-dlg" aria-labelledby="dqbq-title">
+  <div class="dlg">
+    <header class="dlg-head"><h2 id="dqbq-title"></h2><button type="button" class="icon-btn" data-close aria-label="ปิด">×</button></header>
+    <div class="dlg-body"><p class="notice" id="dqbq-what" style="margin:0"></p><ol class="dqbq-list" id="dqbq-list"></ol></div>
+    <footer class="dlg-foot"><span class="spacer"></span><button type="button" class="btn" id="dqbq-cancel" data-close>ยกเลิก</button><button type="button" class="btn primary" id="dqbq-go">ไปลงนัด CT+RT</button></footer>
+  </div>
+</dialog>
 <dialog id="dqm-dlg" aria-labelledby="dqm-title">
   <form class="dlg" id="dqm-form" novalidate autocomplete="off">
     <header class="dlg-head"><h2 id="dqm-title"></h2><button type="button" class="icon-btn" data-close aria-label="ปิด">×</button></header>
@@ -11696,7 +11704,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-14.7';
+const PAGE_VERSION = '2026-12-14.8';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -20970,11 +20978,28 @@ async function dqHdrOnly(r, booked) {
     toast(`${x.hn} · ${booked ? 'ลงนัดใส่แร่แล้ว · ' : ''}ใส่แร่อย่างเดียว → ${so}`, { undo: () => setDqMark(r.id, prev.st, prev.note).then(y => toast(`${y.hn} · กลับไปรอลงนัด`), e => toast('เลิกทำไม่สำเร็จ: ' + errMsg(e), { err: true })) });
   } catch (e) { toast(`${booked ? 'ลงนัดใส่แร่แล้ว แต่' : ''}บันทึก ใส่แร่อย่างเดียว ไม่สำเร็จ: ${errMsg(e)}`, { err: true }); }
 }
+// 2026-12-14.8 (HB2): ลงนัด CT+RT (ปุ่ม ลงนัด CT+RT / HDR + ลงนัด CT + ลงนัด RT) ของแถวที่มีนัดใส่แร่แล้ว = แจ้งเตือน มีนัดใส่แร่แล้ว (วันนัด) ก่อนไปฟอร์มลงนัด CT+RT
+// ลงนัดใส่แร่จากปุ่ม HDR + ลงนัด CT + ลงนัด RT แล้วเปิดฟอร์ม CT+RT ต่อ = ไม่แจ้งซ้ำ (เพิ่งลงนัด)
+const dqBqList = r => (bqLiveIdx().get(hnKey(r.hn)) || []).filter(a => a.date >= r.date).sort((a, b) => a.date.localeCompare(b.date) || (+a.fx || 0) - (+b.fx || 0));
+let dqBqGo = '';
+function openDqAp(id) {
+  const r = state.dq.find(x => x.id === id), l = r ? dqBqList(r) : [];
+  if (!l.length) return openApForm(null, null, null, id, 'consult');
+  dqBqGo = id;
+  const me = myDoctor(), sub = me && r.doc !== me ? '(แทน)' : '';
+  $('#dqbq-title').textContent = `มีนัดใส่แร่แล้ว · ${r.hn}`;
+  $('#dqbq-what').textContent = `${r.hn}${r.name ? ' ' + r.name : ''} มีนัดใส่แร่แล้ว ${l.length} ครั้ง (วันแรก ${fmtDay(l[0].date)}) · ตรวจสอบก่อนลงนัด CT+RT · ใส่แร่อย่างเดียว ไม่ฉายภายนอก = ยกเลิก แล้วกดปุ่ม ใส่แร่อย่างเดียว`;
+  $('#dqbq-list').innerHTML = l.slice(0, 10).map(a => `<li>${esc(fmtDay(a.date))}${a.fx ? ` · Fx ${esc(a.fx)}${a.total ? '/' + esc(a.total) : ''}` : ''}${a.tech ? ` · ${esc(a.tech)}` : ''}${a.status && a.status !== BQ_ST.booked ? ` · ${esc(a.status)}` : ''}</li>`).join('') + (l.length > 10 ? `<li class="muted">และอีก ${l.length - 10} ครั้ง</li>` : '');
+  $('#dqbq-go').textContent = `ไปลงนัด CT+RT${sub}`;
+  $('#dqbq-dlg').showModal();
+  $('#dqbq-go').focus();
+}
+$('#dqbq-go').addEventListener('click', () => { const id = dqBqGo; dqBqGo = ''; $('#dqbq-dlg').close(); if (id) openApForm(null, null, null, id, 'consult'); });
 function openDqHdr(id, how) {
   const r = state.dq.find(x => x.id === id);
   if (!r) return toast('ไม่พบรายการนี้แล้ว', { err: true });
   const ct = how === 'ct', only = !ct && dqHdrOnlyOk();   // 2026-12-14.7 (HB1)
-  if (dqHdr(r) && ct) return openApForm(null, null, null, r.id, 'consult');
+  if (dqHdr(r) && ct) return openDqAp(r.id);   // 2026-12-14.8 (HB2): แจ้งเตือน มีนัดใส่แร่แล้ว ก่อน
   if (dqHdr(r) && only) return dqHdrOnly(r, false);
   if (accessOf('bq') !== 'edit') return toast(`ลงนัดใส่แร่ต้องเป็นตำแหน่งที่บันทึกในแถบ${navLabel('bq')}ได้ (ตั้งค่า → แถบเมนู)`, { err: true });
   const rg = byHn(state.reg, r.hn)[0];
@@ -38090,7 +38115,7 @@ document.addEventListener('click', e => {
   if (ds.vacimport) return vacImportRun(t, ds.vacimport === 'check');
   if (ds.vacquick) return vacQuickImport(t);
   if (ds.aprect) return openApForm(null, null, ds.aprect);
-  if (ds.dqap) return openApForm(null, null, null, ds.dqap, 'consult');
+  if (ds.dqap) return openDqAp(ds.dqap);   // 2026-12-14.8 (HB2): มีนัดใส่แร่แล้ว = แจ้งเตือนก่อน
   if (ds.dqreq) return openDqMark(ds.dqreq, 'doc');
   if (ds.dqdopen) { const [id, side] = ds.dqdopen.split('|'); return openDqDoc(id, side); }   // 2026-12-08.3: รอเอกสาร · แก้ไข / โน้ต
   if (ds.dqddel) return dqDocDel(ds.dqddel, t);
