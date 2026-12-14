@@ -5312,6 +5312,8 @@ html.app:not([data-appicon="line"]) :is(.app-tab,.app-tile) .nav-dot.calm{backgr
 .tdfx-report .rp-sign.three { grid-template-columns: 1fr 1fr 1fr; gap: 24px; }
 .tdfx-report .rp-sign .line { border-top: 1px dotted var(--ink); padding-top: 6px; }
 .tdfx-report .rp-foot { font-size: 10.5px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+.tdfx-report tr.total { display: table-row; min-height: 0; font: inherit; white-space: normal; }
+.tdfx-report tr.total td { font-weight: 600; border-bottom: 0; }
 @media print { html.tdfx-printing body { background: #FFFFFF !important; margin: 0 !important; padding: 0 !important; } html.tdfx-printing body > :not(.tdfx-report) { display: none !important; } html.tdfx-printing .tdfx-report { position: static; left: auto; } html.tdfx-printing .tdfx-report .rp-block { break-inside: avoid; } }
 </style>
 <!-- TDF-EMBED:END css -->
@@ -8678,7 +8680,7 @@ window.tdfxMount = function (root, wrap, env) {
     const q = $("histSearch").value.trim().toLowerCase();
     const shown = records.filter((r) =>
       (filter === "all" || (filter === "pending" && r.status === "pending") || (filter === "mine" && mine(r))) &&
-      (!q || [r.patient.hn, patientName(r.patient), r.doctor, r.summary, TYPE_LABEL[r.type], r.calc.name].join(" ").toLowerCase().includes(q)));
+      (!q || [r.patient.hn, patientName(r.patient), r.doctor, r.summary, sumC(r), TYPE_LABEL[r.type], r.calc.name].join(" ").toLowerCase().includes(q)));
     $("histList").innerHTML = shown.length ? shown.map((r) => {
       const [label, tone] = STATUS[r.status] || [r.status, "near"];
       const rv = r.review;
@@ -8686,7 +8688,7 @@ window.tdfxMount = function (root, wrap, env) {
         <div class="hist-top"><span class="hist-type">${TYPE_LABEL[r.type] || esc(r.type)}</span><span class="chip ${tone}">${label}</span></div>
         <div class="hist-who">HN ${esc(r.patient.hn || "—")} · ${esc(patientName(r.patient) || "ไม่ระบุชื่อ")}${r.doctor ? `<br><span>แพทย์ ${esc(r.doctor)}</span>` : ""}</div>
         <div class="hist-val">TDF ${fmt(r.tdf, 1)}</div>
-        <div class="hist-sum">${esc(r.summary)}</div>
+        <div class="hist-sum">${esc(sumC(r))}</div>
         ${r.status === "approved" ? `<div class="hist-sum">${r.pdf ? "✓ เก็บ PDF ใน Google Drive แล้ว" : backend.shared ? "ยังไม่ได้เก็บ PDF ใน Drive" : ""}</div>` : ""}
         <div class="hist-sum">คำนวณ: ${esc(r.calc.name || "—")} · ${esc(fmtTime(r.calc.at || r.at))}${rv ? `<br>${r.status === "approved" ? "Recheck" : "ตรวจ"}: ${esc(rv.name)} · ${esc(fmtTime(rv.at))}${rv.note ? ` · “${esc(rv.note)}”` : ""}` : ""}</div>
         <div class="hist-actions">
@@ -8914,13 +8916,51 @@ window.tdfxMount = function (root, wrap, env) {
     return libsLoading;
   }
 
+  // RT Hub (2026-12-14.14): dose ในรายงานและรายการคำนวณเป็น cGy ทุกรายการ · รายการที่บันทึกก่อน 2026-12-12.9 เก็บข้อความเป็น Gy
+  /** True when a saved record's report text is in Gy (saved before dose went to cGy). */
+  function isGyRec(rec) {
+    const has = (t) => /\d\s*Gy\b/.test(String(t));
+    return ((rec.snap && rec.snap.results) || []).some(([, v]) => has(v)) || has(rec.summary || "");
+  }
+  /** "2.24" (Gy) → "224" (cGy) */
+  function gyToC(n) { return fmt(parseFloat(String(n).replace(/,/g, "")) * 100, 0); }
+  function gyText(t) { return typeof t === "string" ? t.replace(/(\d[\d,]*(?:\.\d+)?)\s*Gy\b/g, (m, n) => `${gyToC(n)} cGy`) : t; }
+  /** A record's summary with doses in cGy (a gap's "1.80×23 + 1.80×2" is Gy/fx × fx). */
+  function sumC(rec) {
+    const t = String(rec.summary || "");
+    if (!isGyRec(rec)) return t;
+    return gyText(rec.type === "gap" ? t.replace(/(\d+(?:\.\d+)?)×(\d+)/g, (m, d, n) => `${gyToC(d)}×${n}`) : t);
+  }
+  /** The saved report text of a Gy record in cGy (× 100 of the saved numbers). */
+  function snapC(rec) {
+    const s = rec.snap, t = s.table;
+    const pairs = (rows) => rows && rows.map(([k, v, ...x]) => [gyText(k), gyText(v), ...x]);
+    const gyCol = t ? t.head.map((h) => /\bGy\b/.test(h)) : [];
+    const cell = (c, i) => (gyCol[i] ? String(c).replace(/^\d[\d,]*(?:\.\d+)?/, gyToC) : c);
+    const eq = "TDF = 1.19 · N · d^1.538 · X^−0.169";
+    return { ...s, inputs: pairs(s.inputs), results: pairs(s.results), comp: pairs(s.comp), notes: (s.notes || []).map(gyText),
+      lq: s.lq && s.lq.map(([ab, ...v]) => [ab, ...v.map(gyText)]),   // α/β stays in Gy
+      table: t && { ...t, head: t.head.map((h) => h.replace(/\bGy\b/g, "cGy")), rows: t.rows.map((r) => r.map(cell)), foot: t.foot && t.foot.map(cell) },
+      formulas: (s.formulas || []).map((f) => (f === eq ? `${f}  (d เป็น Gy = cGy ÷ 100)` : f)) };
+  }
+  /**
+   * What the report shows for a record: { s: report text, summary }. A Gy record that is open on screen (same inputs, same TDF)
+   * is shown from the screen (exact cGy); otherwise its saved text is converted to cGy.
+   */
+  function repOf(rec) {
+    if (!isGyRec(rec)) return { s: rec.snap, summary: rec.summary || "" };
+    const live = snapshot();
+    if (live && live.type === rec.type && canon(live.state) === canon(rec.state) && Math.abs(live.tdf - rec.tdf) < 0.05)
+      return { s: snapPart(live), summary: live.summary };
+    return { s: snapC(rec), summary: sumC(rec) };
+  }
   const rows2 = (pairs) => pairs.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join("");
   /**
    * The report's headline: physical dose. A gap shows the dose lost to the breaks beside the total dose; other types show
    * the total dose. Read from the saved results ("4.03 Gy (≈ 1.8 fx)", "57.2 Gy (26 fx)"), so older records work too.
    */
   function doseHero(rec) {
-    const results = (rec.snap && rec.snap.results) || [];
+    const view = repOf(rec), results = (view.s && view.s.results) || [];
     const find = (label) => { const row = results.find(([k]) => k === label); return row ? String(row[1]) : ""; };
     const split = (text) => {
       const m = /^([\d.,]+)\s*(c?Gy)\s*(.*)$/.exec(text.trim());
@@ -8936,11 +8976,11 @@ window.tdfxMount = function (root, wrap, env) {
     if (total) cells.push(cell("Physical dose รวม", total, [total.rest, tdfText].filter(Boolean).join(" · ")));
     // no dose in the results (should not happen): fall back to the TDF
     if (!cells.length) cells.push(`<div class="cell"><div class="k">TDF รวม</div><div class="n">${fmt(rec.tdf, 1)}</div></div>`);
-    return `<div class="rp-hero" style="--cells:${cells.length}">${cells.join("")}<div class="s">${esc(rec.summary || "")}</div></div>`;
+    return `<div class="rp-hero" style="--cells:${cells.length}">${cells.join("")}<div class="s">${esc(view.summary)}</div></div>`;
   }
   /** Fills the off-screen A4 report from a record (the live charts are copied in with their styles inlined). */
   function buildReport(rec) {
-    const p = rec.patient, s = rec.snap, rv = rec.review;
+    const p = rec.patient, s = repOf(rec).s, rv = rec.review;
     const approved = rec.status === "approved" && rv;
     const block = (title, body, cls = "") => `<div class="rp-block ${cls}">${title ? `<h2>${esc(title)}</h2>` : ""}${body}</div>`;
     const kv = (pairs, cls = "") => `<table class="kv ${cls}">${rows2(pairs)}</table>`;
@@ -11779,7 +11819,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-14.13';
+const PAGE_VERSION = '2026-12-14.15';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -18425,7 +18465,7 @@ function reCtPrev(k) {
 const reCtText = x => [x.hn, x.name, x.c.doc, ctDocText(x.c.doc), x.c.room, x.e.label, reCtName(x), x.e.reason, x.e.note].join(' ').toLowerCase();
 // Re-CT / CP (บันทึกระหว่างฉาย หรือ ส่งแก้แผน) = รอ CT Order ในกล่องเดียวกับนัดจากแถบ Consult (ต้องมีใบสั่ง CT ของแพทย์ก่อนทำ CT) · ป้าย Re-CT#ครั้งที่
 const reCtRow = (x, edit) => `<li data-rect="${esc(x.c.id)}"><div class="ct-pull-main"><b class="hn">${esc(x.hn)}</b>${x.name ? ' ' + esc(x.name) : ''} <span class="chip rect-tag">${esc(reCtName(x))}</span>${!x.np && !x.e.rev && str(x.e.see) !== '1' ? ` <span class="sp-tag ns-tag" title="Re-CT ไม่พบแพทย์ · รายชื่อขึ้นที่แถบ ${esc(navLabel('nurse'))} → CT Order ด้วย (รอแพทย์กรอก CT Order)">ไม่พบแพทย์</span>` : ''} ${esc(fmtDay(x.e.date))}${x.e.reason ? ` (${esc(x.e.reason)})` : ''}${x.rx.fx ? ` · ${x.e.rev ? 'แผน' : 'เหลือ'} ${esc(x.rx.dpf ? cGyText(x.rx.dpf) : '? cGy')} × ${esc(x.rx.fx)} fx` : ''}
-    <small>${[x.c.room && `ห้อง ${x.c.room}`, ctDocText(x.c.doc), x.c.mp && `MP ${x.c.mp}`, x.e.note, x.e.by && `บันทึกโดย ${x.e.by}`].filter(Boolean).map(esc).join(' · ')}</small></div>${edit ? `<span class="ct-pull-acts"><button type="button" class="btn primary sm" data-aprect="${esc(x.c.id)}">CT Order</button></span>` : ''}</li>`;
+    <small>${[x.c.room && `ห้อง ${x.c.room}`, ctDocText(x.c.doc), mpNow(x.c) && `MP ${mpNow(x.c)}`, x.e.note, x.e.by && `บันทึกโดย ${x.e.by}`].filter(Boolean).map(esc).join(' · ')}</small></div>${edit ? `<span class="ct-pull-acts"><button type="button" class="btn primary sm" data-aprect="${esc(x.c.id)}">CT Order</button></span>` : ''}</li>`;
 function renderReCt() { const box = $('#ap-rect'); box.hidden = true; box.innerHTML = ''; }
 // แถบ CT Order: นัดที่ลง CT+RT จากแถบ Consult แล้ว ยังไม่ได้กรอกใบสั่ง (CT Order) · ลง CT-SIM แล้วหรือไม่มาทำ CT = ออกจากรายการ
 // 2026-12-04.5: Nurse ยืนยัน CT Order แล้ว = ออกจากรอ CT Order ด้วย (พยาบาลตรวจใบสั่งแล้ว · ยกเลิกการยืนยัน = กลับมารอ)
@@ -28495,7 +28535,7 @@ function fxGridRow(g, days, hol, td, edit, room = '') {
   const meta = (cls, v, t) => (v ? `<span class="fxg-meta ${cls}" title="${esc(t || v)}">${esc(v)}</span>` : '');
   const parts = {
     mqt: mqBox, hn, name: mpnName(c, cs), doc: docs.map(docChip).join(''),
-    mp: [...new Set(cs.map(x => x.mp).filter(Boolean))].map(m => av(m)).join(''), bd: bdChip, tags: ptags, stat, prog: prog + dcChip + ncSimTag(c),
+    mp: [...new Set(cs.map(mpNow).filter(Boolean))].map(m => av(m)).join(''), bd: bdChip, tags: ptags, stat, prog: prog + dcChip + ncSimTag(c),   // LM1: mp = MP ล่าสุดที่รับงาน
     tech: meta('tech', [...new Set(cs.map(x => catOf(x.cat).label))].join(' + ')), dx: meta('dx', dxShort(c), dxValue(c)), dose: meta('dose', doseText(c)),
     start: meta('start', sc ? `${fmtDay(sc.start)} → ${sc.end ? fmtDay(sc.end) : '—'}` : '', sc ? `Start RT ${fmtDay(sc.start)} → ครบ ${sc.end ? fmtDay(sc.end) : '—'}` : ''),
   };
@@ -28597,7 +28637,7 @@ function courseRow(c, sc, td) {
   const hn = `<button type="button" class="hn hn-btn" data-edit="${esc(c.id)}" title="${edit ? 'แก้ไขเคส' : 'ดูเคส (ดูอย่างเดียว)'}">${esc(c.hn || '—')}</button>`;
   const boosts = sitesOf(c).filter(x => x.start === 'boost').map(x => `<span class="cr-boost" title="Sequential boost: วันที่มีขีดสีส้มใต้แถบ">+ Boost <span class="mono">${esc([doseText(x), x.sum > 0 ? `รวม ${cGyText(x.sum)}/${x.sumFx} fx` : ''].filter(Boolean).join(' · ') || '—')}</span></span>`);
   const ti = tagInfo(splitList(c.ptags));
-  const meta = [c.doc && docChip(c.doc), av(c.mp), ti.q && `<span class="ptag ${ti.q.id}">คิว ${esc(ti.q.label)}</span>`, ...ti.plain.map(t => `<span class="ptag">${esc(ti.bd && t === ti.bd.name && ti.bd.time ? `${t} ${ti.bd.time}` : t)}</span>`), c.room && `<span>${esc(c.room)}</span>`, doseText(c) && `<span class="mono">${esc(doseText(c))}</span>`, ...boosts,
+  const meta = [c.doc && docChip(c.doc), av(mpNow(c)), ti.q && `<span class="ptag ${ti.q.id}">คิว ${esc(ti.q.label)}</span>`, ...ti.plain.map(t => `<span class="ptag">${esc(ti.bd && t === ti.bd.name && ti.bd.time ? `${t} ${ti.bd.time}` : t)}</span>`), c.room && `<span>${esc(c.room)}</span>`, doseText(c) && `<span class="mono">${esc(doseText(c))}</span>`, ...boosts,
     sc && `<span>Start RT <b>${esc(fmtDay(sc.start))}</b> → ครบ <b>${esc(sc.end ? fmtDay(sc.end) : '—')}</b></span>`].filter(Boolean).join('');
   let acts = '';
   if (c.rt) {
@@ -29322,15 +29362,15 @@ function renderCpWait() {
   const box = $('#cp-wait'), list = cpWaiting(), edit = cpCanSend(), td = today();
   box.hidden = !list.length;
   if (!list.length) { box.innerHTML = ''; return; }
-  const opts = x => [opt('', `คนเดิม (${x.c.mp || 'ไม่มี MP'})`, ''), ...activeStaff().filter(s => s.code !== x.c.mp).map(s => opt(s.code, `${s.code}${onLeave(s.code, td) ? ' (ลา)' : ''}`, ''))].join('');
+  const opts = x => [opt('', `คนเดิม (${mpNow(x.c) || 'ไม่มี MP'})`, ''), ...activeStaff().filter(s => s.code !== mpNow(x.c)).map(s => opt(s.code, `${s.code}${onLeave(s.code, td) ? ' (ลา)' : ''}`, ''))].join('');
   const row = x => { const k = `${x.c.id}|${x.e.date}`; return `<li data-cpw="${esc(k)}"><div class="ct-pull-main"><b class="hn">${esc(x.hn)}</b>${x.name ? ' ' + esc(x.name) : ''} · <b>${esc(x.t.label)}</b> ${esc(fmtDay(x.e.date))}${x.e.reason ? ` (${esc(x.e.reason)})` : ''}${x.rx.fx ? ` · เหลือ ${esc(x.rx.dpf ? cGyText(x.rx.dpf) : '? cGy')} × ${esc(x.rx.fx)} fx` : ''}
-    <small>${[x.c.room && `ห้อง ${x.c.room}`, ctDocText(x.c.doc), x.c.mp && `MP เดิม ${x.c.mp}${onLeave(x.c.mp, td) ? ' (ลาวันนี้)' : ''}`, x.e.note, x.e.by && `บันทึกโดย ${x.e.by}`].filter(Boolean).map(esc).join(' · ')}</small></div>${edit ? `<span class="ct-pull-acts"><select data-cpmp="${esc(k)}" aria-label="ส่งงานวางแผนใหม่ของ ${esc(x.hn)} ให้">${opts(x)}</select><button type="button" class="btn primary sm" data-cpsend="${esc(k)}">แจกงาน</button></span>` : ''}</li>`; };
+    <small>${[x.c.room && `ห้อง ${x.c.room}`, ctDocText(x.c.doc), mpNow(x.c) && `MP เดิม ${mpNow(x.c)}${onLeave(mpNow(x.c), td) ? ' (ลาวันนี้)' : ''}`, x.e.note, x.e.by && `บันทึกโดย ${x.e.by}`].filter(Boolean).map(esc).join(' · ')}</small></div>${edit ? `<span class="ct-pull-acts"><select data-cpmp="${esc(k)}" aria-label="ส่งงานวางแผนใหม่ของ ${esc(x.hn)} ให้">${opts(x)}</select><button type="button" class="btn primary sm" data-cpsend="${esc(k)}">แจกงาน</button></span>` : ''}</li>`; };
   box.innerHTML = `<h3>รอแจกงานวางแผนใหม่ (CP ไม่ทำ CT ใหม่ · ย้ายห้อง) · ${list.length} คน<small>บันทึกในแถบ${esc(navLabel('course'))} · แจกแล้วเป็นงานวางแผนใหม่ของเคสเดิม (prescription = fraction ที่เหลือ) ในงานรอ ไม่เกี่ยวกับคิว</small></h3><ul class="ct-pull">${list.map(row).join('')}</ul>`;
 }
 async function sendCp(key, btn) {
   const x = cpWaiting().find(v => `${v.c.id}|${v.e.date}` === key);
   if (!x) { renderCpWait(); return toast('รายการนี้ไม่ได้รอแจกแล้ว', { err: true }); }
-  const sel = $(`[data-cpmp="${CSS.escape(key)}"]`), mp = sel ? sel.value : '';
+  const sel = $(`[data-cpmp="${CSS.escape(key)}"]`), same = mpSame(x.c), mp = (sel ? sel.value : '') || (same !== str(x.c.mp) ? same : '');   // LM1: คนเดิม = MP ล่าสุด
   if (!mp && !x.c.mp) { if (sel) sel.focus(); return toast('ผู้ป่วยนี้ไม่มี MP เดิม เลือกผู้รับงานก่อน', { err: true }); }
   const meta = x.mv ? { kind: '__move', label: 'ย้ายห้อง', reason: `${x.mv.room} ${x.mv.scope === 'on' ? 'ตลอดไป' : 'เฉพาะ ' + fmtDay(x.mv.date)}`, room: x.mv.room, sim: x.mv.date, ct: '', mp }
     : { kind: x.t.id, label: x.t.label, reason: x.e.reason || '', sim: x.e.back || (x.e.act === 'treat' ? x.e.date : ''), ct: '', mp };
@@ -35621,6 +35661,30 @@ function rxShift(t, from, to, whole) {
   o.rx = str(t.rx) === '' && rxNear(tot, calc) ? '' : tot > 0 ? trimNum(tot, 6) : '';
   return o;
 }
+// LM1 (2026-12-14.15): MP ล่าสุดที่รับงานของผู้ป่วยในเคสนี้ = MP ของรายการที่แจกล่าสุด (วัน In แล้วเวลาสร้าง) ในสายของเคส:
+// เคสเดิม · ส่งแก้แผน · งานวางแผนใหม่ (CP / ย้ายห้อง ฯลฯ) · งานของบริเวณเพิ่มเติม · งานต่อจากงานเหล่านั้น (ไม่นับงานที่ Cancel RT / ยังไม่มี MP)
+// ใช้แสดง MP ของผู้ป่วยในห้องฉาย · รอแจกงานวางแผนใหม่ · Re-CT · และ "คนเดิม" ตอนแจกงานใหม่ · Planning / P4P / สถิติ = MP ของงานนั้นเอง
+let mpKids = { list: null, n: -1, at: 0, map: new Map() };
+function mpNow(c) {
+  if (!c) return '';
+  if (!c.id) return str(c.mp);
+  const now = Date.now();
+  if (mpKids.list !== state.cases || mpKids.n !== state.cases.length || now - mpKids.at > 3000) {
+    const map = new Map();
+    for (const x of state.cases) { const m = rpOf(x); if (m) { if (!map.has(m.of)) map.set(m.of, []); map.get(m.of).push(x.id); } }
+    mpKids = { list: state.cases, n: state.cases.length, at: now, map };
+  }
+  const key = x => `${str(x.in).slice(0, 10)}|${str(x.created)}`, root = rxChain(c).root, seen = new Set([root.id]), todo = [root.id];
+  let best = null;
+  for (let i = 0; i < 200 && todo.length; i++) {
+    const id = todo.pop(), x = id === c.id ? c : rxById(id);
+    if (x && str(x.mp) && x.rt !== 'cancel' && (!best || key(x) > key(best))) best = x;
+    for (const k of mpKids.map.get(id) || []) if (!seen.has(k)) { seen.add(k); todo.push(k); }
+  }
+  return best ? str(best.mp) : str(c.mp);
+}
+// "คนเดิม" ตอนแจกงานใหม่ของผู้ป่วยที่กำลังฉาย = MP ล่าสุด (ต้องอยู่ในรายชื่อนักฟิสิกส์ ไม่เช่นนั้นใช้ MP ของเคสเอง)
+const mpSame = c => { const m = mpNow(c); return m && state.config.staff.some(s => s.code === m) ? m : str(c && c.mp); };
 // เคส / งานที่ prescription ลิงก์กับ c: [{ rec, kind: 'up' (c เป็นงาน → เคสเดิม) | 'down' (c เป็นเคสเดิม → งาน), m: meta ของงาน, what }]
 function rxLinksOf(c) {
   if (!c || !c.id || isSimple(c)) return [];
@@ -36101,7 +36165,8 @@ document.addEventListener('click', e => {
 // MP คนเดิม = MP ของเคสที่กำลังฉายอยู่ตอนนี้ (ต้องอยู่ในรายชื่อนักฟิสิกส์ · ผู้ป่วยที่เพิ่มในแถบห้องฉายไม่มี MP)
 function prevMpOf(hn) {
   const tx = onTxCase(hn);
-  return tx && state.config.staff.some(s => s.code === tx.mp) ? { mp: tx.mp, c: tx } : null;
+  const m = tx && mpSame(tx);   // LM1: คนเดิม = MP ล่าสุดที่รับงานของผู้ป่วยนี้
+  return m && state.config.staff.some(s => s.code === m) ? { mp: m, c: tx } : null;
 }
 // เลือกเคสใหม่ / เคสเดิมให้เอง: HN ที่กำลังฉายอยู่ตอนนี้ หรือ Aim = On tx (ระหว่างฉาย) → เคสเดิม · ผู้ใช้กดเลือกเองแล้วไม่เปลี่ยนให้
 let kindBy = '';

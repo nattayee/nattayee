@@ -18,8 +18,8 @@ import sys
 
 REF = sys.argv[1] if len(sys.argv) > 1 else 'origin/claude/practical-cerf-k0tdhp'
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))
-PAGE = os.path.join(REPO, 'medphys', 'index.html')
+REPO = os.environ.get('TDF_REPO') or os.path.dirname(os.path.dirname(HERE))
+PAGE = os.environ.get('TDF_PAGE') or os.path.join(REPO, 'medphys', 'index.html')   # TDF_PAGE = ไฟล์อื่น (ทดสอบก่อนใส่ repo)
 
 
 def git_show(path):
@@ -88,6 +88,10 @@ shadow.append('.tdfx-body { border-radius: 12px; padding-top: 2px; }')
 shadow.append('.case-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1.6fr); }')
 shadow.append('@media (max-width: 900px) { .case-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }')
 report.insert(0, '.tdfx-report { %s }' % font_vars)
+# 2026-12-14.14: แถว "รวม" ของตารางในรายงาน (tr.total) · กฎ .total{display:flex…} ของหน้านี้ทำให้ช่องหลุดจากคอลัมน์ → คืนเป็นแถวตาราง
+# + ตัวหนา / ไม่มีเส้นใต้ เหมือนหน้าเว็บ TDF (tr.total td)
+report.append('.tdfx-report tr.total { display: table-row; min-height: 0; font: inherit; white-space: normal; }')
+report.append('.tdfx-report tr.total td { font-weight: 600; border-bottom: 0; }')
 report.append('@media print { html.tdfx-printing body { background: #FFFFFF !important; margin: 0 !important; padding: 0 !important; }'
               ' html.tdfx-printing body > :not(.tdfx-report) { display: none !important; }'
               ' html.tdfx-printing .tdfx-report { position: static; left: auto; }'
@@ -286,6 +290,58 @@ app = one(app, '''    openHistory(false);
     const openSnap = snapshot();
     opened = openSnap ? { id: r.id, sig: sigOf(openSnap) } : null;
 ''', 'recheck: จำรายการที่เปิด')
+# 2026-12-14.14: รายงาน PDF และรายการคำนวณแสดง dose เป็น cGy ทุกรายการ · รายการที่บันทึกก่อน 2026-12-12.9 เก็บข้อความเป็น Gy
+# → รายการที่เปิดอยู่บนหน้าจอ (ค่าที่ใช้คำนวณและ TDF เท่ากัน) ใช้ผลบนหน้าจอ (cGy ตรงทุกหลัก) · ไม่เช่นนั้นแปลงข้อความที่บันทึก Gy → cGy (× 100)
+# · α/β ยังเป็น Gy · ใช้ function (hoisted) เพราะรายการคำนวณวาดก่อนถึงบรรทัดนี้ได้
+CGY_OLD_JS = '''  // RT Hub (2026-12-14.14): dose ในรายงานและรายการคำนวณเป็น cGy ทุกรายการ · รายการที่บันทึกก่อน 2026-12-12.9 เก็บข้อความเป็น Gy
+  /** True when a saved record's report text is in Gy (saved before dose went to cGy). */
+  function isGyRec(rec) {
+    const has = (t) => /\\d\\s*Gy\\b/.test(String(t));
+    return ((rec.snap && rec.snap.results) || []).some(([, v]) => has(v)) || has(rec.summary || "");
+  }
+  /** "2.24" (Gy) → "224" (cGy) */
+  function gyToC(n) { return fmt(parseFloat(String(n).replace(/,/g, "")) * 100, 0); }
+  function gyText(t) { return typeof t === "string" ? t.replace(/(\\d[\\d,]*(?:\\.\\d+)?)\\s*Gy\\b/g, (m, n) => `${gyToC(n)} cGy`) : t; }
+  /** A record's summary with doses in cGy (a gap's "1.80×23 + 1.80×2" is Gy/fx × fx). */
+  function sumC(rec) {
+    const t = String(rec.summary || "");
+    if (!isGyRec(rec)) return t;
+    return gyText(rec.type === "gap" ? t.replace(/(\\d+(?:\\.\\d+)?)×(\\d+)/g, (m, d, n) => `${gyToC(d)}×${n}`) : t);
+  }
+  /** The saved report text of a Gy record in cGy (× 100 of the saved numbers). */
+  function snapC(rec) {
+    const s = rec.snap, t = s.table;
+    const pairs = (rows) => rows && rows.map(([k, v, ...x]) => [gyText(k), gyText(v), ...x]);
+    const gyCol = t ? t.head.map((h) => /\\bGy\\b/.test(h)) : [];
+    const cell = (c, i) => (gyCol[i] ? String(c).replace(/^\\d[\\d,]*(?:\\.\\d+)?/, gyToC) : c);
+    const eq = "TDF = 1.19 · N · d^1.538 · X^−0.169";
+    return { ...s, inputs: pairs(s.inputs), results: pairs(s.results), comp: pairs(s.comp), notes: (s.notes || []).map(gyText),
+      lq: s.lq && s.lq.map(([ab, ...v]) => [ab, ...v.map(gyText)]),   // α/β stays in Gy
+      table: t && { ...t, head: t.head.map((h) => h.replace(/\\bGy\\b/g, "cGy")), rows: t.rows.map((r) => r.map(cell)), foot: t.foot && t.foot.map(cell) },
+      formulas: (s.formulas || []).map((f) => (f === eq ? `${f}  (d เป็น Gy = cGy ÷ 100)` : f)) };
+  }
+  /**
+   * What the report shows for a record: { s: report text, summary }. A Gy record that is open on screen (same inputs, same TDF)
+   * is shown from the screen (exact cGy); otherwise its saved text is converted to cGy.
+   */
+  function repOf(rec) {
+    if (!isGyRec(rec)) return { s: rec.snap, summary: rec.summary || "" };
+    const live = snapshot();
+    if (live && live.type === rec.type && canon(live.state) === canon(rec.state) && Math.abs(live.tdf - rec.tdf) < 0.05)
+      return { s: snapPart(live), summary: live.summary };
+    return { s: snapC(rec), summary: sumC(rec) };
+  }
+'''
+CGY_OLD = [
+    ('  const rows2 = (pairs) =>', CGY_OLD_JS + '  const rows2 = (pairs) =>'),
+    ('    const results = (rec.snap && rec.snap.results) || [];', '    const view = repOf(rec), results = (view.s && view.s.results) || [];'),
+    ('cells.join("")}<div class="s">${esc(rec.summary || "")}</div></div>`;', 'cells.join("")}<div class="s">${esc(view.summary)}</div></div>`;'),
+    ('    const p = rec.patient, s = rec.snap, rv = rec.review;', '    const p = rec.patient, s = repOf(rec).s, rv = rec.review;'),
+    ('<div class="hist-sum">${esc(r.summary)}</div>', '<div class="hist-sum">${esc(sumC(r))}</div>'),
+    ('r.patient.hn, patientName(r.patient), r.doctor, r.summary,', 'r.patient.hn, patientName(r.patient), r.doctor, r.summary, sumC(r),'),
+]
+for old, new in CGY_OLD:
+    app = one(app, old, new, 'cGy รายการเดิม')
 for bad in ('document.getElementById(', 'location.', 'window.TDFApp', 'document.body'):
     rest = app.replace('root.getElementById(id) || document.getElementById(id)', '')
     if bad in rest:
