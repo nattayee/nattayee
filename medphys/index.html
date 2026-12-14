@@ -3710,6 +3710,8 @@ body.practice::before{content:"";position:fixed;inset:0;border:4px solid #c62828
 .ap-grp.late th{background:var(--late);color:#fff;font-size:14.5px}
 .ap-grp.late th small{font-weight:400;opacity:.9;margin-left:6px}
 .cs-dq-src.hdr{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+.cs-dq-src.ev{background:var(--accent-soft);color:var(--accent);border-color:transparent;font-weight:700}
+.nc-evbk{display:block;margin-top:2px;font-size:12px;color:var(--ok)}
 .ap-solab .chips{margin-bottom:6px}
 .ap-solab #a-solabo{max-width:320px}
 .ap-sodop{display:flex;flex-direction:column;gap:4px;margin-top:2px}   /* 2026-12-11.6: ขอเอกสาร+ความเห็นแพทย์ (แทนช่อง อื่นๆ ระบุ) */
@@ -11651,7 +11653,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-14.3';
+const PAGE_VERSION = '2026-12-14.4';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -13662,6 +13664,7 @@ function localStore() {
       if (st === 'got' && r.st === 'doc' && str(r.stNote)) r.stOld = dqStOldAdd(r, state.user.name || 'ผู้ใช้ตัวอย่าง');   // เหมือน Code.gs API 184
       st = st === 'doc' || st === 'nort' || st === 'notx' || st === 'hdr' ? st : '';   // 2026-12-11.15: hdr = ใส่แร่อย่างเดียว
       if (st === 'doc' && !str(text)) throw new Error('กรอกเอกสารที่ขอเพิ่ม');
+      if (str(r.nurse) && (st !== str(r.st) || str(text) !== str(r.stNote))) Object.assign(r, { nurse: '', nurseBy: '' });   // 2026-12-14.4: เหมือน Code.gs API 208
       Object.assign(r, { st, stNote: str(text), stBy: state.user.name || 'ผู้ใช้ตัวอย่าง', stAt: nowISO(), stCm: '', updated: nowISO() });
       persist();
       return clone(r);
@@ -18443,7 +18446,9 @@ function ordExamHtml(o) {
 }
 // rg = ผู้ป่วยจากแถบลงทะเบียน (ปุ่มลงนัด): นัดใหม่พร้อม HN ชื่อ อายุ เพศ แพทย์ Diag · rc = id เคสในรายการรอลงนัด CT (Re-CT)
 // dqId = ลงนัดจากรายการรอลงนัดของแจกงานแพทย์: HN ชื่อ แพทย์ที่ได้ (+ ข้อมูลจากแถบลงทะเบียนถ้ามี)
+let apDqEv = null;   // 2026-12-14.4 (EV1): ลงนัด CT+RT จากแถวที่ถึงวันนัดพบแพทย์ประเมินอาการ = ล้างสถานะหลังบันทึก
 function openApForm(id, rg, rc, dqId, mode) {
+  apDqEv = null;
   const r = id ? state.appt.find(x => x.id === id) : null, cons = mode === 'consult';
   if (id && !r) return;
   const via = cons || mode === 'rect' ? 'consult' : mode === 'ct' ? 'ctsim' : 'appt';   // rect (18 พ.ย.): Re-CT จากห้องตรวจ = สิทธิ์ของห้องตรวจ ฟอร์ม CT Order เต็ม
@@ -18458,6 +18463,7 @@ function openApForm(id, rg, rc, dqId, mode) {
   const dq = !r && dqId ? dqWaiting().find(x => x.id === dqId) : null, dqRg = dq ? byHn(state.reg, dq.hn)[0] || null : null;
   if (dqId && !r && !dq) return toast('ผู้ป่วยนี้ไม่อยู่ในรายการรอลงนัดแล้ว', { err: true });
   apDeskNow = cons ? apDeskOf(dq, r) : 'call';   // .73
+  if (dq && dq.st === 'nort') apDqEv = { id: dq.id, hn: hnKey(dq.hn) };
   const instead = !!dq && !!myDoctor() && dq.doc !== myDoctor();   // ลงนัดแทนแพทย์คนอื่น
   editingAp = r ? clone(r) : dq ? normAppt({ id: uid(), ...(dqRg ? regToAp(dqRg) : {}), hn: dq.hn, name: dq.name || (dqRg ? regName(dqRg) : ''), doc: dq.doc })
     : normAppt({ id: uid(), ...(rg ? regToAp(rg) : re ? reCtToAp(re) : {}), doc: (rg && rg.doc) || (re && reCtToAp(re).doc) || (apMode('doc') !== 'off' ? myDoctor() : '') });
@@ -18814,6 +18820,9 @@ function openApPin(mode, rec) {
   firstPinInput().focus();
 }
 function apSaved(rec, isNew) {
+  const ev = apDqEv;
+  apDqEv = null;
+  if (isNew && ev && ev.hn === hnKey(rec.hn)) dqEvalClear(ev.id);
   const i = state.appt.findIndex(x => x.id === rec.id), prev = i < 0 ? null : state.appt[i];
   if (isNew || prev) ntfFireForm('ap.new', rec, isNew ? null : prev, { ref: rec.id, hn: rec.hn, name: rec.name, date: isDay(rec.date) ? rec.date : '', doc: rec.doc, room: rec.room, sim: isDay(rec.sim) ? rec.sim : '', txroom: rec.room && rec.room !== NO_ROOM ? roomLabel(rec.room) : '' });   // .40: ลิงก์ประกาศ · .42: เงื่อนไข
   if (i < 0) state.appt.push(rec); else state.appt[i] = rec;
@@ -19615,6 +19624,11 @@ function soWire(root, basic) {
 // ข้อ 1 Normal + Non-CM · ข้อ 2 Normal + CM (พบแพทย์วันที่จากฟอร์ม) · ข้อ 3 Emergency = วันนัด CT-Sim · ข้อ 4 = นัดใส่แร่ (HDR) วันแรก · ข้อ 5 = นัดพบแพทย์ประเมินอาการ (รอลงนัด)
 const SO_ALWAYS = ['t1p', 't2c', 't2t', 't3c', 't3e', 't4c'];
 const dqEvalDay = r => { const m = r && r.st === 'nort' ? /นัดพบแพทย์ประเมินอาการ (\d{4}-\d{2}-\d{2})/.exec(str(r.stNote)) : null; return m ? m[1] : ''; };
+// 2026-12-14.4 (EV1): ถึงวันนัดพบแพทย์ประเมินอาการแล้ว (วันนี้ / เลยมาแล้ว) = กลับมารอลงนัดที่ห้องตรวจ → Consult · วันนัด = ขึ้นใน Nurse → นัดวันนี้
+const dqEvalOn = (r, td = today()) => { const d = dqEvalDay(r); return !!d && d <= td; };
+const dqEvalDue = (r, td = today()) => dqEvalOn(r, td) && !dqAppt(r) && !dqCxOf(r);
+const NC_EV_LBL = 'นัดพบแพทย์ประเมินอาการ';
+const dqById = id => (id ? state.dq.find(d => d.id === id) || null : null);
 // 2026-12-05.6: ดัชนี HN → นัดใส่แร่ที่นับเป็นเคส (ลำดับเดิม) จำไว้ระหว่างวาดหนึ่งรอบ · นัดแรกตั้งแต่วันแจก = วันน้อยสุด (วันเท่ากัน = ตัวแรก เหมือน sort เดิม)
 const bqLiveIdx = () => rmemo('bqLiveIdx', () => { const m = new Map(); for (const a of state.bq) { if (!isDay(a.date) || !bqLive(a)) continue; const k = hnKey(a.hn), l = m.get(k); if (l) l.push(a); else m.set(k, [a]); } return m; });
 const dqHdr = r => { let best = null; for (const a of bqLiveIdx().get(hnKey(r.hn)) || []) if (a.date >= r.date && (!best || a.date.localeCompare(best.date) < 0)) best = a; return best; };
@@ -20197,7 +20211,7 @@ function dqCxOf(r) {
   const b = byHn(state.appt, r.hn).filter(x => localDay(x.created) >= r.date && apCx(x) && (!cut || str(x.created) < nx)).sort((p, q) => str(q.tookAt).localeCompare(str(p.tookAt)))[0];
   return b ? { at: cxDay(b.tookAt), why: apCxWhy(b).why, a: b } : null;
 }
-const dqState = r => (r.st === 'skip' || r.st === 'doc' || r.st === 'nort' || r.st === 'notx' || (r.st === 'hdr' && !dqAppt(r)) ? r.st : dqCxOf(r) ? 'cx' : dqAppt(r) ? 'done' : r.how === 'import' ? 'his' : 'wait');
+const dqState = r => (r.st === 'skip' || r.st === 'doc' || (r.st === 'nort' && !(dqEvalDay(r) && dqAppt(r))) || r.st === 'notx' || (r.st === 'hdr' && !dqAppt(r)) ? r.st : dqCxOf(r) ? 'cx' : dqAppt(r) ? 'done' : r.how === 'import' ? 'his' : 'wait');
 const dqText = r => `${r.hn} ${r.name} ${r.doc} ${docName(r.doc)} ${r.note} ${r.by}`.toLowerCase();
 // การแจกของรายการ (ตามคิว / รับแทนคนลา / คืนคิว / เลือกเอง / นอกคิว) · ข้อความเต็มสำหรับ title
 function dqHow(r) {
@@ -20411,7 +20425,7 @@ function renderDq() {
   $('#dq-docf').hidden = !dqDocF;
   $('#dq-docf').innerHTML = dqDocF ? `รายการเฉพาะแพทย์ <b>${esc(dqDocText(dqDocF))}</b> (กดจากสรุปการแจกในแถบย่อย${esc(subLabel('dq', 'form'))}) <button type="button" class="btn ghost sm" data-dqdoc="${esc(dqDocF)}">ดูทุกแพทย์</button>` : '';
   dqVTabsHtml(view, nDesk);
-  const st = r => { const s = dqState(r), a = s === 'done' ? dqAppt(r) : null, v = dqInfo(r).visit; return `<span class="dq-st ${s === 'his' ? 'skip' : s === 'nort' && dqEvalDay(r) ? 'eval' : s}">${s === 'wait' ? 'รอลงนัด' : s === 'skip' ? 'ไม่ต้องลงนัด' : s === 'doc' ? 'รอเอกสาร' : s === 'nort' ? (dqEvalDay(r) ? `นัดพบแพทย์ประเมินอาการ ${esc(fmtDay(dqEvalDay(r)))}` : 'ไม่ RT') : s === 'notx' ? 'No Treatment' : s === 'hdr' ? (b => `ใส่แร่อย่างเดียว${b ? ` · HDR ${esc(fmtDay(b.date))}` : ''}`)(dqHdr(r)) : s === 'cx' ? (x => `ยกเลิก Course${x && x.at ? ` ${esc(fmtDay(x.at))}` : ''}`)(dqCxOf(r)) : s === 'his' ? (v ? `นัดมา ${esc(fmtDay(v))}` : 'จาก HIS') : `ลงนัดแล้ว${a && isDay(a.date) ? ` · CT ${esc(fmtDay(a.date))}` : ''}`}</span>`; };
+  const st = r => { const s = dqState(r), a = s === 'done' ? dqAppt(r) : null, v = dqInfo(r).visit; return `<span class="dq-st ${s === 'his' ? 'skip' : s === 'nort' && dqEvalDay(r) ? 'eval' : s}">${s === 'wait' ? 'รอลงนัด' : s === 'skip' ? 'ไม่ต้องลงนัด' : s === 'doc' ? 'รอเอกสาร' : s === 'nort' ? (dqEvalDay(r) ? `นัดพบแพทย์ประเมินอาการ ${esc(fmtDay(dqEvalDay(r)))}${dqEvalDue(r) ? ' · ถึงวันนัด รอลงนัด' : ''}` : 'ไม่ RT') : s === 'notx' ? 'No Treatment' : s === 'hdr' ? (b => `ใส่แร่อย่างเดียว${b ? ` · HDR ${esc(fmtDay(b.date))}` : ''}`)(dqHdr(r)) : s === 'cx' ? (x => `ยกเลิก Course${x && x.at ? ` ${esc(fmtDay(x.at))}` : ''}`)(dqCxOf(r)) : s === 'his' ? (v ? `นัดมา ${esc(fmtDay(v))}` : 'จาก HIS') : `ลงนัดแล้ว${a && isDay(a.date) ? ` · CT ${esc(fmtDay(a.date))}` : ''}`}</span>`; };
   const row = r => { const h = dqHow(r), other = !dqInDesk(r); return `<tr class="ct-row click" data-dqedit="${esc(r.id)}" tabindex="0"${roTip(edit)}><td class="num" title="เดือน/ลำดับที่">${esc(dqSeqText(r))}</td><td>${esc(fmtDay(r.date))}</td><td class="ct-hn"><b class="hn">${esc(r.hn)}</b></td><td>${esc(r.name)}</td><td>${docChip(r.doc)} ${esc(docName(r.doc))}</td><td><span class="dq-how ${h.kind}" title="${esc(h.title)}">${esc(h.label)}</span>${r.desk || other ? ` <span class="dq-desk-tag${r.desk === 'walk' ? ' walk' : ''}" title="แจกจากแถบย่อย ${esc(dqDeskName(dqDeskOf(r)))}">${esc(r.desk ? dqViaName(r.desk) : dqDeskName(dqDeskOf(r)))}</span>` : ''}</td><td>${st(r)}${(k => (k ? `<span class="chip warn dq-dup-tag" title="${esc(`น่าจะแจกซ้ำ: HN นี้มีอีกรายการ (${dqRowText(k)}) · ลบรายการนี้ได้ (กดแถว → ลบ) · ย้ายแพทย์เจ้าของไข้ = แก้แพทย์ที่รายการเดิม`)}">ซ้ำ? ลบรายการนี้ได้</span>` : ''))(dqDupOf(r))}</td><td class="muted">${esc([r.note, r.by].filter(Boolean).join(' · '))}</td><td class="dq-back-c">${dqOkCell(r)}</td></tr>`; };
   $('#dq-tbl').innerHTML = `<thead><tr><th title="เดือน/ลำดับที่">ลำดับ</th><th>วันที่แจก</th><th>HN</th><th>ชื่อ-สกุล</th><th>แพทย์</th><th>การแจก</th><th>สถานะ</th><th>Note · แจกโดย</th><th class="dq-back-h" title="พยาบาลยืนยัน Standing order แล้ว (✓ + วันที่ยืนยัน)">ยืนยันแล้ว</th></tr></thead><tbody>${list.map(row).join('') || `<tr><td colspan="9" class="empty-state">${words.length ? 'ไม่พบรายการที่ตรงกับคำค้น' : `ยังไม่มีการแจกงานแพทย์ใน${esc(fmtMonth(ym))}`}</td></tr>`}</tbody>`;
 }
@@ -20876,7 +20890,7 @@ function openDqMark(id, st) {
     : st === 'doc' ? `${r.hn} ${r.name} (แพทย์ ${dqDocText(r.doc)}) กลับไปแถบ${navLabel('dq')} สถานะรอเอกสาร · ติดตาม แก้ไข ลบคำขอ และโน้ตได้ที่แถบย่อย ${subLabel('consult', 'docw')} · ได้เอกสารแล้วกดส่งกลับมารอลงนัดในแถบนี้`
     : `${r.hn} ${r.name} (แพทย์ ${dqDocText(r.doc)}) ออกจากรายการรอลงนัด · วันที่นัดไปกรอกใน Standing order ข้อ 5 · แถบ${navLabel('dq')}แสดงเป็น นัดพบแพทย์ประเมินอาการ (กลับไปรอลงนัดได้ที่หน้าแก้ไขการแจก)`;
   $('#dqm-date-f').hidden = st !== 'nort';
-  $('#dqm-date').value = dqEvalDay(r);
+  $('#dqm-date').value = dqEvalOn(r) ? '' : dqEvalDay(r);   // 2026-12-14.4: ถึงวันนัดแล้ว = เลือกวันใหม่
   $('#dqm-lbl').innerHTML = st === 'doc' ? 'เอกสารที่ขอเพิ่ม <span class="sub-lbl">กรอกอย่างน้อย 1 ช่อง (เอกสาร หรือ ความเห็นแพทย์)</span>' : st === 'notx' ? 'เหตุผล / หมายเหตุ <span class="sub-lbl">ไม่บังคับ</span>' : 'หมายเหตุ <span class="sub-lbl">ไม่บังคับ</span>';
   $('#dqm-text').placeholder = st === 'doc' ? 'เช่น ผล pathology, ผล CT/MRI เดิม, ใบส่งตัว' : st === 'notx' ? 'เช่น ผู้ป่วยปฏิเสธการรักษา, Best supportive care, ส่งรักษาที่อื่น' : st === 'hdr' ? 'เช่น แพทย์สั่งใส่แร่อย่างเดียว' : 'เช่น ประเมินอาการหลังผ่าตัด, รอผลชิ้นเนื้อ';
   $('#dqm-text').value = '';
@@ -20892,6 +20906,7 @@ function openDqMark(id, st) {
   $(st === 'nort' ? '#dqm-date' : '#dqm-text').focus();
 }
 // 19 พ.ย. (R18): HDR = ฟอร์มลงนัดใส่แร่ (ปฏิทินเดียวกัน) พร้อม HN ชื่อ แพทย์ · ยังรอลงนัด CT+RT ต่อ (ป้าย HDR วันแรก)
+const dqEvalTag = r => { const d = dqEvalDay(r); return d ? ` <span class="cs-dq-src ev" title="แพทย์นัดพบแพทย์ประเมินอาการ (Standing order ข้อ 5) · ถึงวันนัดแล้วจึงกลับมารอลงนัด">${NC_EV_LBL} ${esc(d === today() ? 'วันนี้' : fmtDay(d))}</span>` : ''; };   // 2026-12-14.4 (EV1)
 const dqHdrTag = r => { const h = dqHdr(r); return h ? ` <span class="cs-dq-src hdr" title="นัดใส่แร่วันแรก · Standing order ข้อ 4">HDR ${esc(fmtDay(h.date))}</span>` : ''; };
 function openDqHdr(id) {
   const r = state.dq.find(x => x.id === id);
@@ -20915,6 +20930,12 @@ function dqHdrAsk(hn) {
   const r = state.dq.find(x => x.id === p.id);
   if (!r || r.st || dqAppt(r) || dqCxOf(r)) return;
   setTimeout(() => openDqMark(p.id, 'hdr'), 0);
+}
+// 2026-12-14.4 (EV1): ลงนัด CT+RT หลังนัดพบแพทย์ประเมินอาการ = ล้างสถานะ (เป็นการแจกที่ลงนัดแล้ว · Code.gs 2026-12-14.2 ล้างการยืนยัน Standing order เดิม ให้ Nurse ยืนยันใบใหม่)
+async function dqEvalClear(id) {
+  const r = dqById(id);
+  if (!r || r.st !== 'nort') return;
+  try { await setDqMark(id, '', ''); } catch (e) { toast('ลงนัดแล้ว แต่ล้างสถานะนัดพบแพทย์ประเมินอาการไม่สำเร็จ: ' + errMsg(e), { err: true }); }
 }
 async function setDqMark(id, st, text) {
   const rec = normDq(await store.dqMark(id, st, text));
@@ -21841,12 +21862,13 @@ const DQ_WAIT_DAYS = 120;
 function dqWaiting() {
   if (!state.dq.length) return [];
   const from = plusDays(today(), -DQ_WAIT_DAYS);
-  return state.dq.filter(r => r.date >= from && !r.st && r.how !== 'import' && !dqAppt(r) && !dqCxOf(r)).sort((a, b) => a.created.localeCompare(b.created));   // 2026-12-09.9: ยกเลิก Course ไม่กลับมารอ
+  const td = today();
+  return state.dq.filter(r => r.date >= from && (!r.st || dqEvalOn(r, td)) && r.how !== 'import' && !dqAppt(r) && !dqCxOf(r)).sort((a, b) => a.created.localeCompare(b.created));   // 2026-12-14.4 (EV1): + ถึงวันนัดพบแพทย์ประเมินอาการ   // 2026-12-09.9: ยกเลิก Course ไม่กลับมารอ
 }
 // 2026-12-09.9: ห้องตรวจ → Consult · ผู้ป่วยที่แจกแล้วนัดถูกยกเลิก Course = กลุ่มด้านล่าง (ป้าย ยกเลิก Course · ไม่ใช่รายการรอลงนัด)
 function dqCxList() {
   const from = plusDays(today(), -DQ_WAIT_DAYS);
-  return state.dq.filter(r => r.date >= from && !r.st && r.how !== 'import' && dqCxOf(r)).sort((a, b) => str((dqCxOf(b) || {}).at).localeCompare(str((dqCxOf(a) || {}).at)));   // ดึงจากรายงาน HIS / ไม่ต้องลงนัด / รอเอกสาร / ไม่ RT: ไม่ไปรอลงนัด
+  return state.dq.filter(r => r.date >= from && (!r.st || dqEvalOn(r)) && r.how !== 'import' && dqCxOf(r)).sort((a, b) => str((dqCxOf(b) || {}).at).localeCompare(str((dqCxOf(a) || {}).at)));   // ดึงจากรายงาน HIS / ไม่ต้องลงนัด / รอเอกสาร / ไม่ RT: ไม่ไปรอลงนัด
 }
 // แถบ Consult: ผู้ป่วยที่แจกงานแพทย์แล้วรอลงนัด แยกตามแพทย์ (แพทย์ที่เข้าระบบอยู่บนสุด) · ลงนัด CT+RT = ฟอร์มสั้น แล้วไปรอ CT Order
 const CONSULT_API = 69;   // Code.gs ที่ให้ตำแหน่งที่บันทึกในแถบ Consult ได้ ลงนัดได้ · แถบ CT-SIM แก้ CT Order ที่มีอยู่ได้
@@ -21897,7 +21919,7 @@ function renderApDq(edit) {
   const codes = [...new Set(list.map(r => r.doc))].sort((a, b) => (b === me) - (a === me) || at(a) - at(b) || a.localeCompare(b));
   // เคสของแพทย์คนอื่น (แพทย์ที่เข้าระบบ) = ปุ่มเดียวกัน แต่ลงนัด CT+RT(แทน)
   const mark = dqMarkOn(), sub = r => (me && r.doc !== me ? '(แทน)' : '');
-  const row = r => { const h = dqHow(r); return `<li><div class="ct-pull-main"><button type="button" class="hn hn-btn" data-dqopen="${esc(r.id)}" title="${accessOf('dq') === 'edit' ? 'เปิดรายการแจกงานแพทย์ (แก้ได้)' : 'เปิดรายการแจกงานแพทย์ (ดูอย่างเดียว)'}">${esc(r.hn)}</button>${r.name ? ' ' + dnName(r) : ''}${histLink([r.id], 'consult', `${r.hn} ${r.name}`)}${csSrcTag(r)}${dqResendTag(r)}${dqHdrTag(r)}${ncNoShowTag(r.hn)}<small>${[`แจก ${fmtDay(r.date)}`, h.kind === 'own' ? '' : h.label, r.note].filter(Boolean).map(esc).join(' · ')}</small>${dqResendWhy(r)}</div>`
+  const row = r => { const h = dqHow(r); return `<li><div class="ct-pull-main"><button type="button" class="hn hn-btn" data-dqopen="${esc(r.id)}" title="${accessOf('dq') === 'edit' ? 'เปิดรายการแจกงานแพทย์ (แก้ได้)' : 'เปิดรายการแจกงานแพทย์ (ดูอย่างเดียว)'}">${esc(r.hn)}</button>${r.name ? ' ' + dnName(r) : ''}${histLink([r.id], 'consult', `${r.hn} ${r.name}`)}${csSrcTag(r)}${dqResendTag(r)}${dqHdrTag(r)}${dqEvalTag(r)}${ncNoShowTag(r.hn)}<small>${[`แจก ${fmtDay(r.date)}`, h.kind === 'own' ? '' : h.label, r.note].filter(Boolean).map(esc).join(' · ')}</small>${dqResendWhy(r)}</div>`
     + `${edit ? `<span class="ct-pull-acts">${mark ? `${dqReqBtn(r)}<button type="button" class="btn ghost sm" data-dqnort="${esc(r.id)}" title="เลือกวันนัดพบแพทย์ · ไปกรอกใน Standing order ข้อ 5">นัดพบแพทย์ประเมินอาการ</button>` : soDocBtn(r)}<button type="button" class="btn ghost sm" data-dqhdr="${esc(r.id)}" title="ลงนัดใส่แร่ (ปฏิทินเดียวกับแถบ${esc(navLabel('bq'))}) · วันแรกไปกรอกใน Standing order ข้อ 4">HDR</button>${mark && dqHdr(r) ? `<button type="button" class="btn ghost sm" data-dqhdro="${esc(r.id)}" title="ลงนัดใส่แร่แล้ว · ไม่ฉายภายนอก = ออกจากรายการรอลงนัด CT+RT">ใส่แร่อย่างเดียว</button>` : ''}<button type="button" class="btn primary sm" data-dqap="${esc(r.id)}">ลงนัด CT+RT${sub(r)}</button>${mark ? `<button type="button" class="btn ghost danger sm dq-notx" data-dqnotx="${esc(r.id)}" title="ไม่ทำการรักษา · ออกจากรายการรอลงนัด · แพทย์ยังได้คะแนน P4P รับผู้ป่วยใหม่ · กดแล้วถามยืนยันอีกครั้ง">No Treatment</button>` : ''}</span>` : ''}</li>`; };   // 2026-12-09.13: No Treatment ท้ายสุด ตัวหนังสือแดง
   box.innerHTML = `<h3>รอลงนัด · แจกงานแพทย์ ${list.length} คน${cxs.length ? ` <span class="muted" style="font-weight:400;font-size:13px">(ยกเลิก Course ${cxs.length} คน อยู่กลุ่มล่างสุด)</span>` : ''}<small>แจกที่แถบ${esc(navLabel('dq'))} · ลงนัด CT+RT แล้วไปรอ CT Order ในแถบ ${esc(navLabel('appt'))}${me ? ` · เคสของแพทย์คนอื่น = ลงนัด CT+RT(แทน)` : ''}${mark ? ' · ขอเอกสาร+ความเห็นแพทย์ = ส่งกลับแถบ' + esc(navLabel('dq')) + (subVisible('consult').includes('docw') ? ` (ดูที่แถบย่อย ${esc(subLabel('consult', 'docw'))})` : '') : ''}</small></h3>`
     + codes.map(c => { const rs = list.filter(r => r.doc === c); return `<details class="ap-dq-g${c === me ? ' mine' : ''}"${!me || c === me || codes.length === 1 ? ' open' : ''}><summary>${docChip(c)} ${esc(docName(c))} <span class="n">${rs.length} คน</span></summary><ul class="ct-pull">${rs.map(row).join('')}</ul></details>`; }).join('')
@@ -23879,6 +23901,10 @@ function ncTodayList0() {
   for (const a of state.appt) if (a.sim === td && a.hn && !apCx(a) && !apNoCt(a) && !(a.took && state.ct.some(r => r.id === a.took && r.took === 'skip' && (r.cnAct === 'cancel' || r.cnAct === 'rect'))) && !seen.has(hnKey(a.hn))) {   // 2026-12-09.9: ยกเลิก Course ไม่อยู่ในนัดวันนี้
  seen.add(hnKey(a.hn)); out.push({ what: 'sim', ref: a.id, date: td, hn: a.hn, name: a.name, doc: a.doc, where: a.room ? roomLabel(a.room) : '' }); }
   for (const v of state.visit || []) if (v.date === td && v.note !== NC_SIM_SEE && v.note !== NC_OFF_SEE && v.note !== NC_CT_SEE) out.push({ what: 'see', ref: v.id, date: td, hn: v.hn, name: v.name, doc: v.doc, where: '', visit: v });   // มาแล้วพบแพทย์ก่อน = อยู่ในแถวของ Start RT วันแรกแล้ว
+  // 2026-12-14.4 (EV1): นัดพบแพทย์ประเมินอาการ (Consult) วันนี้ · ref = การแจก · ลงนัด CT+RT แล้ว / เปลี่ยนสถานะแล้วแต่บันทึกมาแล้ว / ไม่มาไว้ = ยังอยู่ในรายการวันนี้
+  const evs = new Set();
+  for (const r of state.dq) if (dqEvalDay(r) === td && !dqCxOf(r)) { evs.add(r.id); out.push({ what: 'see', dqe: r, ref: r.id, date: td, hn: r.hn, name: r.name, doc: r.doc, where: '' }); }
+  for (const n of state.ncall) if (n.kind === 'att' && n.what === 'see' && n.date === td && !evs.has(n.ref)) { const r = dqById(n.ref); if (r) { evs.add(r.id); out.push({ what: 'see', dqe: r, ref: r.id, date: td, hn: r.hn, name: r.name, doc: r.doc, where: '' }); } }
   for (const { c, e } of ontxFxSee(td)) out.push({ what: 'fx', ref: c.id, date: td, hn: c.hn, name: c.name || '', doc: str(c.doc).toUpperCase(), where: roomLabel(roomOnDay(c, td)), ev: e });
   for (const { c, lbl } of ncOffToday(td, true)) out.push({ what: 'off', ref: c.id, date: td, hn: c.hn, name: c.name || '', doc: str(c.doc).toUpperCase(), where: roomLabel(roomOnDay(c, td)), lbl });   // 23 พ.ย.: Off RT
   for (const x of out) { x.att = ncAtt(x.what, x.ref, td); x.dec = ncDecOf(x); }
@@ -23886,7 +23912,7 @@ function ncTodayList0() {
 }
 // 2026-12-04.6: คำสั่งแพทย์วันนี้ของผู้ป่วยในแถว (สั่งจากห้องตรวจ หรือ Nurse บันทึกแทน) · ตรงเคสก่อน แล้วจึง HN เดียวกัน · Start RT วันแรก / นัดพบแพทย์ / พบแพทย์ระหว่างฉาย / Off RT
 function ncDecOf(x) {
-  if (!['sim', 'see', 'fx', 'off'].includes(x.what)) return null;
+  if (!['sim', 'see', 'fx', 'off'].includes(x.what) || x.dqe) return null;
   const d = x.date || today(), k = hnKey(x.hn), xs = state.rtd.filter(r => r.date === d && r.rt);
   return xs.find(r => r.case === x.ref) || (k ? xs.find(r => hnKey(r.hn) === k) : null) || null;
 }
@@ -23899,10 +23925,11 @@ function ncDecHtml(d) {
 function ncMissList() {
   const td = today(), from = plusDays(td, -60), out = [];
   for (const a of state.appt) if (apState(a) === 'wait' && isDay(a.date) && a.date < td && a.date >= from) out.push({ kind: 'over', what: 'ct', ref: a.id, date: a.date, hn: a.hn, name: a.name, doc: a.doc, where: a.ct ? ctLabel(a.ct) : '', att: ncAtt('ct', a.id, a.date) });
-  for (const r of state.ncall) if (r.kind === 'att' && r.status === 'noshow' && r.date >= plusDays(td, -30) && !out.some(x => x.what === r.what && x.ref === r.ref && x.date === r.date)) out.push({ kind: 'noshow', what: r.what, ref: r.ref, date: r.date, hn: r.hn, name: r.name, doc: r.doc, where: '', att: r });
+  for (const r of state.ncall) if (r.kind === 'att' && r.status === 'noshow' && r.date >= plusDays(td, -30) && !out.some(x => x.what === r.what && x.ref === r.ref && x.date === r.date)) out.push({ kind: 'noshow', what: r.what, ref: r.ref, date: r.date, hn: r.hn, name: r.name, doc: r.doc, where: '', att: r, dqe: r.what === 'see' ? dqById(r.ref) : null });
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }
 const NC_ATT_WHAT = { ct: 'CT-Sim', sim: 'Start RT วันแรก', see: 'นัดพบแพทย์', fx: 'พบแพทย์ระหว่างฉาย', off: 'Off RT' };
+const ncWhatLbl = x => (x.what === 'ct' && x.re ? x.re : x.dqe ? NC_EV_LBL : NC_ATT_WHAT[x.what] || x.what);   // 2026-12-14.4 (EV1)
 // 2026-12-08.4 (API 181): ผลการแจ้งผู้ป่วยของไม่มาตามนัด · to = นัดวันที่ที่ตกลงกับผู้ป่วย · why = ไม่มา + สาเหตุ · tries = ติดต่อไม่ได้ · tBy / tAt = ผู้แจ้ง
 const nsTold = r => !!r && (!!str(r.why) || nsDayOk(r.to));   // 2026-12-08.9: + On call
 // วันนัดในระบบหลังไม่มา: CT = นัด CT-Sim ถัดไปของ HN นี้ · Start RT = วัน Start RT ของเคส / นัด (ถ้าแก้แล้ว) · '' = ยังไม่มีนัดใหม่
@@ -23966,7 +23993,7 @@ function nsDocRows(r) {
   const dn = r.doc && docName(r.doc) !== r.doc ? docName(r.doc) : '', n = +r.tries || 0, told = nsTold(r);
   const res = told ? (str(r.why) ? `ไม่มา · สาเหตุ: ${r.why}` : (r.to === 'on call' ? 'แจ้งผู้ป่วยแล้ว · นัด On Call (ยังไม่กำหนดวัน)' : `แจ้งผู้ป่วยแล้ว · นัดวันที่ ${thDateW(r.to)}`)) + (n ? ` (ก่อนหน้านี้ติดต่อไม่ได้ ${n} ครั้ง)` : '')
     : n ? `ติดต่อไม่ได้ ${n} ครั้ง (ยังไม่ได้แจ้งผู้ป่วย)` : 'ยังไม่ได้แจ้งผู้ป่วย';
-  const rows = [['HN', r.hn], ['ชื่อ - สกุล', r.name || '-'], ['แพทย์เจ้าของไข้', [r.doc, dn].filter(Boolean).join(' · ') || '-'], ['นัดที่ไม่มา', NS_DOC_WHAT[r.what] || NC_ATT_WHAT[r.what] || r.what], ['วันนัด', mvDocDay(r.date)],
+  const rows = [['HN', r.hn], ['ชื่อ - สกุล', r.name || '-'], ['แพทย์เจ้าของไข้', [r.doc, dn].filter(Boolean).join(' · ') || '-'], ['นัดที่ไม่มา', r.what === 'see' && dqById(r.ref) ? NC_EV_LBL : NS_DOC_WHAT[r.what] || NC_ATT_WHAT[r.what] || r.what], ['วันนัด', mvDocDay(r.date)],
     ['บันทึกไม่มาตามนัด', [ncNoLbl(r.what), r.nBy, thStamp(r.nAt)].filter(Boolean).join(' · ')], ['ผลการแจ้งผู้ป่วย', res], ['ผู้แจ้งผู้ป่วย', r.tBy ? [r.tBy, thStamp(r.tAt)].filter(Boolean).join(' · ') : '-'], ['หมายเหตุ', r.note || '-']];
   return rows;   // 2026-12-08.7: ไม่ใส่ข้อสังเกต (วันนัดในระบบ) ในใบ HIS · ดูป้ายในแถวแทน
 }
@@ -24095,7 +24122,7 @@ async function nsqDo(key, btn) {
   if (t.res === 'nocome' && !why) { toast('ไม่มา: กรอกสาเหตุที่ผู้ป่วยไม่มา', { err: true }); return focus('nsqwhy'); }
   if (t.res === 'date' && !oc && date < today() && !confirm(`นัดวันที่ ${thDateW(date)} เป็นวันที่ผ่านมาแล้ว · บันทึกต่อ?`)) return;
   const note = ncNoteDraft.has('att|' + key) ? ncNoteDraft.get('att|' + key) : x.att ? x.att.note : '';
-  const pre = { what, ref, date: day0, hn: x.hn, name: x.name, doc: x.doc, status: 'noshow', note };
+  const pre = { what, ref, date: day0, hn: x.hn, name: x.name, doc: x.doc, status: 'noshow', note, ev: x.dqe ? 1 : 0 };
   if (t.res === 'date' && (what === 'ct' || what === 'sim') && nsMvOn()) {   // เลื่อนนัดในระบบด้วย (PIN) เหมือนแถบผู้ป่วยไม่มาตามนัด
     const r0 = { ...pre, id: '' }, tg = nsMoveTarget(r0);
     if (tg && !tg.err && tg.from !== date) return nsMoveAsk(r0, tg, date, note, { pre, key });
@@ -24139,6 +24166,7 @@ const ncOffVisit = x => (state.visit || []).find(v => v.id === `offsee|${x.ref}|
 const ncCameLbl = w => (w === 'sim' ? 'มาแล้ว RT ได้' : w === 'fx' ? 'ส่งพบแพทย์แล้ว' : 'มาแล้ว');
 const ncNoLbl = w => (w === 'fx' ? 'ไม่ได้พบแพทย์ (ติดต่อแล้ว)' : 'ไม่มา แจ้งแพทย์แล้ว');   // .33 (ข้อ 5): เดิม ไม่มา (ติดต่อแล้ว)
 // .33 (ข้อ 12): ไม่มา แจ้งแพทย์แล้ว (CT-Sim / Start RT วันแรก / นัดพบแพทย์ระหว่างฉาย) = ประกาศผู้ป่วยถึงอาชีพที่ตั้งไว้ (ค่าเริ่มต้น RTT) + Telegram · Code.gs API 127
+const DQEV_API = 208;   // 2026-12-14.4 (EV1): Code.gs 2026-12-14.2
 const NS_API = 127, NS_WHAT = { ct: 'ไม่มา CT วันนี้', sim: 'ไม่มา RT วันนี้', see: 'ไม่มาพบแพทย์ระหว่างฉายวันนี้' };
 const nsCfg = () => state.config.noShow || DEFAULT_CONFIG.noShow;
 const nsOn = w => !!NS_WHAT[w] && nlOn('ns.' + w);   // .40: ตั้งค่า → ลิงก์ประกาศ
@@ -24165,6 +24193,13 @@ function ncBadge(x) {
   return x.done ? '<span class="nurse-ok">✓ ลง CT-SIM แล้ว</span>' : st === 'came' ? `<span class="nurse-ok">✓ ${esc(x.what === 'ct' || x.what === 'sim' ? 'มาตามนัด · ไม่พบแพทย์' : ncCameLbl(x.what))} · ${esc(x.att.nBy)}</span>`
     : st === 'see' ? `<span class="nurse-ok">✓ มาตามนัด · พบแพทย์ · ${esc(x.att.nBy)}</span>` : st === 'noshow' ? `<span class="nc-no">✗ ${esc(ncNoLbl(x.what))} · ${esc(x.att.nBy)} ${esc(whenText(x.att.nAt))}</span>` : '';
 }
+// 2026-12-14.4 (EV1): นัดพบแพทย์ประเมินอาการ · ผลหลังพบแพทย์ (ลงนัด CT+RT / No Treatment / รอเอกสาร / ใส่แร่ / นัดประเมินใหม่)
+function ncEvTag(x) {
+  const r = dqById(x.ref) || x.dqe, s = r ? dqState(r) : '', a = s === 'done' ? dqAppt(r) : null, d = r ? dqEvalDay(r) : '';
+  const res = s === 'done' ? `แพทย์ลงนัด CT+RT แล้ว${a && isDay(a.date) ? ` · CT ${fmtDay(a.date)}` : ''}` : s === 'notx' ? 'แพทย์บันทึก No Treatment' : s === 'doc' ? 'แพทย์ขอเอกสาร+ความเห็นแพทย์' : s === 'hdr' ? 'แพทย์ลงนัดใส่แร่อย่างเดียว'
+    : s === 'cx' ? 'ยกเลิก Course' : s === 'nort' && d && d > x.date ? `แพทย์นัดประเมินอาการใหม่ ${fmtDay(d)}` : s === 'wait' ? 'แพทย์ส่งกลับรอลงนัด' : '';
+  return `<span class="ontx-tag see" title="แพทย์นัดจาก ${esc(navLabel('consult'))} → Consult">Consult · รอลงนัด</span>${res ? `<small class="nc-evbk">✓ ${esc(res)}</small>` : ''}`;
+}
 function ncAttRow(x, edit, pop) {
   if (x.what === 'off') return ncOffRow(x, edit, pop);
   const key = `${x.what}|${x.ref}|${x.date}`, st = x.att ? x.att.status : '', note = ncNoteDraft.has('att|' + key) ? ncNoteDraft.get('att|' + key) : x.att ? x.att.note : '';
@@ -24185,11 +24220,11 @@ function ncAttRow(x, edit, pop) {
     + (ns ? `<button type="button" class="btn ghost sm danger" data-nsback="${esc(ns.id)}" data-lbl="ยกเลิก" title="${esc(`ยกเลิก${ncNoLbl(x.what)} · ${nsBackWhere(x)} (กดสองครั้ง)`)}">ยกเลิก</button>`
       : st !== 'noshow' && x.what !== 'fx' ? (lock ? b('noshow', ncNoLbl(x.what), '', 'ghost danger') : qOn ? nsqBtn(x, key, qOpen) : b('noshow', ncNoLbl(x.what), '', 'ghost danger').replace('<button ', `<button title="${esc(nsWho(x))}" `)) : b('noshow', ncNoLbl(x.what), x.what === 'fx' ? 'ยกเลิกไม่ได้พบ' : 'ยกเลิกไม่มา', 'ghost danger')) + `<input class="nc-note" data-attnote="${esc(key)}" maxlength="300" placeholder="หมายเหตุ" value="${esc(note)}" aria-label="หมายเหตุ HN ${esc(x.hn)}">${docB}</span>` : docB;
   const v = x.visit, extra = v ? `<span class="ontx-tag walk">${esc(v.note === NC_HOLD_SEE ? 'Hold RT · ส่งพบแพทย์' : visitTag(v))}${v.note && ![VISIT_APPT, NC_HOLD_SEE].includes(v.note) ? ` · ${esc(v.note)}` : ''}</span>${v.seen ? `<span class="nurse-ok">✓ พบแพทย์แล้ว · ${esc(v.seenBy)}</span>` : ''}`
-    : x.ev ? `<span class="ontx-tag see" title="${esc([x.ev.note, x.ev.by && `บันทึกโดย ${x.ev.by}`].filter(Boolean).join(' · '))}">${esc(x.ev.label)} · พบแพทย์</span>` : '';
+    : x.dqe ? ncEvTag(x) : x.ev ? `<span class="ontx-tag see" title="${esc([x.ev.note, x.ev.by && `บันทึกโดย ${x.ev.by}`].filter(Boolean).join(' · '))}">${esc(x.ev.label)} · พบแพทย์</span>` : '';
   const pc = x.what === 'sim' ? state.cases.find(c => c.id === x.ref) : null;   // .33: Start RT วันแรก ของผู้ป่วยหลาย part
-  if (pop) return `<li class="nc-row"><button type="button" class="nurse-who nc-open" data-ncpop="${esc(key)}" title="กดเพื่อเลือกสถานะ"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x, true)} <span class="nc-what ${esc(x.what)}">${esc(x.what === 'ct' && x.re ? x.re : NC_ATT_WHAT[x.what] || x.what)}</span>${pc ? partsTag(pc) : ''}${x.where ? ` <span class="muted">· ${roomName(x.where)}</span>` : ''}${extra}`
+  if (pop) return `<li class="nc-row"><button type="button" class="nurse-who nc-open" data-ncpop="${esc(key)}" title="กดเพื่อเลือกสถานะ"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x, true)} <span class="nc-what ${esc(x.what)}">${esc(ncWhatLbl(x))}</span>${pc ? partsTag(pc) : ''}${x.where ? ` <span class="muted">· ${roomName(x.where)}</span>` : ''}${extra}`
     + `${x.att && x.att.note ? `<small>หมายเหตุ: ${esc(x.att.note)}</small>` : ''}${ncDecHtml(x.dec)}</button>${ncBadge(x)}</li>`;
-  return `<li class="nc-row${open || qOpen ? ' nc-tell-on' : ''}"${ns ? ` data-ncid="${esc(ns.id)}"` : ''}><span class="nurse-who"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x)} <span class="nc-what ${esc(x.what)}">${esc(x.what === 'ct' && x.re ? x.re : NC_ATT_WHAT[x.what] || x.what)}</span>${pc ? partsTag(pc) : ''}${x.kind ? ` <span class="nc-mv">นัด ${esc(ncDay(x.date))}</span>` : ['ct', 'sim'].includes(x.what) ? mvFromTag(x.what, x.hn, x.date) : ''}${x.where ? ` <span class="muted">· ${roomName(x.where)}</span>` : ''}${extra}`
+  return `<li class="nc-row${open || qOpen ? ' nc-tell-on' : ''}"${ns ? ` data-ncid="${esc(ns.id)}"` : ''}><span class="nurse-who"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x)} <span class="nc-what ${esc(x.what)}">${esc(ncWhatLbl(x))}</span>${pc ? partsTag(pc) : ''}${x.kind ? ` <span class="nc-mv">นัด ${esc(ncDay(x.date))}</span>` : ['ct', 'sim'].includes(x.what) ? mvFromTag(x.what, x.hn, x.date) : ''}${x.where ? ` <span class="muted">· ${roomName(x.where)}</span>` : ''}${extra}`
     + `${ns ? nsResHtml(ns) : ''}${!edit && x.att && x.att.note ? `<small>หมายเหตุ: ${esc(x.att.note)}</small>` : ''}${ncDecHtml(x.dec)}</span>${badge}${btns}${open ? ncTellPanel(ns) : ''}${qOpen ? nsqPanel(x, key) : ''}</li>`;
 }
 function renderNurseToday(words, ordHtml) {
@@ -24197,7 +24232,7 @@ function renderNurseToday(words, ordHtml) {
   $('#nurse-ctl').innerHTML = ordHtml;
   const hit = x => !words.length || wordsIn(words, `${x.hn} ${x.name} ${x.doc} ${docName(x.doc)}`.toLowerCase());
   // ไม่มา แจ้งแพทย์แล้ว / ไม่ได้พบแพทย์ = ออกจากรายการวันนี้ ไปอยู่แถบย่อยผู้ป่วยไม่มาตามนัด
-  const every = ncTodayList().filter(hit), gone = every.filter(x => x.att && x.att.status === 'noshow'), all = every.filter(x => !gone.includes(x)), of = w => all.filter(x => (w === 'rect' ? x.what === 'ct' && x.re : x.what === w && !(w === 'ct' && x.re)));   // .45: Re-CT / New CT แยกกลุ่ม
+  const every = ncTodayList().filter(hit), gone = every.filter(x => x.att && x.att.status === 'noshow'), all = every.filter(x => !gone.includes(x)), of = w => all.filter(x => (w === 'rect' ? x.what === 'ct' && x.re : w === 'ev' ? !!x.dqe : x.what === w && !x.dqe && !(w === 'ct' && x.re)));   // 2026-12-14.4: ev = นัดพบแพทย์ประเมินอาการ   // .45: Re-CT / New CT แยกกลุ่ม
   const old = store.mode === 'sheet' && !ncOn() ? `<p class="notice"><b>ยังบันทึกไม่ได้</b><span>${esc(NC_OLD)}</span></p>` : store.mode === 'sheet' && !nc2On() ? `<p class="notice"><b>ตัวเลือกใหม่ยังใช้ไม่ได้</b><span>มาแล้วพบแพทย์ก่อน และกลุ่มนัดพบแพทย์ / พบแพทย์ระหว่างฉาย ${esc(NC2_OLD)}</span></p>` : '';
   // 2026-12-04.6: แพทย์สั่งจากห้องตรวจแล้ว = ถือว่าบันทึกแล้ว (เลื่อนลงล่าง)
   const saved = x => !!(x.done || (x.att && x.att.status) || x.dec), last = xs => [...xs].sort((a, b) => saved(a) - saved(b));   // .58: บันทึกแล้วเลื่อนลงล่าง
@@ -24208,6 +24243,7 @@ function renderNurseToday(words, ordHtml) {
     + add + sec('นัด CT-Sim วันนี้', g('ct'), nc4On() ? `มาแล้ว = ทำ CT ได้เลย · มาแล้วพบแพทย์ก่อน = ไปรอที่ ${esc(navLabel('consult'))} → ระหว่างฉาย` : '')
     + sec('Re-CT / New CT (New Part)', g('rect'), `นัด CT-Sim ซ้ำของผู้ป่วยระหว่างฉาย (CT Order จาก${esc(navLabel('consult'))} / ห้องฉาย / ส่งแก้แผน)`)
     + sec('Start RT วันแรก', g('sim'), `มาแล้ว RT ได้ = ฉายได้เลย · มาแล้วพบแพทย์ก่อน = ไปรอที่ ${esc(navLabel('consult'))} → ระหว่างฉาย (แพทย์สั่งแล้วพยาบาลยืนยันที่รับคำสั่งแพทย์ จึงฉายได้) · แพทย์สั่งจาก${esc(navLabel('consult'))}แล้ว = แสดงคำสั่งในแถว (Nurse ยืนยันแล้ว / รอ Nurse ยืนยัน)`)
+    + sec('นัดพบแพทย์ประเมินอาการ (Consult)', g('ev'), `แพทย์นัดจาก ${esc(navLabel('consult'))} → Consult (ยังไม่ได้ลงนัด CT+RT) · ถึงวันนัด = กลับไปรอลงนัดที่ ${esc(navLabel('consult'))} → Consult · มาแล้ว = รอพบแพทย์ · ไม่มา แจ้งแพทย์แล้ว = ย้ายไปแถบย่อยผู้ป่วยไม่มาตามนัด`)
     + sec('นัดพบแพทย์ระหว่างฉาย', g('see'), `ผู้ป่วยที่นัดพบแพทย์วันนี้ (นัดจากแถบย่อยนัดพบแพทย์ · พบแพทย์นอกตารางนัด) · รอที่ ${esc(navLabel('consult'))} → ระหว่างฉาย`)
     + sec('พบแพทย์ระหว่างฉาย', g('fx'), `ห้องฉายบันทึกสถานะ fraction วันนี้แบบ "พบแพทย์" (แถบ ${esc(navLabel('course'))}) · ส่งผู้ป่วยไปพบแพทย์แล้วกด "ส่งพบแพทย์แล้ว"`)
     + sec('Off RT', g('off'), `ผู้ป่วยที่ห้องฉายสั่ง Off RT วันนี้จากสถานะ fraction (หยุดก่อนครบ / Cancel RT · แถบ ${esc(navLabel('course'))}) · ฉายครบ fraction สุดท้ายไม่ขึ้นที่นี่ · ไม่พบแพทย์ = กด "${esc(NC_OFF_ST.adv)}" · พบแพทย์ = ไปรอที่ ${esc(navLabel('consult'))} → ระหว่างฉาย แล้วยืนยันที่รับคำสั่งแพทย์`);
@@ -24240,13 +24276,13 @@ const ncDlg = (() => {
 const ncDocAcc = code => { const d = (state.config.doctors || []).find(x => str(x.code).toUpperCase() === str(code).toUpperCase()); return d ? str(d.user) : ''; };
 // ไม่มาตามนัด: ใครได้รับ (ข้อความส่วนตัวถึงแพทย์เจ้าของไข้ · ประกาศตามลิงก์ประกาศ)
 function nsWho(x) {
-  const L = nlOn('ns.' + x.what) ? ntflOf('ns.' + x.what) : null;
+  const ev = !!x.dqe && serverHas(DQEV_API), L = !ev && nlOn('ns.' + x.what) ? ntflOf('ns.' + x.what) : null;
   const doc = !nc4On() ? '' : !x.doc ? 'ยังไม่ระบุแพทย์เจ้าของไข้' : ncDocAcc(x.doc) ? `แจ้งแพทย์ ${x.doc} (ข้อความส่วนตัว)` : `แพทย์ ${x.doc} ยังไม่ได้เชื่อมบัญชี (ตั้งค่า → ทีม) จึงไม่ได้รับข้อความ`;
-  return [doc, L ? `ประกาศถึง ${ntfRa(L.roles).join(', ')}` : 'ไม่ได้ตั้งประกาศ (ตั้งค่า → ลิงก์ประกาศ)', 'ย้ายไปแถบย่อยผู้ป่วยไม่มาตามนัด'].filter(Boolean).join(' · ');
+  return [doc, L ? `ประกาศถึง ${ntfRa(L.roles).join(', ')}` : ev ? 'ไม่ประกาศ (ผู้ป่วยยังไม่ได้ฉาย)' : 'ไม่ได้ตั้งประกาศ (ตั้งค่า → ลิงก์ประกาศ)', 'ย้ายไปแถบย่อยผู้ป่วยไม่มาตามนัด'].filter(Boolean).join(' · ');
 }
 function ncPopHtml(x, edit) {
   const key = `${x.what}|${x.ref}|${x.date}`, st = x.att ? x.att.status : '', note = ncNoteDraft.has('att|' + key) ? ncNoteDraft.get('att|' + key) : x.att ? x.att.note : '';
-  const wl = x.what === 'ct' && x.re ? x.re : NC_ATT_WHAT[x.what] || x.what, consult = esc(navLabel('consult'));
+  const wl = ncWhatLbl(x), consult = esc(navLabel('consult'));
   const cur = x.done ? 'ลง CT-SIM แล้ว' : x.what === 'off' ? NC_OFF_ST[st] || '' : st === 'came' ? (x.what === 'ct' || x.what === 'sim' ? 'มาตามนัด · ไม่พบแพทย์' : ncCameLbl(x.what)) : st === 'see' ? 'มาตามนัด · พบแพทย์' : st === 'noshow' ? ncNoLbl(x.what) : '';
   const head = `<p class="nc-pop-who"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x)} <span class="nc-what ${esc(x.what)}">${esc(wl)}</span>${x.where ? ` <span class="muted">· ${roomName(x.where)}</span>` : ''}</p>`
     + `<p class="nc-pop-st">${cur ? `สถานะ: <b>${esc(cur)}</b>${x.att && x.att.nBy ? ` · ${esc(x.att.nBy)} ${esc(whenText(x.att.nAt))}` : ''}` : '<span class="muted">ยังไม่ได้บันทึก</span>'}</p>`;
@@ -24258,7 +24294,7 @@ function ncPopHtml(x, edit) {
   if (x.what === 'ct' || x.what === 'sim') body = `<section class="nc-pop-sec"><h3>มาตามนัด</h3>${act('came', 'ไม่พบแพทย์ · ยืนยัน', x.what === 'sim' ? 'ฉายได้เลย · จบการทำงาน' : 'จบการทำงาน', 'primary')}`
     + `${act('see', 'พบแพทย์', `ส่งรายชื่อไป ${consult} → ระหว่างฉาย และ Nurse → รับคำสั่งแพทย์`, '', x.what === 'sim' ? nc2On() : nc4On(), x.what === 'sim' ? NC2_OLD : NC4_OLD)}</section>`
     + `<section class="nc-pop-sec no"><h3>ไม่มาตามนัด</h3>${act('noshow', 'ประกาศ ไม่มาตามนัด', esc(nsWho(x)), 'danger')}</section>`;
-  else if (x.what === 'see') body = `<section class="nc-pop-sec"><h3>มาตามนัด</h3>${act('came', 'มาแล้ว', `รอที่ ${consult} → ระหว่างฉาย`, 'primary', nc2On(), NC2_OLD)}</section>`
+  else if (x.what === 'see') body = `<section class="nc-pop-sec"><h3>มาตามนัด</h3>${act('came', 'มาแล้ว', x.dqe ? `รอพบแพทย์ที่ ${consult} → Consult (รอลงนัด)` : `รอที่ ${consult} → ระหว่างฉาย`, 'primary', nc2On(), NC2_OLD)}</section>`
     + `<section class="nc-pop-sec no"><h3>ไม่มาตามนัด</h3>${act('noshow', 'ประกาศ ไม่มาตามนัด', esc(nsWho(x)), 'danger', nc2On(), NC2_OLD)}</section>`;
   else if (x.what === 'fx') body = `<section class="nc-pop-sec">${act('came', 'ส่งพบแพทย์แล้ว', `ผู้ป่วยไปพบแพทย์ที่ ${consult} → ระหว่างฉาย`, 'primary', nc2On(), NC2_OLD)}${act('noshow', 'ไม่ได้พบแพทย์ (ติดต่อแล้ว)', 'ย้ายไปแถบย่อยผู้ป่วยไม่มาตามนัด', 'danger', nc2On(), NC2_OLD)}</section>`;
   else if (x.what === 'off') body = `<section class="nc-pop-sec">${act('adv', NC_OFF_ST.adv, 'ไม่ต้องพบแพทย์ · จบการทำงาน', 'primary', nc3On(), NC3_OLD)}${act('see', 'พบแพทย์', `ไปรอที่ ${consult} → ระหว่างฉาย · แพทย์พบแล้วยืนยันที่รับคำสั่งแพทย์`, '', nc3On(), NC3_OLD)}</section>`;
@@ -24268,7 +24304,7 @@ function ncPopHtml(x, edit) {
 function ncPopOpen(key) {
   const x = ncTodayList().find(y => `${y.what}|${y.ref}|${y.date}` === key);
   if (!x) return toast('ไม่พบนัดนี้แล้ว', { err: true });
-  $('#nc-dlg-t').textContent = `HN ${x.hn} · ${x.what === 'ct' && x.re ? x.re : NC_ATT_WHAT[x.what] || x.what}`;
+  $('#nc-dlg-t').textContent = `HN ${x.hn} · ${ncWhatLbl(x)}`;
   $('#nc-dlg-b').innerHTML = ncPopHtml(x, accessOf('nurse') === 'edit' && ncOn());
   if (!ncDlg.open) ncDlg.showModal();
 }
@@ -24288,7 +24324,7 @@ async function ncAttDo(key, st, btn, msg) {   // msg = ข้อความแ�
   const note = ncNoteDraft.has('att|' + key) ? ncNoteDraft.get('att|' + key) : x.att ? x.att.note : '';
   if (btn) btn.disabled = true;
   try {
-    const r = await store.ncallAtt({ what, ref, date, hn: x.hn, name: x.name, doc: x.doc, status: st, note });
+    const r = await store.ncallAtt({ what, ref, date, hn: x.hn, name: x.name, doc: x.doc, status: st, note, ev: x.dqe ? 1 : 0 });
     ncMerge(r.rec);
     ncNoteDraft.delete('att|' + key);
     if (r.appt) { const a = normAppt(r.appt), i = state.appt.findIndex(y => y.id === a.id); if (i >= 0) state.appt[i] = a; hnIdxMemo.delete(state.appt); }   // ดัชนี HN ชี้ไปที่นัดตัวใหม่ (รอลงนัดที่ห้องตรวจเห็นทันที)

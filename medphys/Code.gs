@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-14.1';
-const API_LEVEL = 207;   // 207: TDF recheck รายการที่บันทึกไว้ (tdfxRecheck / tdfxSave: rec.savedId = เลขที่ของรายการที่เปิดบนหน้าจอ เมื่อหาด้วยลายเซ็นไม่พบ · ผู้คำนวณ = ผู้บันทึก ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · เลข Fx ของคอร์สใส่แร่เรียงตามวันนัด · เลื่อนนัด (bqMove) / แก้วันนัดหรือสถานะ (bqEdit) = นัดที่นับ (นัดแล้ว · มาตามนัด) ของคอร์สสลับเลข Fx ชุดเดิมกันตามวันที่ · คืนนัดที่เปลี่ยนเลขด้วย (bqEdit: _renum) · bqRenum(course) = เรียงเลขของคอร์สเดิม · 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
+const CODE_VERSION = '2026-12-14.2';
+const API_LEVEL = 208;   // 208: dqMark เปลี่ยนสถานะ / วันนัดพบแพทย์ประเมินอาการ = ล้างการยืนยัน Standing order ของ Nurse (ใบสั่งเปลี่ยน ต้องยืนยันใหม่) · ncallAtt rec.ev = นัดพบแพทย์ประเมินอาการ (ไม่ประกาศ · ข้อความถึงแพทย์ ไม่มาพบแพทย์ประเมินอาการ)
+// 207: TDF recheck รายการที่บันทึกไว้ (tdfxRecheck / tdfxSave: rec.savedId = เลขที่ของรายการที่เปิดบนหน้าจอ เมื่อหาด้วยลายเซ็นไม่พบ · ผู้คำนวณ = ผู้บันทึก ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · เลข Fx ของคอร์สใส่แร่เรียงตามวันนัด · เลื่อนนัด (bqMove) / แก้วันนัดหรือสถานะ (bqEdit) = นัดที่นับ (นัดแล้ว · มาตามนัด) ของคอร์สสลับเลข Fx ชุดเดิมกันตามวันที่ · คืนนัดที่เปลี่ยนเลขด้วย (bqEdit: _renum) · bqRenum(course) = เรียงเลขของคอร์สเดิม · 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
 // 205: ความปลอดภัย (ข้อ 1–8 จากการตรวจทั้งระบบ) · saveRecord แก้เคส/บันทึกเดิมได้เฉพาะช่องลงชื่อขั้นตอน (ที่เหลือใช้ editCase + PIN) · ชื่อผู้ลงชื่อ = บัญชีที่เข้าสู่ระบบ · deleteRecord ลบเคส/บันทึกได้ภายใน 10 นาทีหลังสร้าง (ที่เหลือ removeCase / removeLog + PIN) · msgSend ส่งได้เฉพาะคนในรายชื่อ + ผู้ใช้ทั่วไปส่งอีเมลได้วันละ 30 ฉบับ · machineSet ปล่อยเครื่องหลังซ่อมได้เฉพาะ MP แม้ผ่านสถานะอื่น · leaveCancel ใช้ชื่อ/ทีมจากแถวที่บันทึกไว้ · ผูกชื่อกับบัญชีแรกที่ใช้ (แถวที่ยังไม่ผูก username) · PIN ผิดซ้ำล็อกนานขึ้น + login ผิด 10 ครั้งรอ 15 นาที · getData ซ่อนอีเมล/โทรศัพท์คนอื่น · admins · ลิงก์ชีต จากผู้ใช้ทั่วไป · ชีต TDF / HDR / บันทึกทะเบียน ข้อความขึ้นต้น = ไม่เป็นสูตร
 // 204: ข้อมูลทับ / หาย (ข้อ 9–16 จากการตรวจทั้งระบบ) · saveRecord / editCase / ctSave / jobsSave รับ _base (ค่าตอนเปิดฟอร์ม) = เขียนเฉพาะช่องที่แก้ · saveConfig รับ base = เขียนเฉพาะหัวข้อที่แก้ · ล้างความจำ Config เมื่อได้ล็อก · addCases ไม่สร้างงานซ้ำ · ncallAtt ตรวจก่อนเขียน · clearAdvance_ อ่านแถวใหม่ในล็อก · ตรวจ HN ซ้ำแบบ hnLoose_ · ประวัตินอกล็อกขอล็อกก่อน · ย้ายบันทึกเก่าไปไฟล์เก็บถาวร
 // 203: cxRemove ไม่ลบ course ที่แจกงานให้ MP แล้ว (เคส Planning ที่ Cancel RT · รายการ CT-SIM ที่แจกเป็นเคส) = เก็บไว้นับ P4P ทุกอาชีพ
@@ -5792,6 +5793,7 @@ function ncallAtt(rec, token) {
     const r = { id: id, kind: 'att', what: what, ref: ref, hn: cut(rec.hn, 40), name: cut(rec.name, 200), doc: cut(rec.doc, 10).toUpperCase(), from: '', to: kv('to'), date: date,
       status: status, tries: kv('tries'), note: cut(rec.note, 300), by: x.cur ? x.cur.by : who, at: x.cur ? x.cur.at : now, nBy: keep ? String(x.cur.nBy || who) : status ? who : '', nAt: keep ? String(x.cur.nAt || now) : status ? now : '',
       why: kv('why'), tBy: kv('tBy'), tAt: kv('tAt') };
+    if (what === 'see' && rec.ev) r.ev = 1;   // API 208: นัดพบแพทย์ประเมินอาการ (ref = การแจก) · ไม่เขียนลงชีต
     if (v && !v.row && (status === 'see' || status === 'seeadv')) {   // 204: ตรวจก่อนเขียน (เดิมตรวจหลังบันทึกสถานะแล้ว = ขึ้น error แต่สถานะ ส่งพบแพทย์ ค้างอยู่โดยไม่มีรายการพบแพทย์)
       if (!r.hn || !r.name) throw new Error('ไม่มี HN / ชื่อของผู้ป่วย');
       if (dqDocs_(readConfig_(ss) || {}).indexOf(r.doc) < 0) throw new Error('ผู้ป่วยนี้ยังไม่ได้ระบุแพทย์ (ส่งพบแพทย์ไม่ได้) · ใส่แพทย์ในเคส / นัดก่อน');
@@ -5836,7 +5838,7 @@ function noShowDocMsg_(cfg, who, r) {
   const d = (Array.isArray(cfg.doctors) ? cfg.doctors : []).filter(x => x && String(x.code || '').trim().toUpperCase() === String(r.doc).toUpperCase())[0];
   const acc = d ? String(d.user || '').trim().toLowerCase() : '';
   if (!acc || !/^[a-z0-9._@+-]+$/.test(acc)) return '';
-  const day = String(r.date || ''), text = 'HN ' + r.hn + ' ' + NS_TEXT_[r.what] + ' (' + day.slice(8, 10) + '/' + day.slice(5, 7) + ') · พยาบาลบันทึกไม่มาตามนัด · ' + who;
+  const day = String(r.date || ''), text = 'HN ' + r.hn + ' ' + (r.ev ? 'ไม่มาพบแพทย์ประเมินอาการวันนี้' : NS_TEXT_[r.what]) + ' (' + day.slice(8, 10) + '/' + day.slice(5, 7) + ') · พยาบาลบันทึกไม่มาตามนัด · ' + who;
   inboxPost_(cfg, { acc: '', name: 'Nurse · ' + who }, [{ acc: acc, name: String(d.name || d.code || acc) }], 'msg', 'ผู้ป่วยไม่มาตามนัด', text, 'ns|' + r.id, (cfg.msg || {}).mail !== false, []);
   return acc;
 }
@@ -6011,7 +6013,7 @@ function ntfLink(key, ctx, token) {
   return { rows: out.rows, dm: dm };
 }
 function noShowNtf_(ss, cfg, u, r, prev) {
-  if (!NS_TEXT_[r.what]) return [];
+  if (!NS_TEXT_[r.what] || r.ev) return [];   // API 208: นัดพบแพทย์ประเมินอาการ = ไม่ประกาศ
   const ns = cfg.noShow && typeof cfg.noShow === 'object' ? cfg.noShow : {}, id = 'ns|' + r.id, x = openRow_(ss, 'notify', null, id);
   const by = String(u.name || u.username || u.me || ''), now = new Date().toISOString();
   if (r.status !== 'noshow') {
@@ -6600,7 +6602,8 @@ function dqMark(id, st, text, token) {
     const ss = ss_(), x = openRow_(ss, 'dq', null, id);
     if (!x.row) throw new Error('ไม่พบรายการนี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
     const cur = x.cur;
-    const set = { st: st, stNote: text, stBy: String(u.name || u.username || u.me || ''), stAt: dqNow_(), stCm: '', updated: dqNow_() };   // API 180: ขอใหม่ / ส่งกลับ = ล้างโน้ตของคำขอเดิม (ยังอยู่ในประวัติ)
+    const set = { st: st, stNote: text, stBy: String(u.name || u.username || u.me || ''), stAt: dqNow_(), stCm: '', updated: dqNow_() };
+    if (String(cur.nurse || '') && (st !== String(cur.st || '') || text !== String(cur.stNote || ''))) { set.nurse = ''; set.nurseBy = ''; }   // API 208   // API 180: ขอใหม่ / ส่งกลับ = ล้างโน้ตของคำขอเดิม (ยังอยู่ในประวัติ)
     if (got && cur.st === 'doc' && String(cur.stNote || '').trim()) set.stOld = dqStOld_(cur, u);
     writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(f => f[0] in set), set, x.vals);
     return Object.assign(cur, set);
