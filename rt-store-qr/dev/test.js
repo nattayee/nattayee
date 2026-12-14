@@ -18,6 +18,7 @@ const dataPath = process.argv[2];
 const data = dataPath ? JSON.parse(fs.readFileSync(dataPath, 'utf8')) : require('./demo-data.js');
 const settings = [['ชื่อคลัง', 'RT-STORE'], ['PIN ผู้ดูแลคลัง', '2468'], ['อีเมลแจ้งเตือนของใกล้หมด', ''], ['ยกเลิกใบเบิกได้ภายใน (นาที)', 15], ['ลิงก์หน้าเว็บ (เว้นว่างได้)', '']];
 mock.seed(Object.assign({ settings }, data), ctx);
+mock.props.LPCH_URL = '-';   // ชุดทดสอบแรก: โหมด PIN (ไม่เชื่อม LPCH)
 
 let passed = 0;
 function t(name, fn) {
@@ -231,6 +232,123 @@ t('page data is cached and refreshed after writes and sheet edits', () => {
   assert(JSON.stringify(big).length > 25000, 'payload really needed several chunks');
 });
 
+/* ---------------- บัญชี LPCH RO Workspace (บัญชีเดียวกับ RT Hub) ---------------- */
+let tAdmin, tSom;
+t('LPCH mode: sign in with LPCH accounts, password checked at LPCH', () => {
+  mock.props.LPCH_URL = 'https://lpch.example/exec';
+  ctx.bootChanged_();
+  const b = run('getBoot');
+  assert.strictEqual(b.auth, 'lpch');
+  assert.throws(() => run('signIn', 'somchai', 'wrong'), /รหัสผ่านไม่ถูกต้อง/);
+  assert.throws(() => run('signIn', 'piti', '1234'), /ระงับ/);
+  assert.throws(() => run('adminLogin', '2468'), /บัญชี LPCH/);
+  const s1 = run('signIn', 'somchai', '1234');
+  assert(s1.token && s1.user.name === 'สมชาย ใจดี' && s1.user.admin === false);
+  tSom = s1.token;
+  const s2 = run('signIn', 'ADMIN@example.com', '1234');
+  assert.strictEqual(s2.user.admin, true, 'LPCH system admin is admin here');
+  tAdmin = s2.token;
+  assert.strictEqual(run('whoAmI', tSom).user.username, 'somchai');
+  assert.strictEqual(run('whoAmI', 'nottherealtoken-xxxxxxxxxxxx').expired, true);
+});
+
+t('LPCH mode: only store admins may use admin functions; names come from the account', () => {
+  assert.throws(() => run('receive', { lines: [{ code: A, qty: 1 }] }, tSom), /NOT_ADMIN/);
+  assert.throws(() => run('receive', { lines: [{ code: A, qty: 1 }] }, 'nottherealtoken-xxxxxxxxxxxx'), /ADMIN_EXPIRED/);
+  const r = run('receive', { lines: [{ code: A, qty: 2 }], person: 'ใครก็ได้' }, tAdmin);
+  assert.strictEqual(logSheet().cell(logSheet().getLastRow(), 9), 'ผู้ดูแลระบบ (ตัวอย่าง)');
+  const w = run('withdraw', { lines: [{ code: A, qty: 1 }], person: 'ชื่อปลอม', room: 'CT-Sim', token: tSom });
+  assert.strictEqual(w.person, 'สมชาย ใจดี');
+  assert.strictEqual(logSheet().cell(logSheet().getLastRow(), 9), 'สมชาย ใจดี');
+  const anon = run('withdraw', { lines: [{ code: A, qty: 1 }], person: 'มานี', room: 'CT-Sim' });
+  assert.strictEqual(anon.person, 'มานี', 'without sign-in the picked name is still accepted');
+});
+
+t('LPCH mode: optional "sign in before withdrawing" setting', () => {
+  const st = mock.ss.getSheetByName('ตั้งค่า');
+  st.put(st.getLastRow() + 1, 5, 'บังคับเข้าสู่ระบบก่อนเบิก (ใช่/ไม่)'); st.put(st.getLastRow(), 6, 'ใช่');
+  ctx.bootChanged_();
+  try {
+    assert.strictEqual(run('getBoot').requireLogin, true);
+    assert.throws(() => run('withdraw', { lines: [{ code: A, qty: 1 }], person: 'มานี', room: 'CT-Sim' }), /LOGIN_REQUIRED/);
+    assert.strictEqual(run('withdraw', { lines: [{ code: A, qty: 1 }], room: 'CT-Sim', token: tSom }).person, 'สมชาย ใจดี');
+  } finally { st.put(st.getLastRow(), 6, 'ไม่'); ctx.bootChanged_(); }
+});
+
+t('admins pick store admins from the LPCH member list', () => {
+  const st = mock.ss.getSheetByName('ตั้งค่า');
+  st.maxCols = 6;   // ชีตจริงมี 6 คอลัมน์
+  const dir = run('lpchDirectory', tAdmin);
+  assert.deepStrictEqual(dir.map(x => x.username).sort(), ['admin', 'manee', 'somchai'], 'active members only');
+  assert.throws(() => run('lpchDirectory', tSom), /NOT_ADMIN/);
+  run('adminsSave', [{ username: 'somchai', name: 'สมชาย ใจดี' }], tAdmin);
+  assert(st.maxCols >= 9, 'columns H:I added');
+  assert.strictEqual(st.cell(1, 8), 'แอดมิน (ชื่อผู้ใช้ LPCH)');
+  assert.strictEqual(run('whoAmI', tSom).user.admin, true);
+  run('receive', { lines: [{ code: A, qty: 1 }] }, tSom);   // now allowed
+  assert.throws(() => run('adminsSave', [{ username: 'manee' }], tSom), /กันล็อกตัวเองออก/);
+  const g = run('adminsGet', tSom);
+  assert.deepStrictEqual(g.admins.map(a => a.username), ['somchai']);
+  run('adminsSave', [{ username: 'somchai', name: 'สมชาย ใจดี' }, { username: 'manee', name: 'มานี มีนา' }], tSom);
+  assert.deepStrictEqual(run('adminsGet', tAdmin).admins.map(a => a.username), ['somchai', 'manee']);
+  run('adminsSave', [], tAdmin);   // LPCH admin may clear the list
+  assert.strictEqual(run('whoAmI', tSom).user.admin, false);
+  run('adminsSave', [{ username: 'somchai', name: 'สมชาย ใจดี' }], tAdmin);
+});
+
+t('admins edit items and add new ones', () => {
+  const before = run('getBoot').items.length;
+  const e = run('itemSave', { code: A, name: 'ชื่อแก้ไขแล้ว', cat: 'วัสดุการแพทย์', unit: 'กล่อง', loc: 'ชั้น Z', min: 4, note: 'ทดสอบ' }, tSom);
+  assert.strictEqual(e.name, 'ชื่อแก้ไขแล้ว');
+  const it = run('getBoot').items.find(i => i.code === A);
+  assert.strictEqual(it.name, 'ชื่อแก้ไขแล้ว'); assert.strictEqual(it.loc, 'ชั้น Z'); assert.strictEqual(it.min, 4); assert.strictEqual(it.note, 'ทดสอบ');
+  const n = run('itemSave', { isNew: true, code: 'p99', name: 'วัสดุใหม่ทดสอบ', cat: 'วัสดุการแพทย์', unit: 'ชิ้น', loc: '', min: '' }, tSom);
+  assert.strictEqual(n.code, 'P99');
+  const b2 = run('getBoot');
+  assert.strictEqual(b2.items.length, before + 1);
+  assert.strictEqual(b2.items.find(i => i.code === 'P99').bal, 0);
+  const items = mock.ss.getSheetByName('วัสดุ');
+  let row = 0; for (let r = 2; r <= items.getLastRow(); r++) if (items.cell(r, 1) === 'P99') row = r;
+  assert(/SUMIFS/.test(items.cell(row, 7)), 'balance formula on the new row');
+  assert.throws(() => run('itemSave', { isNew: true, code: 'P99', name: 'x', cat: 'วัสดุการแพทย์', unit: 'ชิ้น' }, tSom), /มีรหัส P99 อยู่แล้ว/);
+  assert.throws(() => run('itemSave', { isNew: true, code: '99', name: 'x', cat: 'วัสดุการแพทย์', unit: 'ชิ้น' }, tSom), /รหัส/);
+  assert.throws(() => run('itemSave', { code: A, name: 'x', cat: 'ไม่มีหมวดนี้', unit: 'ชิ้น' }, tSom), /หมวด/);
+  assert.throws(() => run('itemSave', { code: A, name: 'x', cat: 'วัสดุการแพทย์', unit: 'ชิ้น' }, 'nottherealtoken-xxxxxxxxxxxx'), /ADMIN_EXPIRED/);
+  run('withdraw', { lines: [{ code: 'P99', qty: 1 }], room: 'CT-Sim', token: tSom, force: true });
+});
+
+t('one-click sign-in from LPCH (?sso=) and sign out', () => {
+  const tk = mock.lpchApi({ action: 'ssoTicket', token: tAdmin }).ticket;
+  const html = ctx.doGet({ parameter: { sso: tk } }).getContent();
+  const m = /window\.RT_SSO = (.*?);<\/script>/.exec(html);
+  assert(m, 'ticket result injected into the page');
+  const r = JSON.parse(m[1]);
+  assert(r.token && r.user.username === 'admin' && r.user.admin === true);
+  const again = JSON.parse(/window\.RT_SSO = (.*?);<\/script>/.exec(ctx.doGet({ parameter: { sso: tk } }).getContent())[1]);
+  assert(/หมดอายุหรือถูกใช้ไปแล้ว/.test(again.error), 'ticket works once');
+  assert(!/RT_SSO/.test(ctx.doGet({ parameter: {} }).getContent()), 'no ticket, nothing injected');
+  run('signOut', r.token);
+  assert.strictEqual(run('whoAmI', r.token).expired, true);
+});
+
+t('page scripts survive Apps Script comment stripping', () => {
+  const { naiveStrip } = require('./strip.js');
+  for (const f of ['Index.html', 'Labels.html']) {
+    const html = fs.readFileSync(path.join(__dirname, '../apps-script', f), 'utf8');
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+    assert(scripts.length > 0, f + ' has scripts');
+    scripts.forEach((js, i) => {
+      const stripped = naiveStrip(js);
+      assert.doesNotThrow(() => new Function(stripped), f + ' script ' + i + ' still parses after stripping');
+      js.split('\n').forEach((line, n) => {
+        const code = line.replace(/\/\*.*?\*\//g, '');
+        if (/^\s*\/\//.test(code)) return;
+        assert(!/\/\/|\/\*|\*\//.test(code), f + ' script ' + i + ' line ' + (n + 1) + ' has a comment marker inside code: ' + line.trim().slice(0, 80));
+      });
+    });
+  }
+});
+
 t('report grid shape and formulas', () => {
   const g = ctx.reportGrid_(2570, 250);
   assert.strictEqual(g.length, 255);
@@ -247,7 +365,7 @@ t('report grid shape and formulas', () => {
 
 t('labelData has url and colors', () => {
   const l = run('labelData');
-  assert(l.url && l.items.length === data.items.length && l.items[0].color.startsWith('#'));
+  assert(l.url && l.items.length === run('getBoot').items.length && l.items[0].color.startsWith('#'));
 });
 
 t('setup on a fresh spreadsheet creates all sheets', () => {

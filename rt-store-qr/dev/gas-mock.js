@@ -16,6 +16,8 @@
   function Sheet(name) { this.name = name; this.data = []; this.formats = {}; this.maxCols = 26; }
   Sheet.prototype.getMaxColumns = function () { return this.maxCols; };
   Sheet.prototype.insertColumnsAfter = function (after, n) { this.maxCols += n; };
+  Sheet.prototype.getMaxRows = function () { return Math.max(1000, this.data.length); };
+  Sheet.prototype.insertRowsAfter = function () {};
   Sheet.prototype.getName = function () { return this.name; };
   Sheet.prototype.getLastRow = function () {
     for (var i = this.data.length - 1; i >= 0; i--) {
@@ -95,6 +97,53 @@
   var clock = { offset: 0 };
   var webUrl = { url: 'https://script.google.com/macros/s/DEMO/exec' };
 
+  /* LPCH RO Workspace จำลอง (API doPost ของระบบบัญชีกลาง) */
+  var lpch = {
+    users: [
+      { username: 'admin', password: '1234', fullName: 'ผู้ดูแลระบบ (ตัวอย่าง)', role: 'MP', email: 'admin@example.com', status: 'active', isAdmin: true },
+      { username: 'somchai', password: '1234', fullName: 'สมชาย ใจดี', role: 'RTT', email: 'somchai@example.com', status: 'active', isAdmin: false },
+      { username: 'manee', password: '1234', fullName: 'มานี มีนา', role: 'Nurse', email: '', status: 'active', isAdmin: false },
+      { username: 'piti', password: '1234', fullName: 'ปิติ พอใจ', role: 'RTT', email: '', status: 'suspended', isAdmin: false }
+    ],
+    sessions: {}, tickets: {}, calls: []
+  };
+  function rnd32() { var h = ''; for (var i = 0; i < 32; i++) h += (Math.random() * 16 | 0).toString(16); return h; }
+  function lpchApi(req) {
+    lpch.calls.push(req.action);
+    var find = function (login) { login = String(login || '').toLowerCase(); return lpch.users.filter(function (u) { return u.username === login || (u.email && u.email.toLowerCase() === login); })[0]; };
+    var pub = function (u) { return { username: u.username, fullName: u.fullName, role: u.role, email: u.email, status: u.status, isAdmin: u.isAdmin }; };
+    var need = function (t) { var u = find(lpch.sessions[t]); if (!u || u.status !== 'active') throw new Error('session_expired'); return u; };
+    var session = function (u) { var t = 'tok' + rnd32(); lpch.sessions[t] = u.username; return t; };
+    var u;
+    switch (req.action) {
+      case 'login':
+        u = find(req.username);
+        if (!u || u.password !== req.password) throw new Error('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+        if (u.status !== 'active') throw new Error('บัญชีของคุณถูกระงับการใช้งาน');
+        return { token: session(u), user: pub(u) };
+      case 'me': return { user: pub(need(req.token)) };
+      case 'logout': delete lpch.sessions[req.token]; return {};
+      case 'directory':
+        need(req.token);
+        return { users: lpch.users.filter(function (x) { return x.status === 'active'; }).map(function (x) { return { username: x.username, fullName: x.fullName, role: x.role }; }) };
+      case 'ssoTicket': u = need(req.token); var tk = rnd32() + rnd32(); lpch.tickets[tk] = u.username; return { ticket: tk };
+      case 'ssoRedeem':
+        var who = lpch.tickets[String(req.ticket || '')];
+        if (!who) throw new Error('ลิงก์เข้าสู่ระบบหมดอายุหรือถูกใช้ไปแล้ว กรุณาเข้าสู่ระบบอีกครั้ง');
+        delete lpch.tickets[req.ticket];
+        return { token: session(find(who)), user: pub(find(who)) };
+      default: throw new Error('ไม่รู้จักคำสั่ง ' + req.action);
+    }
+  }
+
+  function htmlOut(html) {
+    var o = {
+      getContent: function () { return html; },
+      setTitle: function () { return o; }, addMetaTag: function () { return o; }
+    };
+    return o;
+  }
+
   var G = {
     SpreadsheetApp: {
       getActiveSpreadsheet: function () { return ss; },
@@ -142,7 +191,19 @@
     })(),
     MailApp: { sendEmail: function (to, subject, body) { sentMail.push({ to: to, subject: subject, body: body }); } },
     ScriptApp: { getService: function () { return { getUrl: function () { return webUrl.url; } }; } },
-    HtmlService: {}
+    HtmlService: {
+      createHtmlOutputFromFile: function (name) { return htmlOut('<!DOCTYPE html><html><head><title>' + name + '</title></head><body></body></html>'); },
+      createHtmlOutput: function (html) { return htmlOut(String(html)); }
+    },
+    UrlFetchApp: {
+      fetch: function (url, opts) {
+        var req = {}, out;
+        try { req = JSON.parse((opts && opts.payload) || '{}'); } catch (e) {}
+        try { out = Object.assign({ ok: true }, lpchApi(req)); } catch (e) { out = { ok: false, error: e.message }; }
+        var text = JSON.stringify(out);
+        return { getContentText: function () { return text; }, getResponseCode: function () { return 200; } };
+      }
+    }
   };
 
   /** ใส่ข้อมูลตัวอย่าง: data = { items:[{code,name,cat,unit,loc,min}], log:[[...10 cols]], staff:[], rooms:[], settings:[[k,v]] } */
@@ -238,7 +299,7 @@
         sheets: ss.sheets.map(function (s) {
           return { name: s.name, data: s.data.map(function (r) { return (r || []).map(function (v) { return v instanceof Date ? { $d: v.toISOString() } : v; }); }) };
         }),
-        cache: cache, props: props
+        cache: cache, props: props, lpch: { sessions: lpch.sessions, tickets: lpch.tickets }
       };
       sessionStorage.setItem(key, JSON.stringify(dump));
     } catch (e) {}
@@ -255,13 +316,14 @@
       });
       Object.keys(dump.cache || {}).forEach(function (k) { cache[k] = dump.cache[k]; });
       Object.keys(dump.props || {}).forEach(function (k) { props[k] = dump.props[k]; });
+      if (dump.lpch) { Object.assign(lpch.sessions, dump.lpch.sessions || {}); Object.assign(lpch.tickets, dump.lpch.tickets || {}); }
       return true;
     } catch (e) { return false; }
   }
 
   var api = {
     globals: G, seed: seed, ss: ss, sentMail: sentMail, clock: clock, webUrl: webUrl,
-    installClient: installClient, Sheet: Sheet, save: save, restore: restore
+    installClient: installClient, Sheet: Sheet, save: save, restore: restore, lpch: lpch, lpchApi: lpchApi, props: props
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {

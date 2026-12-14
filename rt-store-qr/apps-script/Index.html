@@ -85,6 +85,25 @@
   .filebtn { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
   .filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .hint { color: var(--muted); font-size: 13px; text-align: center; margin: 4px 0 0; }
+  .seg.many { overflow-x: auto; scrollbar-width: none; }
+  .seg.many button { flex: 1 0 auto; padding: 9px 12px; }
+  .avatar { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 50%; background: var(--pri-soft); color: var(--pri); display: grid; place-items: center; font: 600 16px Prompt, sans-serif; }
+  .avatar.big { width: 64px; height: 64px; flex-basis: 64px; font-size: 24px; margin: 0 auto 10px; }
+  .me-row { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .me-row .info b { display: block; } .me-row .info small { color: var(--muted); font-size: 12.5px; }
+  .me-row .linkbtn { margin-left: auto; color: var(--muted); font-size: 13px; padding: 6px; }
+  .signin { max-width: 420px; margin: 18px auto; }
+  .signin .field { text-align: left; }
+  .rolechip { display: inline-block; font-size: 11.5px; font-weight: 700; background: var(--bg); color: var(--muted); border-radius: 6px; padding: 0 6px; margin-left: 6px; }
+  .iconbtn { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 10px; background: #fff; display: grid; place-items: center; color: var(--ink); flex: 0 0 38px; }
+  .iconbtn svg.i { width: 19px; height: 19px; }
+  .form-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; }
+  .form-grid .full { grid-column: 1 / -1; }
+  .dlist { max-height: 46vh; overflow-y: auto; margin: 8px -4px 0; padding: 0 4px; }
+  .pick-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: #fff; border: 0; border-bottom: 1px solid var(--line); padding: 10px 2px; }
+  .pick-row:disabled { opacity: .55; }
+  .pick-row .info { flex: 1; min-width: 0; } .pick-row .info b { display: block; font-weight: 600; } .pick-row .info small { color: var(--muted); }
+  .demo-hint { background: #fff7e6; color: #92400e; border-radius: 10px; padding: 8px 10px; font-size: 13px; margin-top: 12px; text-align: left; }
   .code { position: absolute; left: 8px; top: 8px; background: #fff; color: var(--c); font: 600 12.5px Prompt, sans-serif; padding: 1px 8px; border-radius: 99px; }
   .st { position: absolute; right: 8px; top: 8px; font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 99px; }
   .st.out { background: var(--bad); color: #fff; }
@@ -227,6 +246,7 @@
 <div class="toast" id="toast" hidden></div>
 
 <script>
+/* ห้ามมีเครื่องหมายคอมเมนต์ (สองทับ หรือ ทับดอกจัน) ในสตริงหรือ regex: Apps Script ตัดคอมเมนต์ก่อนส่งหน้าเว็บ ลิงก์ให้เขียน https:\/\/ */
 (function () {
   'use strict';
 
@@ -265,6 +285,8 @@
     plus: 'M12 5v14M5 12h14',
     trash: 'M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13',
     camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 10.2a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 1 0 0-7.2z',
+    user: 'M12 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8zM4.5 21a7.5 7.5 0 0 1 15 0',
+    edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
     image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01'
   };
   function ic(name, cls) { return '<svg class="i' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (P[name] || P.box) + '"/></svg>'; }
@@ -289,7 +311,7 @@
   /* ---------- state ---------- */
   var S = {
     boot: null, items: {}, view: 'shop', mode: 'out', carts: { out: [], in: [] }, counts: {}, countCat: '',
-    person: '', room: '', note: '', admin: null, busy: false, done: null, cat: '', q: '', adminTab: 'overview', flash: '', history: null, syncing: false
+    person: '', room: '', note: '', admin: null, busy: false, done: null, cat: '', q: '', adminTab: 'overview', flash: '', history: null, syncing: false, hperson: '', auth: null, afterLogin: '', iq: '', perm: null, dir: null
   };
   var NOIMG = '__noimg';
   var TTL = { out: 30 * 60 * 1000, in: 12 * 3600 * 1000 };
@@ -305,7 +327,7 @@
   }
   function esc(s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fmt(n) { return Number(n).toLocaleString('th-TH'); }
-  function errMsg(e) { return (e && e.message ? e.message : String(e)).replace(/^Error:\s*/, ''); }
+  function errMsg(e) { return (e && e.message ? e.message : String(e)).replace(/^Error:\s{0,9}/, ''); }
   function toast(msg, isErr) { var t = $('toast'); t.textContent = msg; t.className = 'toast' + (isErr ? ' err' : ''); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, isErr ? 4200 : 2000); }
   function stCls(st) { return st === 'หมด' ? 'out' : st === 'ใกล้หมด' ? 'low' : ''; }
   function cart() { return S.carts[S.mode]; }
@@ -324,13 +346,45 @@
     else if (l) l.qty = qty; else c.push({ code: code, qty: qty });
     saveCart();
   }
-  function loadAdmin() { var a = store.get('admin', null); S.admin = (a && a.exp > Date.now()) ? a.t : null; if (!S.admin && S.mode === 'in') S.mode = 'out'; }
+  /* บัญชี LPCH RO Workspace (บัญชีเดียวกับ RT Hub) · โหมด PIN เมื่อระบบปิดการเชื่อม LPCH */
+  function lpchMode() { return !!(S.boot && S.boot.auth === 'lpch'); }
+  function loadAuth() { var a = store.get('lpch', null); S.auth = a && a.token && a.user ? a : null; }
+  function setAuth(a) { S.auth = a; if (a) store.set('lpch', a); else store.del('lpch'); syncAdmin(); }
+  function syncAdmin() {
+    if (lpchMode()) S.admin = S.auth && S.auth.user.admin ? S.auth.token : null;
+    else { var a = store.get('admin', null); S.admin = (a && a.exp > Date.now()) ? a.t : null; }
+    if (!S.admin && S.mode === 'in') setMode('out');
+  }
+  function loadAdmin() { syncAdmin(); }
   function setAdmin(t) { S.admin = t; if (t) store.set('admin', { t: t, exp: Date.now() + 5.5 * 3600 * 1000 }); else { store.del('admin'); setMode('out'); } }
   function setMode(m) { S.mode = m; store.set('mode', m); }
+  function initials(n) { n = String(n || '').trim(); return n ? n.charAt(0).toUpperCase() : '?'; }
+  function signOutNow() {
+    var t = S.auth && S.auth.token;
+    setAuth(null); setMode('out');
+    if (t) call('signOut', t).catch(function () {});
+  }
+  function checkAuth() {
+    if (!lpchMode() || !S.auth) return;
+    var t = S.auth.token;
+    call('whoAmI', t).then(function (r) {
+      if (!S.auth || S.auth.token !== t) return;
+      if (r.user) {
+        var was = !!S.auth.user.admin; S.auth.user = r.user; setAuth(S.auth);
+        if (was !== !!r.user.admin && (S.view === 'admin' || S.view === 'shop')) render();
+      } else if (r.expired) { setAuth(null); toast('การเข้าสู่ระบบหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง', true); if (S.view === 'admin' || S.view === 'cart') render(); }
+    }).catch(function () {});
+  }
   function adminCall(fn) {
     var args = Array.prototype.slice.call(arguments, 1).concat([S.admin]);
     return call.apply(null, [fn].concat(args)).catch(function (e) {
-      if (errMsg(e).indexOf('ADMIN_EXPIRED') >= 0) { setAdmin(null); go('admin'); throw new Error('หมดเวลาโหมดผู้ดูแล กรุณาใส่ PIN ใหม่'); }
+      var m = errMsg(e);
+      if (m.indexOf('ADMIN_EXPIRED') >= 0) {
+        if (lpchMode()) setAuth(null); else setAdmin(null);
+        go('admin');
+        throw new Error(lpchMode() ? 'การเข้าสู่ระบบหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง' : 'หมดเวลาโหมดผู้ดูแล กรุณาใส่ PIN ใหม่');
+      }
+      if (m.indexOf('NOT_ADMIN') === 0) { if (S.auth) { S.auth.user.admin = false; setAuth(S.auth); } go('admin'); throw new Error(m.replace(/^NOT_ADMIN:\s{0,9}/, '')); }
       throw e;
     });
   }
@@ -357,6 +411,11 @@
   function enter(p) {
     S.person = store.get('person', ''); S.room = store.get('room', ''); S.counts = store.get('counts', {});
     S.mode = store.get('mode', 'out');
+    loadAuth();
+    if (window.RT_SSO) {   /* กดมาจาก LPCH RO Workspace / RT Hub (?sso=) */
+      if (window.RT_SSO.token) { setAuth({ token: window.RT_SSO.token, user: window.RT_SSO.user }); setTimeout(function () { toast('เข้าสู่ระบบเป็น ' + window.RT_SSO.user.name); }, 300); }
+      else if (window.RT_SSO.error) setTimeout(function () { toast(window.RT_SSO.error, true); }, 300);
+    }
     loadAdmin(); loadCarts();
     $('view').removeAttribute('aria-busy');
     if (p.c) {
@@ -365,6 +424,7 @@
       if (!inCart(code)) setQty(code, 1);
       S.flash = code; go('cart'); toast('สแกน ' + code + ' แล้ว');
     } else go(p.p === 'admin' ? 'admin' : 'shop');
+    if (!window.RT_SSO) checkAuth();
   }
   function refreshAfterSync() {
     loadCarts();
@@ -379,7 +439,7 @@
       if (cached && cached.items && cached.items.length) { applyBoot(cached); S.syncing = true; enter(p); shown = true; }
       call('getBoot').then(function (b) {
         applyBoot(b); saveBootLocal();
-        if (!shown) enter(p); else { setSyncing(false); refreshAfterSync(); }
+        if (!shown) enter(p); else { var had = S.admin; syncAdmin(); setSyncing(false); if (had !== S.admin) render(); else refreshAfterSync(); }
       }).catch(function (e) {
         if (shown) { setSyncing(false); toast('อัปเดตยอดล่าสุดไม่สำเร็จ กำลังแสดงข้อมูลที่จำไว้', true); return; }
         $('view').innerHTML = '<div class="empty">' + ic('store') + '<b>โหลดร้านค้าไม่สำเร็จ</b>' + esc(errMsg(e)) + '<div style="margin-top:14px"><button class="ghost" onclick="location.reload()">ลองใหม่</button></div></div>';
@@ -407,7 +467,7 @@
         '<button class="icon-btn" data-go="cart" aria-label="ตะกร้า">' + ic('cart') + (n ? '<span class="dot-badge">' + n + '</span>' : '') + '</button></div>' +
         '<div class="search">' + ic('search') + '<input id="q" type="search" placeholder="ค้นหาวัสดุ เช่น ถุงมือ, หมึก, M02" autocomplete="off" value="' + esc(S.q) + '"><button class="clr" id="clr" aria-label="ล้าง"' + (S.q ? '' : ' hidden') + '>×</button></div>';
     } else {
-      var title = { cart: S.mode === 'in' ? 'ใบรับเข้า' : 'ตะกร้าของฉัน', done: 'เสร็จเรียบร้อย', history: 'ประวัติการเบิก', admin: 'ผู้ดูแลคลัง' }[S.view];
+      var title = { cart: S.mode === 'in' ? 'ใบรับเข้า' : 'ตะกร้าของฉัน', done: 'เสร็จเรียบร้อย', history: 'ประวัติการเบิก', admin: lpchMode() ? (S.admin ? 'ผู้ดูแลคลัง' : 'บัญชีของฉัน') : 'ผู้ดูแลคลัง' }[S.view];
       h.className = 'hdr plain';
       h.innerHTML = '<div class="hrow">' + (S.view === 'cart' ? '<button class="icon-btn" data-go="shop" aria-label="กลับ">' + ic('back') + '</button>' : '') + '<div class="h-title">' + title + '</div></div>';
     }
@@ -418,7 +478,8 @@
     $('nav').hidden = !show;
     if (!show) return;
     var n = cart().length;
-    var tabs = [['shop', 'store', 'หน้าร้าน'], ['cart', 'cart', S.mode === 'in' ? 'ใบรับ' : 'ตะกร้า'], ['history', 'receipt', 'ประวัติ'], ['admin', 'shield', 'ผู้ดูแล']];
+    var tabs = [['shop', 'store', 'หน้าร้าน'], ['cart', 'cart', S.mode === 'in' ? 'ใบรับ' : 'ตะกร้า'], ['history', 'receipt', 'ประวัติ'],
+      lpchMode() ? ['admin', S.admin ? 'shield' : 'user', S.admin ? 'ผู้ดูแล' : (S.auth ? 'บัญชี' : 'เข้าสู่ระบบ')] : ['admin', 'shield', 'ผู้ดูแล']];
     $('navIn').innerHTML = tabs.map(function (t) {
       return '<button data-go="' + t[0] + '" class="' + (S.view === t[0] ? 'on' : '') + '">' + ic(t[1]) + t[2] + (t[0] === 'cart' && n ? '<span class="dot-badge">' + n + '</span>' : '') + '</button>';
     }).join('');
@@ -498,9 +559,7 @@
         (!isIn && l.qty > it.bal ? '<div class="warn">มากกว่ายอดในระบบ ระบบจะถามยืนยันอีกครั้ง</div>' : '') + '</div>' +
         '<div class="qty"><button data-dec="' + esc(l.code) + '" aria-label="ลด">−</button><input type="number" inputmode="numeric" min="1" data-qty="' + esc(l.code) + '" value="' + l.qty + '" aria-label="จำนวน"><button data-inc="' + esc(l.code) + '" aria-label="เพิ่ม">+</button></div></div>';
     }).join('') + '<div class="row"><button class="ghost" data-go="shop">' + ic('plus').replace('class="i"', 'class="i" style="vertical-align:-5px;margin-right:4px"') + 'เพิ่มรายการอื่น</button></div></div>';
-    html += '<div class="panel pad"><h3>' + (isIn ? 'ข้อมูลการรับ' : 'ข้อมูลผู้เบิก') + '</h3>' +
-      '<div class="field"><label class="lbl" for="person">' + (isIn ? 'ผู้รับของ' : 'ชื่อผู้เบิก') + '</label><select id="person"><option value="">— เลือกชื่อ —</option>' +
-      S.boot.staff.map(function (n) { return '<option' + (n === S.person ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></div>';
+    html += '<div class="panel pad"><h3>' + (isIn ? 'ข้อมูลการรับ' : 'ข้อมูลผู้เบิก') + '</h3>' + whoField(isIn ? 'ผู้รับของ' : 'ผู้เบิก', !isIn);
     if (!isIn) html += '<div class="field"><label class="lbl">นำไปใช้ที่ห้อง</label><div class="rooms">' + S.boot.rooms.map(function (r) {
       return '<button class="room' + (r === S.room ? ' on' : '') + '" data-room="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '</div></div>';
     html += '<div class="field"><label class="lbl" for="note">' + (isIn ? 'เลขที่ใบส่งของ / ร้านค้า' : 'หมายเหตุ (ถ้ามี)') + '</label><input class="text" id="note" value="' + esc(S.note) + '" placeholder="' + (isIn ? 'เช่น INV-1234' : 'ไม่ต้องกรอกก็ได้') + '"></div></div>';
@@ -508,6 +567,19 @@
     S.flash = '';
     var pcs = c.reduce(function (s, l) { return s + l.qty; }, 0);
     setBar('<small>' + c.length + ' รายการ</small><b>' + fmt(pcs) + ' ชิ้น</b>', isIn ? 'บันทึกรับเข้า' : 'ยืนยันเบิก', submitCart, isIn);
+  }
+
+  /* ชื่อผู้ทำรายการ: เข้าสู่ระบบแล้วใช้ชื่อจากบัญชี LPCH · ไม่ได้เข้าสู่ระบบเลือกจากรายชื่อ */
+  function whoField(label, allowPick) {
+    if (lpchMode() && S.auth) {
+      return '<div class="field"><label class="lbl">' + label + '</label><div class="me-row"><div class="avatar">' + esc(initials(S.auth.user.name)) + '</div><div class="info"><b>' + esc(S.auth.user.name) + '</b><small>' + esc(S.auth.user.role) + ' · บัญชี LPCH</small></div><button class="linkbtn" id="logoutMe">ไม่ใช่ฉัน</button></div></div>';
+    }
+    if (lpchMode() && (!allowPick || S.boot.requireLogin)) {
+      return '<div class="field"><label class="lbl">' + label + '</label><button class="primary" data-login="1" style="width:100%;flex:none">เข้าสู่ระบบเพื่อ' + (allowPick ? 'เบิก' : 'บันทึก') + '</button><p class="hint">ใช้บัญชี LPCH RO Workspace (บัญชีเดียวกับ RT Hub)</p></div>';
+    }
+    return '<div class="field"><label class="lbl" for="person">ชื่อ' + label + '</label><select id="person"><option value="">— เลือกชื่อ —</option>' +
+      S.boot.staff.map(function (n) { return '<option' + (n === S.person ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' +
+      (lpchMode() ? '<p class="hint" style="text-align:left"><button class="linkbtn" data-login="1" style="padding:4px 0;color:var(--pri)">หรือเข้าสู่ระบบด้วยบัญชี LPCH ไม่ต้องเลือกชื่อ</button></p>' : '') + '</div>';
   }
 
   function renderDone() {
@@ -531,18 +603,22 @@
   }
 
   function renderHistory() {
+    var names = S.boot.staff.slice();
+    if (S.auth && names.indexOf(S.auth.user.name) < 0) names.unshift(S.auth.user.name);
+    if (S.auth && !S.hperson) S.hperson = S.auth.user.name;
+    if (!S.hperson) S.hperson = S.person;
     var html = '<div class="panel pad"><label class="lbl" for="hperson">ดูประวัติของ</label><select id="hperson"><option value="">— เลือกชื่อ —</option>' +
-      S.boot.staff.map(function (n) { return '<option' + (n === S.person ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></div><div id="hlist"></div>';
+      names.map(function (n) { return '<option' + (n === S.hperson ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></div><div id="hlist"></div>';
     $('view').innerHTML = html;
     loadHistory();
   }
   function loadHistory() {
     var box = $('hlist'); if (!box) return;
-    if (!S.person) { box.innerHTML = '<div class="empty">' + ic('receipt') + '<b>เลือกชื่อเพื่อดูประวัติ</b>ระบบแสดงใบเบิก 20 ใบล่าสุด</div>'; return; }
+    if (!S.hperson) { box.innerHTML = '<div class="empty">' + ic('receipt') + '<b>เลือกชื่อเพื่อดูประวัติ</b>ระบบแสดงใบเบิก 20 ใบล่าสุด</div>'; return; }
     box.innerHTML = '<div class="loading"><div class="spin"></div>กำลังโหลด…</div>';
-    var who = S.person;
+    var who = S.hperson;
     call('myHistory', who).then(function (list) {
-      if (S.view !== 'history' || S.person !== who) return;
+      if (S.view !== 'history' || S.hperson !== who) return;
       box.innerHTML = list.length ? list.map(function (b) {
         return '<div class="bill"><div class="bill-h"><b>' + esc(b.bill) + '</b><span>' + esc(b.time) + (b.room ? ' · ' + esc(b.room) : '') + '</span></div><ul>' +
           b.lines.map(function (l) { return '<li><span>' + esc(l.code) + ' ' + esc(l.name) + '</span><span class="num">×' + fmt(l.qty) + ' ' + esc(l.unit) + '</span></li>'; }).join('') + '</ul></div>';
@@ -550,16 +626,149 @@
     }).catch(function (e) { box.innerHTML = '<div class="empty"><b>โหลดไม่สำเร็จ</b>' + esc(errMsg(e)) + '</div>'; });
   }
 
+  function renderSignIn() {
+    $('view').innerHTML = '<div class="panel pad signin" style="text-align:center"><div class="avatar big">' + ic('user') + '</div>' +
+      '<h3 style="font-size:19px">เข้าสู่ระบบ</h3><p class="stock">ใช้บัญชี LPCH RO Workspace (บัญชีเดียวกับ RT Hub) รหัสผ่านตรวจที่ LPCH ระบบนี้ไม่เก็บรหัสผ่าน</p>' +
+      '<div class="field"><label class="lbl" for="lu">ชื่อผู้ใช้ หรืออีเมล</label><input class="text" id="lu" autocomplete="username" autocapitalize="none" spellcheck="false"></div>' +
+      '<div class="field"><label class="lbl" for="lp">รหัสผ่าน</label><input class="text" id="lp" type="password" autocomplete="current-password"></div>' +
+      '<button class="primary" id="signin" style="width:100%;flex:none">เข้าสู่ระบบ</button>' +
+      (S.boot.lpchHome ? '<div style="height:8px"></div><a class="ghost" target="_blank" href="' + esc(S.boot.lpchHome) + '">ไปที่ LPCH RO Workspace</a>' : '') +
+      '<p class="hint" style="margin-top:12px">เข้าสู่ระบบแล้ว ชื่อผู้เบิกใส่ให้อัตโนมัติ · ผู้ดูแลคลังรับของ ตรวจนับ เพิ่มรูป และแก้รายการได้</p>' +
+      (window.RT_DEMO_HINT ? '<div class="demo-hint">' + esc(window.RT_DEMO_HINT) + '</div>' : '') + '</div>';
+  }
+  function accountCard() {
+    var u = S.auth.user;
+    return '<div class="me-row"><div class="avatar">' + esc(initials(u.name)) + '</div><div class="info"><b>' + esc(u.name) + '</b><small>' + esc(u.role) + (u.lpchAdmin ? ' · ผู้ดูแลระบบ LPCH' : u.admin ? ' · แอดมิน RT-STORE' : '') + '</small></div><button class="linkbtn" id="logout" style="color:var(--bad)">ออกจากระบบ</button></div>';
+  }
   function renderAdmin() {
+    if (lpchMode() && !S.auth) { renderSignIn(); return; }
+    if (lpchMode() && !S.admin) {
+      $('view').innerHTML = '<div class="panel pad signin">' + accountCard() + '<p class="stock" style="margin:14px 2px 0">บัญชีนี้ใช้เบิกของได้ ชื่อผู้เบิกใส่ให้อัตโนมัติ แต่ยังไม่มีสิทธิ์ผู้ดูแลคลัง (เพิ่มรูป แก้ไขรายการ รับของ ตรวจนับ) ขอให้แอดมินเพิ่มชื่อคุณที่ ผู้ดูแล → สิทธิ์</p>' +
+        '<div style="height:12px"></div><button class="ghost" data-go="shop">ไปหน้าร้าน</button></div>';
+      return;
+    }
     if (!S.admin) {
       $('view').innerHTML = '<div class="panel pad" style="max-width:420px;margin:24px auto;text-align:center"><div class="tick" style="background:var(--ink);box-shadow:0 0 0 8px #e5e7eb">' + ic('shield') + '</div>' +
         '<h3 style="font-size:18px">สำหรับผู้ดูแลคลัง</h3><p class="stock">ใส่ PIN เพื่อรับของเข้า ตรวจนับ และดูภาพรวม</p>' +
         '<input class="text pin" id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" aria-label="PIN"><div style="height:12px"></div><button class="primary" id="login" style="width:100%">เข้าสู่ระบบ</button></div>';
       return;
     }
-    var html = '<div class="seg"><button data-atab="overview" class="' + (S.adminTab === 'overview' ? 'on' : '') + '">ภาพรวม</button><button data-atab="count" class="' + (S.adminTab === 'count' ? 'on' : '') + '">ตรวจนับ</button><button data-mode="in">รับเข้า</button></div><div id="atab"></div>';
+    var tabs = [['overview', 'ภาพรวม'], ['count', 'ตรวจนับ'], ['items', 'รายการ']];
+    if (lpchMode()) tabs.push(['perm', 'สิทธิ์']);
+    var html = '<div class="seg many">' + tabs.map(function (t) { return '<button data-atab="' + t[0] + '" class="' + (S.adminTab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '<button data-mode="in">รับเข้า</button></div><div id="atab"></div>';
     $('view').innerHTML = html;
-    if (S.adminTab === 'count') renderCount(); else renderOverview();
+    ({ count: renderCount, items: renderItems, perm: renderPerm })[S.adminTab] ? ({ count: renderCount, items: renderItems, perm: renderPerm })[S.adminTab]() : renderOverview();
+  }
+
+  /* ---------- แก้ไข / เพิ่มรายการ ---------- */
+  function renderItems() {
+    $('atab').innerHTML = '<div class="panel pad" style="display:flex;gap:8px;align-items:center"><input class="text" id="iq" type="search" placeholder="ค้นหารายการ ชื่อหรือรหัส" value="' + esc(S.iq) + '" autocomplete="off">' +
+      '<button class="primary" id="newItem" style="flex:0 0 auto;height:46px;padding:0 16px;font-size:15px">＋ เพิ่ม</button></div><div class="panel" id="ilist"></div>';
+    drawItems();
+  }
+  function drawItems() {
+    var q = S.iq.trim().toLowerCase().replace(/\s+/g, '');
+    var list = S.boot.items.filter(function (it) { return !q || (it.code + it.name).toLowerCase().replace(/\s+/g, '').indexOf(q) >= 0; });
+    $('ilist').innerHTML = list.length ? list.map(function (it) {
+      return '<div class="row" style="' + look(it) + '">' + mini(it) + '<div class="info"><b>' + esc(it.name) + '</b><small>' + esc(it.code) + ' · ' + esc(it.unit) + (it.loc ? ' · ' + esc(it.loc) : '') + (it.min !== null && it.min !== undefined ? ' · จุดสั่งซื้อ ' + fmt(it.min) : '') + '</small></div>' +
+        '<button class="iconbtn" data-photo="' + esc(it.code) + '" aria-label="รูป ' + esc(it.code) + '">' + ic('camera') + '</button><button class="iconbtn" data-edit="' + esc(it.code) + '" aria-label="แก้ไข ' + esc(it.code) + '">' + ic('edit') + '</button></div>';
+    }).join('') : '<div class="row"><span class="stock">ไม่พบรายการ</span></div>';
+  }
+  function nextCode(catName) {
+    var c = S.boot.cats.filter(function (x) { return x.name === catName; })[0];
+    var letters = (c && c.letters) || 'Z', best = -1;
+    S.boot.items.forEach(function (it) {
+      var L = letters.indexOf(it.code.charAt(0)), n = Number(it.code.slice(1));
+      if (L >= 0 && /^\d+$/.test(it.code.slice(1))) best = Math.max(best, L * 100 + n);
+    });
+    if (best < 0) return letters.charAt(0) + '01';
+    var L2 = Math.floor(best / 100), n2 = best % 100 + 1;
+    if (n2 > 20 && L2 + 1 < letters.length) { L2++; n2 = 1; }
+    var code = letters.charAt(L2) + (n2 < 10 ? '0' : '') + n2;
+    while (S.items[code]) { n2++; code = letters.charAt(L2) + (n2 < 10 ? '0' : '') + n2; }
+    return code;
+  }
+  function openItem(code) {
+    var it = code ? S.items[code] : null, isNew = !it;
+    var cat = it ? it.cat : S.boot.cats[0].name;
+    var catOpts = S.boot.cats.map(function (c) { return '<option' + (c.name === cat ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('');
+    $('modalBox').innerHTML = '<h3>' + (isNew ? 'เพิ่มวัสดุใหม่' : 'แก้ไข ' + esc(it.code)) + '</h3><div class="form-grid">' +
+      '<div class="field"><label class="lbl" for="itCode">รหัส</label><input class="text" id="itCode" value="' + esc(isNew ? nextCode(cat) : it.code) + '"' + (isNew ? ' data-auto="1"' : ' disabled') + ' autocapitalize="characters"></div>' +
+      '<div class="field"><label class="lbl" for="itCat">หมวด</label><select id="itCat">' + catOpts + '</select></div>' +
+      '<div class="field full"><label class="lbl" for="itName">ชื่อวัสดุ</label><input class="text" id="itName" value="' + esc(it ? it.name : '') + '"></div>' +
+      '<div class="field"><label class="lbl" for="itUnit">หน่วย</label><input class="text" id="itUnit" value="' + esc(it ? it.unit : '') + '" placeholder="กล่อง"></div>' +
+      '<div class="field"><label class="lbl" for="itMin">จุดสั่งซื้อ</label><input class="text" id="itMin" type="number" inputmode="numeric" min="0" value="' + (it && it.min !== null && it.min !== undefined ? esc(it.min) : '') + '" placeholder="ไม่เตือน"></div>' +
+      '<div class="field"><label class="lbl" for="itLoc">ที่เก็บ</label><input class="text" id="itLoc" value="' + esc(it ? it.loc : '') + '" placeholder="ชั้น M"></div>' +
+      '<div class="field"><label class="lbl" for="itNote">หมายเหตุ</label><input class="text" id="itNote" value="' + esc(it ? it.note || '' : '') + '"></div>' +
+      '</div><div class="modal-actions"><button class="primary" id="itSave">' + (isNew ? 'เพิ่มรายการ' : 'บันทึก') + '</button><button class="ghost" id="phClose">ยกเลิก</button></div>';
+    $('modal').hidden = false;
+    $('itSave').setAttribute('data-new', isNew ? '1' : '');
+  }
+  function statusOf(bal, min) { return bal <= 0 ? 'หมด' : (min !== null && min !== undefined && bal <= min) ? 'ใกล้หมด' : 'ปกติ'; }
+  function saveItem() {
+    var isNew = $('itSave').getAttribute('data-new') === '1', b = $('itSave');
+    var item = { isNew: isNew, code: $('itCode').value.trim().toUpperCase(), cat: $('itCat').value, name: $('itName').value.trim(), unit: $('itUnit').value.trim(),
+      min: $('itMin').value.trim(), loc: $('itLoc').value.trim(), note: $('itNote').value.trim() };
+    b.disabled = true; b.textContent = 'กำลังบันทึก…';
+    adminCall('itemSave', item).then(function (r) {
+      var it = S.items[r.code];
+      if (!it) { it = { code: r.code, bal: 0, pop: 0, img: '' }; S.items[r.code] = it; S.boot.items.push(it); }
+      ['name', 'cat', 'unit', 'loc', 'min', 'note', 'color', 'short'].forEach(function (k) { it[k] = r[k]; });
+      it.icon = iconFor(it); it.status = statusOf(it.bal, it.min);
+      saveBootLocal(); $('modal').hidden = true;
+      toast((isNew ? 'เพิ่ม ' : 'บันทึก ') + r.code + ' แล้ว');
+      render();
+    }).catch(function (e) { b.disabled = false; b.textContent = isNew ? 'เพิ่มรายการ' : 'บันทึก'; toast(errMsg(e), true); });
+  }
+
+  /* ---------- สิทธิ์: ตั้งแอดมินจากรายชื่อสมาชิก RT Hub / LPCH ---------- */
+  function renderPerm() {
+    $('atab').innerHTML = '<div class="loading"><div class="spin"></div>กำลังโหลด…</div>';
+    adminCall('adminsGet').then(function (g) {
+      S.perm = { admins: g.admins.slice(), me: g.me, lpchAdmin: g.lpchAdmin, dirty: false };
+      if (S.view === 'admin' && S.adminTab === 'perm') drawPerm();
+    }).catch(function (e) { toast(errMsg(e), true); });
+  }
+  function drawPerm() {
+    var p = S.perm;
+    var html = '<div class="panel pad"><h3>แอดมินของ RT-STORE</h3><p class="stock" style="margin:0">แอดมินเพิ่มรูปสินค้า แก้ไขและเพิ่มรายการ รับของเข้า ตรวจนับ และตั้งแอดมินคนอื่นได้ · ผู้ดูแลระบบของ LPCH RO Workspace เป็นแอดมินที่นี่อัตโนมัติ</p></div>';
+    html += '<div class="panel">' + (p.admins.length ? p.admins.map(function (a, i) {
+      var me = a.username.toLowerCase() === String(p.me).toLowerCase();
+      return '<div class="row"><div class="avatar">' + esc(initials(a.name || a.username)) + '</div><div class="info"><b>' + esc(a.name || a.username) + (me ? '<span class="rolechip">คุณ</span>' : '') + '</b><small>' + esc(a.username) + '</small></div>' +
+        '<button class="iconbtn" data-rmadm="' + i + '" aria-label="เอาออก" style="color:var(--bad)">' + ic('trash') + '</button></div>';
+    }).join('') : '<div class="row"><span class="stock">ยังไม่มีแอดมินที่เพิ่มเอง</span></div>') + '</div>';
+    html += '<button class="ghost" id="addAdm">' + ic('plus').replace('class="i"', 'class="i" style="vertical-align:-5px;margin-right:4px"') + 'เพิ่มแอดมินจากรายชื่อ RT Hub / LPCH</button>';
+    $('atab').innerHTML = html;
+    setBar(p.dirty ? '<small>แอดมิน</small><b>' + p.admins.length + ' คน</b>' : null, 'บันทึกสิทธิ์', savePerm);
+  }
+  function openDirectory() {
+    $('modalBox').innerHTML = '<h3>เลือกสมาชิก</h3><input class="text" id="dq" type="search" placeholder="ค้นหาชื่อ ชื่อผู้ใช้ หรือตำแหน่ง" autocomplete="off"><div class="dlist" id="dlist"><div class="loading"><div class="spin"></div>กำลังดึงรายชื่อจาก LPCH…</div></div>' +
+      '<div class="field" style="margin-top:12px"><label class="lbl" for="dman">หรือพิมพ์ชื่อผู้ใช้ / อีเมล LPCH เอง</label><div style="display:flex;gap:8px"><input class="text" id="dman" autocapitalize="none" spellcheck="false"><button class="ghost" id="dAdd" style="width:auto;padding:0 16px">เพิ่ม</button></div></div>' +
+      '<div class="modal-actions"><button class="ghost" id="phClose">ปิด</button></div>';
+    $('modal').hidden = false;
+    adminCall('lpchDirectory').then(function (users) { S.dir = users; drawDir(); })
+      .catch(function (e) { var d = $('dlist'); if (d) d.innerHTML = '<p class="stock">ดึงรายชื่อไม่สำเร็จ: ' + esc(errMsg(e)) + '</p>'; });
+  }
+  function drawDir() {
+    var box = $('dlist'); if (!box || !S.dir) return;
+    var q = ($('dq').value || '').trim().toLowerCase();
+    var have = S.perm.admins.map(function (a) { return a.username.toLowerCase(); });
+    var list = S.dir.filter(function (u) { return !q || (u.name + ' ' + u.username + ' ' + u.role).toLowerCase().indexOf(q) >= 0; });
+    box.innerHTML = list.length ? list.map(function (u) {
+      var on = have.indexOf(u.username.toLowerCase()) >= 0;
+      return '<button class="pick-row" data-addadm="' + esc(u.username) + '" data-name="' + esc(u.name) + '"' + (on ? ' disabled' : '') + '><div class="avatar">' + esc(initials(u.name)) + '</div><div class="info"><b>' + esc(u.name) + '<span class="rolechip">' + esc(u.role) + '</span></b><small>' + esc(u.username) + '</small></div>' + (on ? '<span class="stock">แอดมินแล้ว</span>' : ic('plus')) + '</button>';
+    }).join('') : '<p class="stock">ไม่พบสมาชิก</p>';
+  }
+  function addAdmin(username, name) {
+    username = String(username || '').trim(); if (!username) return;
+    if (!S.perm.admins.some(function (a) { return a.username.toLowerCase() === username.toLowerCase(); })) S.perm.admins.push({ username: username, name: name || '' });
+    S.perm.dirty = true; $('modal').hidden = true; drawPerm(); toast('เพิ่ม ' + (name || username) + ' แล้ว กด บันทึกสิทธิ์');
+  }
+  function savePerm() {
+    busy(true, 'กำลังบันทึก…');
+    adminCall('adminsSave', S.perm.admins).then(function (r) {
+      busy(false); S.perm.admins = r.admins; S.perm.dirty = false; drawPerm(); toast('บันทึกสิทธิ์แล้ว'); checkAuth();
+    }).catch(function (e) { busy(false); toast(errMsg(e), true); });
   }
 
   function renderOverview() {
@@ -578,7 +787,7 @@
       }).join('') : '<div class="row"><span class="stock">ยังไม่มีรายการ</span></div>') + '</div>';
       var withImg = S.boot.items.filter(function (it) { return it.img; }).length;
       html += '<div class="sec"><h2>รูปสินค้า</h2><span>มีรูปแล้ว ' + withImg + ' / ' + S.boot.items.length + '</span></div><div class="panel pad"><p class="stock" style="margin:0 0 10px">ถ่ายรูปของจริงบนชั้นวาง ผู้เบิกจะหยิบถูกชิ้นง่ายขึ้น กดปุ่ม 📷 ที่มุมการ์ดในหน้าร้าน</p><button class="ghost" id="gophotos">' + ic('camera').replace('class="i"', 'class="i" style="vertical-align:-5px;margin-right:6px"') + 'เพิ่มรูปสินค้าที่ยังไม่มีรูป</button></div>';
-      html += '<div class="after"><a class="ghost" target="_blank" href="' + esc((S.boot.url || '') + '?p=labels') + '">พิมพ์ป้าย QR</a><button class="ghost" id="logout">ออกจากโหมดผู้ดูแล</button></div>';
+      html += '<div class="after"><a class="ghost" target="_blank" href="' + esc((S.boot.url || '') + '?p=labels') + '">พิมพ์ป้าย QR</a>' + (lpchMode() && S.auth ? accountCard() : '<button class="ghost" id="logout">ออกจากโหมดผู้ดูแล</button>') + '</div>';
       $('ov').innerHTML = html;
     }).catch(function (e) { toast(errMsg(e), true); });
   }
@@ -594,8 +803,7 @@
       html += '<div class="row" style="' + look(it) + '">' + mini(it) + '<div class="info"><b>' + esc(it.name) + '</b><small>' + esc(it.code) + ' · ระบบ ' + fmt(it.bal) + ' ' + esc(it.unit) + '</small></div>' +
         '<input class="cnt-in' + (has ? ' filled' : '') + '" type="number" inputmode="numeric" min="0" data-count="' + esc(it.code) + '" value="' + (has ? esc(v) : '') + '" placeholder="–" aria-label="จำนวนที่นับได้"></div>';
     });
-    html += '</div><div class="panel pad"><label class="lbl" for="person">ผู้ตรวจนับ</label><select id="person"><option value="">— เลือกชื่อ —</option>' +
-      S.boot.staff.map(function (n) { return '<option' + (n === S.person ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></div>';
+    html += '</div><div class="panel pad">' + whoField('ผู้ตรวจนับ', false) + '</div>';
     $('atab').innerHTML = html;
     countBar();
   }
@@ -624,9 +832,12 @@
     readForm();
     var isIn = S.mode === 'in', c = cart();
     if (!c.length) return;
-    if (!S.person) { toast(isIn ? 'กรุณาเลือกชื่อผู้รับของ' : 'กรุณาเลือกชื่อผู้เบิก', true); $('person').focus(); return; }
+    var signed = lpchMode() && S.auth;
+    if (lpchMode() && !signed && (isIn || S.boot.requireLogin)) { S.afterLogin = 'cart'; go('admin'); toast('กรุณาเข้าสู่ระบบก่อน', true); return; }
+    if (!signed && !S.person) { toast(isIn ? 'กรุณาเลือกชื่อผู้รับของ' : 'กรุณาเลือกชื่อผู้เบิก', true); if ($('person')) $('person').focus(); return; }
     if (!isIn && !S.room) { toast('กรุณาเลือกห้องที่นำไปใช้', true); return; }
-    var req = { lines: c.map(function (l) { return { code: l.code, qty: l.qty }; }), person: S.person, room: S.room, note: S.note };
+    var req = { lines: c.map(function (l) { return { code: l.code, qty: l.qty }; }), person: signed ? S.auth.user.name : S.person, room: S.room, note: S.note };
+    if (signed) req.token = S.auth.token;
     (function send(force) {
       req.force = force;
       busy(true, 'กำลังบันทึก…');
@@ -642,13 +853,17 @@
         res.lines.forEach(function (l) { var it = S.items[l.code]; if (it) { it.bal = l.bal; it.status = l.status; if (!isIn) it.pop = (it.pop || 0) + 1; } });
         S.done = { kind: isIn ? 'in' : 'out', res: res, undoUntil: Date.now() + (res.undoMin || 0) * 60000 - 15000 };
         S.view = 'done'; render(); window.scrollTo(0, 0); saveBootLocal();
-      }).catch(function (e) { busy(false); toast(errMsg(e), true); });
+      }).catch(function (e) {
+        busy(false);
+        if (errMsg(e) === 'LOGIN_REQUIRED') { if (S.auth) setAuth(null); S.afterLogin = 'cart'; go('admin'); toast('กรุณาเข้าสู่ระบบก่อนเบิก', true); return; }
+        toast(errMsg(e), true);
+      });
     })(false);
   }
 
   function submitCount() {
     readForm();
-    if (!S.person) { toast('กรุณาเลือกชื่อผู้ตรวจนับ', true); return; }
+    if (!(lpchMode() && S.auth) && !S.person) { toast('กรุณาเลือกชื่อผู้ตรวจนับ', true); return; }
     var lines = Object.keys(S.counts).filter(function (k) { return S.items[k]; }).map(function (k) { return { code: k, counted: Number(S.counts[k]) }; });
     if (!lines.length) return;
     confirmBox('บันทึกผลตรวจนับ ' + lines.length + ' รายการ?', '<p class="stock">รายการที่ไม่ตรงกับระบบจะถูกบันทึกเป็น "ปรับยอด"</p>', 'บันทึก', 'ยกเลิก').then(function (ok) {
@@ -681,6 +896,17 @@
       .catch(function (e) { b.disabled = false; $('pin').value = ''; toast(errMsg(e), true); });
   }
 
+  function doSignIn() {
+    var u = $('lu').value.trim(), pw = $('lp').value;
+    if (!u || !pw) { toast('กรุณากรอกชื่อผู้ใช้และรหัสผ่าน', true); return; }
+    var b = $('signin'); b.disabled = true; b.textContent = 'กำลังเข้าสู่ระบบ…';
+    call('signIn', u, pw).then(function (r) {
+      setAuth(r); toast('สวัสดี ' + r.user.name);
+      var next = S.afterLogin; S.afterLogin = '';
+      if (next) go(next); else { S.adminTab = 'overview'; render(); }
+    }).catch(function (e) { b.disabled = false; b.textContent = 'เข้าสู่ระบบ'; $('lp').value = ''; toast(errMsg(e), true); });
+  }
+
   function confirmBox(title, body, okText, cancelText) {
     return new Promise(function (resolve) {
       $('modalBox').innerHTML = '<h3>' + esc(title) + '</h3>' + body + '<div class="modal-actions"><button class="primary" id="mOk">' + esc(okText) + '</button><button class="ghost" id="mCancel">' + esc(cancelText) + '</button></div>';
@@ -698,7 +924,7 @@
     $('modalBox').innerHTML = '<h3>รูปสินค้า · ' + esc(it.code) + '</h3><p class="stock" style="margin:0">' + esc(it.name) + '</p>' +
       '<div class="pv" id="pv" style="' + look(it) + '">' + ic(it.icon) + (it.img ? '<img class="pimg" src="' + esc(it.img) + '" alt="รูป ' + esc(it.name) + '" referrerpolicy="no-referrer">' : '') + '</div>' +
       '<p class="hint">ถ่ายให้เห็นของชัด พื้นหลังเรียบ ระบบย่อรูปให้อัตโนมัติ</p>' +
-      '<div class="modal-actions"><label class="primary filebtn" id="phPick">' + ic('camera') + (it.img ? 'เปลี่ยนรูป (ถ่าย/เลือกรูป)' : 'ถ่ายรูป หรือเลือกรูป') + '<input type="file" accept="image/*" id="phFile"></label>' +
+      '<div class="modal-actions"><label class="primary filebtn" id="phPick">' + ic('camera') + (it.img ? 'เปลี่ยนรูป (ถ่าย/เลือกรูป)' : 'ถ่ายรูป หรือเลือกรูป') + '<input type="file" accept="image/' + '*" id="phFile"></label>' +
       (it.img ? '<button class="ghost" id="phRemove" style="color:var(--bad)">ลบรูป</button>' : '') + '<button class="ghost" id="phClose">ปิด</button></div>';
     $('modal').hidden = false;
     $('phFile').addEventListener('change', function () { if (this.files && this.files[0]) uploadPhoto(this.files[0]); });
@@ -728,7 +954,7 @@
   }
   function uploadPhoto(file) {
     var code = photo.code;
-    if (!/^image\//.test(file.type || 'image/')) { toast('กรุณาเลือกไฟล์รูป', true); return; }
+    if (!/^image[/]/.test(file.type || 'image/')) { toast('กรุณาเลือกไฟล์รูป', true); return; }
     photoBusy(true);
     shrink(file, 900).then(function (dataUrl) {
       var pv = $('pv'); if (pv) { var old = pv.querySelector('img'); if (old) old.remove(); pv.insertAdjacentHTML('afterbegin', '<img class="pimg" alt="" src="' + dataUrl + '">'); }
@@ -765,7 +991,17 @@
     else if (t.id === 'clr') { S.q = ''; $('q').value = ''; t.hidden = true; renderList(); }
     else if (t.id === 'undo') undo();
     else if (t.id === 'login') login();
-    else if (t.id === 'logout') { setAdmin(null); go('shop'); }
+    else if (t.id === 'logout') { if (lpchMode()) { signOutNow(); toast('ออกจากระบบแล้ว'); } else setAdmin(null); go('shop'); }
+    else if (t.id === 'logoutMe') { readForm(); signOutNow(); render(); }
+    else if (t.getAttribute('data-login') !== null) { readForm(); S.afterLogin = S.view; go('admin'); }
+    else if (t.id === 'signin') doSignIn();
+    else if (t.id === 'newItem') openItem(null);
+    else if ((a = t.getAttribute('data-edit')) !== null) openItem(a);
+    else if (t.id === 'itSave') saveItem();
+    else if (t.id === 'addAdm') openDirectory();
+    else if ((a = t.getAttribute('data-addadm')) !== null) addAdmin(a, t.getAttribute('data-name'));
+    else if (t.id === 'dAdd') addAdmin($('dman').value, '');
+    else if ((a = t.getAttribute('data-rmadm')) !== null) { S.perm.admins.splice(Number(a), 1); S.perm.dirty = true; drawPerm(); }
     else if (t.id === 'gophotos') { setMode('out'); S.cat = NOIMG; S.q = ''; go('shop'); }
     else if ((a = t.getAttribute('data-photo')) !== null) { e.stopPropagation(); openPhoto(a); }
     else if (t.id === 'phRemove') removePhoto();
@@ -774,6 +1010,9 @@
   document.addEventListener('input', function (e) {
     var t = e.target;
     if (t.id === 'q') { S.q = t.value; $('clr').hidden = !t.value; renderList(); }
+    else if (t.id === 'iq') { S.iq = t.value; drawItems(); }
+    else if (t.id === 'dq') drawDir();
+    else if (t.id === 'itCode') t.removeAttribute('data-auto');
     else if (t.hasAttribute('data-count')) {
       var code = t.getAttribute('data-count'), v = t.value.trim();
       if (v === '') delete S.counts[code]; else S.counts[code] = Math.max(0, Math.floor(Number(v)));
@@ -784,9 +1023,15 @@
     var t = e.target;
     if (t.hasAttribute('data-qty')) { var v = Math.floor(Number(t.value)); readForm(); setQty(t.getAttribute('data-qty'), v >= 1 ? v : 1); render(); }
     else if (t.id === 'person') { S.person = t.value; store.set('person', S.person); }
-    else if (t.id === 'hperson') { S.person = t.value; store.set('person', S.person); loadHistory(); }
+    else if (t.id === 'hperson') { S.hperson = t.value; loadHistory(); }
+    else if (t.id === 'itCat') { var cd = $('itCode'); if (cd && cd.getAttribute('data-auto')) cd.value = nextCode(t.value); }
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'pin') login(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    if (e.target.id === 'pin') login();
+    else if (e.target.id === 'lp' || e.target.id === 'lu') doSignIn();
+    else if (e.target.id === 'dman') addAdmin(e.target.value, '');
+  });
 
   start();
 })();

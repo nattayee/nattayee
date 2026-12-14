@@ -9,6 +9,10 @@
  *   รายงานปีงบ  สรุปรับ/เบิกรายเดือนแบบเดียวกับไฟล์ Excel เดิม (สร้างจากสูตร)
  *   ยกเลิก      ใบเบิกที่ถูกยกเลิก (ย้ายมาจากชีต บันทึก)
  *
+ * บัญชีผู้ใช้: บัญชี LPCH RO Workspace (บัญชีเดียวกับ RT Hub) ผ่าน API ของ LPCH (LPCH_URL)
+ *   ผู้ดูแลระบบของ LPCH = แอดมินที่นี่อัตโนมัติ · แอดมินเพิ่มคนอื่นจากรายชื่อสมาชิก LPCH ได้ (ชีต ตั้งค่า คอลัมน์ H:I)
+ *   Script property LPCH_URL = "-" → ปิดการเชื่อม ใช้ PIN ผู้ดูแลแบบเดิม
+ *
  * คงเหลือ = ผลรวมจำนวนทุกแถวในชีต บันทึก ที่ประเภทไม่ใช่ "เบิก" − ผลรวมแถวที่เป็น "เบิก"
  * (แถว "ปรับยอด" ใส่จำนวนติดลบได้)
  */
@@ -41,8 +45,14 @@ var SETTING = {
   PIN: 'PIN ผู้ดูแลคลัง',
   EMAIL: 'อีเมลแจ้งเตือนของใกล้หมด',
   UNDO_MIN: 'ยกเลิกใบเบิกได้ภายใน (นาที)',
-  URL: 'ลิงก์หน้าเว็บ (เว้นว่างได้)'
+  URL: 'ลิงก์หน้าเว็บ (เว้นว่างได้)',
+  REQUIRE_LOGIN: 'บังคับเข้าสู่ระบบก่อนเบิก (ใช่/ไม่)'
 };
+
+/** บัญชี LPCH RO Workspace (ระบบบัญชีกลาง ใช้ร่วมกับ LPCH RT Hub, Linac QA) */
+var LPCH_URL = 'https://script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
+var LPCH_CHECK_SECONDS = 300;   // ตรวจบัญชีกับ LPCH ซ้ำทุก 5 นาที (ระงับบัญชีใน LPCH มีผลที่นี่ภายใน 5 นาที)
+var ADMIN_COL = 8;              // ชีต ตั้งค่า คอลัมน์ H = ชื่อผู้ใช้ LPCH ของแอดมิน, I = ชื่อ
 
 var REPORT_ROWS = 250;          // จำนวนแถวรายการในรายงาน/สูตร (รองรับวัสดุเพิ่มได้)
 var TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -54,8 +64,22 @@ var TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.
 function doGet(e) {
   var p = (e && e.parameter) || {};
   var labels = p.p === 'labels';
-  return HtmlService.createHtmlOutputFromFile(labels ? 'Labels' : 'Index')
-    .setTitle(labels ? 'พิมพ์ป้าย QR' : 'เบิกวัสดุ')
+  var out = HtmlService.createHtmlOutputFromFile(labels ? 'Labels' : 'Index');
+  // กดจาก LPCH RO Workspace / RT Hub: ลิงก์แนบบัตรผ่าน (?sso=…) ใช้ได้ครั้งเดียว แลกเป็นการเข้าสู่ระบบที่นี่
+  if (!labels && p.sso && lpchUrl_()) {
+    var tag;
+    try {
+      var r = lpchFinish_(lpchCall_({ action: 'ssoRedeem', ticket: String(p.sso) }));
+      tag = 'window.RT_SSO = ' + JSON.stringify(r) + ';';
+    } catch (err) {
+      tag = 'window.RT_SSO = ' + JSON.stringify({ error: String(err.message) }) + ';';
+    }
+    var html = out.getContent();
+    var m = /<head(\s[^>]*)?>/i.exec(html);
+    var at = m ? m.index + m[0].length : 0;
+    out = HtmlService.createHtmlOutput(html.slice(0, at) + '<script>' + tag.replace(/</g, '\\u003c') + '</script>' + html.slice(at));
+  }
+  return out.setTitle(labels ? 'พิมพ์ป้าย QR' : 'เบิกวัสดุ')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
 }
 
@@ -76,8 +100,11 @@ function buildBoot_() {
     staff: st.staff,
     rooms: st.rooms,
     undoMin: st.settings.undoMin,
-    cats: CATS.map(function (c) { return { name: c.name, short: c.short, color: c.color }; }),
+    cats: CATS.map(function (c) { return { name: c.name, short: c.short, color: c.color, letters: c.letters }; }),
     url: webUrl_(st.settings),
+    auth: lpchUrl_() ? 'lpch' : 'pin',
+    lpchHome: lpchUrl_(),
+    requireLogin: st.settings.requireLogin && !!lpchUrl_(),
     at: new Date().getTime()
   };
 }
@@ -122,6 +149,9 @@ function withdraw(req) {
   req = req || {};
   var person = clean_(req.person);
   var room = clean_(req.room);
+  var who = signedIn_(req.token);
+  if (who) person = who.name;          // เข้าสู่ระบบแล้ว: ใช้ชื่อจากบัญชี LPCH ไม่ใช้ค่าที่หน้าเว็บส่งมา
+  else if (lpchUrl_() && settings_().requireLogin) throw new Error('LOGIN_REQUIRED');
   if (!person) throw new Error('กรุณาเลือกชื่อผู้เบิก');
   if (!room) throw new Error('กรุณาเลือกห้องที่นำไปใช้');
   var lines = normLines_(req.lines, false);
@@ -208,6 +238,7 @@ function undoBill(bill, token) {
 /* ------------------------------------------------------------------ */
 
 function adminLogin(pin) {
+  if (lpchUrl_()) throw new Error('ระบบนี้ใช้บัญชี LPCH RO Workspace (บัญชีเดียวกับ RT Hub) เข้าสู่ระบบแทน PIN');
   var cache = CacheService.getScriptCache();
   var fails = Number(cache.get('adminFails') || 0);
   if (fails >= 5) throw new Error('ใส่ PIN ผิดหลายครั้ง กรุณารอ 10 นาที');
@@ -224,9 +255,9 @@ function adminLogin(pin) {
 
 /** รับของเข้าคลัง  req = { lines: [{code, qty}], person, note } */
 function receive(req, adminToken) {
-  requireAdmin_(adminToken);
+  var me = requireAdmin_(adminToken);
   req = req || {};
-  var person = clean_(req.person);
+  var person = me ? me.name : clean_(req.person);
   if (!person) throw new Error('กรุณาเลือกชื่อผู้รับของ');
   var lines = normLines_(req.lines, false);
   var note = clean_(req.note);
@@ -262,9 +293,9 @@ function receive(req, adminToken) {
  * req = { lines: [{code, counted}], person, note }
  */
 function stockCount(req, adminToken) {
-  requireAdmin_(adminToken);
+  var me = requireAdmin_(adminToken);
   req = req || {};
-  var person = clean_(req.person);
+  var person = me ? me.name : clean_(req.person);
   if (!person) throw new Error('กรุณาเลือกชื่อผู้ตรวจนับ');
   var lines = normLines_(req.lines, true);
   var note = clean_(req.note);
@@ -339,6 +370,216 @@ function myHistory(person) {
     .sort(function (a, b) { return b.ts - a.ts; })
     .slice(0, 20)
     .map(function (x) { return { bill: x.bill, time: x.time, room: x.room, lines: x.lines }; });
+}
+
+/* ------------------------------------------------------------------ */
+/* บัญชี LPCH RO Workspace (บัญชีเดียวกับ LPCH RT Hub)                  */
+/* ------------------------------------------------------------------ */
+
+function lpchUrl_() {
+  var v = null;
+  try { v = PropertiesService.getScriptProperties().getProperty('LPCH_URL'); } catch (e) { v = null; }
+  v = String(v === null || v === undefined || v === '' ? LPCH_URL : v).trim();
+  return v === '-' ? '' : v;
+}
+
+/** เรียก API ของ LPCH RO Workspace (doPost) หนึ่งครั้ง · โยนข้อความผิดพลาดของ LPCH */
+function lpchCall_(req) {
+  var url = lpchUrl_();
+  if (!url) throw new Error('ยังไม่ได้เชื่อมกับ LPCH RO Workspace');
+  var res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', payload: JSON.stringify(req), muteHttpExceptions: true });
+  var out = null;
+  try { out = JSON.parse(res.getContentText('UTF-8')); } catch (e) { out = null; }
+  if (!out) throw new Error('เชื่อมต่อ LPCH RO Workspace ไม่ได้ (HTTP ' + res.getResponseCode() + ')');
+  if (!out.ok) throw new Error(out.error || 'LPCH RO Workspace ตอบกลับไม่สำเร็จ');
+  return out;
+}
+
+function lpchProfile_(u) {
+  if (!u || !u.username) return { error: 'ไม่พบบัญชี LPCH RO Workspace' };
+  if (u.status && u.status !== 'active') return { error: 'บัญชี ' + u.username + ' ถูกระงับการใช้งาน' };
+  return {
+    username: String(u.username),
+    name: String(u.fullName || u.username).trim(),
+    role: String(u.role || ''),
+    email: String(u.email || '').trim().toLowerCase(),
+    lpchAdmin: u.isAdmin === true || String(u.isAdmin).toUpperCase() === 'TRUE'
+  };
+}
+
+/** บัญชีเบื้องหลัง token ของหน้าเว็บ: ถาม LPCH ("me") แล้วเชื่อผลไว้ LPCH_CHECK_SECONDS วินาที */
+function lpchUser_(token) {
+  token = String(token || '');
+  if (!/^[\w-]{20,200}$/.test(token)) return { error: 'กรุณาเข้าสู่ระบบ', expired: true };
+  var cache = CacheService.getScriptCache(), key = 'lpch_' + token;
+  var hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+  var p;
+  try {
+    p = lpchProfile_(lpchCall_({ action: 'me', token: token }).user);
+  } catch (e) {
+    if (e.message !== 'session_expired') throw e;   // LPCH ติดต่อไม่ได้: แจ้งตามจริง ไม่ออกจากระบบให้
+    p = { error: 'การเข้าสู่ระบบหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง', expired: true };
+  }
+  cache.put(key, JSON.stringify(p), LPCH_CHECK_SECONDS);
+  return p;
+}
+
+/** คนที่เข้าสู่ระบบอยู่ (หรือ null ถ้าไม่ได้ส่ง token / หมดอายุ) */
+function signedIn_(token) {
+  if (!token || !lpchUrl_()) return null;
+  var p = lpchUser_(token);
+  return p.error ? null : p;
+}
+
+function lpchFinish_(out) {
+  var p = lpchProfile_(out.user);
+  if (p.error) {
+    try { lpchCall_({ action: 'logout', token: out.token }); } catch (e) {}
+    throw new Error(p.error);
+  }
+  CacheService.getScriptCache().put('lpch_' + out.token, JSON.stringify(p), LPCH_CHECK_SECONDS);
+  return { token: out.token, user: publicMe_(p) };
+}
+
+function publicMe_(p) {
+  return { username: p.username, name: p.name, role: p.role, admin: isStoreAdmin_(p), lpchAdmin: !!p.lpchAdmin };
+}
+
+/** หน้าเข้าสู่ระบบ: ชื่อผู้ใช้ (หรืออีเมล) และรหัสผ่านตรวจที่ LPCH ไม่เก็บที่นี่ */
+function signIn(username, password) {
+  if (!lpchUrl_()) throw new Error('ระบบนี้ยังไม่ได้เชื่อมกับ LPCH RO Workspace');
+  username = String(username || '').trim();
+  if (!username || !password) throw new Error('กรุณากรอกชื่อผู้ใช้และรหัสผ่าน');
+  return lpchFinish_(lpchCall_({ action: 'login', username: username, password: String(password) }));
+}
+
+/** หน้าเว็บตรวจว่ายังเข้าสู่ระบบอยู่ และสิทธิ์ผู้ดูแลเปลี่ยนไหม */
+function whoAmI(token) {
+  var p = lpchUrl_() ? lpchUser_(token) : { error: 'ไม่ได้ใช้บัญชี LPCH', expired: true };
+  if (p.error) return { expired: !!p.expired, error: p.error };
+  return { user: publicMe_(p) };
+}
+
+function signOut(token) {
+  if (!token) return true;
+  CacheService.getScriptCache().remove('lpch_' + token);
+  try { lpchCall_({ action: 'logout', token: String(token) }); } catch (e) {}
+  return true;
+}
+
+/** ผู้ดูแลระบบของ LPCH เป็นแอดมินเสมอ · คนอื่นต้องอยู่ในรายชื่อแอดมิน (ชีต ตั้งค่า H:I) */
+function isStoreAdmin_(p) {
+  if (!p || p.error) return false;
+  if (p.lpchAdmin) return true;
+  var u = String(p.username || '').toLowerCase(), em = String(p.email || '').toLowerCase();
+  return storeAdmins_().some(function (a) { var k = a.username.toLowerCase(); return k === u || (em && k === em); });
+}
+
+function storeAdmins_() {
+  var sh = ss_().getSheetByName(SHEET.SETTINGS);
+  if (!sh || sh.getMaxColumns() < ADMIN_COL || sh.getLastRow() < 2) return [];
+  var w = Math.min(2, sh.getMaxColumns() - ADMIN_COL + 1);
+  return sh.getRange(2, ADMIN_COL, sh.getLastRow() - 1, w).getValues()
+    .map(function (r) { return { username: String(r[0]).trim(), name: String(r[1] === undefined ? '' : r[1]).trim() }; })
+    .filter(function (a) { return a.username !== ''; });
+}
+
+/** รายชื่อแอดมินของ RT-STORE (สำหรับหน้า บัญชี → สิทธิ์) */
+function adminsGet(token) {
+  var me = requireAdmin_(token);
+  return { admins: storeAdmins_(), me: me ? me.username : '', lpchAdmin: !!(me && me.lpchAdmin) };
+}
+
+/** บันทึกรายชื่อแอดมินทั้งชุด: list = [{username, name}] */
+function adminsSave(list, token) {
+  var me = requireAdmin_(token);
+  if (!me) throw new Error('ต้องเชื่อมกับ LPCH RO Workspace ก่อนจึงตั้งแอดมินได้');
+  var seen = {}, clean = [];
+  (list || []).forEach(function (a) {
+    var u = clean_(a && a.username).slice(0, 80);
+    if (!u || seen[u.toLowerCase()]) return;
+    if (!/^[^\s,;<>]+$/.test(u)) throw new Error('ชื่อผู้ใช้ไม่ถูกต้อง: ' + u);
+    seen[u.toLowerCase()] = 1;
+    clean.push([u, clean_(a.name).slice(0, 80)]);
+  });
+  if (!me.lpchAdmin && !seen[me.username.toLowerCase()] && !(me.email && seen[me.email])) {
+    throw new Error('ต้องมีชื่อของคุณ (' + me.username + ') อยู่ในรายชื่อ กันล็อกตัวเองออก');
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheet_(SHEET.SETTINGS);
+    if (sh.getMaxColumns() < ADMIN_COL + 1) sh.insertColumnsAfter(sh.getMaxColumns(), ADMIN_COL + 1 - sh.getMaxColumns());
+    sh.getRange(1, ADMIN_COL, 1, 2).setValues([['แอดมิน (ชื่อผู้ใช้ LPCH)', 'ชื่อ']]);
+    var old = Math.max(0, sh.getLastRow() - 1);
+    if (old) sh.getRange(2, ADMIN_COL, old, 2).setValues(Array.from({ length: old }, function () { return ['', '']; }));
+    if (clean.length) sh.getRange(2, ADMIN_COL, clean.length, 2).setValues(clean);
+  } finally {
+    lock.releaseLock();
+  }
+  CacheService.getScriptCache().remove('lpch_' + token);
+  return { admins: storeAdmins_() };
+}
+
+/** รายชื่อสมาชิก LPCH ที่ใช้งานอยู่ (ชื่อ ตำแหน่ง) ให้แอดมินเลือก · ดึงด้วยบัญชีของแอดมินเอง */
+function lpchDirectory(token) {
+  requireAdmin_(token);
+  var out = lpchCall_({ action: 'directory', token: String(token) });
+  return (Array.isArray(out.users) ? out.users : [])
+    .map(function (x) { return { username: String(x.username || ''), name: String(x.fullName || x.username || ''), role: String(x.role || '') }; })
+    .filter(function (x) { return x.username; })
+    .sort(function (a, b) { return a.name.localeCompare(b.name, 'th'); });
+}
+
+/* ------------------------------------------------------------------ */
+/* แก้ไข / เพิ่มรายการวัสดุ (แอดมิน)                                      */
+/* ------------------------------------------------------------------ */
+
+/** item = { code, name, cat, unit, loc, min, note, isNew } */
+function itemSave(item, token) {
+  requireAdmin_(token);
+  item = item || {};
+  var code = clean_(item.code).toUpperCase();
+  var name = clean_(item.name).slice(0, 120);
+  var cat = clean_(item.cat);
+  var unit = clean_(item.unit).slice(0, 20);
+  var loc = clean_(item.loc).slice(0, 40);
+  var note = clean_(item.note).slice(0, 200);
+  var min = item.min === '' || item.min === null || item.min === undefined ? '' : Number(item.min);
+  if (!/^[A-Z][A-Z0-9-]{1,11}$/.test(code)) throw new Error('รหัสต้องขึ้นต้นด้วยตัวอักษรภาษาอังกฤษ เช่น M21');
+  if (!name) throw new Error('กรุณาใส่ชื่อวัสดุ');
+  if (!CATS.some(function (c) { return c.name === cat; })) throw new Error('กรุณาเลือกหมวด');
+  if (!unit) throw new Error('กรุณาใส่หน่วย');
+  if (min !== '' && (isNaN(min) || min < 0 || Math.floor(min) !== min)) throw new Error('จุดสั่งซื้อต้องเป็นจำนวนเต็ม 0 ขึ้นไป');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheet_(SHEET.ITEMS);
+    var row = itemRow_(sh, code);
+    if (item.isNew) {
+      if (row) throw new Error('มีรหัส ' + code + ' อยู่แล้ว');
+      row = firstEmptyItemRow_(sh);
+      if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), row - sh.getMaxRows() + 10);
+      sh.getRange(row, 1).setValue(code);
+      sh.getRange(row, 7, 1, 2).setFormulas([itemFormulas_(row)]);   // คงเหลือ / สถานะ ของแถวใหม่
+    } else if (!row) {
+      throw new Error('ไม่พบรหัสวัสดุ ' + code);
+    }
+    sh.getRange(row, 2, 1, 5).setValues([[name, cat, unit, loc, min]]);
+    sh.getRange(row, 9).setValue(note);
+  } finally {
+    lock.releaseLock();
+  }
+  bootChanged_();
+  return { code: code, name: name, cat: cat, unit: unit, loc: loc, min: min === '' ? null : min, note: note, color: catColor_(cat), short: catShort_(cat) };
+}
+
+function firstEmptyItemRow_(sh) {
+  var n = Math.max(1, sh.getLastRow() - 1);
+  var codes = sh.getRange(2, 1, n, 1).getValues();
+  for (var i = 0; i < codes.length; i++) if (String(codes[i][0]).trim() === '') return i + 2;
+  return n + 2;
 }
 
 /* ------------------------------------------------------------------ */
@@ -672,7 +913,7 @@ function readItems_() {
   if (n < 1) return [];
   // อ่าน A:F และ รูป (J) แยกกัน ไม่แตะคอลัมน์สูตร G:H จะได้ไม่ต้องรอชีตคำนวณ
   var a = sh.getRange(2, 1, n, 6).getValues();
-  var img = sh.getMaxColumns() >= IMG_COL ? sh.getRange(2, IMG_COL, n, 1).getValues() : null;
+  var extra = sh.getMaxColumns() >= 9 ? sh.getRange(2, 9, n, Math.min(2, sh.getMaxColumns() - 8)).getValues() : null;   // I = หมายเหตุ, J = รูป
   var out = [];
   a.forEach(function (r, i) {
     if (String(r[0]).trim() === '') return;
@@ -684,7 +925,8 @@ function readItems_() {
       unit: String(r[3]).trim(),
       loc: String(r[4]).trim(),
       min: isNaN(min) ? null : min,
-      img: img ? imageUrl_(img[i][0]) : ''
+      note: extra ? String(extra[i][0]).trim() : '',
+      img: extra && extra[i].length > 1 ? imageUrl_(extra[i][1]) : ''
     });
   });
   return out;
@@ -724,7 +966,7 @@ function itemsWithBalance_() {
     return {
       code: it.code, name: it.name, cat: it.cat, unit: it.unit, loc: it.loc, min: it.min,
       bal: b, status: status_(b, it.min), color: catColor_(it.cat), short: catShort_(it.cat),
-      pop: pop[it.code] || 0, img: it.img
+      pop: pop[it.code] || 0, img: it.img, note: it.note
     };
   });
 }
@@ -765,7 +1007,8 @@ function parseSettings_(rows) {
     pin: String(map[SETTING.PIN] === undefined ? '' : map[SETTING.PIN]).trim(),
     email: String(map[SETTING.EMAIL] || '').trim(),
     undoMin: undo > 0 ? undo : 15,
-    url: String(map[SETTING.URL] || '').trim()
+    url: String(map[SETTING.URL] || '').trim(),
+    requireLogin: /^(ใช่|yes|true|1)$/i.test(String(map[SETTING.REQUIRE_LOGIN] || '').trim())
   };
 }
 
@@ -818,10 +1061,21 @@ function voidBill_(bill) {
   return rows.length;
 }
 
+/**
+ * ตรวจสิทธิ์ผู้ดูแลคลังทุกคำสั่งฝั่งเซิร์ฟเวอร์ · คืนบัญชี LPCH ของผู้ใช้ (โหมด PIN คืน null)
+ * ADMIN_EXPIRED = ต้องเข้าสู่ระบบใหม่ · NOT_ADMIN = เข้าสู่ระบบแล้วแต่ไม่ใช่แอดมิน
+ */
 function requireAdmin_(t) {
+  if (lpchUrl_()) {
+    var p = lpchUser_(t);
+    if (p.error) throw new Error(p.expired ? 'ADMIN_EXPIRED' : p.error);
+    if (!isStoreAdmin_(p)) throw new Error('NOT_ADMIN: บัญชี ' + p.name + ' ยังไม่มีสิทธิ์ผู้ดูแลคลัง ขอให้แอดมินเพิ่มชื่อที่ บัญชี → สิทธิ์');
+    return p;
+  }
   if (!t || CacheService.getScriptCache().get('adm:' + t) !== '1') {
     throw new Error('ADMIN_EXPIRED');
   }
+  return null;
 }
 
 /** รวมรายการซ้ำ ตรวจจำนวน (allowZero = ตรวจนับ ใส่ 0 ได้) */

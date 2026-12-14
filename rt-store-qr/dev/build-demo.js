@@ -31,10 +31,12 @@ const boot = `
     ['ยกเลิกใบเบิกได้ภายใน (นาที)', 15], ['ลิงก์หน้าเว็บ (เว้นว่างได้)', '']
   ] }, DEMO_DATA), window);
   GasMock.installClient(window, { delay: 300, persistKey: DEMO_KEY });
+  window.RT_DEMO_HINT = 'บัญชีทดลอง: admin / 1234 (ผู้ดูแลระบบ LPCH) · somchai / 1234 (RTT ยังไม่เป็นแอดมิน)';
 </script>`;
 
 for (const [from, to] of [['Index.html', 'app.html'], ['Labels.html', 'labels.html']]) {
-  let html = fs.readFileSync(path.join(src, from), 'utf8');
+  // ใช้หน้าเว็บที่ผ่านการตัดคอมเมนต์แบบหยาบ (เหมือน Apps Script) ทดสอบว่าโค้ดยังทำงาน
+  let html = require('./strip.js').stripHtmlScripts(fs.readFileSync(path.join(src, from), 'utf8'));
   html = html.replace('<base target="_top">', '').replace('</head>', boot + '\n</head>');
   fs.writeFileSync(path.join(out, to), html);
 }
