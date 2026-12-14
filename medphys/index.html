@@ -4009,6 +4009,28 @@ button.lchk:hover{border-color:var(--accent);color:var(--accent)}
 .dash-range{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:13px;color:var(--muted)}
 .dash-range label{display:inline-flex;align-items:center;gap:6px}
 .dash-range input{width:auto;min-height:32px;padding:4px 8px}
+.viz-wide{grid-column:1 / -1}
+.reg-kpis{flex-wrap:wrap}
+.reg-kpis .viz-kpi{min-width:132px}
+.reg-top{margin:0 0 8px;font-size:12.5px;line-height:1.6;color:var(--muted)}
+.reg-top b{color:var(--fg);font-weight:600}
+.reg-h{margin:14px 0 6px;font-size:13px;font-weight:600}
+.reg-by select{width:auto;min-height:30px;margin-left:6px;padding:2px 8px;font-size:13px}
+.reg-t td:first-child{white-space:normal}
+.reg-ind{text-align:left !important}
+.reg-ind span{display:block;white-space:nowrap}
+.rp{display:grid;gap:3px}
+.rp-row{display:grid;grid-template-columns:minmax(0,1fr) 52px minmax(0,1fr);align-items:center;gap:6px}
+.rp-lbl{font-size:12px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
+.rp-bar{display:flex;align-items:center;gap:4px;min-height:18px;border-radius:4px;outline:none}
+.rp-bar[data-stl]{cursor:pointer}
+.rp-bar.m{flex-direction:row-reverse}
+.rp-bar i{display:block;flex:none;height:14px}
+.rp-bar.m i{border-radius:4px 0 0 4px;background:var(--viz-1)}
+.rp-bar.f i{border-radius:0 4px 4px 0;background:var(--viz-2)}
+.rp-bar b{font-size:11.5px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.rp-bar:hover,.rp-bar:focus-visible{background:var(--hover)}
+.rp-bar:focus-visible{box-shadow:0 0 0 2px var(--accent)}
 @media (max-width:900px){.cal-months.cal-3m{grid-template-columns:minmax(0,1fr)}}
 .wait-custom select{width:auto}
 @media (max-width:640px){
@@ -5842,6 +5864,14 @@ html.app:not([data-appicon="line"]) :is(.app-tab,.app-tile) .nav-dot.calm{backgr
       </div>
       <div class="table-wrap" id="dash-wait"></div>
       <div class="toolbar wait-custom"><span class="muted" style="font-size:13px">ดูช่วงอื่น: ตั้งแต่</span><select id="wait-from" aria-label="ตั้งแต่"></select><span class="muted" style="font-size:13px">ถึง</span><select id="wait-to" aria-label="ถึง"></select></div>
+    </div>
+    <div class="sec" data-box="reg">   <!-- SA2: สถิติผู้ป่วยแบบทะเบียนมะเร็ง -->
+      <div class="sec-head"><h2>สถิติผู้ป่วยแบบทะเบียนมะเร็ง</h2><p id="reg-note"></p></div>
+      <div class="toolbar"><div class="seg-mini" id="reg-period" aria-label="ช่วงเวลา"></div>
+        <span class="dash-range" id="reg-range" hidden><label>ตั้งแต่ <input type="date" id="reg-from"></label><label>ถึง <input type="date" id="reg-to"></label>
+          <button type="button" class="linkish" id="reg-range-cal">ใช้ช่วงของปฏิทินด้านบน</button></span></div>
+      <div class="viz-kpis reg-kpis" id="reg-kpis"></div>
+      <div class="viz-grid" id="reg-charts"></div>
     </div>
   </section>
 
@@ -9372,7 +9402,7 @@ const logoOk = v => typeof v === 'string' && v.length <= LOGO_MAX && LOGO_RE.tes
 // กล่องในแต่ละแถบที่แอดมินเลื่อนลำดับได้ (ตั้งค่า → ลำดับกล่องในแถบ) · ลำดับในรายการนี้คือค่าเริ่มต้น
 const BOXES = {
   work: [['team', 'ภาระงานทีม'], ['intake', 'แจกเคสใหม่'], ['cases', 'รายการเคส']],
-  dash: [['cal', 'ปฏิทินห้องฉาย'], ['stats', 'สถิติแต่ละเทคนิค'], ['charts', 'แผนภูมิสถิติ'], ['wait', 'ระยะเวลารอคอย']],
+  dash: [['cal', 'ปฏิทินห้องฉาย'], ['stats', 'สถิติแต่ละเทคนิค'], ['charts', 'แผนภูมิสถิติ'], ['wait', 'ระยะเวลารอคอย'], ['reg', 'สถิติแบบทะเบียนมะเร็ง']],
   p4p: [['cards', 'คะแนนรายคน'], ['table', 'จำนวนกิจกรรมและแต้ม'], ['stat', 'สถิติเคสตามวัน In']],
 };
 // สีของแพทย์และนักฟิสิกส์ (แอดมินแก้ได้ที่ ตั้งค่า) · ว่าง = แพทย์ไม่มีสี / นักฟิสิกส์ใช้สีอัตโนมัติตามลำดับ
@@ -11819,7 +11849,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-14.15';
+const PAGE_VERSION = '2026-12-14.16';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -34830,6 +34860,8 @@ const STL_KINDS = {
   dibh: { cols: () => ['ที่มา', 'วันที่', 'แพทย์', 'ห้อง', 'รายละเอียด'],
     row: x => (x.src === 'ct' ? ['CT-Sim', stlDay(x.r.date), x.r.doc, x.r.room, [x.r.ct ? ctLabel(x.r.ct) : '', x.r.special].filter(Boolean).join(' · ')]
       : ['เคสวางแผน', stlDay(x.r.in), x.r.doc, x.r.room, [catOf(x.r.cat).label, isDay(x.r.sim) ? `Start RT ${fmtDay(x.r.sim)}` : ''].filter(Boolean).join(' · ')]), key: x => (x.src === 'ct' ? x.r.date : x.r.in), it: x => x.r },
+  reg: { cols: () => ['ICD-10', 'กลุ่มโรค', 'เพศ / อายุ', 'แพทย์', 'Aim', 'Start RT', 'รายละเอียด'],   // SA2: สถิติแบบทะเบียนมะเร็ง
+    row: x => [x.dx.code, x.dx.site.th, regPtText(x.pt), x.c.doc, x.c.aim, stlDay(x.c.sim), x.note], key: x => str(x.c.sim), it: x => x.c },
 };
 // แถวของรายการ: { hn, name, vals } เรียงตามวันที่ (ระยะรอ = นานสุดก่อน)
 function stlRows(spec) {
@@ -35155,6 +35187,7 @@ function techRows(k, cs) {
 }
 function renderDashStats() {
   renderDashCharts();
+  renderRegStats();   // SA2
   const { list, label, p } = periodCases();
   $('#dash-period').innerHTML = DASH_PERIODS.map(([v, l]) => `<button type="button" data-dperiod="${v}" aria-pressed="${p === v}">${l}</button>`).join('');
   rangeBoxes('dash', p);
@@ -35208,13 +35241,13 @@ const vizPct = (v, t) => (t ? `${(Math.round((v / t) * 1000) / 10).toLocaleStrin
 // rows: [{ label, short?, sub?, vals: [ตัวเลขของแต่ละชุด] }] · series: [{ name, unit }] (1–2 ชุด)
 function vizCard(id, title, sub, rows, series, opts = {}) {
   const types = opts.types || VIZ_TYPES.map(t => t[0]);
-  let type = pref.get('viz:' + id, 'bar');
+  let type = pref.get('viz:' + id, opts.def || 'bar');   // SA2: opts.def = รูปแบบเริ่มต้น · opts.foot = หัวแถวรวมของตาราง
   if (!types.includes(type)) type = types[0];
   const seg = `<div class="seg-mini" role="group" aria-label="รูปแบบ ${esc(title)}">${VIZ_TYPES.filter(t => types.includes(t[0])).map(([v, l]) => `<button type="button" data-vizt="${v}" data-viz="${id}" aria-pressed="${type === v}">${l}</button>`).join('')}</div>`;
   const legend = series.length > 1 && type !== 'table' ? `<div class="viz-legend">${series.map((s, i) => `<span><i style="background:var(--viz-${i + 1})"></i>${esc(s.name)}</span>`).join('')}</div>` : '';
   const any = rows.some(r => r.vals.some(v => v > 0));
   const body = !any ? `<p class="viz-empty">${esc(opts.empty || 'ไม่มีข้อมูลในช่วงนี้')}</p>`
-    : type === 'table' ? vizTable(rows, series, opts.extra) : type === 'donut' ? vizDonut(rows, series[0]) : type === 'col' ? vizCols(rows, series) : vizBars(rows, series);
+    : type === 'table' ? vizTable(rows, series, opts.extra, opts.foot) : type === 'donut' ? vizDonut(rows, series[0]) : type === 'col' ? vizCols(rows, series) : vizBars(rows, series);
   return `<figure class="viz" data-vizid="${id}"><div class="viz-head"><h3>${esc(title)}</h3>${seg}${sub ? `<p class="viz-sub">${esc(sub)}</p>` : ''}</div>${opts.top || ''}${any ? legend : ''}${body}</figure>`;
 }
 const vizTip = (r, series, i) => series.map((s, k) => `${r.vals[k]} ${s.unit}`).join(' · ') + ' — ' + r.label + (i != null && series.length === 1 ? ` (${i})` : '');
@@ -35252,12 +35285,12 @@ function vizDonut(rows, s) {
     <ul>${list.map(r => `<li tabindex="0"${stlAttr(r)} data-tip="${esc(`${r.vals[0]} ${s.unit} — ${r.label} (${vizPct(r.vals[0], total)})`)}"><i style="background:${r.other ? 'var(--viz-other)' : `var(--viz-${r.slot})`}"></i><span>${esc(r.label)}</span><b>${r.vals[0]}</b><small>${vizPct(r.vals[0], total)}</small></li>`).join('')}</ul></div>`;
 }
 // extra: คอลัมน์เพิ่มท้ายตาราง (ชื่อ) · ค่าอยู่ใน r.extra · r.tsub = คำอธิบายในตาราง (ไม่ระบุ = r.sub)
-function vizTable(rows, series, extra = []) {
+function vizTable(rows, series, extra = [], foot = '') {
   const tot = series.map((s, k) => rows.reduce((t, r) => t + r.vals[k], 0)), xtot = extra.map((x, k) => rows.reduce((t, r) => t + ((r.extra || [])[k] || 0), 0));
   const sub = r => (r.tsub !== undefined ? r.tsub : r.sub);
   return `<div class="table-wrap"><table class="vt"><thead><tr><th></th>${series.map(s => `<th>${esc(s.name)}</th>`).join('')}${series.length === 1 ? '<th>สัดส่วน</th>' : ''}${extra.map(x => `<th class="vt-x">${esc(x)}</th>`).join('')}</tr></thead>
     <tbody>${rows.map(r => `<tr tabindex="0"${stlAttr(r)}><td>${esc(r.label)}${sub(r) ? ` <span class="muted">${esc(sub(r))}</span>` : ''}</td>${r.vals.map(v => `<td>${v}</td>`).join('')}${series.length === 1 ? `<td>${vizPct(r.vals[0], tot[0])}</td>` : ''}${extra.map((x, k) => `<td class="vt-x">${(r.extra || [])[k] || 0}</td>`).join('')}</tr>`).join('')}</tbody>
-    <tfoot><tr><td>รวม${series.length > 1 ? ' (ราย = ผู้ป่วยไม่ซ้ำในแต่ละแถว)' : ''}</td>${tot.map(t => `<td>${t}</td>`).join('')}${series.length === 1 ? '<td>100%</td>' : ''}${xtot.map(t => `<td class="vt-x">${t}</td>`).join('')}</tr></tfoot></table></div>`;
+    <tfoot><tr><td>${foot ? esc(foot) : `รวม${series.length > 1 ? ' (ราย = ผู้ป่วยไม่ซ้ำในแต่ละแถว)' : ''}`}</td>${tot.map(t => `<td>${t}</td>`).join('')}${series.length === 1 ? '<td>100%</td>' : ''}${xtot.map(t => `<td class="vt-x">${t}</td>`).join('')}</tr></tfoot></table></div>`;
 }
 function renderDashCharts() {
   const box = $('#dash-charts');
@@ -35358,7 +35391,7 @@ function showVizTip(el, x, y) {
   vizTipEl.style.left = `${Math.max(8, Math.min(px + 12, innerWidth - w - 8))}px`;
   vizTipEl.style.top = `${Math.max(8, py - h - 10 < 8 ? py + 18 : py - h - 10)}px`;
 }
-for (const [ev, fn] of [['pointermove', e => { const el = e.target.closest && e.target.closest('#dash-charts [data-tip]'); if (el) showVizTip(el, e.clientX, e.clientY); else vizTipEl.hidden = true; }],
+for (const [ev, fn] of [['pointermove', e => { const el = e.target.closest && e.target.closest('#dash-charts [data-tip], #reg-charts [data-tip]'); if (el) showVizTip(el, e.clientX, e.clientY); else vizTipEl.hidden = true; }],
   ['pointerleave', () => { vizTipEl.hidden = true; }], ['focusin', e => { const el = e.target.closest('[data-tip]'); if (el) showVizTip(el); }], ['focusout', () => { vizTipEl.hidden = true; }]]) $('#view-dash').addEventListener(ev, fn);
 addEventListener('scroll', () => { vizTipEl.hidden = true; }, { passive: true });
 function renderWait() {
@@ -35382,6 +35415,299 @@ function renderWait() {
   $('#dash-wait').innerHTML = `<table><thead><tr><th>ช่วง</th><th>เคส</th><th>เฉลี่ย</th><th>มัธยฐาน</th><th>เร็วสุด</th><th>นานสุด</th></tr></thead>
     <tbody>${WAITS.map(w => row(w)).join('')}</tbody><tfoot>${row([from, to], true)}</tfoot></table>`;
 }
+
+/* ---------- 2026-12-14.16 (SA2): สถิติผู้ป่วยแบบทะเบียนมะเร็ง (กล่อง reg ในแถบสถิติ) ----------
+ * ฐาน = คอร์สหลักที่เริ่มฉายแล้ว: Start RT อยู่ในช่วงที่เลือกและไม่เกินวันนี้ · ไม่นับงานวางแผนใหม่ (นับที่เคสเดิม) กิจกรรมแบบง่าย ผู้ป่วยที่เพิ่มในแถบห้องฉาย
+ * และคอร์สที่ Cancel RT ก่อนฉาย fraction แรก · ผู้ป่วย = HN ไม่ซ้ำ นับที่คอร์สแรกในช่วง
+ * อายุ ณ วัน Start RT: วันเดือนปีเกิดในแถบลงทะเบียน (BD1) → อายุใน CT Order · เพศ: ลงทะเบียน → คำนำหน้าในลงทะเบียน → CT Order → คำนำหน้าในชื่อเคส
+ * กลุ่มโรคตาม ICD-10 แบบรายงานทะเบียนมะเร็ง · รหัสแพร่กระจาย C77–C79 ใช้รหัสตำแหน่งต้นจากแถบลงทะเบียน (ICD-10 / หลายรหัส) ถ้ามี */
+const REG_SITES = [
+  ['oral', 'ช่องปาก', 'C00-C06'], ['saliv', 'ต่อมน้ำลาย', 'C07-C08'], ['oroph', 'Oropharynx', 'C09-C10'], ['naso', 'Nasopharynx', 'C11'], ['hypo', 'Hypopharynx', 'C12-C14'],
+  ['oeso', 'หลอดอาหาร', 'C15'], ['stom', 'กระเพาะอาหาร', 'C16'], ['crc', 'ลำไส้ใหญ่ ไส้ตรง ทวารหนัก', 'C18-C21'], ['liver', 'ตับ ท่อน้ำดี', 'C22-C24'], ['panc', 'ตับอ่อน', 'C25'],
+  ['nasal', 'โพรงจมูก ไซนัส', 'C30-C31'], ['lar', 'กล่องเสียง', 'C32'], ['lung', 'ปอด', 'C33-C34'], ['bone', 'กระดูก', 'C40-C41'], ['skin', 'ผิวหนัง', 'C43-C44'], ['soft', 'เนื้อเยื่ออ่อน', 'C45-C49'],
+  ['breast', 'เต้านม', 'C50'], ['vulva', 'ปากช่องคลอด ช่องคลอด', 'C51-C52'], ['cervix', 'ปากมดลูก', 'C53'], ['uterus', 'มดลูก', 'C54-C55'], ['ovary', 'รังไข่', 'C56-C57'],
+  ['prost', 'ต่อมลูกหมาก', 'C61'], ['testis', 'อัณฑะ', 'C62'], ['kidney', 'ไต ท่อไต', 'C64-C66 C68'], ['blad', 'กระเพาะปัสสาวะ', 'C67'], ['eye', 'ตา', 'C69'], ['cns', 'สมอง ไขสันหลัง', 'C70-C72'], ['thyr', 'ต่อมไทรอยด์', 'C73'],
+  ['unk', 'ไม่ทราบตำแหน่งต้น', 'C76 C80'], ['met', 'แพร่กระจาย ไม่ทราบตำแหน่งต้น', 'C77-C79'],
+  ['lymph', 'มะเร็งต่อมน้ำเหลือง', 'C81-C86 C96'], ['mm', 'Myeloma', 'C88-C90'], ['leuk', 'มะเร็งเม็ดเลือดขาว', 'C91-C95'],
+  ['insitu', 'In situ', 'D00-D09'], ['benign', 'เนื้องอกไม่ร้าย / ไม่แน่นอน', 'D10-D48'],
+].map(([k, th, codes]) => ({ k, th, codes, rg: codes.split(' ').map(x => { const [a, z] = x.split('-'); return [a[0], +a.slice(1), +(z || a).slice(1)]; }) }));
+const REG_OTHER = { k: 'othc', th: 'มะเร็งตำแหน่งอื่น', codes: '' }, REG_NONCA = { k: 'nonca', th: 'ไม่ใช่รหัสมะเร็ง', codes: '' }, REG_NOICD = { k: 'noicd', th: 'ไม่มี ICD-10', codes: '' };
+const REG_HN = ['oral', 'saliv', 'oroph', 'naso', 'hypo', 'nasal', 'lar'];   // ศีรษะและลำคอ (OTT)
+const REG_ICD_G = /[A-Z]\d{2}(?:\.\d{1,2})?/g;
+const regCodes = v => str(v).toUpperCase().match(REG_ICD_G) || [];
+const regSec = x => /^C7[7-9]/.test(x);
+function regSiteOf(code) {
+  const m = /^([A-Z])(\d{2})/.exec(str(code));
+  if (!m) return REG_NOICD;
+  const L = m[1], n = +m[2];
+  return REG_SITES.find(s => s.rg.some(([l, a, z]) => l === L && n >= a && n <= z)) || (L === 'C' ? REG_OTHER : REG_NONCA);
+}
+const regCodeText = s => s.codes.replace(/-/g, '–').replace(/ /g, ', ');
+// ICD-10 ของคอร์ส: code = รหัสแรกของเคส · use = รหัสที่ใช้จัดกลุ่ม · met = แพร่กระจายกระดูก (C79.5) / สมอง (C79.3)
+function regDx(c, rgs) {
+  const cs = regCodes(c.icd), met = cs.some(x => x.startsWith('C79.5')) ? 'bone' : cs.some(x => x.startsWith('C79.3')) ? 'brain' : '';
+  let use = cs.find(x => !regSec(x)) || cs[0] || '';
+  if (use && regSec(use)) for (const r of rgs) { const p = regCodes(`${str(r.icd)} ${str(r.icds)}`).find(x => x[0] === 'C' && !regSec(x)); if (p) { use = p; break; } }
+  return { code: cs[0] || '', use, site: regSiteOf(use), met };
+}
+const regSexOf = v => (/^(f|female|หญิง)/i.test(str(v)) ? 'f' : /^(m|male|ชาย)/i.test(str(v)) ? 'm' : '');
+const REG_TITLE = [[/^(นางสาว|น\.ส\.|นาง|ด\.ญ\.|เด็กหญิง|mrs\.?|ms\.?|miss)/i, 'f'], [/^(นาย|ด\.ช\.|เด็กชาย|mr\.?)/i, 'm']];
+// ผู้ป่วยของคอร์ส (จำต่อ HN): เพศ อายุ ณ Start RT และที่มา
+function regPtOf(c, memo) {
+  const k = hnKey(c.hn);
+  if (memo.has(k)) return memo.get(k);
+  const rgs = byHn(state.reg, c.hn), on = str(c.sim).slice(0, 10);
+  let sex = '', sexSrc = '', age = null, ageSrc = '';
+  for (const r of rgs) {
+    if (!sex) { sex = regSexOf(r.sex) || TITLE_SEX[str(r.title)] || ''; if (sex) sexSrc = 'reg'; }
+    if (age === null) { const a = ageOn(r.birth, on); if (a !== '') { age = +a; ageSrc = 'birth'; } }
+  }
+  if (age === null || !sex) {
+    for (const a of [...byHn(state.appt, c.hn)].sort((x, y) => str(y.date).localeCompare(str(x.date)))) {
+      const o = parseOrder(a.order), g = parseInt(str(o.age), 10);
+      if (age === null && g >= 0 && g < 120) { age = g; ageSrc = 'order'; }
+      if (!sex && regSexOf(o.sex)) { sex = regSexOf(o.sex); sexSrc = 'order'; }
+      if (age !== null && sex) break;
+    }
+  }
+  if (!sex) { const t = REG_TITLE.find(([re]) => re.test(str(c.name).trim())); if (t) { sex = t[1]; sexSrc = 'name'; } }
+  const out = { sex, sexSrc, age, ageSrc, birth: rgs.some(r => isDay(r.birth)), reg: rgs.length > 0, rgs };
+  memo.set(k, out);
+  return out;
+}
+const regPtText = p => [p.sex === 'm' ? 'ชาย' : p.sex === 'f' ? 'หญิง' : '', p.age !== null ? `${p.age} ปี${p.ageSrc === 'order' ? ' (CT Order)' : ''}` : ''].filter(Boolean).join(' · ');
+const regFxN = c => Math.floor(+c.fx) || 0;
+const regDpf = c => Math.round((+c.dpf || 0) * 100);
+const regTotal = c => Math.round(((+c.dpf || 0) * regFxN(c) + parseSites(c).filter(x => x.start === 'boost').reduce((t, x) => t + (+x.dpf || +c.dpf || 0) * (Math.floor(+x.fx) || 0), 0)) * 100);
+const regFxText = c => (regFxN(c) ? `${regDpf(c) ? `${regDpf(c)} cGy × ` : ''}${regFxN(c)} fx` : '');
+function regQ(vs, p) {
+  if (!vs.length) return null;
+  const s = [...vs].sort((a, b) => a - b), i = (s.length - 1) * p, lo = Math.floor(i), hi = Math.min(lo + 1, s.length - 1);
+  return s[lo] + (s[hi] - s[lo]) * (i - lo);
+}
+const regPct = (n, d) => (d ? `${num((n / d) * 100, 1)}%` : '–');
+const REG_MON = new Intl.DateTimeFormat('th-TH', { month: 'short' });
+const REG_MD = /machine\s*down|เครื่อง\s*(เสีย|ดาวน์)/i;
+// เริ่มฉายแล้ว: Start RT ไม่เกินวันนี้ · Cancel RT = ต้องมีวันฉายก่อนวันที่ยกเลิก (ยกเลิกก่อน fraction แรกไม่นับ)
+function regStarted(c, hol, td) {
+  if (str(c.sim).slice(0, 10) > td) return false;
+  if (c.rt !== 'cancel') return true;
+  const sc = txsSched(c, hol), k = sc && sc.fx.size ? txsRtCalc(c, sc, 'cancel') : null;
+  return !!k && k.doneMain > 0;
+}
+function regBase(b) {
+  const td = today(), hol = holidayMap(), list = [], cx = [];
+  const all = planCases().filter(c => !c.replan && catOf(c.cat).kind !== 'simple' && hnKey(c.hn) && isDay(c.sim));
+  for (const c of all) { const s = str(c.sim).slice(0, 10); if (!inBounds(s, b) || s > td) continue; (regStarted(c, hol, td) ? list : cx).push(c); }
+  list.sort((x, y) => str(x.sim).localeCompare(str(y.sim)) || str(x.in).localeCompare(str(y.in)));
+  return { all, list, cx, hol, td };
+}
+const regFig = (id, title, sub, seg, body, wide) => `<figure class="viz${wide ? ' viz-wide' : ''}" data-vizid="${id}"><div class="viz-head"><h3>${esc(title)}</h3>${seg || ''}${sub ? `<p class="viz-sub">${esc(sub)}</p>` : ''}</div>${body}</figure>`;
+const regSeg = (id, types, cur) => `<div class="seg-mini" role="group" aria-label="รูปแบบ">${types.map(([v, l]) => `<button type="button" data-vizt="${v}" data-viz="${id}" aria-pressed="${cur === v}">${l}</button>`).join('')}</div>`;
+const regType = (id, types, def) => { const t = pref.get('viz:' + id, def); return types.some(x => x[0] === t) ? t : def; };
+function renderRegStats() {
+  const box = $('#reg-charts');
+  if (!box) return;
+  const b = periodBounds();
+  $('#reg-period').innerHTML = DASH_PERIODS.map(([v, l]) => `<button type="button" data-dperiod="${v}" aria-pressed="${b.p === v}">${l}</button>`).join('');
+  rangeBoxes('reg', b.p);
+  const { all, list, cx, hol, td } = regBase(b), memo = new Map(), inf = new Map();
+  const info = c => { let x = inf.get(c); if (!x) { const pt = regPtOf(c, memo); x = { c, pt, dx: regDx(c, pt.rgs) }; inf.set(c, x); } return x; };
+  const seen = new Set(), pts = list.filter(c => { const k = hnKey(c.hn); if (seen.has(k)) return false; seen.add(k); return true; });
+  const ptI = pts.map(info), cI = list.map(info), sub0 = `Start RT ${b.label}`;
+  const rst = (title, xs, note) => ({ title: `ทะเบียน · ${title}`, sub: sub0, kind: 'reg', rows: xs.map(x => ({ ...x, note: note ? note(x) : '' })) });
+  const fxNote = x => [catOf(x.c.cat).label, regFxText(x.c)].filter(Boolean).join(' · ');
+  $('#reg-note').innerHTML = `${esc(b.label)} · คอร์สที่เริ่มฉาย (Start RT) ในช่วงนี้ถึงวันนี้ · ผู้ป่วยนับครั้งเดียวที่คอร์สแรก · ไม่นับงานวางแผนใหม่ กิจกรรมแบบง่าย และ Cancel RT ก่อนฉาย fraction แรก (${stlBtn(cx.length, rst('Cancel RT ก่อนเริ่มฉาย', cx.map(info), x => [stlDay(x.c.rtDate), str(x.c.rtNote)].filter(Boolean).join(' · ')))} คอร์ส) · กดตัวเลข / แท่ง / แถว เพื่อดูรายชื่อ`;
+  const nm = ptI.filter(x => x.pt.sex === 'm'), nf = ptI.filter(x => x.pt.sex === 'f'), nu = ptI.filter(x => !x.pt.sex);
+  const ages = ptI.filter(x => x.pt.age !== null), noAge = ptI.filter(x => x.pt.age === null), medAge = regQ(ages.map(x => x.pt.age), 0.5);
+  const isCur = x => x.c.aim === 'Curative', isPal = x => x.c.aim === 'Palliative', isEtc = x => !isCur(x) && !isPal(x);
+  // ระยะรอเริ่มฉาย: วันที่นัดมา / วันรับ Consult (แถบลงทะเบียน · ไม่เกิน 365 วันก่อน Start RT · ล่าสุด) หรือวันทำ CT-Sim → Start RT
+  const WF = [['visit', 'วันที่นัดมา'], ['consult', 'วันรับ Consult'], ['ct', 'วันทำ CT-Sim']];
+  let wf = pref.get('regWaitFrom', 'visit');
+  if (!WF.some(w => w[0] === wf)) wf = 'visit';
+  const wfLabel = WF.find(w => w[0] === wf)[1];
+  const fromOf = c => {
+    const s = str(c.sim).slice(0, 10);
+    if (wf === 'ct') { const d = str(c.ct).slice(0, 10); return isDay(d) && d <= s ? d : ''; }
+    let best = '';
+    for (const r of byHn(state.reg, c.hn)) { const d = str(r[wf]).slice(0, 10); if (isDay(d) && d <= s && dayGap(d, s) <= 365 && d > best) best = d; }
+    return best;
+  };
+  const wseen = new Set(), wl = [], wmiss = [];
+  for (const x of cI) {
+    const k = `${hnKey(x.c.hn)}|${str(x.c.sim).slice(0, 10)}`;
+    if (wseen.has(k)) continue;
+    wseen.add(k);
+    const d = fromOf(x.c);
+    if (d) wl.push({ ...x, d, v: dayGap(d, str(x.c.sim).slice(0, 10)) }); else wmiss.push(x);
+  }
+  const wv = wl.map(x => x.v), w42 = wl.filter(x => x.v <= 42), wCur = wl.filter(isCur), wPal = wl.filter(isPal);
+  const wNote = x => `รอ ${x.v} วัน · ${wfLabel} ${fmtDay(x.d)}`;
+  const kpi = (l, v, sub) => `<div class="viz-kpi"><small>${esc(l)}</small><b>${v}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+  $('#reg-kpis').innerHTML = [
+    kpi('ผู้ป่วย (คน)', stlBtn(ptI.length, rst('ผู้ป่วย', ptI, fxNote))),
+    kpi('คอร์สที่เริ่มฉาย', stlBtn(cI.length, rst('คอร์สที่เริ่มฉาย', cI, fxNote))),
+    kpi('ชาย / หญิง', `${stlBtn(nm.length, rst('ผู้ป่วยชาย', nm, fxNote))} / ${stlBtn(nf.length, rst('ผู้ป่วยหญิง', nf, fxNote))}`, nu.length ? `ไม่ทราบเพศ ${nu.length}` : ''),
+    kpi('อายุมัธยฐาน', medAge === null ? '–' : `${num(medAge, 0)} ปี`, `ทราบอายุ ${ages.length} จาก ${ptI.length} คน`),
+    kpi('Curative', regPct(cI.filter(isCur).length, cI.length), `${cI.filter(isCur).length} จาก ${cI.length} คอร์ส`),
+    kpi('เริ่มฉายภายใน 42 วัน', regPct(w42.length, wl.length), `นับจาก${wfLabel} · ${wl.length} คอร์ส`),
+  ].join('');
+  // 1) อายุ × เพศ: ช่วงอายุ 5 ปีแบบรายงานทะเบียนมะเร็ง (0–14 รวมเป็นช่วงเดียว · 85 ปีขึ้นไป)
+  const BANDS = [[0, 14, '0–14'], ...Array.from({ length: 14 }, (_, i) => [15 + 5 * i, 19 + 5 * i, `${15 + 5 * i}–${19 + 5 * i}`]), [85, 999, '85+']];
+  const bands = BANDS.map(([a, z, l]) => { const xs = ages.filter(x => x.pt.age >= a && x.pt.age <= z); return { l, m: xs.filter(x => x.pt.sex === 'm'), f: xs.filter(x => x.pt.sex === 'f'), u: xs.filter(x => !x.pt.sex) }; });
+  const ageT = regType('regage', [['pyr'], ['table']], 'pyr'), tm = bands.reduce((t, r) => t + r.m.length, 0), tf = bands.reduce((t, r) => t + r.f.length, 0);
+  const maxB = Math.max(1, ...bands.flatMap(r => [r.m.length, r.f.length]));
+  const half = (xs, sx, r, tot) => { const nm1 = sx === 'm' ? 'ชาย' : 'หญิง'; return `<span class="rp-bar ${sx}" tabindex="0"${stlAttr({ stl: rst(`${nm1} อายุ ${r.l} ปี`, xs, fxNote) })} data-tip="${esc(`${xs.length} คน — ${nm1} อายุ ${r.l} ปี (${vizPct(xs.length, tot)})`)}"><i style="width:calc((100% - 30px) * ${(xs.length / maxB).toFixed(4)})"></i><b>${xs.length || ''}</b></span>`; };
+  const pyr = `<div class="viz-legend"><span><i style="background:var(--viz-1)"></i>ชาย ${tm} คน</span><span><i style="background:var(--viz-2)"></i>หญิง ${tf} คน</span>${ages.length - tm - tf ? `<span>ไม่ทราบเพศ ${ages.length - tm - tf} คน (ดูในตาราง)</span>` : ''}</div>
+    <div class="rp">${[...bands].reverse().map(r => `<div class="rp-row">${half(r.m, 'm', r, tm)}<span class="rp-lbl">${r.l}</span>${half(r.f, 'f', r, tf)}</div>`).join('')}</div>`;
+  const ageRows = [...bands.map(r => ({ label: `${r.l} ปี`, vals: [r.m.length, r.f.length], extra: [r.u.length], stl: rst(`อายุ ${r.l} ปี`, [...r.m, ...r.f, ...r.u], fxNote) })),
+    { label: 'ไม่ทราบอายุ', vals: [noAge.filter(x => x.pt.sex === 'm').length, noAge.filter(x => x.pt.sex === 'f').length], extra: [noAge.filter(x => !x.pt.sex).length], stl: rst('ไม่ทราบอายุ', noAge, fxNote) }];
+  const ageBody = !ptI.length ? '<p class="viz-empty">ไม่มีผู้ป่วยที่เริ่มฉายในช่วงนี้</p>' : ageT === 'table' ? vizTable(ageRows, [{ name: 'ชาย', unit: 'คน' }, { name: 'หญิง', unit: 'คน' }], ['ไม่ทราบเพศ'], 'รวม (คน)')
+    : ages.length ? pyr : '<p class="viz-empty">ยังไม่มีผู้ป่วยที่ทราบอายุในช่วงนี้ · บันทึกวันเดือนปีเกิดในแถบลงทะเบียน</p>';
+  const ageTop = `<p class="reg-top">ทราบอายุ <b>${ages.length}</b> จาก ${ptI.length} คน (วันเดือนปีเกิด ${ages.filter(x => x.pt.ageSrc === 'birth').length} · อายุใน CT Order ${ages.filter(x => x.pt.ageSrc === 'order').length}) · ไม่ทราบอายุ ${stlBtn(noAge.length, rst('ไม่ทราบอายุ', noAge, fxNote))} คน${medAge === null ? '' : ` · มัธยฐาน <b>${num(medAge, 0)}</b> ปี · 65 ปีขึ้นไป ${regPct(ages.filter(x => x.pt.age >= 65).length, ages.length)}`}</p>`;
+  // 2) กลุ่มโรค 10 อันดับ แยกเพศ (ผู้ป่วย)
+  const bySite = new Map();
+  for (const x of ptI) { const k = x.dx.site.k; if (!bySite.has(k)) bySite.set(k, { s: x.dx.site, xs: [] }); bySite.get(k).xs.push(x); }
+  const ranked = [...bySite.values()].filter(v => v.s !== REG_NOICD).sort((p, q) => q.xs.length - p.xs.length || p.s.th.localeCompare(q.s.th));
+  const top10 = ranked.slice(0, 10), rest = ranked.slice(10), noIcd = bySite.has('noicd') ? bySite.get('noicd').xs : [];
+  const sx3 = nu.length > 0, sSeries = [{ name: 'ชาย', unit: 'คน' }, { name: 'หญิง', unit: 'คน' }, ...(sx3 ? [{ name: 'ไม่ทราบเพศ', unit: 'คน' }] : [])];
+  const sRow = (label, xs, sub, short) => ({ label, sub, tsub: sub, short, vals: [xs.filter(x => x.pt.sex === 'm').length, xs.filter(x => x.pt.sex === 'f').length, ...(sx3 ? [xs.filter(x => !x.pt.sex).length] : [])], extra: [xs.filter(isCur).length, xs.filter(isPal).length], stl: rst(label, xs, x => [x.dx.code, fxNote(x)].filter(Boolean).join(' · ')) });
+  const siteRows = [...top10.map(v => sRow(v.s.th, v.xs, regCodeText(v.s), v.s.codes.split(/[- ]/)[0] || v.s.th)),
+    ...(rest.length ? [sRow(`กลุ่มอื่น (${rest.length} กลุ่ม)`, rest.flatMap(v => v.xs), rest.slice(0, 4).map(v => v.s.th).join(', ') + (rest.length > 4 ? ' …' : ''), 'อื่น')] : []),
+    ...(noIcd.length ? [sRow('ไม่มี ICD-10', noIcd, '', 'ไม่มี')] : [])];
+  const topSex = (sx, name) => { const t = ranked.map(v => [v.s, v.xs.filter(x => x.pt.sex === sx)]).filter(v => v[1].length).sort((p, q) => q[1].length - p[1].length).slice(0, 5);
+    return t.length ? `<p class="reg-top"><b>${name}</b> ${t.map(([s, xs], i) => `${i + 1}. ${esc(s.th)} ${stlBtn(xs.length, rst(`${name} · ${s.th}`, xs, fxNote))}`).join(' · ')}</p>` : ''; };
+  // 3) ระยะรอ (ถังวัน) Curative / Palliative
+  const WB = [[0, 14, '0–14'], [15, 28, '15–28'], [29, 42, '29–42'], [43, 56, '43–56'], [57, 90, '57–90'], [91, 1e9, '> 90']];
+  const wRows = WB.map(([a, z, l]) => { const xs = wl.filter(x => x.v >= a && x.v <= z); return { label: `${l} วัน`, short: l, vals: [xs.filter(isCur).length, xs.filter(isPal).length], extra: [xs.filter(isEtc).length], stl: rst(`รอ ${l} วัน (นับจาก${wfLabel})`, xs, wNote) }; });
+  const wTop = `<div class="viz-legend" style="margin-top:-4px">นับจาก <span class="seg-mini" role="group" aria-label="นับจาก">${WF.map(([v, l]) => `<button type="button" data-regwf="${v}" aria-pressed="${wf === v}">${l}</button>`).join('')}</span></div>
+    <div class="viz-kpis"><div class="viz-kpi"><small>ภายใน 42 วัน</small><b>${regPct(w42.length, wl.length)}</b></div><div class="viz-kpi"><small>มัธยฐาน (วัน)</small><b>${wv.length ? num(regQ(wv, 0.5), 0) : '–'}</b></div><div class="viz-kpi"><small>P90 (วัน)</small><b>${wv.length ? num(regQ(wv, 0.9), 0) : '–'}</b></div></div>
+    <p class="reg-top">คำนวณได้ ${stlBtn(wl.length, rst(`ระยะรอ (นับจาก${wfLabel})`, wl, wNote))} จาก ${wseen.size} คอร์ส · ไม่มี${wfLabel} ${stlBtn(wmiss.length, rst(`ไม่มี${wfLabel}`, wmiss, fxNote))} · Curative ภายใน 42 วัน <b>${regPct(wCur.filter(x => x.v <= 42).length, wCur.length)}</b> (${wCur.length}) · Palliative ภายใน 14 วัน <b>${regPct(wPal.filter(x => x.v <= 14).length, wPal.length)}</b> (${wPal.length})</p>`;
+  // 4) Fractionation: ตัวชี้วัดตามกลุ่ม (Dose เป็น cGy)
+  const curI = cI.filter(isCur), palI = cI.filter(isPal), isSite = k => x => x.dx.site.k === k;
+  const hypo = x => regDpf(x.c) >= 250, one = x => regFxN(x.c) === 1, le5 = x => regFxN(x.c) > 0 && regFxN(x.c) <= 5, le10 = x => regFxN(x.c) > 0 && regFxN(x.c) <= 10;
+  const medOf = (xs, f) => { const vs = xs.map(f).filter(v => v > 0); return vs.length ? num(regQ(vs, 0.5), 0) : '–'; };
+  const fxTr = (label, xs, inds) => `<tr><td>${esc(label)}</td><td>${stlBtn(xs.length, rst(label, xs, fxNote))}</td><td>${medOf(xs, x => regFxN(x.c))}</td><td>${medOf(xs, x => regDpf(x.c))}</td><td>${medOf(xs, x => regTotal(x.c))}</td>
+    <td class="reg-ind">${inds.map(([l, f]) => { const hit = xs.filter(f); return `<span>${esc(l)} <b>${regPct(hit.length, xs.length)}</b> ${stlBtn(hit.length, rst(`${label} · ${l}`, hit, fxNote))}</span>`; }).join('') || '–'}</td></tr>`;
+  const curSites = [...new Set(curI.map(x => x.dx.site))].filter(s => !['breast', 'prost', 'noicd', 'nonca'].includes(s.k)).map(s => [s, curI.filter(x => x.dx.site === s)]).sort((p, q) => q[1].length - p[1].length).slice(0, 6);
+  const HYPO = 'Hypofractionation (≥ 250 cGy/fx)';
+  const fxTrs = [
+    ['เต้านม · Curative', curI.filter(isSite('breast')), [[HYPO, hypo]]],
+    ['ต่อมลูกหมาก · Curative', curI.filter(isSite('prost')), [[HYPO, hypo]]],
+    ['แพร่กระจายกระดูก (C79.5) · Palliative', palI.filter(x => x.dx.met === 'bone'), [['1 fx', one], ['≤ 5 fx', le5]]],
+    ['แพร่กระจายสมอง (C79.3)', cI.filter(x => x.dx.met === 'brain'), [['≤ 5 fx', le5]]],
+    ['Palliative ทั้งหมด', palI, [['≤ 5 fx', le5], ['≤ 10 fx', le10]]],
+    ['Curative ทั้งหมด', curI, []],
+    ...curSites.map(([s, xs]) => [`${s.th} · Curative`, xs, []]),
+  ].filter(r => r[1].length);
+  const fxBody = fxTrs.length ? `<div class="table-wrap"><table class="vt reg-t"><thead><tr><th>กลุ่ม</th><th>คอร์ส</th><th>Fx</th><th>cGy/fx</th><th>Dose รวม (cGy)</th><th class="reg-ind">ตัวชี้วัด</th></tr></thead><tbody>${fxTrs.map(r => fxTr(...r)).join('')}</tbody></table></div>`
+    : '<p class="viz-empty">ไม่มีคอร์สที่เริ่มฉายในช่วงนี้</p>';
+  const FB = [[1, 1, '1'], [2, 5, '2–5'], [6, 10, '6–10'], [11, 15, '11–15'], [16, 25, '16–25'], [26, 30, '26–30'], [31, 999, '> 30']];
+  const fdRows = FB.map(([a, z, l]) => { const xs = cI.filter(x => regFxN(x.c) >= a && regFxN(x.c) <= z); return { label: `${l} fx`, short: l, vals: [xs.filter(isCur).length, xs.filter(isPal).length], extra: [xs.filter(isEtc).length], stl: rst(`${l} fx`, xs, fxNote) }; });
+  // 5) การจบคอร์ส · หยุดฉาย · OTT
+  const scM = new Map(), scOf = c => { if (!scM.has(c)) scM.set(c, caseSchedule(c, hol)); return scM.get(c); };
+  const stOf = c => { if (c.rt === 'complete') return 'complete'; if (c.rt === 'cancel') return 'cancel'; const sc = scOf(c); if (sc && sc.off) return 'off'; if (!sc || sc.pending || !sc.end || sc.end >= td) return 'on'; return 'sched'; };
+  const ST = [['complete', 'Complete course', 'Complete'], ['sched', 'ฉายครบตามตาราง (ยังไม่บันทึก Complete)', 'ครบตามตาราง'], ['cancel', 'Cancel RT', 'Cancel'], ['off', 'Off RT', 'Off RT'], ['on', 'กำลังฉาย / Hold', 'กำลังฉาย']];
+  const reasonOf = x => { if (x.c.rt === 'cancel') return str(x.c.rtNote); const o = (scOf(x.c) || {}).off; return o ? str(o.reason) || str(o.note) || str(o.label) : ''; };
+  const byst = {};
+  for (const x of cI) (byst[stOf(x.c)] = byst[stOf(x.c)] || []).push(x);
+  const endRows = ST.map(([k, l, s]) => ({ label: l, short: s, vals: [(byst[k] || []).length], stl: rst(l, byst[k] || [], x => [x.c.rtDate ? stlDay(x.c.rtDate) : '', reasonOf(x), fxNote(x)].filter(Boolean).join(' · ')) }));
+  const fin = cI.filter(x => stOf(x.c) !== 'on'), full = fin.filter(x => ['complete', 'sched'].includes(stOf(x.c))), stop = fin.filter(x => !full.includes(x));
+  const reasons = new Map();
+  for (const x of stop) { const r = reasonOf(x).trim() || 'ไม่ระบุเหตุผล'; reasons.set(r, (reasons.get(r) || 0) + 1); }
+  const endTop = `<p class="reg-top">จบคอร์สแล้ว ${fin.length} คอร์ส · ฉายครบ <b>${regPct(full.length, fin.length)}</b> · หยุดก่อนครบ (Cancel / Off RT) <b>${regPct(stop.length, fin.length)}</b> ${stlBtn(stop.length, rst('หยุดก่อนครบ', stop, x => [reasonOf(x), fxNote(x)].filter(Boolean).join(' · ')))}</p>${reasons.size ? `<p class="reg-top">เหตุผล: ${[...reasons].sort((p, q) => q[1] - p[1]).slice(0, 6).map(([r, n]) => `${esc(r.length > 40 ? r.slice(0, 40) + '…' : r)} <b>${n}</b>`).join(' · ')}</p>` : ''}`;
+  const gaps = new Map(), gapX = [];
+  let mdShift = 0;
+  for (const x of cI) {
+    const sc = scOf(x.c);
+    if (!sc) continue;
+    const g = fxGaps(sc.evs, td);
+    x.gap = g.total;
+    if (g.list.length) gapX.push(x);
+    for (const { e, days } of g.list) { const k = e.label || 'ไม่ระบุ', v = gaps.get(k) || { n: 0, xs: new Set(), days: 0 }; v.n++; v.xs.add(x); v.days += days; gaps.set(k, v); }
+    mdShift += sc.evs.filter(e => e.act === 'shift' && REG_MD.test(e.label)).length;
+  }
+  const gapNote = x => `หยุดฉาย ${x.gap || 0} วัน · ${fxNote(x)}`;
+  const gapTr = [...gaps].sort((p, q) => q[1].days - p[1].days).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.n}</td><td>${stlBtn(v.xs.size, rst(`หยุดฉาย · ${k}`, [...v.xs], gapNote))}</td><td>${v.days}</td></tr>`).join('');
+  const ottOf = x => { const sc = scOf(x.c), st = stOf(x.c); if (!sc || (st !== 'complete' && st !== 'sched')) return null; const cut = st === 'complete' && isDay(x.c.rtDate) ? x.c.rtDate : ''; const ds = [...sc.fx.keys()].filter(d => !cut || d <= cut).sort(); return ds.length ? dayGap(ds[0], ds[ds.length - 1]) + 1 : null; };
+  const ottTr = (label, xs) => { const ys = xs.map(x => ({ x, o: ottOf(x) })).filter(y => y.o !== null), withGap = ys.filter(y => y.x.gap > 0), long = ys.filter(y => y.x.gap > 7), oNote = y => `OTT ${y.o} วัน · หยุดฉาย ${y.x.gap || 0} วัน`;
+    const sp = (yy, t) => rst(`${label} · ${t}`, yy.map(y => y.x), x => oNote({ x, o: ottOf(x) }));
+    return ys.length ? `<tr><td>${esc(label)}</td><td>${stlBtn(ys.length, sp(ys, 'จบคอร์ส'))}</td><td>${num(regQ(ys.map(y => y.o), 0.5), 0)}</td><td>${regPct(withGap.length, ys.length)} ${stlBtn(withGap.length, sp(withGap, 'มีหยุดฉาย'))}</td><td>${regPct(long.length, ys.length)} ${stlBtn(long.length, sp(long, 'หยุดฉายเกิน 7 วัน'))}</td></tr>` : ''; };
+  const ottTrs = [ottTr('ศีรษะและลำคอ · Curative', curI.filter(x => REG_HN.includes(x.dx.site.k))), ottTr('ปากมดลูก · Curative', curI.filter(isSite('cervix'))), ottTr('Curative ทั้งหมด', curI), ottTr('Palliative ทั้งหมด', palI)].join('');
+  const intBody = !cI.length ? '<p class="viz-empty">ไม่มีคอร์สที่เริ่มฉายในช่วงนี้</p>' : `<p class="reg-top">คอร์สที่มีหยุดฉาย (สถานะ fraction ที่ไม่ได้ฉายในห้องฉาย เช่น Hold, HV, Re-CT, Machine Down · ไม่นับวันใส่แร่) <b>${regPct(gapX.length, cI.length)}</b> ${stlBtn(gapX.length, rst('มีหยุดฉาย', gapX, gapNote))} จาก ${cI.length} คอร์ส${mdShift ? ` · Machine Down เลื่อน fraction ${mdShift} ครั้ง` : ''}</p>
+    ${gapTr ? `<div class="table-wrap"><table class="vt reg-t"><thead><tr><th>สาเหตุ</th><th>ครั้ง</th><th>คอร์ส</th><th>วันหยุดรวม</th></tr></thead><tbody>${gapTr}</tbody></table></div>` : ''}
+    ${ottTrs ? `<h4 class="reg-h">ระยะเวลาฉายทั้งคอร์ส (OTT · วันแรกถึงวันสุดท้าย ตามปฏิทิน · คอร์สที่จบครบแล้ว)</h4><div class="table-wrap"><table class="vt reg-t"><thead><tr><th>กลุ่ม</th><th>จบคอร์ส</th><th>OTT มัธยฐาน (วัน)</th><th>มีหยุดฉาย</th><th>หยุดฉายเกิน 7 วัน</th></tr></thead><tbody>${ottTrs}</tbody></table></div>` : ''}`;
+  // 6) สัดส่วนผู้ป่วย / คอร์ส ตาม Aim · เทคนิค · ประเภทงาน · คอร์สแรก / เคยฉาย · สิทธิการรักษา · ส่งต่อจาก · แพทย์
+  const MIX = [['aim', 'Aim'], ['cat', 'เทคนิค'], ['type', 'ประเภทงาน'], ['first', 'คอร์สแรก / เคยฉาย'], ['right', 'สิทธิการรักษา'], ['refer', 'ส่งต่อจาก'], ['doc', 'แพทย์']];
+  let mb = pref.get('regMixBy', 'aim');
+  if (!MIX.some(m => m[0] === mb)) mb = 'aim';
+  const rgNear = x => { const s = str(x.c.sim).slice(0, 10); let best = null, bd = ''; for (const r of x.pt.rgs) { const d = [r.visit, r.consult, r.created].map(v => str(v).slice(0, 10)).find(isDay) || ''; if (!best || (d && d <= s && d > bd)) { best = r; bd = d && d <= s ? d : bd; } } return best; };
+  const earlier = x => { const s = str(x.c.sim).slice(0, 10); return byHn(state.cases, x.c.hn).some(o => o !== x.c && !o.replan && !isDirect(o) && catOf(o.cat).kind !== 'simple' && isDay(o.sim) && str(o.sim).slice(0, 10) < s && (o.rt !== 'cancel' || str(o.rtDate) > str(o.sim))); };
+  const NONE = 'ไม่ระบุ';
+  const mixKey = x => (mb === 'aim' ? str(x.c.aim) : mb === 'cat' ? catOf(x.c.cat).label : mb === 'type' ? str(x.c.type) : mb === 'doc' ? str(x.c.doc)
+    : mb === 'first' ? (earlier(x) ? 'เคยฉายในระบบมาก่อน' : 'คอร์สแรกในระบบ') : (r => (r ? (mb === 'right' ? str(r.right) : referShort(r.refer)) : ''))(rgNear(x))) || NONE;
+  const mixMap = new Map();
+  for (const x of cI) { const k = mixKey(x); if (!mixMap.has(k)) mixMap.set(k, []); mixMap.get(k).push(x); }
+  const base = mb === 'aim' ? state.config.aims : mb === 'doc' ? docCodes() : mb === 'first' ? ['คอร์สแรกในระบบ', 'เคยฉายในระบบมาก่อน'] : [];
+  const mixKeys = [...base.filter(k => mixMap.has(k)), ...[...mixMap.keys()].filter(k => !base.includes(k) && k !== NONE).sort((p, q) => mixMap.get(q).length - mixMap.get(p).length || p.localeCompare(q)), ...(mixMap.has(NONE) ? [NONE] : [])];
+  const mixRows = mixKeys.map(k => { const xs = mixMap.get(k); return { label: k, sub: mb === 'doc' && k !== NONE ? docName(k) : '', vals: [xs.length], extra: [new Set(xs.map(x => hnKey(x.c.hn))).size], stl: rst(`${MIX.find(m => m[0] === mb)[1]} · ${k}`, xs, fxNote) }; });
+  const mixTop = `<div class="viz-legend reg-by" style="margin-top:-4px"><label>แยกตาม <select id="reg-mix-by">${MIX.map(([v, l]) => opt(v, l, mb)).join('')}</select></label></div>`;
+  // 7) แนวโน้ม 12 เดือนถึงเดือนด้านบน เทียบเดือนเดียวกันปีก่อน (ไม่ขึ้นกับช่วงที่เลือก)
+  const months = Array.from({ length: 12 }, (_, i) => shiftMonth(state.month, i - 11)), m0 = shiftMonth(state.month, -23) + '-01', m1 = monthEnd(state.month);
+  const byM = new Map();
+  for (const c of all) { const s = str(c.sim).slice(0, 10); if (s < m0 || s > m1 || s > td || !regStarted(c, hol, td)) continue; const ym = s.slice(0, 7); if (!byM.has(ym)) byM.set(ym, []); byM.get(ym).push(c); }
+  const trRows = months.map(ym => { const cs = byM.get(ym) || [], py = byM.get(shiftMonth(ym, -12)) || []; return { label: fmtMonth(ym), short: REG_MON.format(parseISO(ym + '-01')), vals: [cs.length, py.length], extra: [new Set(cs.map(c => hnKey(c.hn))).size, cs.filter(c => c.aim === 'Curative').length, cs.filter(c => c.aim === 'Palliative').length], stl: rst(fmtMonth(ym), cs.map(info), fxNote) }; });
+  const tNow = trRows.reduce((t, r) => t + r.vals[0], 0), tPrev = trRows.reduce((t, r) => t + r.vals[1], 0);
+  const trTop = `<p class="reg-top">12 เดือนล่าสุด <b>${tNow}</b> คอร์ส · 12 เดือนก่อนหน้า <b>${tPrev}</b> คอร์ส${tPrev ? ` · เปลี่ยนแปลง <b>${tNow >= tPrev ? '+' : ''}${num(((tNow - tPrev) / tPrev) * 100, 1)}%</b>` : ''}</p>`;
+  // 8) เครื่องฉาย: ผู้ป่วยไม่ซ้ำต่อวันทำการ จากตารางฉาย (ช่วงที่เลือก ถึงวันนี้ · ทั้งหมด = 365 วันล่าสุด)
+  const mTo = b.to && b.to < td ? b.to : td, mFrom = b.from || plusDays(mTo, -364);
+  const pd = new Map(), md = new Map();
+  let wd = 0;
+  if (mFrom <= mTo) {
+    for (let d = mFrom; d <= mTo; d = nextDate(d)) if (isWorkday(d, hol)) wd++;
+    const { tx } = dashIndex(mFrom, mTo);
+    for (const [ds, m] of Object.entries(tx)) for (const [r, cs] of Object.entries(m)) { const n = new Set(cs.map(c => hnKey(c.hn) || c.id)).size, v = pd.get(r) || { d: 0, sum: 0, max: 0, at: '' }; v.d++; v.sum += n; if (n > v.max) { v.max = n; v.at = ds; } pd.set(r, v); }
+    for (const c of state.cases) { if (!c.fxlog || c.replan) continue; for (const e of parseFx(c)) if (e.date >= mFrom && e.date <= mTo && (e.act === 'skip' || e.act === 'shift') && REG_MD.test(e.label)) md.set(roomOf(c), (md.get(roomOf(c)) || 0) + 1); }
+  }
+  const rmKeys = [...state.config.rooms, ...[...pd.keys()].filter(r => !state.config.rooms.includes(r))];
+  const rmRows = rmKeys.map(r => { const v = pd.get(r) || { d: 0, sum: 0, max: 0, at: '' }; return { label: roomLabel(r), two: true, vals: [wd ? Math.round((v.sum / wd) * 10) / 10 : 0],
+    sub: `สูงสุด ${v.max} คน${v.at ? ` (${fmtDay(v.at)})` : ''} · ฉาย ${v.d} วัน · ผู้ป่วย-วัน ${v.sum}${md.get(r) ? ` · Machine Down ไม่ได้ฉาย ${md.get(r)} ครั้ง` : ''}` }; });
+  // 9) คุณภาพข้อมูล (สำหรับรายงานทะเบียน)
+  const DQ = [
+    ['ไม่มีรหัส ICD-10', cI.filter(x => !x.dx.code), 'c'],
+    ['ICD-10 ไม่ใช่รหัสมะเร็ง (นอก C00–C97, D00–D48)', cI.filter(x => x.dx.site === REG_NONCA), 'c'],
+    ['รหัสแพร่กระจาย C77–C79 ไม่มีรหัสตำแหน่งต้นในแถบลงทะเบียน', cI.filter(x => x.dx.site.k === 'met'), 'c'],
+    ['ไม่ระบุ Aim', cI.filter(x => !str(x.c.aim)), 'c'],
+    ['ไม่มี Dose/fx หรือจำนวน Fx', cI.filter(x => !regDpf(x.c) || !regFxN(x.c)), 'c'],
+    ['ไม่ระบุแพทย์', cI.filter(x => !str(x.c.doc)), 'c'],
+    [`ไม่มี${wfLabel} (คำนวณระยะรอไม่ได้)`, wmiss, 'c'],
+    ['ไม่พบในแถบลงทะเบียน', ptI.filter(x => !x.pt.reg), 'p'],
+    ['ไม่มีวันเดือนปีเกิด', ptI.filter(x => !x.pt.birth), 'p'],
+    ['ไม่ทราบอายุ (ไม่มีวันเกิดและอายุใน CT Order)', noAge, 'p'],
+    ['ไม่ทราบเพศ', nu, 'p'],
+  ];
+  const dqBody = !cI.length ? '<p class="viz-empty">ไม่มีคอร์สที่เริ่มฉายในช่วงนี้</p>' : `<div class="table-wrap"><table class="vt reg-t"><thead><tr><th>รายการ</th><th>จำนวน</th><th>สัดส่วน</th></tr></thead><tbody>${DQ.map(([l, xs, u]) => `<tr><td>${esc(l)}</td><td>${stlBtn(xs.length, rst(l, xs, fxNote))}${xs.length ? ` ${u === 'p' ? 'คน' : 'คอร์ส'}` : ''}</td><td>${regPct(xs.length, u === 'p' ? ptI.length : cI.length)}</td></tr>`).join('')}</tbody></table></div>`;
+  const nC = { name: 'คอร์ส', unit: 'คอร์ส' }, aimS = [{ name: 'Curative', unit: 'คอร์ส' }, { name: 'Palliative', unit: 'คอร์ส' }];
+  box.innerHTML = [
+    regFig('regage', 'อายุและเพศ', 'ผู้ป่วยนับครั้งเดียว · อายุ ณ วัน Start RT จากวันเดือนปีเกิดในแถบลงทะเบียน · ยังไม่มีวันเกิด = อายุใน CT Order · ช่วงอายุ 5 ปีแบบรายงานทะเบียนมะเร็ง', regSeg('regage', [['pyr', 'พีระมิด'], ['table', 'ตาราง']], ageT), ageTop + ageBody),
+    vizCard('regsite', 'กลุ่มโรค 10 อันดับ แยกเพศ', 'ผู้ป่วยนับครั้งเดียว · กลุ่มตาม ICD-10 แบบรายงานทะเบียนมะเร็ง · C77–C79 ใช้รหัสตำแหน่งต้นจากแถบลงทะเบียนถ้ามี', siteRows, sSeries,
+      { types: ['bar', 'col', 'table'], top: topSex('m', 'ชาย') + topSex('f', 'หญิง'), extra: ['Curative', 'Palliative'], foot: 'รวม (คน)', empty: 'ไม่มีผู้ป่วยที่เริ่มฉายในช่วงนี้' }),
+    vizCard('regwait', 'ระยะรอเริ่มฉาย (เป้าหมาย 42 วัน)', `${wfLabel} → Start RT (วันตามปฏิทิน) · ผู้ป่วยและวันเริ่มเดียวกันนับครั้งเดียว · วันที่นัดมา / วันรับ Consult จากแถบลงทะเบียน (ล่าสุดที่ไม่เกิน 365 วันก่อน Start RT)`, wRows, aimS,
+      { types: ['bar', 'col', 'table'], top: wTop, extra: ['Aim อื่น / ไม่ระบุ'], foot: 'รวม (คอร์ส)', empty: `ไม่มีคอร์สที่มี${wfLabel}ในช่วงนี้` }),
+    regFig('regfx', 'Fractionation', 'มัธยฐานของ Fx, Dose/fx และ Dose รวม (cGy · รวม boost) ของคอร์สหลัก · ตัวชี้วัดแนวทางการฉายรังสีแบบลดจำนวนครั้ง', '', fxBody, true),
+    vizCard('regfxd', 'จำนวน Fx ต่อคอร์ส', 'คอร์สหลัก (ไม่รวม boost) · Curative / Palliative', fdRows, aimS, { types: ['bar', 'col', 'table'], extra: ['Aim อื่น / ไม่ระบุ'], foot: 'รวม (คอร์ส)' }),
+    vizCard('regend', 'การจบคอร์ส', 'สถานะ ณ วันนี้ ของคอร์สที่เริ่มฉายในช่วงนี้ · Complete course / Cancel RT จากแถบห้องฉาย · Off RT = สถานะ fraction หยุดฉาย', endRows, [nC], { top: endTop, empty: 'ไม่มีคอร์สที่เริ่มฉายในช่วงนี้' }),
+    regFig('regint', 'หยุดฉายระหว่างคอร์ส และ OTT', 'จากสถานะ fraction ในแถบห้องฉาย · วันหยุดนับตามปฏิทินจนถึงวันที่กลับมาฉาย (ยังไม่กลับ = ถึงวันนี้)', '', intBody, true),
+    vizCard('regmix', 'สัดส่วนคอร์ส', 'คอร์สที่เริ่มฉายในช่วงนี้ · สิทธิการรักษา / ส่งต่อจาก ตามแถบลงทะเบียน · คอร์สแรก = ไม่มีคอร์สที่เริ่มก่อนหน้าในระบบ', mixRows, [nC], { top: mixTop, extra: ['ผู้ป่วย'], empty: 'ไม่มีคอร์สที่เริ่มฉายในช่วงนี้' }),
+    vizCard('regtrend', 'แนวโน้มรายเดือน เทียบปีก่อน', `คอร์สที่เริ่มฉาย 12 เดือนถึง ${fmtMonth(state.month)} (เดือนด้านบน · ไม่ขึ้นกับช่วงที่เลือก) · ปีก่อน = เดือนเดียวกันของปีก่อน`, trRows, [{ name: 'ปีนี้', unit: 'คอร์ส' }, { name: 'ปีก่อน', unit: 'คอร์ส' }],
+      { types: ['col', 'bar', 'table'], def: 'col', top: trTop, extra: ['ผู้ป่วย', 'Curative', 'Palliative'], foot: 'รวม (คอร์ส)' }),
+    vizCard('regroom', 'ผู้ป่วยต่อวันทำการ แต่ละเครื่อง', mFrom <= mTo ? `${fmtDayY(mFrom)} – ${fmtDayY(mTo)} · วันทำการ ${wd} วัน · ผู้ป่วยไม่ซ้ำต่อวันจากตารางฉาย · ชั่วโมงเครื่องเสียดูที่สถานะเครื่อง` : '', rmRows, [{ name: 'เฉลี่ยต่อวันทำการ', unit: 'คน/วัน' }],
+      { types: ['bar', 'col'], empty: 'ไม่มีวันฉายในช่วงนี้' }),
+    regFig('regdq', 'คุณภาพข้อมูล', 'ข้อมูลที่ต้องเติมเพื่อทำรายงานแบบทะเบียนมะเร็ง · กดตัวเลขเพื่อดูรายชื่อ', '', dqBody),
+  ].join('');
+}
+
+$('#view-dash').addEventListener('change', e => { if (e.target.id === 'reg-mix-by') { pref.set('regMixBy', e.target.value); renderRegStats(); } });   // SA2: แยกตาม (สัดส่วนคอร์ส)
 
 /* ---------- ฟอร์มเคส ---------- */
 const caseDlg = $('#case-dlg'), caseForm = $('#case-form');
@@ -38869,10 +39195,11 @@ document.addEventListener('click', e => {
   if (ds.dday) { dash.day = dash.day === ds.dday ? '' : ds.dday; renderDash(); if (dash.day) $('#dash-day').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
   if (ds.dpend) { dash.pend = dash.pend === ds.dpend ? '' : ds.dpend; return renderPend(); }
   if (ds.proom !== undefined) { pref.set('pendRoom', ds.proom); return renderPend(); }
-  if (ds.vizt) { pref.set('viz:' + ds.viz, ds.vizt); return renderDashCharts(); }
+  if (ds.vizt) { pref.set('viz:' + ds.viz, ds.vizt); return /^reg/.test(ds.viz) ? renderRegStats() : renderDashCharts(); }
   if (ds.vcount) { pref.set('vizCount', ds.vcount); return renderDashCharts(); }
   if (ds.vbrby) { pref.set('vizBrBy', ds.vbrby); return renderDashCharts(); }
   if (ds.vctby) { pref.set('vizCtBy', ds.vctby); return renderDashCharts(); }
+  if (ds.regwf) { pref.set('regWaitFrom', ds.regwf); return renderRegStats(); }   // SA2
   if (ds.dperiod) {
     // กำหนดเองครั้งแรก: เริ่มที่เดือนที่เลือก
     if (ds.dperiod === 'custom' && !pref.get('dashFrom', '') && !pref.get('dashTo', '')) { pref.set('dashFrom', state.month + '-01'); pref.set('dashTo', monthEnd(state.month)); }
@@ -38884,7 +39211,7 @@ document.addEventListener('click', e => {
   if (ds.dqskipmonth) { dqSkipYm = shiftMonth(dqSkipYm || thisMonth(), +ds.dqskipmonth); return renderSettings(); }
   if (ds.calview) { pref.set('calView', ds.calview); dash.day = ''; return renderDash(); }
   if (ds.calnav !== undefined) return calMove(+ds.calnav);
-  if (t.id === 'dash-range-cal' || t.id === 'chart-range-cal') { const r = calRange(); pref.set('dashFrom', r.from); pref.set('dashTo', r.to); renderDashStats(); renderWait(); return; }
+  if (t.id === 'dash-range-cal' || t.id === 'chart-range-cal' || t.id === 'reg-range-cal') { const r = calRange(); pref.set('dashFrom', r.from); pref.set('dashTo', r.to); renderDashStats(); renderWait(); return; }
   if (ds.wunit) { pref.set('waitUnit', ds.wunit); return renderDash(); }
   if (ds.close !== undefined) { t.closest('dialog').close(); return; }
   if (ds.cntstep) { const id = ds.cntcat; catCount[id] = clampN(countOf(id) + +ds.cntstep); return syncIntake(); }
@@ -40357,7 +40684,7 @@ settingsEl.addEventListener('change', e => {
 $('#p4p-all').addEventListener('change', e => { state.allRows = e.target.checked; renderP4P(); });
 for (const [id, key] of [['#wait-cat', 'waitCat'], ['#wait-from', 'waitFrom'], ['#wait-to', 'waitTo']]) $(id).addEventListener('change', e => { pref.set(key, e.target.value); renderWait(); });
 // ช่วงวันที่กำหนดเองของสถิติ แผนภูมิ และระยะเวลารอคอย
-for (const [id, key] of [['#dash-from', 'dashFrom'], ['#dash-to', 'dashTo'], ['#chart-from', 'dashFrom'], ['#chart-to', 'dashTo']]) $(id).addEventListener('change', e => { pref.set(key, e.target.value); renderDashStats(); renderWait(); });
+for (const [id, key] of [['#dash-from', 'dashFrom'], ['#dash-to', 'dashTo'], ['#chart-from', 'dashFrom'], ['#chart-to', 'dashTo'], ['#reg-from', 'dashFrom'], ['#reg-to', 'dashTo']]) $(id).addEventListener('change', e => { pref.set(key, e.target.value); renderDashStats(); renderWait(); });
 $('#p4p-table').addEventListener('change', e => {
   const code = e.target.dataset.carry;
   if (!code) return;
