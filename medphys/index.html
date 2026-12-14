@@ -1864,6 +1864,7 @@ button.fxc:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .fx-grp.skip .chips label input:checked+span{background:var(--warn);border-color:var(--warn);color:var(--surface)}
 .fx-back{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .fx-back input{width:auto}
+.fx-md{display:flex;flex-wrap:wrap;gap:8px}
 .chip-btn{min-height:30px;padding:3px 10px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);color:var(--fg);font:inherit;font-size:12.5px}
 .chip-btn:hover{border-color:var(--accent)}
 .chip-btn[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
@@ -7118,6 +7119,7 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
       <div class="field" id="pin-img-box" hidden><span class="lbl" id="pin-img-lbl">Verify image</span><div class="fx-img"><span class="fx-imgs" id="pin-img-steps"></span><button type="button" class="btn ghost sm" data-fximgdef="1">ตามแนวทาง</button><button type="button" class="btn ghost sm" data-fximgnone="1">ไม่ทำ image</button></div></div>
       <div class="fx-box" id="pin-fx-box" hidden>
         <div class="field"><span class="lbl">สถานะของ fraction</span><div class="fx-groups" id="pin-fx-type" role="radiogroup" aria-label="สถานะของ fraction"></div></div>
+        <div class="field" id="pin-fx-md-box" hidden><span class="lbl" id="pin-fx-md-lbl">Machine Down</span><span class="fx-md" id="pin-fx-md" role="group" aria-labelledby="pin-fx-md-lbl"></span></div>
         <div class="field" id="pin-fx-reason-box" hidden><span class="lbl" id="pin-fx-reason-lbl">เหตุผล</span><div class="chips" id="pin-fx-reason" role="radiogroup" aria-label="เหตุผล"></div></div>
         <div class="field" id="pin-fx-img-box" hidden><span class="lbl" id="pin-fx-img-lbl">Verify image</span><div class="fx-img">
           <span class="fx-imgs" id="pin-fx-imgs"></span>
@@ -11349,6 +11351,7 @@ function mergeConfig(c) {
       replan: x.replan !== undefined ? !!x.replan : str(x.id) === 'rect',   // ตั้งค่าที่บันทึกก่อนมีตัวเลือกนี้: Re-CT เปิดไว้
       pause: x.pause !== undefined ? !!x.pause : str(x.id) === 'cp',   // ฉายตามปกติ + เลือกหยุดฉายได้ตอนบันทึก (CP เปิดไว้)
       open: x.open !== undefined ? !!x.open : ['hold', 'hv'].includes(str(x.id)),   // ไม่ถามวันกลับมาฉาย (Hold, HV เปิดไว้)
+      room: x.room !== undefined ? !!x.room : /machine\s*down|เครื่อง\s*(เสีย|ดาวน์)/i.test(str(x.label)),   // MD2: เลือกฉายห้องอื่นได้ (ตั้งค่าเดิม: Machine Down / เครื่องเสีย เปิดไว้)
     }));
     // สถานะใหม่ของระบบ (เช่น ฉายแล้ว) ที่แอดมินยังไม่เคยเห็นในตั้งค่า เพิ่มให้ตามลำดับเดิม · ลบทิ้งแล้วไม่กลับมา
     const known = Array.isArray(c.fxSeen) ? c.fxSeen.map(str) : ['hold', 'hv', 'rect', 'off'];
@@ -11693,7 +11696,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-14.5';
+const PAGE_VERSION = '2026-12-14.6';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -28644,6 +28647,10 @@ function fxNonePrev(ctx, prev) {
 const fxOffMode = () => (pinCtx && pinCtx.mode === 'fx' && (fxSelType() || {}).act === 'off' ? (courseOn() && chipValue($('#pin-fx-off'))) || 'off' : '');
 // สถานะที่เลือกหยุดฉายได้ (CP): ฉายวันนี้ = ตามสถานะ (ฉายตามปกติ) · เลือกวันกลับมา / จนกว่าจะกลับมา = ไม่ได้ฉาย (skip)
 const fxPausable = t => !!t && !!t.pause && t.act === 'treat';
+// MD1: สถานะไม่ได้ฉายที่ถามวันกลับมาและไม่ส่งงานวางแผนใหม่ (เช่น Machine Down, HDR) = ไม่ได้ฉายวันเดียว · วันกลับมาฉายเริ่มต้น = วันทำการถัดไป
+const fxOneDay = t => !!t && t.act === 'skip' && !t.open && !t.replan && !t.base;
+// MD2: แถวเลือก ไม่ฉาย / ฉายห้องอื่น · บันทึกใหม่ของวันนั้น (ไม่ใช่แก้สถานะเดิม) และวันนั้นย้ายห้องได้
+const fxMdOn = (ctx, t) => (ctx && ctx.mdType && t && (t === ctx.mdType || t.act === 'move') && !ctx.cur && !ctx.ret && (ctx.types || []).some(x => x.id === MOVE_TYPE.id) ? ctx.mdType : null);
 const fxAdvWhat = t => (t.act === 'off' ? { complete: 'Complete course', cancel: 'Cancel RT' }[fxOffMode()] || 'Off RT' : t.label);
 const fxAct = t => (t && fxPausable(t) && pinCtx && pinCtx.fxPause ? 'skip' : t && t.act);
 // 19 พ.ย. (R18): Re-CT ทุกแบบ (Complete Fraction and Re-CT · Re-CT (CBCT Only) · CP ทำ CT ใหม่) เลือก ไม่พบแพทย์ (ค่าเริ่มต้น) / พบแพทย์ · พบแพทย์ = see '1' (Code.gs API 94)
@@ -28744,7 +28751,15 @@ $('#pin-img-box').addEventListener('click', e => {
 // เลือกสถานะแล้ว: เหตุผลของสถานะนั้น · วันกลับมาฉาย (สถานะที่ไม่ได้ฉาย) · ตัวอย่างว่า fraction เลื่อนไปวันไหน ครบวันไหน
 function syncFx() {
   const ctx = pinCtx, t = fxSelType(), box = $('#pin-fx-reason');
-  if (t) ctx.hadSel = true;   // FC1: เคยเลือกสถานะ (รวมค่าเริ่มต้น) แล้วกดเอาออก = บันทึกได้
+  if (t) ctx.hadSel = true;
+  // MD2: สถานะที่ตั้งค่า ฉายห้องอื่นได้ (เช่น Machine Down): ไม่ฉาย = เลื่อน fraction · ฉาย แต่ย้ายไปห้องอื่น = ย้ายห้องเฉพาะ fraction นี้ (หมายเหตุ = ชื่อสถานะ)
+  if (t && t.room && t.act === 'skip' && !t.base) ctx.mdType = t; else if (t && t.act !== 'move') ctx.mdType = null;
+  const md = fxMdOn(ctx, t);
+  $('#pin-fx-md-box').hidden = !md;
+  if (md) {
+    $('#pin-fx-md-lbl').textContent = md.label;
+    $('#pin-fx-md').innerHTML = [['skip', 'ไม่ฉาย · เลื่อน fraction'], ['move', 'ฉาย แต่ย้ายไปห้องอื่น']].map(([v, l]) => `<button type="button" class="chip-btn" data-fxmd="${v}" aria-pressed="${(t.act === 'move') === (v === 'move')}">${l}</button>`).join('');
+  }   // FC1: เคยเลือกสถานะ (รวมค่าเริ่มต้น) แล้วกดเอาออก = บันทึกได้
   $('#pin-fx-img-box').hidden = !fxImgShow(t);
   if (fxImgShow(t)) fxImgSync();
   if (box.dataset.type !== (t ? t.id : '')) {
@@ -28778,11 +28793,18 @@ function syncFx() {
   $('#pin-note-lbl').innerHTML = off === 'cancel' ? '<span>สาเหตุที่ Cancel RT<b class="req">*</b></span>' : adding ? '<span>เหตุผลที่เพิ่ม / ลบ fraction<b class="req">*</b></span>' : 'หมายเหตุ (ไม่บังคับ)';
   $('#pin-note').placeholder = off === 'cancel' ? 'เช่น ผู้ป่วยขอหยุดรักษา, อาการทรุดลง, ส่งต่อโรงพยาบาลอื่น' : off === 'complete' ? '' : adding ? 'เช่น ชดเชย fraction ที่ไม่ได้ฉาย, แพทย์สั่งเพิ่ม' : 'เช่น ไข้ เม็ดเลือดขาวต่ำ รอพบแพทย์ · ย้ายห้อง: เครื่องเสีย';
   const hol = holidayMap(), nextDay = nextWorkday(nextDate(ctx.date), hol);
+  // MD1: ไม่ได้ฉายวันเดียว (Machine Down, HDR ฯลฯ) บันทึกใหม่ = กลับมาฉายวันทำการถัดไป (fraction เลื่อนไปวันนั้น) · เลือก จนกว่าจะกลับมา / วันอื่นเองได้
+  const one = fxOneDay(t) && !ctx.cur && !ctx.ret, bx = $('#pin-fx-back');
+  if (ctx.backFor !== (t ? t.id : '')) {
+    if (one && !bx.value) bx.value = ctx.backAuto = nextDay;
+    else if (!one && ctx.backAuto && bx.value === ctx.backAuto) { bx.value = ''; ctx.backAuto = ''; }
+    ctx.backFor = t ? t.id : '';
+  }
   const pz = pausable && !ctx.fxPause;   // ฉายวันนี้ (ไม่หยุดฉาย)
   $('#pin-fx-quick').innerHTML = [...(pausable ? [['today', 'ฉายวันนี้']] : []), [nextDay, 'วันทำการถัดไป'], ...(ctx.day > ctx.date ? [[ctx.day, `กลับมา ${fmtDay(ctx.day)}`]] : []), ['', 'จนกว่าจะกลับมา']]
     .filter((x, i, a) => a.findIndex(y => y[0] === x[0]) === i).map(([v, l]) => `<button type="button" class="chip-btn" data-fxback="${v}" aria-pressed="${v === 'today' ? pz : !pz && $('#pin-fx-back').value === v}">${esc(l)}</button>`).join('');
   $('#pin-fx-back-lbl').textContent = pausable ? 'ฉายวันนี้ หรือหยุดฉาย กลับมาฉายวันที่' : 'กลับมาฉายวันที่';
-  $('#pin-fx-back-sub').textContent = pausable ? 'ค่าเริ่มต้น = ฉายวันนี้ · เว้นว่าง = จนกว่าจะกลับมา' : 'เว้นว่าง = จนกว่าจะกลับมา';
+  $('#pin-fx-back-sub').textContent = pausable ? 'ค่าเริ่มต้น = ฉายวันนี้ · เว้นว่าง = จนกว่าจะกลับมา' : one ? 'ค่าเริ่มต้น = วันทำการถัดไป (fraction เลื่อนไปวันนั้น) · เว้นว่าง = จนกว่าจะกลับมา' : 'เว้นว่าง = จนกว่าจะกลับมา';
   ctx.auto = !ctx.cur && !ctx.ret && !!t && t.act === 'given' && !t.replan && ctx.date <= today() && !(t.need && t.reasons.length && !chipValue(box)) && !(must && !chipValue($('#pin-fx-see')));
   // งานวางแผนใหม่ที่จะส่งให้ MP คนเดิม (สถานะที่ตั้งไว้ · ย้ายห้อง)
   // CP ไม่ทำ CT ใหม่ · ย้ายห้อง: งานวางแผนใหม่ไปรอแจกในแถบแจกงานฟิสิกส์ (เคสเดิม) · สถานะอื่นที่ตั้งให้ส่งงาน: ส่งให้ MP คนเดิมเลย
@@ -33202,6 +33224,8 @@ function renderSettings() {
         ${reCtType(t) && apptOn() ? `<span class="unit" title="Re-CT: ผู้ป่วยไปรอ CT Order (Re-CT#ครั้งที่) ไม่ส่งงานวางแผนใหม่ให้ MP ทันที">→ รอ CT Order ในแถบ ${esc(navLabel('appt'))}</span>`
           : `<label class="check" title="บันทึกสถานะนี้แล้วส่งงานวางแผนใหม่ (prescription = fraction ที่เหลือ) ให้ MP คนเดิม แสดงในงานรอ"><input type="checkbox" data-k="fxTypes.${i}.replan"${t.replan ? ' checked' : ''}> ส่งงานวางแผนใหม่ให้ MP คนเดิม${apptOn() && t.reasons.some(newCtReason) ? ' <span class="sub-lbl">(เหตุผล ทำ CT ใหม่ = รอ CT Order)</span>' : ''}</label>`}
         ${t.act === 'skip' ? `<label class="check" title="ไม่ถามวันกลับมาฉาย: ไม่ได้ฉายจนกว่าจะกลับมา · กลับมาแล้วกดช่องวันที่กลับมา เลือก Complete Fraction"><input type="checkbox" data-k="fxTypes.${i}.open"${t.open ? ' checked' : ''}> จนกว่าจะกลับมาอย่างเดียว</label>` : ''}
+        ${fxOneDay(t) ? `<label class="check" title="หน้าต่างสถานะ fraction: เลือกได้ว่า ไม่ฉาย (เลื่อน fraction) หรือ ฉาย แต่ย้ายไปห้องอื่น (ย้ายห้องเฉพาะ fraction นี้) · เช่น Machine Down"><input type="checkbox" data-k="fxTypes.${i}.room"${t.room ? ' checked' : ''}> ฉายห้องอื่นได้</label>` : ''}
+        ${fxOneDay(t) && !t.open ? '<span class="unit" title="บันทึกสถานะนี้: วันกลับมาฉายเริ่มต้น = วันทำการถัดไป (fraction เลื่อนไปวันนั้น) · เลือก จนกว่าจะกลับมา หรือวันอื่นเองได้">กลับมาฉายวันทำการถัดไป (เปลี่ยนได้)</span>' : ''}
         <span class="btns">${DRAG_H}<button type="button" class="icon-btn" data-up="fxTypes.${i}" aria-label="เลื่อนขึ้น"${i ? '' : ' disabled'}>↑</button><button type="button" class="icon-btn" data-del="fxTypes.${i}" aria-label="ลบสถานะ ${esc(t.label)}">×</button></span>
       </div>
       <div class="opt-edit">${t.reasons.map((v, j) => `<span class="opt-chip" ${dragAttr(`fxTypes.${i}.reasons.${j}`)}>${esc(v)}<button type="button" data-rmopt="fxTypes.${i}.reasons.${j}" aria-label="ลบ ${esc(v)}">×</button></span>`).join('')}<input class="opt-new" data-addopt="fxTypes.${i}.reasons" placeholder="+ เพิ่มเหตุผลให้เลือก" aria-label="เพิ่มเหตุผลของ ${esc(t.label)}"></div>
@@ -38132,6 +38156,13 @@ document.addEventListener('click', e => {
   if (ds.fxnav !== undefined) { const home = weekdayFrom(today()); fxGrid.from = +ds.fxnav ? shiftWeekdays(fxGrid.from || home, Math.min(5, fxGrid.n || 5) * +ds.fxnav) : ''; if (fxGrid.from === home) fxGrid.from = ''; return renderCourse(); }
   if (ds.fxto !== undefined) { $('#pin-fx-to').value = ds.fxto; pinErr(''); return syncFx(); }   // .03.3: เลื่อน fraction
   if (ds.fxback !== undefined) { pinCtx.fxPause = ds.fxback !== 'today'; $('#pin-fx-back').value = ds.fxback === 'today' ? '' : ds.fxback; return syncFx(); }
+  if (ds.fxmd && pinCtx && pinCtx.mode === 'fx' && pinCtx.mdType) {   // MD2: ไม่ฉาย (เลื่อน fraction) ↔ ฉายห้องอื่น (ย้ายห้องเฉพาะ fraction นี้)
+    const c = pinCtx, mv = ds.fxmd === 'move', note = $('#pin-note');
+    setChip($('#pin-fx-type'), mv ? MOVE_TYPE.id : c.mdType.id);
+    if (mv) { if (!chipValue($('#pin-fx-scope'))) setChip($('#pin-fx-scope'), 'once'); if (!str(note.value)) note.value = c.mdNote = c.mdType.label; }
+    else if (c.mdNote && note.value === c.mdNote) { note.value = ''; c.mdNote = ''; }
+    pinErr(''); syncFx(); syncPinForm(); return;
+  }
   if (ds.viewas) { state.viewAs = ''; state.viewAsReal = null; pref.set('demoRole', ds.viewas); state.user = demoUser(); draft = null; render(); return refresh(true).then(() => render()); }   // โหลดใหม่: คำขอของแอดมินรองตามมุมมอง
   if (ds.histView) return openHist(t);   // ประวัติการบันทึก
   if (ds.trashView !== undefined) return openTrash(ds.trashView);   // 19 พ.ย.: ถังขยะของแถบนี้
