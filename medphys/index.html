@@ -3869,6 +3869,9 @@ button.lchk:hover{border-color:var(--accent);color:var(--accent)}
 .pend-cards .card .big{margin-top:8px}
 .pend-cards .card small{display:block;margin-top:4px;font-size:12px;color:var(--muted)}
 .pend-cards .card small.late{color:var(--late);font-weight:500}
+.pend-cards .card.cn-card .card-top span::before{content:"\2713  ";color:var(--ok,#1a7f37);font-weight:700}
+.pend-cn{margin-bottom:12px}
+.pend-cn>li.pend-cn-h{padding:6px 14px;font-size:12.5px;font-weight:600;color:var(--muted);background:var(--sunken)}
 .pend-cards .card small.warn{color:var(--warn);font-weight:500}
 .pend-dot{display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:currentColor;vertical-align:1px}
 .nav-dot{display:inline-grid;place-items:center;min-width:17px;height:17px;margin-left:6px;padding:0 4px;border-radius:999px;background:var(--late);color:var(--surface);font:600 10.5px/1 var(--mono);vertical-align:1px}
@@ -5741,6 +5744,7 @@ html.app:not([data-appicon="line"]) :is(.app-tab,.app-tile) .nav-dot.calm{backgr
     </div>
     <div class="notice sj-gone" id="pend-sjgone" hidden></div>
     <div class="cards pend-cards" id="pend-cards"></div>
+    <ul class="list cn-list pend-cn" id="pend-cn" hidden></ul>
     <ul class="list" id="pend-list" hidden></ul>
   </section>
 
@@ -11771,7 +11775,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-14.11';
+const PAGE_VERSION = '2026-12-14.12';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -35016,25 +35020,49 @@ function renderPend() {
 // ไม่ใช่ MP / ยังไม่เชื่อมบัญชี = ลำดับเดิม · กดเรียงคอลัมน์หรือปุ่มเรียง = ตามที่เลือก (ค่าเริ่มต้นของปุ่มเรียง = กลับมาลำดับนี้)
 const isMine = (c, me) => !!me && str(c.mp).toUpperCase() === me.toUpperCase();
 const mineFirst = (list, me) => (list.some(c => isMine(c, me)) ? [...list.filter(c => isMine(c, me)), ...list.filter(c => !isMine(c, me))] : list);
+// 2026-12-14.12 (CT2): การ์ด Contoured ในงานรอ = ผู้ป่วยที่แพทย์กด Contour เสร็จแล้ว (แถบ Contouring ตัวกรอง Contour เสร็จ) และยังไม่แจกงานฟิสิกส์ · แจกแล้วหายจากการ์ดเอง
+// กรองห้องตามห้องฉายในรายการ CT-SIM · เรียง Start RT แล้ววันทำ CT · ปุ่ม แจกงาน = ไปแถบงาน ใส่ข้อมูลจาก CT-SIM ในฟอร์มแจกเคส (เหมือนดึงจาก CT-SIM)
+const CN_PEND = 'cn';
+const cnPendOn = () => ctOn() && cnOn();
+const cnSimKey = r => (isDay(r.sim) ? r.sim : r.sim === 'on call' ? '9998' : '9999');
+function contouredOf(room, words) {
+  if (!cnPendOn()) return [];
+  return ctPulled().filter(r => r.cdone && (!room || r.room === room) && (!words.length || wordsIn(words, ctPullText(r))))
+    .sort((a, b) => cnSimKey(a).localeCompare(cnSimKey(b)) || a.date.localeCompare(b.date));
+}
+const cnUseOk = () => ctOn() && accessOf('work') === 'edit';
+const cnPendRow = (r, use) => `<li class="cn-row done" data-cnid="${esc(r.id)}"><span class="cn-who"><b class="hn">${esc(r.hn)}</b> ${r.doc ? docChip(r.doc) + ' ' : ''}${pnmH(r)}</span>
+  ${cnSimText(r)}<span class="cn-meta">CT ${esc(fmtDay(r.date))}${r.organ ? ' · ' + esc(r.organ) : ''}${ctCatLabels(r) ? ' · ' + esc(ctCatLabels(r)) : ''}${r.room ? ' · ' + esc(roomLabel(r.room)) : ''}</span>
+  <span class="cn-acts">${txoBtn(r)}<span class="cn-ok" title="${esc(whenText(r.cdone))}">✓ Contour เสร็จ${r.cdBy ? ' · ' + esc(r.cdBy) : ''}</span>${use ? `<button type="button" class="btn primary sm" data-cnuse="${esc(r.id)}" title="${esc(`ไปแถบ${navLabel('work')} · ใส่ข้อมูลจาก CT-SIM ในฟอร์มแจกเคส`)}">แจกงาน</button>` : ''}</span></li>`;
+function cnUse(id) {
+  if (!state.ct.some(x => x.id === id) || !cnUseOk()) return;
+  if (state.view !== 'work') { state.view = 'work'; pref.set('view', 'work'); draft = null; render(); }
+  useCt(id);
+}
 function renderPending(room) { inMemo(() => renderPending0(room)); }   // .38: ค้นหา / กดการ์ด (นอก render) ก็คำนวณรายการครั้งเดียว
 function renderPending0(room) {
-  const steps = PEND_STEPS(), words = tabWords('pend');
+  const steps = PEND_STEPS(), words = tabWords('pend'), cnOk = cnPendOn();
   sjGoneBox('#pend-sjgone');
   syncTabQ('pend');
   const pendOf = (key, r) => { const l = pendingOf(key, r); return words.length ? l.filter(c => wordsIn(words, caseText(c))) : l; };
-  if (dash.pend && !steps.some(x => x.key === dash.pend)) dash.pend = '';
+  if (dash.pend && !steps.some(x => x.key === dash.pend) && !(cnOk && dash.pend === CN_PEND)) dash.pend = '';
   const me = myStaff();
-  $('#pend-note').textContent = 'กดการ์ดเพื่อดูรายชื่อ · Dose check / F0 / Delta4 / SRS MapCheck / Plan complete นับเฉพาะเคสที่ยังไม่ Evaluate หรือ Start RT ไม่เกิน 7 วันที่แล้ว' + (me ? ` · เคสของ MP ${me} (คุณ) อยู่บนสุด` : '');
-  $('#pend-cards').innerHTML = steps.map(x => {
+  $('#pend-note').textContent = (cnOk ? 'Contoured = แพทย์ contour เสร็จแล้ว รอแจกงาน · ' : '') + 'กดการ์ดเพื่อดูรายชื่อ · Dose check / F0 / Delta4 / SRS MapCheck / Plan complete นับเฉพาะเคสที่ยังไม่ Evaluate หรือ Start RT ไม่เกิน 7 วันที่แล้ว' + (me ? ` · เคสของ MP ${me} (คุณ) อยู่บนสุด` : '');
+  const cnl = contouredOf(room, words), cs = cnl.find(r => isDay(r.sim) && daysFrom(r.sim) >= -7) || cnl.find(r => isDay(r.sim)), cu = cs ? urgency(cs.sim) : '';
+  $('#pend-cards').innerHTML = (cnOk ? `<button type="button" class="card cn-card" data-dpend="${CN_PEND}" aria-pressed="${dash.pend === CN_PEND}" title="${esc(`แพทย์กด Contour เสร็จแล้วในแถบ ${navLabel('contour')} · ยังไม่แจกงานที่แถบ ${navLabel('work')}`)}"><div class="card-top"><span>Contoured</span></div><span class="big">${cnl.length}</span><small class="${cu}">${cs ? `${cu ? '<i class="pend-dot"></i>' : ''}Start RT เร็วสุด ${esc(fmtDay(cs.sim))}` : '&nbsp;'}</small></button>` : '') + steps.map(x => {
     const list = pendOf(x.key, room), live = list.filter(c => !isCx(c)), soon = live.find(c => isDay(c.sim) && daysFrom(c.sim) >= -7) || live.find(c => isDay(c.sim)), u = soon ? urgency(soon.sim) : '';
     return `<button type="button" class="card" data-dpend="${x.key}" aria-pressed="${dash.pend === x.key}"><div class="card-top"><span>รอ ${esc(x.label)}</span></div><span class="big">${list.length}</span><small class="${u}">${soon ? `${u ? '<i class="pend-dot"></i>' : ''}Start RT เร็วสุด ${esc(fmtDay(soon.sim))}` : '&nbsp;'}</small></button>`;
   }).join('');
-  const box = $('#pend-list');
-  if (!dash.pend && !words.length) { box.hidden = true; box.innerHTML = ''; return; }
+  const box = $('#pend-list'), cbox = $('#pend-cn'), cnSel = dash.pend === CN_PEND, showCn = cnSel || (!dash.pend && words.length > 0 && cnl.length > 0);   // CT2
+  cbox.hidden = !showCn;
+  cbox.innerHTML = !showCn ? '' : (cnSel ? '' : `<li class="pend-cn-h">Contoured · รอแจกงาน ${cnl.length}</li>`)
+    + (cnl.length ? cnl.slice(0, 100).map(r => cnPendRow(r, cnUseOk())).join('') : `<li class="empty-state">${words.length ? 'ไม่พบผู้ป่วยที่ตรงกับคำค้นใน Contoured' : 'ไม่มีผู้ป่วยที่ contour เสร็จรอแจกงาน'}</li>`);
+  if (cnSel || (!dash.pend && !words.length)) { box.hidden = true; box.innerHTML = ''; return; }
   // ค้นหาโดยยังไม่ได้เลือกการ์ด: แสดงเคสที่ตรงจากทุกขั้นตอน
   const list = mineFirst(dash.pend ? pendOf(dash.pend, room) : [...new Set(steps.flatMap(x => pendOf(x.key, room)))].sort((a, b) => (isDay(a.sim) ? a.sim : '9').localeCompare(isDay(b.sim) ? b.sim : '9') || a.in.localeCompare(b.in)), me), rcs = rcIndex();
   batchIndex = {};
   state.cases.forEach(c => { if (c.batch) (batchIndex[c.batch] = batchIndex[c.batch] || []).push(c); });
+  if (!list.length && showCn) { box.hidden = true; box.innerHTML = ''; return; }   // CT2: ค้นแล้วพบเฉพาะใน Contoured
   box.hidden = false;
   box.innerHTML = list.length ? caseList(lineArrange('pend-list', list, rcs).slice(0, 100), rcs, 'pend-list', list) : `<li class="empty-state">${words.length ? 'ไม่พบเคสที่ตรงกับคำค้นในงานรอ' : 'ไม่มีงานรอ'}</li>`;
 }
@@ -38671,6 +38699,7 @@ document.addEventListener('click', e => {
   if (ds.ctduty) return openDuty(ds.ctduty, 'ct');
   if (ds.ctroom) { pref.set('ctRoom', ds.ctroom); return renderCt(); }
   if (ds.ctuse) return useCt(ds.ctuse);
+  if (ds.cnuse) return cnUse(ds.cnuse);   // CT2: การ์ด Contoured ในงานรอ → แจกงาน
   if (ds.cpsend) return sendCp(ds.cpsend, t);   // แถบแจกงานฟิสิกส์: แจกงานวางแผนใหม่ที่รอ (CP ไม่ทำ CT ใหม่)
   if (ds.ctskip) return markCt(ds.ctskip, 'skip');
   if (ds.ctunskip) return markCt(ds.ctunskip, '');
