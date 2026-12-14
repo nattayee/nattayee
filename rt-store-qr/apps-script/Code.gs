@@ -79,8 +79,11 @@ function doGet(e) {
     var at = m ? m.index + m[0].length : 0;
     out = HtmlService.createHtmlOutput(html.slice(0, at) + '<script>' + tag.replace(/</g, '\\u003c') + '</script>' + html.slice(at));
   }
-  return out.setTitle(labels ? 'พิมพ์ป้าย QR' : 'เบิกวัสดุ')
+  out.setTitle(labels ? 'พิมพ์ป้าย QR' : 'เบิกวัสดุ')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+  // RT Hub แสดงหน้านี้ใน iframe (RTT/RA Jobs → เบิกวัสดุ) ด้วยลิงก์ ?embed=1 · ลิงก์ปกติยังห้ามเว็บอื่นฝังหน้านี้เหมือนเดิม
+  if (p.embed === '1') out.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  return out;
 }
 
 /** ข้อมูลเริ่มต้นของหน้าเบิก */
