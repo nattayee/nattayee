@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-14.2';
-const API_LEVEL = 208;   // 208: dqMark เปลี่ยนสถานะ / วันนัดพบแพทย์ประเมินอาการ = ล้างการยืนยัน Standing order ของ Nurse (ใบสั่งเปลี่ยน ต้องยืนยันใหม่) · ncallAtt rec.ev = นัดพบแพทย์ประเมินอาการ (ไม่ประกาศ · ข้อความถึงแพทย์ ไม่มาพบแพทย์ประเมินอาการ)
+const CODE_VERSION = '2026-12-14.3';
+const API_LEVEL = 209;   // 209: ย้ายห้องฉาย (แก้ไขเคส · บริเวณเพิ่มเติม · ย้ายห้องในตารางวันฉาย · CT Order · CT-SIM) = ประกาศผู้ป่วย rm.mv (ค่าเริ่มต้น RTT, MP, RO) + Telegram + บรรทัด 🔀 ในกลุ่ม log · ผลติ๊ก QA ข้อที่ไม่ผ่านเก็บค่าที่วัดได้ ([รายการ, 2, ค่า] · ไม่เกิน 80 ตัวอักษร) · Daily QA (qc) มีข้อที่ไม่ผ่านใหม่ = ประกาศถึงอาชีพใน config.machine.qaNtf (ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ) + Telegram · machineSet คืน ntf
+// 208: dqMark เปลี่ยนสถานะ / วันนัดพบแพทย์ประเมินอาการ = ล้างการยืนยัน Standing order ของ Nurse (ใบสั่งเปลี่ยน ต้องยืนยันใหม่) · ncallAtt rec.ev = นัดพบแพทย์ประเมินอาการ (ไม่ประกาศ · ข้อความถึงแพทย์ ไม่มาพบแพทย์ประเมินอาการ)
 // 207: TDF recheck รายการที่บันทึกไว้ (tdfxRecheck / tdfxSave: rec.savedId = เลขที่ของรายการที่เปิดบนหน้าจอ เมื่อหาด้วยลายเซ็นไม่พบ · ผู้คำนวณ = ผู้บันทึก ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · เลข Fx ของคอร์สใส่แร่เรียงตามวันนัด · เลื่อนนัด (bqMove) / แก้วันนัดหรือสถานะ (bqEdit) = นัดที่นับ (นัดแล้ว · มาตามนัด) ของคอร์สสลับเลข Fx ชุดเดิมกันตามวันที่ · คืนนัดที่เปลี่ยนเลขด้วย (bqEdit: _renum) · bqRenum(course) = เรียงเลขของคอร์สเดิม · 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
 // 205: ความปลอดภัย (ข้อ 1–8 จากการตรวจทั้งระบบ) · saveRecord แก้เคส/บันทึกเดิมได้เฉพาะช่องลงชื่อขั้นตอน (ที่เหลือใช้ editCase + PIN) · ชื่อผู้ลงชื่อ = บัญชีที่เข้าสู่ระบบ · deleteRecord ลบเคส/บันทึกได้ภายใน 10 นาทีหลังสร้าง (ที่เหลือ removeCase / removeLog + PIN) · msgSend ส่งได้เฉพาะคนในรายชื่อ + ผู้ใช้ทั่วไปส่งอีเมลได้วันละ 30 ฉบับ · machineSet ปล่อยเครื่องหลังซ่อมได้เฉพาะ MP แม้ผ่านสถานะอื่น · leaveCancel ใช้ชื่อ/ทีมจากแถวที่บันทึกไว้ · ผูกชื่อกับบัญชีแรกที่ใช้ (แถวที่ยังไม่ผูก username) · PIN ผิดซ้ำล็อกนานขึ้น + login ผิด 10 ครั้งรอ 15 นาที · getData ซ่อนอีเมล/โทรศัพท์คนอื่น · admins · ลิงก์ชีต จากผู้ใช้ทั่วไป · ชีต TDF / HDR / บันทึกทะเบียน ข้อความขึ้นต้น = ไม่เป็นสูตร
 // 204: ข้อมูลทับ / หาย (ข้อ 9–16 จากการตรวจทั้งระบบ) · saveRecord / editCase / ctSave / jobsSave รับ _base (ค่าตอนเปิดฟอร์ม) = เขียนเฉพาะช่องที่แก้ · saveConfig รับ base = เขียนเฉพาะหัวข้อที่แก้ · ล้างความจำ Config เมื่อได้ล็อก · addCases ไม่สร้างงานซ้ำ · ncallAtt ตรวจก่อนเขียน · clearAdvance_ อ่านแถวใหม่ในล็อก · ตรวจ HN ซ้ำแบบ hnLoose_ · ประวัตินอกล็อกขอล็อกก่อน · ย้ายบันทึกเก่าไปไฟล์เก็บถาวร
@@ -4527,9 +4528,32 @@ function mstQa_(v) {
     const t = String(x[0] == null ? '' : x[0]).replace(/\s+/g, ' ').trim().slice(0, 150), s = Math.floor(+x[1]);
     if (!t || seen[t]) return;
     seen[t] = 1;
-    out.push([t, s >= 0 && s <= 3 ? s : 0]);
+    const st = s >= 0 && s <= 3 ? s : 0, val = st === 2 ? String(x[2] == null ? '' : x[2]).replace(/\s+/g, ' ').trim().slice(0, 80) : '';   // API 209: ค่าที่วัดได้ของข้อที่ไม่ผ่าน
+    out.push(val ? [t, st, val] : [t, st]);
   });
   return out.length ? JSON.stringify(out) : '';
+}
+// API 209: Daily QA (qc) ข้อที่ไม่ผ่านใหม่ (ผลก่อนหน้าของช่วงเดียวกันยังไม่ไม่ผ่าน) = ประกาศ (ด่วน · ถึงสิ้นวัน) ถึงอาชีพใน config.machine.qaNtf
+// ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ · ข้อความ "Daily QA <เครื่อง> ไม่ผ่าน n รายการ: รายการ = ค่า ; ..." · เรียกภายใต้ล็อก · ผิดพลาด = ไม่ประกาศ (สถานะเครื่องบันทึกตามปกติ)
+function mstQaNtf_(ss, cfg, u, machine, prev, cur) {
+  try {
+    const mc = cfg && cfg.machine && typeof cfg.machine === 'object' ? cfg.machine : {};
+    const roles = ntfRa_(cfg, Array.isArray(mc.qaNtf) ? lkRoles_(mc.qaNtf) : ['MP']);
+    if (!roles.length) return [];
+    const parse = v => { try { const a = JSON.parse(String(v || '[]')); return Array.isArray(a) ? a.filter(x => Array.isArray(x)) : []; } catch (e) { return []; } };
+    const was = {};
+    parse(prev).forEach(x => { if (+x[1] === 2) was[String(x[0])] = 1; });
+    const ng = parse(cur).filter(x => +x[1] === 2 && !was[String(x[0])]);
+    if (!ng.length) return [];
+    const m = (Array.isArray(mc.list) ? mc.list : []).filter(y => y && String(y.id) === machine)[0], label = String((m && m.label) || machine).replace(/^CT:/, 'CT ');
+    const item = x => { const t = String(x[0]), j = t.lastIndexOf(' · '), v = String(x[2] == null ? '' : x[2]).trim(); return (j > 0 ? t.slice(0, j) : t) + (v ? ' = ' + v : ''); };
+    const text = ('Daily QA ' + label + ' ไม่ผ่าน ' + ng.length + ' รายการ: ' + ng.map(item).join(' ; ')).replace(/\s+/g, ' ').trim().slice(0, 300);
+    const x = openRow_(ss, 'notify', null, '');
+    const r = { id: Utilities.getUuid(), text: text, roles: roles.join(', '), level: 'urgent', until: today_(ss), by: String(u.name || u.username || u.me || ''), byUser: String(u.username || u.me || ''),
+      at: new Date().toISOString(), acks: '{}', cancelBy: '', cancelAt: '', kind: 'general', hn: '', pname: '', from: '', tgAt: '', doc: '' };
+    writeFields_(x.sh, x.sh.getLastRow() + 1, x.header, TABLES.notify.fields, r, null);
+    return [r];
+  } catch (e) { console.log('mstQaNtf ' + e); return []; }
 }
 function mstRoles_(cfg) {
   const r = cfg && cfg.machine && Array.isArray(cfg.machine.roles) ? cfg.machine.roles.map(x => String(x || '').trim()).filter(x => /^[\w -]{1,20}$/.test(x)) : null;
@@ -4581,8 +4605,9 @@ function machineSet(rec, token) {
       return { rows: [r] };
     });
   }
-  return withLock_(() => {
+  const res = withLock_(() => {
     const ss = ss_();
+    let ntf = [];   // API 209: Daily QA ไม่ผ่าน
     const mine = readCols_(ss, 'mlog', null, ['machine', 'status', 'from', 'to']).filter(x => x.machine === machine && x.status !== MST_EVENT).sort((a, b) => String(a.from).localeCompare(String(b.from)));
     const open = mine.filter(x => !String(x.to || '').trim()).pop() || null;
     const when = v => Utilities.formatDate(new Date(v), tz_(ss), 'yyyy-MM-dd HH:mm');
@@ -4597,7 +4622,8 @@ function machineSet(rec, token) {
         set.from = from;
       }
       out.push(saveRow_(x, TABLES.mlog.fields.filter(f => f[0] in set), set));
-      return { rows: out };
+      if (status === 'qc' && 'qa' in set && x.row) ntf = mstQaNtf_(ss, cfg, u, machine, x.cur && x.cur.qa, set.qa);   // API 209
+      return { rows: out, ntf: ntf };
     }
     // ซ่อมเสร็จ: ปล่อยเครื่องให้ใช้ได้เฉพาะ MP / แอดมิน
     // 205 (ข้อ 3): นับจากการซ่อมครั้งล่าสุด ไม่ใช่แค่สถานะปัจจุบัน · เดิม กำลังซ่อม → เครื่องเสีย → พร้อมใช้ = RTT ปล่อยเครื่องเองได้โดยไม่ผ่าน MP
@@ -4611,11 +4637,15 @@ function machineSet(rec, token) {
     const end = { to: from };
     if (open && MST_QA_RES.indexOf(open.status) >= 0 && rec.qaEnd != null && rec.qaEnd !== '') end.qa = mstQa_(rec.qaEnd);   // API 198: ผลติ๊กของช่วง QA ที่กำลังปิด
     if (open && x.row) out.push(saveRow_(x, TABLES.mlog.fields.filter(f => f[0] in end), end));
+    if (open && x.row && open.status === 'qc' && 'qa' in end) ntf = ntf.concat(mstQaNtf_(ss, cfg, u, machine, x.cur && x.cur.qa, end.qa));   // API 209: ปิดช่วง Daily QA พร้อมผล
     const r = Object.assign({ id: Utilities.getUuid(), machine: machine, status: status, from: from, to: '', wait: wait, by: who, role: admin && !role ? 'Admin' : role, at: now.toISOString(), editBy: '', editAt: '', energy: '' }, info);
     writeFields_(x.sh, x.sh.getLastRow() + 1, x.header, TABLES.mlog.fields, r, null);
     out.push(r);
-    return { rows: out };
+    if (status === 'qc' && r.qa) ntf = ntf.concat(mstQaNtf_(ss, cfg, u, machine, '', r.qa));   // API 209: ตั้ง Daily QA พร้อมผล
+    return { rows: out, ntf: ntf };
   });
+  if (res.ntf && res.ntf.length) tgNotify_(cfg, res.ntf);   // API 209: Telegram หลังปล่อยล็อก
+  return res;
 }
 /**
  * API 102: แอดมินแก้ไข / ลบช่วงสถานะในประวัติ (ชีต MachineLog) · ช่วงข้างเคียงขยับตามให้ประวัติต่อกันไม่มีช่องว่าง · ทุกครั้งลงประวัติการแก้ไข (AuditLog)
@@ -5355,7 +5385,7 @@ const DT_ROLES_ = ['RO', 'MP', 'RTT', 'Nurse'];
 const DT_COLS_ = { appt: { 'นัด CT-Sim': 'ct', 'Start RT': 'sim' }, ctsim: { 'วันที่': 'ct', 'Start RT': 'sim' }, cases: { 'CT-Sim': 'ct', 'Sim': 'sim' } };
 const DT_NAME_ = { ct: 'CT-Sim', sim: 'Start RT' };
 const CHG_DEL_ = { regRemove: 'ลงทะเบียน', dqRemove: 'แจกงานแพทย์', apptRemove: 'CT Order', ctRemove: 'CT-SIM', deleteRecord: 'Planning', courseRemove: 'ห้องฉาย', vacRemove: 'Vac-Lok' };
-let CHG_ = { dt: [], del: [], all: [] };
+let CHG_ = { dt: [], del: [], all: [], rm: [] };
 const chgUser_ = () => { const u = AUDIT_U_ || {}; return u.name || u.username || u.me ? u : null; };
 const chgDay_ = v => { const s = String(v == null ? '' : v).trim(); return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : s.toLowerCase(); };
 const chgTxt_ = v => /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.slice(8, 10) + '/' + v.slice(5, 7) : v;
@@ -5378,6 +5408,55 @@ function chgDate_(table, header, cells, old) {
     const dc = at('แพทย์') >= 0 ? at('แพทย์') : at('Doc');
     CHG_.dt.push({ k: k, hn: hn, name: str(cv(at('Name'))).slice(0, 200), doc: ntfDoc_(dc >= 0 ? cv(dc) : ''), room: str(cv(at('ห้องฉาย'))).replace(/\s+/g, ' ').slice(0, 30), from: from, to: to });
   });
+}
+/* ---------- API 209 (14 ธ.ค.): ย้ายห้องฉาย → ประกาศผู้ป่วย (rm.mv) ----------
+ * ระหว่างถือล็อก จดไว้ (ผู้ใช้ที่เข้าระบบเท่านั้น): ห้องฉายของแถวเดิมเปลี่ยนเป็นห้องอื่น
+ *   Planning (แก้ไขเคส): ห้องฉาย · ห้องของบริเวณเพิ่มเติม · ห้องฉาย (ตารางวันฉาย): ย้ายห้อง เฉพาะวันนั้น / ตั้งแต่วันนั้น (รวม Machine Down ฉายห้องอื่น)
+ *   CT Order / CT-SIM: ห้องฉาย · ลงห้องครั้งแรก / ล้างห้อง / ล้างการย้ายห้อง = ไม่ประกาศ
+ * หลังบันทึกสำเร็จ (chgFlush_): ประกาศผู้ป่วยถึงอาชีพของลิงก์ประกาศ rm.mv (ยังไม่ตั้ง = RTT, MP, RO · RTT = + RA) · ด่วน
+ *   แสดงถึงสิ้นวัน · ย้ายห้องล่วงหน้า = ถึงวันที่ย้าย (ไม่เกิน 30 วัน) · + Telegram กลุ่มอาชีพ · บรรทัด 🔀 ในกลุ่ม log
+ *   HN + ห้องใหม่เดียวกันในคำขอเดียว (CT-SIM + CT Order ที่ผูกกัน · บริเวณที่ตามห้องหลัก) = ครั้งเดียว · ไม่เกิน 5 ประกาศต่อครั้ง
+ */
+const RM_ROLES_ = ['RTT', 'MP', 'RO'];
+const RM_TABS_ = { cases: 1, appt: 1, ctsim: 1 };
+function chgRoom_(table, header, cells, old) {
+  if (!RM_TABS_[table] || !LOCKED_ || !chgUser_()) return;
+  const at = h => header.indexOf(h), str = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  const has = i => i >= 0 && cells.some(c => c.col === i + 1);
+  const cv = i => { const c = cells.filter(x => x.col === i + 1)[0]; return c ? c.value : i >= 0 ? old[i] : ''; };
+  const day = v => { if (Object.prototype.toString.call(v) === '[object Date]') return isNaN(v) ? '' : Utilities.formatDate(v, tz_(ss_()), 'yyyy-MM-dd'); const x = str(v); return /^\d{4}-\d{2}-\d{2}/.test(x) ? x.slice(0, 10) : ''; };
+  const hn = str(cv(at('HN')));
+  if (!hn) return;
+  const dc = at('แพทย์') >= 0 ? at('แพทย์') : at('Doc'), td = today_(ss_());
+  const base = { hn: hn.slice(0, 40), name: str(cv(at('Name'))).slice(0, 200), doc: ntfDoc_(dc >= 0 ? cv(dc) : '') };
+  const push = (from, to, when, until) => {
+    from = str(from).slice(0, 40); to = str(to).slice(0, 40);
+    if (from && to && from !== to && CHG_.rm.length < 20) CHG_.rm.push(Object.assign({ from: from, to: to, when: when || '', until: until && until > td ? until : '' }, base));
+  };
+  const ri = at('ห้องฉาย'), r0 = ri >= 0 ? str(old[ri]) : '', r1 = ri >= 0 ? str(cv(ri)) : '';
+  if (has(ri) && r0 !== r1) {
+    const sd = table === 'cases' ? '' : day(cv(at('Start RT')));
+    push(r0, r1, sd ? 'Start RT ' + chgTxt_(sd) : '');
+  }
+  const list = v => { try { const a = JSON.parse(String(v || '[]')); return Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : []; } catch (e) { return []; } };
+  const si = table === 'cases' ? at('บริเวณเพิ่มเติม') : -1;
+  if (has(si) && str(old[si]) !== str(cv(si))) {   // ห้องของบริเวณเพิ่มเติม (ไม่ระบุ = ห้องหลัก) · จับคู่ด้วย sid หรือลำดับ
+    const a = list(old[si]), b = list(cv(si));
+    b.forEach((x, i) => {
+      const y = (x.sid ? a.filter(o => o.sid === x.sid)[0] : null) || (x.sid ? null : a[i]);
+      if (!y) return;
+      push(str(y.room) || r0, str(x.room) || r1, 'บริเวณที่ ' + (i + 2) + (str(x.area) ? ' ' + str(x.area).slice(0, 40) : ''));
+    });
+  }
+  const mi = table === 'cases' ? at('ย้ายห้อง') : -1;
+  if (has(mi) && str(old[mi]) !== str(cv(mi))) {   // ย้ายห้องในตารางวันฉาย: รายการใหม่ / แก้ห้องหรือช่วงของวันเดิม
+    const a = list(old[mi]), b = list(cv(mi));
+    b.forEach(x => {
+      const d = day(x.date), y = a.filter(o => day(o.date) === d)[0];
+      if (!d || (y && str(y.room) === str(x.room) && String(y.scope) === String(x.scope))) return;
+      push(str(x.from) || r1, x.room, (x.scope === 'on' ? 'ตั้งแต่ ' : 'เฉพาะ ') + chgTxt_(d), d);
+    });
+  }
 }
 /* ---------- API 170 (3 ธ.ค.): ทุกการบันทึก / แก้ไข / ลบ → กลุ่ม Telegram log ----------
  * ตั้งค่า → ประกาศ → Telegram → กลุ่ม log + ติ๊ก "ส่งทุกการบันทึก / แก้ไข / ลบ" (tg.logAll · ยังไม่ตั้ง = เปิด)
@@ -5441,6 +5520,15 @@ function chgFlush_(chg) {
         roles: L.roles.join(', '), level: 'urgent', until: today_(ss), by: by, byUser: byUser, at: now, acks: '{}', cancelBy: '', cancelAt: '',
         kind: 'patient', hn: e.hn, pname: e.name, doc: e.doc });
     });
+    const rseen = {}, rms = (chg.rm || []).filter(e => { const key = hnKey_(e.hn) + '|' + e.to; if (rseen[key]) return false; rseen[key] = 1; return true; });   // API 209: ย้ายห้องฉาย
+    const RL = rms.length ? ntfLinkCfg_(cfg, 'rm.mv') : null, td = today_(ss);
+    if (RL && RL.on && RL.roles.length) rms.slice(0, 5).forEach(e => {
+      const max = Utilities.formatDate(new Date(Date.parse(td + 'T12:00:00Z') + NTF_MAX_DAYS * 864e5), 'UTC', 'yyyy-MM-dd');
+      rows.push({ id: 'rm|' + e.hn + '|' + stamp + rows.length,
+        text: ntfText_(RL.text, { 'HN': e.hn, 'ห้องเดิม': e.from, 'ห้อง': e.to, 'ห้องฉาย': e.to, 'วันที่': e.when, 'แพทย์': e.doc }) || ('ย้ายห้องฉาย ' + e.from + ' → ' + e.to),
+        roles: RL.roles.join(', '), level: 'urgent', until: e.until && e.until > td ? (e.until < max ? e.until : max) : td, by: by, byUser: byUser, at: now, acks: '{}', cancelBy: '', cancelAt: '',
+        kind: 'patient', hn: e.hn, pname: e.name, doc: e.doc });
+    });
     if (rows.length) {
       CHG_MUTE_ = true;   // API 170: ประกาศที่ระบบลงเอง ไม่ใช่การบันทึกของผู้ใช้ (บรรทัด 📅 บอกแล้ว)
       try {
@@ -5459,6 +5547,7 @@ function chgFlush_(chg) {
     chg.del.forEach(d => { const k = hnKey_(d.hn), x = dels[k] = dels[k] || { hn: d.hn, tabs: [] }; if (x.tabs.indexOf(d.tab) < 0) x.tabs.push(d.tab); });
     Object.keys(dels).forEach(k => lines.push('🗑️ ลบผู้ป่วย' + hnT(dels[k].hn) + ' · ' + tgEsc_(dels[k].tabs.join(', '))));
     dts.forEach(e => { dtHn[hnKey_(e.hn)] = 1; lines.push('📅 เปลี่ยนวัน ' + DT_NAME_[e.k] + hnT(e.hn) + (e.doc ? ' ' + tgDoc_(cfg, e.doc) : '') + ' · ' + tgEsc_(chgTxt_(e.from)) + ' → <b>' + tgEsc_(chgTxt_(e.to)) + '</b>'); });
+    rms.forEach(e => lines.push('🔀 ย้ายห้องฉาย' + hnT(e.hn) + (e.doc ? ' ' + tgDoc_(cfg, e.doc) : '') + ' · ' + tgEsc_(e.from) + ' → <b>' + tgEsc_(e.to) + '</b>' + (e.when ? ' (' + tgEsc_(e.when) + ')' : '')));   // API 209
     if (c.logAll && chg.all && chg.all.length) chgAllLines_(chg.all, c, dels, dtHn).forEach(l => lines.push(l));   // API 170
     if (!lines.length) return;
     const cache = CacheService.getScriptCache();
@@ -5851,6 +5940,7 @@ const NTF_LINK_ = {
   'ns.ct': { srv: 1, text: 'ไม่มา CT วันนี้ ({วันที่})' }, 'ns.sim': { srv: 1, text: 'ไม่มา RT วันนี้ ({วันที่})' }, 'ns.see': { srv: 1, text: 'ไม่มาพบแพทย์ระหว่างฉายวันนี้ ({วันที่})' },
   'bq.ct': { srv: 1, text: 'HDR {รอบ} ส่งภาพแล้ว' },
   'dt.ct': { srv: 1, text: 'เปลี่ยนวัน CT-Sim {วันเดิม} → {วันที่}' }, 'dt.sim': { srv: 1, text: 'เปลี่ยนวัน Start RT {วันเดิม} → {วันที่}' },   // API 155: เปลี่ยนวันในแถวเดิม (chgFlush_)
+  'rm.mv': { srv: 1, text: 'ย้ายห้องฉาย {ห้องเดิม} → {ห้อง} ({วันที่})' },   // API 209: ย้ายห้องฉาย (chgFlush_ · {วันที่} = ตั้งแต่ / เฉพาะวันที่ย้าย · Start RT · บริเวณที่)
   'ct.new': { views: EDIT_VIEWS.ctsim, text: 'ทำ CT-SIM แล้ว ({วันที่})' }, 'cn.done': { views: ['contour'], text: 'Contour เสร็จแล้ว รอวางแผน' },
   'cn.rect': { views: ['contour'], text: 'Re-CT จาก Contouring ({วันที่})' }, 'cn.cancel': { views: ['contour'], text: 'Cancel Treatment ({วันที่})' },   // API 141: ปุ่ม Contouring ตั้งแยกกัน
   'pc.done': { views: EDIT_VIEWS.cases, text: 'Plan complete แล้ว' }, 'ap.new': { views: EDIT_VIEWS.appt, text: 'CT Order ใหม่ · นัด CT {วันที่}' },
@@ -5901,6 +5991,7 @@ function ntfLinkCfg0_(cfg, k) {
   if (/^ns\./.test(k)) { const ns = cfg && cfg.noShow && typeof cfg.noShow === 'object' ? cfg.noShow : {}; return { on: ns[k.slice(3)] !== false, roles: lkRoles_(Array.isArray(ns.roles) ? ns.roles : ['RTT']), text: def.text, people: [] }; }
   if (k === 'bq.ct') { const bq = cfg && cfg.bq && typeof cfg.bq === 'object' ? cfg.bq : {}; return { on: true, roles: lkRoles_(Array.isArray(bq.ntf) ? bq.ntf : ['RO', 'MP']), text: def.text, people: [] }; }
   if (/^dt\./.test(k)) return { on: true, roles: DT_ROLES_.slice(), text: def.text, people: [] };   // API 155: ยังไม่ตั้ง = RO, MP, RTT, Nurse
+  if (k === 'rm.mv') return { on: true, roles: RM_ROLES_.slice(), text: def.text, people: [] };   // API 209: ยังไม่ตั้ง = RTT, MP, RO
   return null;
 }
 // API 142: ห้องฉายของผู้ป่วย (ประกาศอัตโนมัติ) · เคสที่ยังอยู่ในคอร์ส = ไม่ Complete course ก่อนวันนี้ / ไม่ Cancel RT / ไม่ Off RT · งานแก้แผนแทนงานเดิม
@@ -5968,7 +6059,7 @@ const ntfRoomText_ = (text, rooms) => { const t = String(text || ''), rs = (room
 // ข้อความ: แทนที่ {วันที่} {แพทย์} {ห้อง} {รอบ} (ไม่มีค่า = ว่าง) · ไม่มีช่องชื่อผู้ป่วย (HN / ชื่อแนบแยกแบบประกาศผู้ป่วย)
 // 2026-11-26.4: {วันที่ start RT} = "(Start RT วว/ดด)" (ข้อความเขียน Start RT ไว้เองแล้ว = วันที่อย่างเดียว · ไม่มีวัน = ว่าง)
 const ntfSimTxt_ = (tpl, sd) => { if (!sd) return ''; const d = sd.slice(8, 10) + '/' + sd.slice(5, 7); return /start\s*rt/i.test(String(tpl || '').replace(/\{วันที่ start RT\}/g, '')) ? d : '(Start RT ' + d + ')'; };
-const ntfText_ = (tpl, v) => String(tpl || '').replace(/\{(HN|วันที่ start RT|วันที่|วันเดิม|แพทย์|ห้องฉาย|ห้อง|รอบ)\}/g, (m, p) => String((v && v[p]) || '')).replace(/\(\s*\)/g, '').replace(/\s+/g, ' ').replace(/\s+\)/g, ')').trim().slice(0, 200);
+const ntfText_ = (tpl, v) => String(tpl || '').replace(/\{(HN|วันที่ start RT|วันที่|วันเดิม|แพทย์|ห้องฉาย|ห้องเดิม|ห้อง|รอบ)\}/g, (m, p) => String((v && v[p]) || '')).replace(/\(\s*\)/g, '').replace(/\s+/g, ' ').replace(/\s+\)/g, ')').trim().slice(0, 200);
 /** หน้าเว็บเรียกหลังบันทึกสำเร็จ (ปุ่มที่ลิงก์ไว้) · ctx = { ref, hn, name, date, doc, room, round, off }
  * id ประกาศ = lk|คีย์|ref (กดซ้ำไม่ประกาศซ้ำ · off = ยกเลิกประกาศของรายการนั้น เช่น ยกเลิกยืนยัน) · ต้องบันทึกในแถบของปุ่มนั้นได้ */
 function ntfLink(key, ctx, token) {
@@ -9898,6 +9989,7 @@ function auditWrite_(sh, row, header, cells, known) {
     const tb = auditTable_(name);
     if (Object.keys(what).length) audit_(tb, val(idc), val(hnc), isNew ? 'add' : 'edit', what);
     if (!isNew && DT_COLS_[tb]) chgDate_(tb, header, cells, old);   // API 155: เปลี่ยนวัน CT-Sim / Start RT
+    if (!isNew && RM_TABS_[tb]) chgRoom_(tb, header, cells, old);   // API 209: ย้ายห้องฉาย
   } catch (e) { console.log('auditWrite_ ' + e); }
   return isNew ? null : old;
 }
@@ -10198,7 +10290,7 @@ function withLock_(fn) {
   REQ_.head = null;   // หัวคอลัมน์: อ่านใหม่หนึ่งครั้งหลังได้ล็อก
   CFG_MEMO_ = null;   // 204: Config ที่อ่านก่อนได้ล็อก (ตรวจสิทธิ์) อาจเก่า · คนอื่นบันทึกระหว่างรอล็อก = อ่านใหม่ (เดิมเขียนทับค่าที่เพิ่งบันทึก เช่น เบอร์โทร)
   REQ_.auditAt = null;
-  CHG_ = { dt: [], del: [], all: [] };
+  CHG_ = { dt: [], del: [], all: [], rm: [] };
   let done = false;
   try {
     const out = fn();
@@ -10208,8 +10300,8 @@ function withLock_(fn) {
     LOCKED_ = false;
     try { auditFlush_(); SpreadsheetApp.flush(); saveDirty_(); } finally { lock.releaseLock(); }
     const chg = CHG_;   // API 155: ลบผู้ป่วย / เปลี่ยนวัน (หลังปล่อยล็อก · บันทึกไม่สำเร็จ = ไม่แจ้ง)
-    CHG_ = { dt: [], del: [], all: [] };
-    if (done && (chg.dt.length || chg.del.length || chg.all.length)) chgFlush_(chg);
+    CHG_ = { dt: [], del: [], all: [], rm: [] };
+    if (done && (chg.dt.length || chg.del.length || chg.all.length || chg.rm.length)) chgFlush_(chg);
   }
 }
 

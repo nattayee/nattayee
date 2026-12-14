@@ -1119,6 +1119,9 @@ dialog.ms-dlg{width:min(600px,calc(100vw - 20px))}
 .ms-qa li.s1{background:color-mix(in srgb,var(--ok) 5%,var(--surface))}
 .ms-qa li.s2{background:color-mix(in srgb,var(--late) 7%,var(--surface))}
 .ms-qa li.s3 .ms-qa-t{color:var(--muted)}
+.ms-qa-v{display:block;width:min(280px,100%);margin-top:5px;padding:3px 8px;font-size:12.5px;line-height:1.4}
+.ms-qa-v.need{border-color:var(--late);background:var(--surface)}
+.ms-qa-val{display:block;margin-top:2px;color:var(--late);font-size:12px;font-weight:600}
 .mst-qak td textarea{min-width:300px}
 /* 12 ธ.ค. (.11): ตั้งค่า → รายการ QA ที่ใช้ของแต่ละเครื่อง */
 .mst-qam-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:4px 0 8px}
@@ -6390,6 +6393,17 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
       <div id="jobs-body"></div>
     </div>
     <div id="jobs-rtt" hidden><div id="rtt-body"></div></div>
+    <!-- RTT/RA Jobs → เบิกวัสดุ (2026-12-14.10): เว็บแอปเบิกวัสดุ (Apps Script แยก) ใน iframe แบบเดียวกับ TRS-398 · บันทึกลงชีตของเว็บนั้น ไม่ใช่ชีตของระบบนี้ -->
+    <div id="jobs-mat" hidden>
+      <div class="toolbar lqa-bar">
+        <span class="lqa-note" id="mat-note" aria-live="polite"></span>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost sm" id="mat-reload" data-ro-ok>โหลดใหม่</button>
+        <button type="button" class="btn ghost sm" id="mat-open" data-ro-ok>เปิดในแท็บใหม่</button>
+      </div>
+      <p class="notice" id="mat-off" hidden><b>หน้าเบิกวัสดุยังแสดงในแถบนี้ไม่ได้</b><span>กด เปิดในแท็บใหม่ เพื่อใช้งานได้เลย · ผู้ดูแลเว็บเบิกวัสดุ: ให้เว็บยอมแสดงใน iframe เมื่อลิงก์มี embed=1 (แบบเดียวกับ TRS-398) แล้วกด โหลดใหม่</span></p>
+      <iframe id="mat-frame" class="lqa-frame" title="เบิกวัสดุ"></iframe>
+    </div>
     <div id="jobs-sbk" hidden></div>
     <div id="jobs-vac" hidden>
       <div class="toolbar">
@@ -9369,6 +9383,8 @@ const MST_INTR_API = 103;   // Interrupt (Code.gs 2026-11-20.6)
 const MST_QA_API = 198;   // 12 ธ.ค.: QA Weekly / Monthly / Annual + ผลติ๊กรายการตรวจ (Code.gs 2026-12-12.1)
 const MST_OLD_API = 201;   // 12 ธ.ค. (.17): รอบ QA ที่เริ่มก่อนช่วง 400 วันของ getData (เช่น นำเข้าย้อนหลังจาก Google Site) · โหลดเมื่อเปิดสถิติเดือนที่เก่ากว่านั้น (Code.gs 2026-12-12.3 · machineQaOld)
 const MST_QA_API2 = 199;   // 12 ธ.ค.: ผลติ๊ก QA เก็บได้ 200 รายการต่อรอบ (Code.gs 2026-12-12.2 · เดิม 60)
+const MST_QA_API4 = 209;   // 14 ธ.ค. (DQ2): ข้อ QA ที่ไม่ผ่านเก็บค่าที่วัดได้ + Daily QA ไม่ผ่าน = ประกาศถึง MP (Code.gs 2026-12-14.3)
+const mstQaValOn = () => store.mode !== 'sheet' || serverHas(MST_QA_API4);
 const MST_QA_API3 = 200;   // 12 ธ.ค. (.10): Daily QA = สถานะ qc เก็บผลติ๊กรายการตรวจ (Code.gs 2026-12-12.3)
 // up = ใช้งานได้ (ไม่นับ downtime) · unplan = เสีย / ซ่อม (downtime) · ban = แถบเตือนใต้เมนู
 const MST = {
@@ -9612,7 +9628,15 @@ const MST_QA_K = {
     ],
   },
   ct: {
-    d: [],
+    // 14 ธ.ค. (DQ3): Daily QA ของ CT-Sim = TG-66 รายวัน (เลเซอร์ gantry · CT number น้ำ · noise · spatial integrity แกนเดียว) + artifact (ACR CT QC) + warm-up ตามผู้ผลิต
+    d: [
+      'Warm-up หลอด + Air calibration ตามผู้ผลิต (เสร็จ ไม่มี error) · ผู้ผลิต',
+      'Alignment of gantry lasers กับกึ่งกลาง imaging plane (±1 mm · SRS/SRT) · TG-66',
+      'CT number accuracy ของน้ำ (0 ± 5 HU) · TG-66',
+      'Image noise ของน้ำ (ตามสเปกผู้ผลิต) · TG-66',
+      'In-plane spatial integrity แกน x หรือ y (±1 mm) · TG-66',
+      'Artifact ในภาพ water phantom (ไม่มี artifact) · ACR CT QC',
+    ],
     w: [],
     m: [
       'Orientation of gantry lasers เทียบ imaging plane (±1 mm ตลอดแนวเลเซอร์ · SRS/SRT) · TG-66',
@@ -9641,7 +9665,24 @@ const MST_QA_K = {
     ],
   },
   hdr: {
-    d: [],
+    // 14 ธ.ค. (DQ3): Daily QA ของ HDR = AAPM MPPG 13.a part A Table 4 + 5 (D = ทุกวันที่มีผู้ป่วย) · รายสัปดาห์เดิม (Report 41 / ESTRO 8) คงไว้ แอดมินตัดได้
+    d: [
+      'Door interlock (ทำงานปกติ) · MPPG 13.a',
+      'Emergency source retraction button (ทำงานปกติ) · MPPG 13.a',
+      'Treatment interrupt button (ทำงานปกติ) · MPPG 13.a',
+      'Last person out button ถ้ามี (ทำงานปกติ) · MPPG 13.a',
+      'Source out indicators ที่เครื่อง console และหน้าห้อง (ทำงานปกติ) · MPPG 13.a',
+      'Audio / visual monitor (ทำงานปกติ) · MPPG 13.a',
+      'Room radiation monitor + remote display (ทำงานปกติ) · MPPG 13.a',
+      'Survey meter ที่ calibrate แล้วพร้อมใช้ (ทำงานปกติ) · MPPG 13.a',
+      'Emergency response kit ครบ (ทำงานปกติ) · MPPG 13.a',
+      'วันที่ / เวลาที่ console (±1 ชั่วโมง) · MPPG 13.a',
+      'Decayed source strength ที่ console เทียบ decay chart (±1%) · MPPG 13.a',
+      'Source positioning accuracy (±1 mm) · MPPG 13.a',
+      'Timer accuracy (±1 s หรือ 1%) · MPPG 13.a',
+      'Catheter misconnect / channel / turret check (ทำงานปกติ) · MPPG 13.a',
+      'ตรวจสภาพ applicator / transfer tube / connector ที่ใช้วันนั้น (ผ่าน) · MPPG 13.a',
+    ],
     w: [
       'Emergency stop / treatment interrupt (ทำงานปกติ) · AAPM Rpt 41 / ESTRO 8',
       'Door interlock + ไฟเตือนหน้าห้อง (ทำงานปกติ) · AAPM Rpt 41 / ESTRO 8',
@@ -9740,11 +9781,22 @@ const mstDqOn = () => store.mode !== 'sheet' || serverHas(MST_QA_API3);
 function mstSt(k, m) {
   const v = MST[k] || MST.ready;
   if (k !== 'qc' || !m || !mstQaItems(m, 'd').length) return v;   // .11: เครื่องที่ไม่ใช้รายการ Daily ทุกข้อ = QC / Warm-up
-  return { ...v, label: 'Daily QA', short: 'Daily QA', mark: 'Q', hint: ({ linac: 'Warm-up + Daily QA ตาม TG-142 (ยังไม่เริ่มใช้งาน)', ring: 'Warm-up + Daily QA / MPC ตาม MPPG 9.b (ยังไม่เริ่มใช้งาน)', tomo: 'Warm-up + Daily QA ตาม MPPG 9.b / TG-148 (ยังไม่เริ่มใช้งาน)', robot: 'Warm-up + Daily QA / AQA ตาม MPPG 9.b / TG-135 (ยังไม่เริ่มใช้งาน)' })[m.kind] || mstHint(k, m.kind), days: 1, ...(mstDqOn() ? { qa: 'd' } : { dqOld: true }) };
+  return { ...v, label: 'Daily QA', short: 'Daily QA', mark: 'Q', hint: ({ ct: 'Warm-up หลอด / Air calibration + Daily QA ตาม TG-66 (ยังไม่เริ่มใช้งาน)', hdr: 'Daily QA ตาม MPPG 13.a ทุกวันที่มีผู้ป่วย (ยังไม่เริ่มใช้งาน)', linac: 'Warm-up + Daily QA ตาม TG-142 (ยังไม่เริ่มใช้งาน)', ring: 'Warm-up + Daily QA / MPC ตาม MPPG 9.b (ยังไม่เริ่มใช้งาน)', tomo: 'Warm-up + Daily QA ตาม MPPG 9.b / TG-148 (ยังไม่เริ่มใช้งาน)', robot: 'Warm-up + Daily QA / AQA ตาม MPPG 9.b / TG-135 (ยังไม่เริ่มใช้งาน)' })[m.kind] || mstHint(k, m.kind), days: 1, ...(mstDqOn() ? { qa: 'd' } : { dqOld: true }) };
 }
 // ผลติ๊กของช่วง QA (ช่อง qa · JSON [[รายการ, 0 ยังไม่ตรวจ | 1 ผ่าน | 2 ไม่ผ่าน | 3 N/A], ...])
-const mstQaParse = v => { let a; try { a = JSON.parse(str(v) || '[]'); } catch (e) { a = []; } return Array.isArray(a) ? a.filter(x => Array.isArray(x) && str(x[0])).map(x => ({ t: str(x[0]), s: [1, 2, 3].includes(+x[1]) ? +x[1] : 0 })) : []; };
-const mstQaJson = v => { const a = mstQaParse(v).slice(0, 200).map(x => [x.t.replace(/\s+/g, ' ').trim().slice(0, 150), x.s]).filter(x => x[0]); return a.length ? JSON.stringify(a) : ''; };
+// DQ2 (API 209): ข้อที่ไม่ผ่าน = [รายการ, 2, ค่าที่วัดได้]
+const mstQaVal = v => str(v).replace(/\s+/g, ' ').trim().slice(0, 80);
+const mstQaParse = v => { let a; try { a = JSON.parse(str(v) || '[]'); } catch (e) { a = []; } return Array.isArray(a) ? a.filter(x => Array.isArray(x) && str(x[0])).map(x => { const s = [1, 2, 3].includes(+x[1]) ? +x[1] : 0, val = s === 2 ? mstQaVal(x[2]) : ''; return val ? { t: str(x[0]), s, v: val } : { t: str(x[0]), s }; }) : []; };
+const mstQaJson = v => { const a = mstQaParse(v).slice(0, 200).map(x => [x.t.replace(/\s+/g, ' ').trim().slice(0, 150), x.s, ...(x.v ? [x.v] : [])]).filter(x => x[0]); return a.length ? JSON.stringify(a) : ''; };
+// DQ2: Daily QA ข้อที่ไม่ผ่านใหม่ (รอบก่อนของช่วงเดียวกันยังไม่ไม่ผ่าน) = ข้อความประกาศ · เหมือน mstQaNtf_ ใน Code.gs (API 209)
+function mstQaNtfText(id, prev, cur, mc = state.config.machine) {
+  const was = new Set(mstQaParse(prev).filter(x => x.s === 2).map(x => x.t)), ng = mstQaParse(cur).filter(x => x.s === 2 && !was.has(x.t));
+  if (!ng.length) return '';
+  const m = ((mc && mc.list) || []).find(y => y.id === id), label = str((m && m.label) || id).replace(/^CT:/, 'CT ');
+  const item = x => { const j = x.t.lastIndexOf(' · '); return (j > 0 ? x.t.slice(0, j) : x.t) + (x.v ? ' = ' + x.v : ''); };
+  return `Daily QA ${label} ไม่ผ่าน ${ng.length} รายการ: ${ng.map(item).join(' ; ')}`.replace(/\s+/g, ' ').trim().slice(0, 300);
+}
+const mstQaNtfRoles = (mc = state.config.machine) => ntfRa(Array.isArray(mc && mc.qaNtf) ? mc.qaNtf : ['MP']);
 const mstQaSum = items => { const c = [0, 0, 0, 0]; items.forEach(x => c[x.s]++); return { n: items.length, ok: c[1], ng: c[2], na: c[3], todo: c[0] }; };
 const mstQaText = v => { const q = mstQaSum(mstQaParse(v)); return q.n ? `ผ่าน ${q.ok}/${q.n - q.na}${q.ng ? ` · ไม่ผ่าน ${q.ng}` : ''}${q.na ? ` · N/A ${q.na}` : ''}` : ''; };
 const mstCatsOf = (kind, ev, mc) => { mc = mc || state.config.machine; const k = MST_CAT_KINDS.includes(kind) ? kind : ''; return (k ? ((ev ? mc.icatsK : mc.catsK) || {})[k] : ev ? mc.icats : mc.cats) || []; };
@@ -9769,6 +9821,7 @@ function normMachine(m, cfg) {
   }
   for (const d of def) if (!seen.has(d.id)) list.push({ ...d, en: mstEnDef(d.label, d.kind), qaOff: {} });
   return { list, roles: Array.isArray(m.roles) ? [...new Set(m.roles.map(str).filter(r => ROLE_RE.test(r)))] : ['RTT', 'MP'],
+    qaNtf: Array.isArray(m.qaNtf) ? [...new Set(m.qaNtf.map(str).filter(r => ROLE_RE.test(r)))] : ['MP'],   // DQ2: Daily QA ไม่ผ่าน → ประกาศถึง (ว่าง = ไม่ประกาศ)
     hours: { from: hm(m.hours && m.hours.from) || '08:00', to: hm(m.hours && m.hours.to) || '20:00' },
     cats: Array.isArray(m.cats) && m.cats.length ? [...new Set(m.cats.map(x => str(x).slice(0, 40)).filter(Boolean))].slice(0, 20) : MST_CATS.slice(),
     icats: Array.isArray(m.icats) && m.icats.length ? [...new Set(m.icats.map(x => str(x).slice(0, 40)).filter(Boolean))].slice(0, 30) : MST_ICATS.slice(),
@@ -10024,7 +10077,7 @@ function colNorm(v) {
   return o;
 }
 // 15 พ.ย.: แถบย่อยที่ตั้งได้ว่าตำแหน่งไหนเห็น (ตั้งค่า → แถบเมนู · แถว └) · config.subHide['<แถบ>.<แถบย่อย>'] = ตำแหน่งที่ไม่เห็น · แจกงานแพทย์ใช้ config.dq.desks แบบเดิม
-const SUB_VIEWS = { jobs: [['p4p', 'P4P'], ['leave', 'วันลา'], ['vac', 'Vac-Lok'], ['rtt', 'ระบบงาน RTT'], ['sbk', 'ทะเบียนหนังสือส่ง']], rojobs: [['p4p', 'P4P'], ['leave', 'วันลา']],
+const SUB_VIEWS = { jobs: [['p4p', 'P4P'], ['leave', 'วันลา'], ['vac', 'Vac-Lok'], ['rtt', 'ระบบงาน RTT'], ['mat', 'เบิกวัสดุ'], ['sbk', 'ทะเบียนหนังสือส่ง']], rojobs: [['p4p', 'P4P'], ['leave', 'วันลา']],
   consult: [['cs', 'Consult'], ['docw', 'รอเอกสาร'], ['ontx', 'ระหว่างฉาย'], ['hold', 'Hold RT'], ['all', 'On Treatment'], ['exct', 'นัด CT Sim'], ['exsim', 'นัด Start RT']],   // .03.8: ผู้ป่วยทั้งหมด → On Treatment · นัด CT Sim · นัด Start RT   // 18 พ.ย.: ห้องตรวจ · Hold RT = แถบย่อยแยกจากระหว่างฉาย (ซ่อนแถบนี้ = ผู้ป่วย Hold รวมในระหว่างฉาย)
   nurse: [['ct', 'CT Order'], ['cc', 'Call center'], ['see', 'นัดพบแพทย์'], ['ontx', 'รับคำสั่งแพทย์'], ['chemo', 'นัดเคมีบำบัด'], ['hold', 'Hold RT'], ['mv', 'เลื่อนนัด'], ['cx', 'ยกเลิก Course'], ['today', 'นัดวันนี้'], ['miss', 'ผู้ป่วยไม่มาตามนัด'], ['exct', 'นัด CT Sim'], ['exsim', 'นัด Start RT']],   // 19 พ.ย.: คำสั่งแพทย์ระหว่างฉาย + ระหว่างฉาย = รับคำสั่งแพทย์ · + เลื่อนนัด · นัดวันนี้ · ผู้ป่วยไม่มาตามนัด   // 18 พ.ย.: แถบ Nurse แยกงาน (ผู้ใช้จัดลำดับเองได้) · 19 พ.ย.: + ระหว่างฉาย / Hold RT (สำเนาจากห้องตรวจ · ยืนยันอย่างเดียว)
   // 2026-12-05.4: Nurse → นัด CT Sim / นัด Start RT = รายการเดียวกับห้องตรวจ · พยาบาลเลื่อน / ยกเลิกนัดได้ (Code.gs API 177)
@@ -10190,7 +10243,7 @@ const DEFAULT_CONFIG = {
   // แถบเมนู: ลำดับและแถบที่แสดง (แอดมินตั้ง ใช้กับทุกคน) · ตั้งค่าแสดงเสมอ
   nav: ['reg', 'appt', 'bq', 'work', 'pend', 'queue', 'course', 'ctsim', 'dash', 'logs', 'p4p', 'jobs', 'settings'].map(view => ({ view, on: true, guest: true })),
   txs: { units: TXS_UNITS.map(u => ({ ...u })), days: TXS_DAYS, folder: '', from: TXS_FROM },   // 20 พ.ย.: Treatment Summary (หน่วยงานและสิทธิ์)
-  machine: { list: [], roles: ['RTT', 'MP'], hours: { from: '08:00', to: '20:00' }, cats: MST_CATS.slice(), icats: MST_ICATS.slice() },   // 20 พ.ย.: สถานะเครื่อง (list ว่าง = ห้องฉาย + CT ตามตั้งค่า + HDR · ชั่วโมงทำการรวมคิวเย็น)
+  machine: { list: [], roles: ['RTT', 'MP'], qaNtf: ['MP'], hours: { from: '08:00', to: '20:00' }, cats: MST_CATS.slice(), icats: MST_ICATS.slice() },   // 20 พ.ย.: สถานะเครื่อง (list ว่าง = ห้องฉาย + CT ตามตั้งค่า + HDR · ชั่วโมงทำการรวมคิวเย็น)
   skips: {},     // หักคิวรายเดือน { 'YYYY-MM': { cat: { code: n } } } (แอดมินตั้ง)
   manualFrom: '2026-11-01',
   subAdmins: [],   // แอดมินรอง [{ user: ชื่อผู้ใช้หรืออีเมล RO Workspace, tabs: หมวดในหน้าตั้งค่าที่แก้ได้ }] · ทุกการแก้เป็นคำขอ มีผลเมื่อแอดมินหลักอนุมัติ
@@ -10760,6 +10813,8 @@ const NTF_LINKS = [
   // .82: เปลี่ยนวันของรายการเดิม (CT Order / CT-SIM / Planning) = ประกาศผู้ป่วย · Code.gs ส่งเอง (ไม่มีปุ่ม · ตั้งจาก ตั้งค่า → ลิงก์ประกาศ)
   { k: 'dt.ct', v: [], label: 'เปลี่ยนวัน CT-Sim (อัตโนมัติ)', where: 'แก้วัน CT-Sim ของรายการเดิม · CT Order / CT-SIM / Planning', sel: '[data-dtntf="ct"]', srv: 155, text: 'เปลี่ยนวัน CT-Sim {วันเดิม} → {วันที่}', roles: ['RO', 'MP', 'RTT', 'Nurse'] },
   { k: 'dt.sim', v: [], label: 'เปลี่ยนวัน Start RT (อัตโนมัติ)', where: 'แก้วัน Start RT ของรายการเดิม · CT Order / CT-SIM / Planning', sel: '[data-dtntf="sim"]', srv: 155, text: 'เปลี่ยนวัน Start RT {วันเดิม} → {วันที่}', roles: ['RO', 'MP', 'RTT', 'Nurse'] },
+  // RM1 (Code.gs API 209): ย้ายห้องฉายของรายการเดิม = ประกาศผู้ป่วย · Code.gs ส่งเอง · {ห้องเดิม} → {ห้อง} · {วันที่} = ตั้งแต่ / เฉพาะวันที่ย้าย · Start RT · บริเวณที่
+  { k: 'rm.mv', v: [], label: 'ย้ายห้องฉาย (อัตโนมัติ)', where: 'แก้ห้องฉายของรายการเดิม · แก้ไขเคส (ห้องฉาย / บริเวณเพิ่มเติม) · ย้ายห้องในตารางวันฉาย (รวม Machine Down ฉายห้องอื่น) · CT Order / CT-SIM', sel: '[data-rmntf]', srv: 209, text: 'ย้ายห้องฉาย {ห้องเดิม} → {ห้อง} ({วันที่})', roles: ['RTT', 'MP', 'RO'] },
   { k: 'ct.new', v: [], label: 'บันทึกผู้ป่วย CT-SIM ใหม่', where: 'CT-SIM', sel: '#ct-save', only: true, cond: () => !editingCt || !state.ct.some(x => x.id === editingCt.id), text: 'ทำ CT-SIM แล้ว ({วันที่})', roles: ['RO'] },
   { k: 'cn.done', v: ['contour'], label: '✓ Contour เสร็จแล้ว', where: 'Contouring', sel: '[data-cndone]', text: 'Contour เสร็จแล้ว รอวางแผน', roles: ['MP'] },
   { k: 'cn.rect', v: ['contour'], label: 'Re-CT', where: 'Contouring', sel: '[data-cnact="rect"]', api: 141, text: 'Re-CT จาก Contouring ({วันที่})', roles: ['Nurse'] },   // .54: ตั้งแยกจาก Cancel Treatment
@@ -10789,7 +10844,7 @@ const NTF_LINKS = [
   { k: 'cn.hdr', v: ['contour'], label: '✓ Contour HDR เสร็จ', where: 'Contouring (HDR)', sel: '[data-cnhdr][data-on="1"]', api: 148, text: 'Contour HDR {รอบ} เสร็จแล้ว รอวางแผน', roles: ['MP'] },
   { k: 'ev.bq', v: ['evaluate'], label: '✓ Approved แผน HDR', where: 'Evaluation (Brachytherapy)', sel: '[data-evbqok]', api: 148, text: 'แพทย์ Approved แผน HDR แล้ว', roles: ['RTT'] },
 ];
-const NTFL_PH = ['HN', 'วันที่', 'แพทย์', 'ห้อง', 'รอบ', 'วันที่ start RT', 'ห้องฉาย', 'วันเดิม'];   // .82: {วันเดิม} = วันก่อนเปลี่ยน (dt.ct / dt.sim)   // .54: HN · วันที่ start RT · ห้องฉาย
+const NTFL_PH = ['HN', 'วันที่', 'แพทย์', 'ห้อง', 'รอบ', 'วันที่ start RT', 'ห้องฉาย', 'วันเดิม', 'ห้องเดิม'];   // RM1: {ห้องเดิม} = ห้องก่อนย้าย (rm.mv)   // .82: {วันเดิม} = วันก่อนเปลี่ยน (dt.ct / dt.sim)   // .54: HN · วันที่ start RT · ห้องฉาย
 const ntflDef = k => NTF_LINKS.find(x => x.k === k) || ntfcDef(k) || svDef(k);   // .48: จุดบันทึก sv.
 /* .42 (Code.gs API 133): ประกาศตามเงื่อนไขในฟอร์ม · คีย์ใน config.ntfLink = ปุ่มบันทึกฟอร์ม|ช่อง=ค่า (เช่น ap.new|prio=Emergency)
  * บันทึกรายการใหม่ที่ตรงเงื่อนไข = ประกาศของเงื่อนไขแทนประกาศปกติของปุ่ม · แก้รายการเดิมเป็นค่านั้น = ประกาศ · แก้เป็นค่าอื่น = ยกเลิกประกาศ
@@ -10956,7 +11011,7 @@ function ntflOf(k, cfg = state.config) {
   if (NTF_DEF[k] && ntfDefOn()) { const B = ntflOf(ntfcParse(k).base, cfg), D = NTF_DEF[k]; return { on: true, roles: [...new Set([...(B && B.on ? B.roles : []), ...D.roles])], text: D.text, def: true }; }   // .54
   if (/^ns\./.test(k)) { const ns = (cfg && cfg.noShow) || {}; return { on: ns[k.slice(3)] !== false, roles: ns.roles || [], text: d.text, old: true }; }
   if (k === 'bq.ct') return { on: true, roles: ((cfg && cfg.bq) || {}).ntf || [], text: d.text, old: true };
-  if (/^dt\./.test(k)) return { on: true, roles: d.roles.slice(), text: d.text, old: true };   // .82: ยังไม่ตั้ง = RO, MP, RTT, Nurse (เหมือน Code.gs)
+  if (/^dt\./.test(k) || k === 'rm.mv') return { on: true, roles: d.roles.slice(), text: d.text, old: true };   // .82: ยังไม่ตั้ง = RO, MP, RTT, Nurse (เหมือน Code.gs) · RM1: ย้ายห้อง = RTT, MP, RO
   return null;
 }
 // ลิงก์ใช้งานอยู่ (มีอาชีพที่ได้รับ · Code.gs รองรับ)
@@ -11086,7 +11141,7 @@ function nlpMark() {
 }
 // .60: {วันที่ start RT} = "(Start RT วว/ดด)" (ข้อความเขียน Start RT ไว้เองแล้ว = วันที่อย่างเดียว · ไม่มีวัน = ว่าง) · เหมือน ntfSimTxt_ ใน Code.gs
 const ntfSimTxt = (tpl, sd) => { if (!isDay(sd)) return ''; const d = `${sd.slice(8, 10)}/${sd.slice(5, 7)}`; return /start\s*rt/i.test(str(tpl).replace(/\{วันที่ start RT\}/g, '')) ? d : `(Start RT ${d})`; };
-const nlpSample = t => { const s7 = plusDays(today(), 7); return str(t).replace(/\{(HN|วันที่ start RT|วันที่|แพทย์|ห้องฉาย|ห้อง|รอบ)\}/g, (m, p) => ({ 'HN': '999000001', 'วันที่': `${today().slice(8, 10)}/${today().slice(5, 7)}`, 'วันที่ start RT': ntfSimTxt(t, s7), 'แพทย์': 'AA', 'ห้อง': str((state.config.rooms || [])[0]) || 'ห้อง 1', 'ห้องฉาย': str((state.config.rooms || [])[0]) || 'ห้อง 1', 'รอบ': 'CT' }[p])); };
+const nlpSample = t => { const s7 = plusDays(today(), 7); return str(t).replace(/\{(HN|วันที่ start RT|วันที่|แพทย์|ห้องฉาย|ห้องเดิม|ห้อง|รอบ)\}/g, (m, p) => ({ 'HN': '999000001', 'วันที่': `${today().slice(8, 10)}/${today().slice(5, 7)}`, 'วันที่ start RT': ntfSimTxt(t, s7), 'แพทย์': 'AA', 'ห้อง': str((state.config.rooms || [])[0]) || 'ห้อง 1', 'ห้องฉาย': str((state.config.rooms || [])[0]) || 'ห้อง 1', 'ห้องเดิม': str((state.config.rooms || [])[1]) || 'ห้อง 2', 'รอบ': 'CT' }[p])); };
 function nlpOpen(k, anchor) {
   const d = ntflDef(k);
   if (!d) return;
@@ -11715,7 +11770,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-14.9';
+const PAGE_VERSION = '2026-12-14.10';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -12050,6 +12105,15 @@ function localStore() {
   // 22 พ.ย.: Telegram ตัวอย่าง (ไม่ส่งจริง · ไม่เก็บ token · กลุ่มสมมติ)
   const TG_DEMO_CHATS = [['-1001000000001', 'RT Hub · แพทย์ (ตัวอย่าง)'], ['-1001000000002', 'RT Hub · ฟิสิกส์ (ตัวอย่าง)'], ['-1001000000003', 'RT Hub · RTT (ตัวอย่าง)'], ['-1001000000004', 'RT Hub · พยาบาล (ตัวอย่าง)'], ['-1001000000009', 'RT Hub · ทุกประกาศ (ตัวอย่าง)']].map(([id, title]) => ({ id, title, type: 'supergroup' }));
   const demoTg = () => ({ set: !!db.tgDemo, bot: db.tgDemo ? db.tgDemo.bot : '', chats: db.tgDemo ? db.tgDemo.chats || [] : [], last: db.tgDemo ? db.tgDemo.last || null : null, url: '', mig: db.tgDemo ? db.tgDemo.mig || {} : {}, menu: db.tgDemo ? db.tgDemo.menu || null : null });
+  // DQ2: Daily QA ข้อที่ไม่ผ่านใหม่ = ประกาศถึง config.machine.qaNtf (เหมือน mstQaNtf_ ใน Code.gs API 209) · ไม่ persist (ผู้เรียก persist)
+  const demoQaNtf = (id, prev, cur, who) => {
+    const roles = mstQaNtfRoles(), text = roles.length ? mstQaNtfText(id, prev, cur) : '';
+    if (!text) return [];
+    const r = { id: uid(), text, roles: roles.join(', '), level: 'urgent', until: today(), by: who, byUser: ntfMe(), at: nowISO(), acks: '{}', cancelBy: '', cancelAt: '', kind: 'general', hn: '', pname: '', from: '', tgAt: '', doc: '' };
+    db.notify.push(r);
+    demoTgSend([r]);
+    return [clone(r)];
+  };
   const demoTgSend = rows => {   // นับกลุ่มที่จะได้รับเหมือน tgNotify_ ใน Code.gs
     const t = state.config.tg || {};
     if (!db.tgDemo || !t.on) return;
@@ -12079,6 +12143,30 @@ function localStore() {
       rows.push({ id: `dt|${k}|${hn}|${uid()}`, doc, text, roles: ntfRa(L.roles).join(', '), level: 'urgent', until: today(), by: str(state.user.name || state.user.username), byUser: ntfMe(), at: nowISO(), acks: '{}', cancelBy: '', cancelAt: '', kind: 'patient', hn, pname: str(old.name).slice(0, 200), from: '', tgAt: '' });
     }
     if (!rows.length) return;
+    db.notify.push(...rows);
+    demoTgSend(rows);
+  };
+  // RM1: ห้องฉายของแถวเดิมเปลี่ยน = ประกาศผู้ป่วย rm.mv (เหมือน chgRoom_ + chgFlush_ ใน Code.gs API 209 · ค่าเริ่มต้น RTT, MP, RO + RA)
+  // tab cases: ห้องฉาย · ห้องของบริเวณเพิ่มเติม · ย้ายห้อง (rmove) · appt / ctsim: ห้องฉาย (+ Start RT) · ลงห้องครั้งแรก / ล้าง = ไม่ประกาศ
+  const demoRmNtf = (prev, cur, tab) => {
+    if (!prev || !cur) return;
+    const s = v => str(v).replace(/\s+/g, ' ').trim(), hn = s(cur.hn || prev.hn).slice(0, 40), td = today(), evs = [], dm = v => `${v.slice(8, 10)}/${v.slice(5, 7)}`;
+    if (!hn) return;
+    const push = (from, to, when, until) => { from = s(from).slice(0, 40); to = s(to).slice(0, 40); if (from && to && from !== to && !evs.some(e => e.to === to)) evs.push({ from, to, when: when || '', until: until && until > td ? until : '' }); };
+    const list = v => { try { const a = JSON.parse(str(v) || '[]'); return Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : []; } catch (e) { return []; } };
+    const r0 = s(prev.room), r1 = 'room' in cur ? s(cur.room) : r0, sd = s(cur.sim).slice(0, 10);
+    if (r0 !== r1) push(r0, r1, tab !== 'cases' && isDay(sd) ? `Start RT ${dm(sd)}` : '');
+    if (tab === 'cases' && 'sites' in cur && s(prev.sites) !== s(cur.sites)) { const a = list(prev.sites); list(cur.sites).forEach((x, i) => { const y = x.sid ? a.find(o => o.sid === x.sid) : a[i]; if (y) push(s(y.room) || r0, s(x.room) || r1, `บริเวณที่ ${i + 2}${s(x.area) ? ' ' + s(x.area).slice(0, 40) : ''}`); }); }
+    if (tab === 'cases' && 'rmove' in cur && s(prev.rmove) !== s(cur.rmove)) {
+      const a = list(prev.rmove);
+      list(cur.rmove).forEach(x => { const d = s(x.date).slice(0, 10), y = a.find(o => s(o.date).slice(0, 10) === d); if (!isDay(d) || (y && s(y.room) === s(x.room) && str(y.scope) === str(x.scope))) return; push(s(x.from) || r1, x.room, `${x.scope === 'on' ? 'ตั้งแต่' : 'เฉพาะ'} ${dm(d)}`, d); });
+    }
+    const L = ntflOf('rm.mv');
+    if (!evs.length || !L || !L.on || !L.roles.length) return;
+    const doc = s(cur.doc || prev.doc).toUpperCase().slice(0, 10), max = plusDays(td, 30);
+    const txt = e => L.text.replace(/\{(HN|วันที่ start RT|วันที่|วันเดิม|แพทย์|ห้องฉาย|ห้องเดิม|ห้อง|รอบ)\}/g, (m, p) => str({ 'HN': hn, 'ห้องเดิม': e.from, 'ห้อง': e.to, 'ห้องฉาย': e.to, 'วันที่': e.when, 'แพทย์': doc }[p])).replace(/\(\s*\)/g, '').replace(/\s+/g, ' ').replace(/\s+\)/g, ')').trim().slice(0, 200);
+    const rows = evs.slice(0, 5).map(e => ({ id: `rm|${hn}|${uid()}`, doc, text: txt(e) || `ย้ายห้องฉาย ${e.from} → ${e.to}`, roles: ntfRa(L.roles).join(', '), level: 'urgent', until: e.until ? (e.until < max ? e.until : max) : td,
+      by: str(state.user.name || state.user.username), byUser: ntfMe(), at: nowISO(), acks: '{}', cancelBy: '', cancelAt: '', kind: 'patient', hn, pname: s(cur.name || prev.name).slice(0, 200), from: '', tgAt: '' }));
     db.notify.push(...rows);
     demoTgSend(rows);
   };
@@ -12441,21 +12529,25 @@ function localStore() {
           if (prev) { prev.to = from; out.push(clone(prev)); }
           open.from = from;
         }
+        const prevQa = open.qa;
         Object.assign(open, info, { editBy: who, editAt: now.toISOString() });
+        const ntf = rec.status === 'qc' ? demoQaNtf(open.machine, prevQa, open.qa, who) : [];   // DQ2: เหมือน Code.gs API 209
         persist();
         out.push(clone(open));
-        return { rows: out };
+        return { rows: out, ntf };
       }
       const fixAt = mstFixPending(db.mlog.filter(x => x.machine === rec.machine && x.status !== MST_EVENT).sort((a, b) => str(a.from).localeCompare(str(b.from))));   // AU2d: เหมือน Code.gs 205
       if (fixAt && mstRelease(rec.status) && !admin && role.toUpperCase() !== 'MP') throw new Error(`ปล่อยเครื่องหลังซ่อม (${MST[fixAt.status].label}${open && open.status !== fixAt.status ? ` → ${MST[open.status].label}` : ''} → ${mstSt(rec.status, mstOf(rec.machine)).label}) ได้เฉพาะ MP (ตรวจ QA ก่อนใช้งาน) · ตั้งเป็น "ทดสอบหลังซ่อม" แล้วแจ้ง MP`);
       const out = [];
       if (open && from < str(open.from) && new Date(open.from) - fd < 60000) from = open.from;   // นาทีเดียวกับเวลาเริ่มของสถานะปัจจุบัน
-      if (open) { if (from < str(open.from)) throw new Error('เวลาเริ่มต้องไม่ก่อนเวลาเริ่มของสถานะปัจจุบัน'); open.to = from; if (MST[open.status] && (MST[open.status].qa || open.status === 'qc') && rec.qaEnd) open.qa = mstQaJson(rec.qaEnd); out.push(clone(open)); }
+      let ntf = [];
+      if (open) { if (from < str(open.from)) throw new Error('เวลาเริ่มต้องไม่ก่อนเวลาเริ่มของสถานะปัจจุบัน'); open.to = from; if (MST[open.status] && (MST[open.status].qa || open.status === 'qc') && rec.qaEnd) { const prevQa = open.qa; open.qa = mstQaJson(rec.qaEnd); if (open.status === 'qc') ntf = demoQaNtf(open.machine, prevQa, open.qa, who); } out.push(clone(open)); }
       const r = { id: uid(), machine: str(rec.machine), status: rec.status, from, to: '', ...info, wait: rec.wait === '' || rec.wait == null ? '' : String(rec.wait), by: who, role: role || 'Admin', at: now.toISOString(), editBy: '', editAt: '' };
       db.mlog.push(r);
+      if (r.status === 'qc' && r.qa) ntf = ntf.concat(demoQaNtf(r.machine, '', r.qa, who));
       persist();
       out.push(clone(r));
-      return { rows: out };
+      return { rows: out, ntf };
     },
     machineQaOld: async () => ({ rows: [] }),   // 12 ธ.ค. (API 201): โหมดตัวอย่างมีประวัติทั้งหมดใน state.mlog อยู่แล้ว
     // 20 พ.ย.: เหมือน machineLogEdit ใน Code.gs (API 102)
@@ -12614,7 +12706,7 @@ function localStore() {
       persist();
       return clone(c);
     },
-    editCase: async (rec, pin) => { demoCheckPin(pin); const p0 = db.cases.find(x => x.id === rec.id), prev = p0 ? { ...p0 } : null; upsert(db.cases, clone(rec)); if (prev) demoDtNtf(prev, rec, [['ct', 'ct'], ['sim', 'sim']]); persist(); return rec; },
+    editCase: async (rec, pin) => { demoCheckPin(pin); const p0 = db.cases.find(x => x.id === rec.id), prev = p0 ? { ...p0 } : null; upsert(db.cases, clone(rec)); if (prev) { demoDtNtf(prev, rec, [['ct', 'ct'], ['sim', 'sim']]); demoRmNtf(prev, rec, 'cases'); } persist(); return rec; },
     removeCase: async (id, pin) => { demoCheckPin(pin); db.cases = db.cases.filter(x => x.id !== id); persist(); return true; },
     editLog: async (rec, pin) => { demoCheckPin(pin); upsert(db.logs, clone(rec)); persist(); return rec; },
     course: async (id, status, date, note, pin) => {
@@ -12771,10 +12863,12 @@ function localStore() {
       demoCheckPin(pin);
       const c = db.cases.find(x => x.id === id);
       if (!c) throw new Error('ไม่พบเคสนี้');
+      const prev = { ...c };
       const list = parseMoves(c).filter(x => x.date !== date);
       if (mv) list.push({ date, room: str(mv.room), from: str(mv.from), scope: mv.scope === 'on' ? 'on' : 'once', note: str(mv.note), by: state.user.name, at: nowStamp() });
       list.sort((a, b) => a.date.localeCompare(b.date));
       c.rmove = list.length ? JSON.stringify(list) : '';
+      demoRmNtf(prev, c, 'cases');   // RM1
       persist();
       return clone(c);
     },
@@ -12905,7 +12999,7 @@ function localStore() {
       for (const k of DIRECT_KEYS) set[k] = str(rec[k]);
       if (old && old.how !== 'direct') delete set.cat;   // เคสที่แจกงาน: แก้ข้อมูลผู้ป่วย ไม่แตะส่วนของ MP (MP หมวด จำนวนครั้ง ขั้นตอน In)
       for (const k of Object.keys(rec)) if (/^x_[\w-]+$/.test(k)) set[k] = str(rec[k]);
-      if (old) { Object.assign(old, set, { updated: nowISO() }); persist(); return clone(old); }
+      if (old) { const prev = { ...old }; Object.assign(old, set, { updated: nowISO() }); demoRmNtf(prev, old, 'cases'); persist(); return clone(old); }
       const c = { ...set, id: rec.id || uid(), how: 'direct', mp: '', in: today(), created: nowISO(), updated: '' };
       db.cases.push(c);
       persist();
@@ -12956,7 +13050,7 @@ function localStore() {
         return { ...clone(c), vacAll: clone(db.vac) };
       };
       const old = rec.id && db.ctsim.find(x => x.id === rec.id);
-      if (old) { const prev = { ...old }; Object.assign(old, set, { updated: nowISO() }); demoDtNtf(prev, set, [['date', 'ct'], ['sim', 'sim']]); persist(); return withVac(old); }
+      if (old) { const prev = { ...old }; Object.assign(old, set, { updated: nowISO() }); demoDtNtf(prev, set, [['date', 'ct'], ['sim', 'sim']]); demoRmNtf(prev, old, 'ctsim'); persist(); return withVac(old); }
       if (!set.hdr && !set.research && !yesV(set.img) && nurseGateOn()) {   // .95: เหมือน ctSave ใน Code.gs (API 162) · .7: ตัดดูภาพไม่ใช้
         const open = db.appt.filter(x => hnKey(x.hn) === hnKey(set.hn) && !x.took), sel = rec.apptFrom && rec.apptFrom !== '-' ? open.find(x => x.id === rec.apptFrom) : null;
         if (sel ? !apNurseOk(sel) : open.length > 0 && !open.some(apNurseOk)) throw new Error(ngateMsg(set.hn));   // 2026-12-09.7: Re-CT ไม่ต้องยืนยัน
@@ -13007,7 +13101,7 @@ function localStore() {
       demoCheckPin(pin);
       const set = Object.fromEntries(APPT_KEYS.filter(k => !['id', 'took', 'tookBy', 'tookAt', 'by', 'created', 'updated'].includes(k)).map(k => [k, str(rec[k])]));
       const old = rec.id && db.appt.find(x => x.id === rec.id);
-      if (old) { const prev = { ...old }; Object.assign(old, set, { updated: nowISO() }); demoDtNtf(prev, set, [['date', 'ct'], ['sim', 'sim']]); persist(); return clone(old); }
+      if (old) { const prev = { ...old }; Object.assign(old, set, { updated: nowISO() }); demoDtNtf(prev, set, [['date', 'ct'], ['sim', 'sim']]); demoRmNtf(prev, old, 'appt'); persist(); return clone(old); }
       const a = { ...set, id: rec.id || uid(), took: '', tookBy: '', tookAt: '', by: state.user.name || 'ผู้ใช้ตัวอย่าง', created: nowISO(), updated: '' };
       db.appt.push(a);
       persist();
@@ -19711,11 +19805,25 @@ function soAuto(dq) {
   if (str(ord.labo)) o.labo = str(ord.labo);
   if (str(ord.docop)) o.dop = str(ord.docop);   // 2026-12-11.6: CT Order → ขอเอกสาร+ความเห็นแพทย์ (ช่องความเห็นแพทย์)
   const h = dqHdr(dq);
-  if (h) o.t4h = h.date;
+  if (h) {
+    o.t4h = h.date;
+    // 2026-12-14.10 (HB3): ทุก fraction ของคอร์สเดียวกับนัดแรก (ไม่นับยกเลิก / ไม่มา / เลื่อน) · t4n = จำนวน Fx ของคอร์ส (ช่อง จำนวน Fx ของนัดใส่แร่)
+    const all = dqBqList(dq).filter(a => !str(h.course) || str(a.course) === str(h.course));
+    o.t4hs = [...new Set(all.map(a => a.date))];
+    o.t4n = Math.max(0, ...all.map(a => +a.total || 0));
+  }
   const ev = dqEvalDay(dq);
   if (ev) { o.t5 = 1; o.t5d = ev; }
   return o;
 }
+// 2026-12-14.10 (HB3): ข้อ 4 นัด HDR ทุก fraction · วันในเดือนเดียวกันรวมกัน (21, 23, 25 และ 29 ธันวาคม 2569) · จำนวนครั้ง = จำนวนวันที่นัด (นัดยังไม่ครบตามจำนวน Fx = บอกด้วย)
+function soHdrDays(o) {
+  const ds = (Array.isArray(o.t4hs) && o.t4hs.length ? o.t4hs : [o.t4h]).filter(isDay).sort(), g = [];
+  for (const d of ds) { const k = d.slice(0, 7), l = g[g.length - 1]; if (l && l.k === k) l.d.push(d); else g.push({ k, d: [d] }); }
+  const txt = g.map(x => { const t = thDate(x.d[x.d.length - 1]), dd = x.d.slice(0, -1).map(d => String(+d.slice(8))); return dd.length ? `${dd.join(', ')} และ ${t}` : t; }).join(', ');
+  return { txt, n: ds.length };
+}
+const soHdrCount = o => { const n = soHdrDays(o).n, t = +o.t4n || 0; return !n ? '' : t > n ? `${t} ครั้ง (นัดแล้ว ${n} ครั้ง)` : `${n} ครั้ง`; };
 // หน้า A4 แบบฟอร์มกระดาษ · x = { hn, name, doc, by, at, so, dq } (dq = การแจก: ค่าอัตโนมัติ · พยาบาลที่ยืนยัน)
 /* 2026-12-10.1: ใบ Standing order รูปแบบใหม่ (ค่าเริ่มต้น) · แสดงเฉพาะประเภทการนัดของเคส (ข้อที่มีวันที่ / นัด HDR / นัดพบแพทย์ประเมินอาการ)
  * ข้อ 1–3: นัดทำ CT-Sim วันที่ + Start RT วันที่ · ทุกข้อที่แสดง: ติ๊กรายการประจำเหมือนเดิม + UPT + EKG (ติ๊กไว้เสมอ) · บรรทัดชื่อ: เพศ / อายุ (แถบลงทะเบียน → CT Order)
@@ -19775,6 +19883,7 @@ function soSheetNew(x, b, pick) {
     for (const [sk, t, sl, , r] of subs) {
       if (t === 'c') right.push(`<div class="so-line">${box(o[sk])} ${esc(sl)}${red(r)}</div>`);
       else if (sk === 't2o') continue;
+      else if (sk === 't4h' && isDay(o.t4h)) { left.push([sl, dot(soHdrDays(o).txt, 45)], ['จำนวน', dot(soHdrCount(o), 25)]); continue; }   // HB3
       else left.push([sk === k + 'd' ? (SO_NOADD.includes(k) ? 'วันที่' : 'นัดทำ CT-Sim วันที่') : sl, dv(o[sk])]);
       if (sk === k + 'd' && ['t1', 't2', 't3'].includes(k)) left.push(['Start RT วันที่', dv(o[k + 's'])]);
     }
@@ -19796,7 +19905,7 @@ function soSheetNew(x, b, pick) {
 // ใบรูปแบบเดิม (ทุกข้อ 1–5)
 function soSheetOld(x, b) {
   const { o, dot, day, box, red } = b;
-  const typ = k => { const [, l, subs] = SO_TYPES.find(t => t[0] === k); return `<div class="so-tt">${k === 't5' ? box(o[k]) + ' ' : ''}${esc(l).replace('case Emergency', '<span class="so-red so-ul">case Emergency</span>')}</div>${subs.map(([sk, t, sl, , r]) => t === 'c' ? `<div class="so-line">${box(o[sk])} ${esc(sl)}${red(r)}</div>` : `<div class="so-line">${esc(sl)}${t === 'd' || isDay(o[sk]) ? dot(day(o[sk]), 60) : dot(o[sk], 60)}</div>`).join('')}`; };
+  const typ = k => { const [, l, subs] = SO_TYPES.find(t => t[0] === k); return `<div class="so-tt">${k === 't5' ? box(o[k]) + ' ' : ''}${esc(l).replace('case Emergency', '<span class="so-red so-ul">case Emergency</span>')}</div>${subs.map(([sk, t, sl, , r]) => t === 'c' ? `<div class="so-line">${box(o[sk])} ${esc(sl)}${red(r)}</div>` : sk === 't4h' && isDay(o.t4h) ? `<div class="so-line">${esc(sl)}${dot(soHdrDays(o).txt, 60)}</div><div class="so-line">จำนวน${dot(soHdrCount(o), 25)}</div>` : `<div class="so-line">${esc(sl)}${t === 'd' || isDay(o[sk]) ? dot(day(o[sk]), 60) : dot(o[sk], 60)}</div>`).join('')}`; };
   return `<div class="cso-page so-page"><table class="so-t">
     <tr><th colspan="2" class="so-h1">Standing order สำหรับผู้ป่วยนัด case call center</th></tr>
     <tr><td colspan="2" class="so-id">ชื่อ-สกุล${dot(x.name, 55)} HN ${dot(x.hn, 35)} Dx ${dot(soDxText(x, o), 45)}</td></tr>
@@ -24839,7 +24948,7 @@ function mstQaShow(qk) {
     const hit = rows.map(r => pick(r.t, (a, b) => a === b));
     const hit2 = rows.map((r, i) => hit[i] || pick(r.t, (a, b) => key(a) === key(b)));
     const old = r => { const x = saved.find(y => (!used.has(y) || shared.has(y)) && r.alt.some(a => a === y.t || key(a) === key(y.t))); if (x) { used.add(x); shared.add(x); } return x; };
-    mstUi.qa[qk] = rows.map((r, i) => { const x = hit2[i] || old(r); return { t: r.t, s: x ? x.s : 0 }; });
+    mstUi.qa[qk] = rows.map((r, i) => { const x = hit2[i] || old(r); return { t: r.t, s: x ? x.s : 0, v: (x && x.v) || '' }; });
     const off = mstQaOffSet(m, mstSt(qk, m).qa);   // .11: ข้อที่เครื่องนี้ไม่ใช้และยังไม่มีผล = ไม่ต่อท้าย (มีผลแล้ว = แสดง ผลไม่หาย)
     mstUi.qa[qk].push(...saved.filter(x => !used.has(x) && (x.s || !off.has(mstQaKey(x.t)))));
   }
@@ -24849,10 +24958,11 @@ function mstQaShow(qk) {
 }
 function mstQaDraw(focus) {
   const items = mstUi.qa[mstUi.qk] || [], q = mstQaSum(items), B = [[1, 'ผ่าน'], [2, 'ไม่ผ่าน'], [3, 'N/A']];
-  $('#ms-qa').innerHTML = items.map((x, i) => { const j = x.t.lastIndexOf(' · '); return `<li class="s${x.s}" data-qi="${i}"><span class="ms-qa-t">${esc(j > 0 ? x.t.slice(0, j) : x.t)}${j > 0 ? `<small>${esc(x.t.slice(j + 3))}</small>` : ''}</span><span class="ms-qa-b" role="group" aria-label="ผลการตรวจข้อ ${i + 1}">${B.map(([v, l]) => `<button type="button" data-qs="${v}" aria-pressed="${x.s === v}">${l}</button>`).join('')}</span></li>`; }).join('');
+  const qm = mstOf(mstUi.id), qf = mstSt(mstUi.qk, qm).qa, vOn = mstQaValOn(), need = vOn && qf === 'd', miss = need ? items.filter(x => x.s === 2 && !mstQaVal(x.v)).length : 0;   // DQ2: ไม่ผ่าน = กรอกค่าที่วัดได้ (บังคับเฉพาะ Daily QA · Weekly / Monthly / Annual ไม่บังคับ)
+  $('#ms-qa').innerHTML = items.map((x, i) => { const j = x.t.lastIndexOf(' · '); return `<li class="s${x.s}" data-qi="${i}"><span class="ms-qa-t">${esc(j > 0 ? x.t.slice(0, j) : x.t)}${j > 0 ? `<small>${esc(x.t.slice(j + 3))}</small>` : ''}${x.s === 2 && vOn ? `<input class="ms-qa-v${need && !mstQaVal(x.v) ? ' need' : ''}" data-qv="${i}" maxlength="80" value="${esc(x.v || '')}" placeholder="ค่าที่วัดได้ ${need ? '(ต้องกรอก)' : '(ถ้ามี)'} เช่น +3.4%" aria-label="ค่าที่วัดได้ของข้อ ${i + 1} (ไม่ผ่าน)"${need ? ' aria-required="true"' : ''}>` : x.s === 2 && x.v ? `<span class="ms-qa-val">ค่าที่วัดได้ ${esc(x.v)}</span>` : ''}</span><span class="ms-qa-b" role="group" aria-label="ผลการตรวจข้อ ${i + 1}">${B.map(([v, l]) => `<button type="button" data-qs="${v}" aria-pressed="${x.s === v}">${l}</button>`).join('')}</span></li>`; }).join('');
   $('#ms-qa').hidden = !items.length;
-  const qm = mstOf(mstUi.id), qf = mstSt(mstUi.qk, qm).qa, hid = qf ? mstQaItems(qm, qf, null, true).length - mstQaItems(qm, qf).length : 0;   // .11: ข้อที่เครื่องนี้ไม่ใช้
-  $('#ms-qa-n').textContent = items.length ? `ผ่าน ${q.ok} · ไม่ผ่าน ${q.ng} · N/A ${q.na} · ยังไม่ตรวจ ${q.todo} (จาก ${q.n} รายการ)${hid ? ` · เครื่องนี้ไม่ใช้ ${hid} ข้อ` : ''}`
+  const hid = qf ? mstQaItems(qm, qf, null, true).length - mstQaItems(qm, qf).length : 0;   // .11: ข้อที่เครื่องนี้ไม่ใช้
+  $('#ms-qa-n').textContent = items.length ? `ผ่าน ${q.ok} · ไม่ผ่าน ${q.ng} · N/A ${q.na} · ยังไม่ตรวจ ${q.todo} (จาก ${q.n} รายการ)${miss ? ` · ไม่ผ่านแต่ยังไม่กรอกค่า ${miss} ข้อ` : ''}${hid ? ` · เครื่องนี้ไม่ใช้ ${hid} ข้อ` : ''}`
     : hid ? 'เครื่องนี้ไม่ใช้รายการรอบนี้ (แอดมินเลือกไว้ที่ ตั้งค่า → สถานะเครื่อง) · บันทึกช่วง QA ได้ตามปกติ' : 'แหล่งอ้างอิงไม่มีรายการรอบนี้ของเครื่องชนิดนี้ · แอดมินเพิ่มได้ที่ ตั้งค่า → สถานะเครื่อง (บันทึกช่วง QA ได้ตามปกติ)';
   $('#ms-qa-all').hidden = $('#ms-qa-clr').hidden = !items.length;
   if (items.length > mstQaMax()) $('#ms-qa-n').textContent += ` · รอบนี้ ${items.length} รายการ (แยกพลังงาน) เกิน ${mstQaMax()} ที่ Code.gs ที่ติดตั้งอยู่เก็บได้ · แอดมินติดตั้ง Code.gs 2026-12-12.2 ก่อนบันทึก`;
@@ -24865,10 +24975,22 @@ $('#ms-qa').addEventListener('click', e => {
   x.s = x.s === v ? 0 : v;
   mstUi.qaDirty[mstUi.qk] = true;
   mstQaDraw([li.dataset.qi, v]);
+  const inp = x.s === 2 && $(`#ms-qa [data-qv="${li.dataset.qi}"]`);   // DQ2: ไม่ผ่าน = ไปช่องค่าที่วัดได้
+  if (inp) inp.focus();
+});
+$('#ms-qa').addEventListener('input', e => {   // DQ2: ค่าที่วัดได้ของข้อที่ไม่ผ่าน
+  const el = e.target.closest('[data-qv]'), x = el && (mstUi.qa[mstUi.qk] || [])[+el.dataset.qv];
+  if (!x) return;
+  x.v = el.value;
+  const need = mstSt(mstUi.qk, mstOf(mstUi.id)).qa === 'd';   // บังคับเฉพาะ Daily QA
+  el.classList.toggle('need', need && !mstQaVal(x.v));
+  mstUi.qaDirty[mstUi.qk] = true;
+  const q = mstQaSum(mstUi.qa[mstUi.qk]), miss = need ? mstUi.qa[mstUi.qk].filter(y => y.s === 2 && !mstQaVal(y.v)).length : 0, n = $('#ms-qa-n');
+  if (n) n.textContent = n.textContent.replace(/ · ไม่ผ่านแต่ยังไม่กรอกค่า \d+ ข้อ/, '').replace(` · N/A ${q.na} · ยังไม่ตรวจ ${q.todo} (จาก ${q.n} รายการ)`, `$&${miss ? ` · ไม่ผ่านแต่ยังไม่กรอกค่า ${miss} ข้อ` : ''}`);
 });
 $('#ms-qa-all').addEventListener('click', () => { for (const x of mstUi.qa[mstUi.qk] || []) if (!x.s) x.s = 1; mstUi.qaDirty[mstUi.qk] = true; mstQaDraw(); });
 $('#ms-qa-clr').addEventListener('click', () => { for (const x of mstUi.qa[mstUi.qk] || []) x.s = 0; mstUi.qaDirty[mstUi.qk] = true; mstQaDraw(); });
-const mstQaOut = k => JSON.stringify((mstUi.qa[k] || []).map(x => [x.t, x.s]));
+const mstQaOut = k => JSON.stringify((mstUi.qa[k] || []).map(x => (x.s === 2 && mstQaVal(x.v) && mstQaValOn() ? [x.t, x.s, mstQaVal(x.v)] : [x.t, x.s])));
 $('#ms-form').addEventListener('submit', async e => {
   e.preventDefault();
   const m = mstOf(mstUi.id), cur = mstCur(mstUi.id), status = chipValue($('#ms-status')), btn = $('#ms-save');
@@ -24905,6 +25027,15 @@ $('#ms-form').addEventListener('submit', async e => {
   // 12 ธ.ค. (API 198): ผลติ๊ก QA ของสถานะนี้ · ผลของรอบ QA ที่กำลังปิด (แก้ในหน้าต่างนี้)
   if (mstSt(status, m).qa && mstUi.qa[status]) rec.qa = mstQaOut(status);   // .10: + Daily QA (qc)
   if (!same && mstSt(cur.status, m).qa && mstUi.qaDirty[cur.status] && mstUi.qa[cur.status]) rec.qaEnd = mstQaOut(cur.status);
+  if (mstQaValOn()) for (const k of [rec.qa ? status : '', rec.qaEnd ? cur.status : ''].filter(Boolean)) {   // DQ2: ข้อที่ไม่ผ่านต้องกรอกค่าที่วัดได้ (เฉพาะ Daily QA)
+    if (mstSt(k, m).qa !== 'd') continue;
+    const items = mstUi.qa[k] || [], miss = items.filter(x => x.s === 2 && !mstQaVal(x.v));
+    if (!miss.length) continue;
+    if (mstUi.qk !== k) mstQaShow(k);
+    const el = $(`#ms-qa [data-qv="${items.indexOf(miss[0])}"]`);
+    if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); }
+    return toast(`${mstSt(k, m).label} ไม่ผ่าน ${miss.length} ข้อยังไม่กรอกค่าที่วัดได้ · กรอกค่าก่อนบันทึก`, { err: true });
+  }
   const qaBig = [rec.qa, rec.qaEnd].filter(Boolean).map(v => mstQaParse(v).length).find(n => n > mstQaMax());
   if (qaBig) return toast(`รายการ QA ${qaBig} ข้อ (แยกพลังงาน) เกิน ${mstQaMax()} ข้อที่ Code.gs ที่ติดตั้งอยู่เก็บได้ · แอดมินติดตั้ง Code.gs 2026-12-12.2 ก่อนบันทึก`, { err: true });
   const qaNg = [rec.qa, rec.qaEnd].filter(Boolean).reduce((a, v) => a + mstQaSum(mstQaParse(v)).ng, 0), qaMsg = qaNg ? ` · QA ไม่ผ่าน ${qaNg} รายการ: แจ้งช่าง / ตั้งสถานะเครื่องให้ตรง` : '';
@@ -24912,10 +25043,12 @@ $('#ms-form').addEventListener('submit', async e => {
   try {
     const r = await store.machineSet(rec);
     for (const x of ((r && r.rows) || []).map(normMlog)) { const i = state.mlog.findIndex(y => y.id === x.id); if (i >= 0) state.mlog[i] = x; else state.mlog.push(x); }
+    const nt = (r && r.ntf) || [];   // DQ2 (API 209): Daily QA ไม่ผ่าน = ประกาศถึง MP
+    if (nt.length) { ntfMerge(nt); ntfUi.key = ''; renderNtf(); }
     mstDlg.close();
     render();
     if (mstStatDlg.open) renderMstStats();
-    toast((fix ? `${m.label}: แก้เวลาเริ่มเป็น ${mstWhen(fd.toISOString())} แล้ว` : same ? `${m.label}: บันทึกรายละเอียดแล้ว` : `${m.label}: ${mstSt(status, m).label}${fd && Date.now() - fd.getTime() > 90000 ? ` (เริ่ม ${mstWhen(fd.toISOString())})` : ''}`) + qaMsg, qaNg ? { err: true } : undefined);
+    toast((fix ? `${m.label}: แก้เวลาเริ่มเป็น ${mstWhen(fd.toISOString())} แล้ว` : same ? `${m.label}: บันทึกรายละเอียดแล้ว` : `${m.label}: ${mstSt(status, m).label}${fd && Date.now() - fd.getTime() > 90000 ? ` (เริ่ม ${mstWhen(fd.toISOString())})` : ''}`) + qaMsg + (nt.length ? ` · ประกาศถึง ${nt[0].roles} แล้ว` : ''), qaNg ? { err: true } : undefined);
   } catch (err) { toast('ตั้งสถานะเครื่องไม่สำเร็จ: ' + errMsg(err), { err: true }); }
   finally { btn.disabled = false; }
 });
@@ -25031,8 +25164,8 @@ $('#mst-xlsx').addEventListener('click', async e => {
     for (const c of d.icats) s5.addRow([c.k, ...im.map(x => c.by[x.m.id] || 0), c.n]);
     // 12 ธ.ค. (API 198): ผล QA ตามรอบรายข้อ (ช่วง QA ที่อยู่ในเดือนนี้)
     const s6 = wb.addWorksheet('QA'), QS = ['ยังไม่ตรวจ', 'ผ่าน', 'ไม่ผ่าน', 'N/A'];
-    s6.addRow(['เครื่อง', 'รอบ', 'เริ่ม', 'สิ้นสุด', 'ข้อ', 'รายการตรวจ', 'ผล', 'บันทึกโดย']);
-    for (const { m, r } of d.log.slice().reverse()) if (r.qa) mstQaParse(r.qa).forEach((x, i) => s6.addRow([m.label, mstSt(r.status, m).label, dt(r.from), dt(r.to), i + 1, x.t, QS[x.s], r.by]));
+    s6.addRow(['เครื่อง', 'รอบ', 'เริ่ม', 'สิ้นสุด', 'ข้อ', 'รายการตรวจ', 'ผล', 'ค่าที่วัดได้ (ไม่ผ่าน)', 'บันทึกโดย']);
+    for (const { m, r } of d.log.slice().reverse()) if (r.qa) mstQaParse(r.qa).forEach((x, i) => s6.addRow([m.label, mstSt(r.status, m).label, dt(r.from), dt(r.to), i + 1, x.t, QS[x.s], x.v || '', r.by]));
     for (const ws of [s1, s2, s3, s4, s5, s6]) { ws.getRow(1).font = { bold: true }; ws.columns.forEach(c => { c.width = 18; }); }
     const file = `machine-status-${ym}.xlsx`, saved = await saveBlob(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), file, { form: 'สถานะเครื่อง (Excel)' });
     toast(saved ? `ดาวน์โหลด ${file} แล้ว` : 'ยกเลิกการดาวน์โหลด');
@@ -25153,6 +25286,7 @@ function mstSec(d) {
         <label class="mst-add-room"${roomOk ? '' : ' title="ต้องมีสิทธิ์แก้หมวด เคส (รายการห้องฉาย)"'}><input type="checkbox" id="mst-add-room"${MST_TX.includes(addK) && roomOk ? ' checked' : ' disabled'}><span>เป็นห้องฉายผู้ป่วยด้วย (เพิ่มในรายการห้องฉาย)</span></label>
         <button type="button" class="btn sm" data-mstadd>+ เพิ่มเครื่อง</button></div>
       <div class="field" style="margin-bottom:12px"><span class="lbl">ตำแหน่งที่ตั้งสถานะได้ <span class="sub-lbl">แอดมินตั้งได้เสมอ · ซ่อมเสร็จ (กำลังซ่อม / ทดสอบหลังซ่อม → พร้อมใช้) ปล่อยเครื่องได้เฉพาะ MP</span></span><div class="chips">${d.roles.map(r => `<label><input type="checkbox" data-mstrole value="${esc(r)}"${m.roles.includes(r) ? ' checked' : ''}><span>${esc(r)}</span></label>`).join('')}</div></div>
+      <div class="field" style="margin-bottom:12px"><span class="lbl">Daily QA ไม่ผ่าน → ประกาศถึง <span class="sub-lbl">ข้อที่ไม่ผ่านต้องกรอกค่าที่วัดได้ · บันทึกแล้วขึ้นแถบประกาศ (ด่วน · ถึงสิ้นวัน) + Telegram ของอาชีพนั้น · ไม่ติ๊กเลย = ไม่ประกาศ${store.mode === 'sheet' && !serverHas(MST_QA_API4) ? ' · ต้องใช้ Code.gs รุ่น 2026-12-14.3 ขึ้นไป' : ''}</span></span><div class="chips">${d.roles.map(r => `<label><input type="checkbox" data-mstqantf value="${esc(r)}"${(m.qaNtf || []).includes(r) ? ' checked' : ''}><span>${esc(r)}</span></label>`).join('')}</div></div>
       <div class="form-grid" style="margin-bottom:10px"><label class="field"><span class="lbl">ชั่วโมงทำการ: เริ่ม <span class="sub-lbl">ใช้คิด Uptime %</span></span><input type="time" data-k="machine.hours.from" value="${esc(m.hours.from)}"></label>
         <label class="field"><span class="lbl">ถึง <span class="sub-lbl">รวมคิวเย็น · จันทร์–ศุกร์ที่ไม่ใช่วันหยุด</span></span><input type="time" data-k="machine.hours.to" value="${esc(m.hours.to)}"></label></div>
       <div class="field"><span class="lbl">หมวดอาการ / สาเหตุ ตามชนิดเครื่อง <span class="sub-lbl">ให้เลือกตอนตั้งสถานะ · คั่นด้วย , · Interrupt = Reset แล้วหาย ใช้งานต่อได้ (สูงสุด 30 หมวด) · ล้างช่องให้ว่าง = กลับเป็นค่าเริ่มต้นของชนิดนั้น</span></span>
@@ -31528,7 +31662,9 @@ function renderJobs() {
   $('#jobs-rtt').hidden = jt !== 'rtt';
   $('#jobs-leave').hidden = jt !== 'leave';
   $('#jobs-sbk').hidden = jt !== 'sbk';
+  $('#jobs-mat').hidden = jt !== 'mat';
   if (jt === 'sbk') return renderSendBook('rtt');   // .87
+  if (jt === 'mat') return matLoad(false);   // 2026-12-14.10
   if (jt === 'leave') return renderJobsLeave();
   if (jt === 'vac') return renderVac();
   if (jt === 'rtt') return renderRttSys();
@@ -35381,12 +35517,20 @@ async function submitCase(e) {
 function casesPut(list) {
   for (const c of list) { const i = state.cases.findIndex(x => x.id === c.id); if (i >= 0) state.cases[i] = c; else state.cases.push(c); }
 }
-function caseSaved(rec) {
+function caseSaved(rec, more) {
   const i = state.cases.findIndex(x => x.id === rec.id);
   if (i < 0) state.cases.push(rec); else state.cases[i] = rec;
   caseDlg.close();
   render();
-  toast('บันทึกการแก้ไขแล้ว');
+  toast('บันทึกการแก้ไขแล้ว' + (more || ''));
+}
+// RM1 (Code.gs API 209): ย้ายห้องฉาย = Code.gs ประกาศผู้ป่วยเอง (ลิงก์ประกาศ rm.mv) · ข้อความต่อท้ายหลังบันทึก
+// รายการเดิมมีห้องแล้วเปลี่ยนเป็นห้องอื่น (ห้องฉาย / ห้องของบริเวณเพิ่มเติม) · ไม่ได้ลิงก์ / Code.gs รุ่นเก่า = ไม่บอก
+const rmRooms = c => { const r = str(c && c.room).trim(), out = [r]; for (const x of sitesOf(c || {})) out.push(str(x.room).trim() || r); return out; };
+function rmNtfNote(prev, cur) {
+  if (!prev || !cur || !nlOn('rm.mv')) return '';
+  if (cur !== true) { const a = rmRooms(prev), b = rmRooms(cur); if (!b.some((r, i) => a[i] && r && a[i] !== r)) return ''; }   // true = ย้ายห้องในตารางวันฉาย
+  return ` · ประกาศย้ายห้องถึง ${ntfRa(ntflOf('rm.mv').roles).join(', ')} แล้ว`;
 }
 async function deleteCase(btn) {
   if (ptMode) return openPtPin('ptdel', editingCase);
@@ -36420,12 +36564,13 @@ async function submitPin(e, clear) {
     if (ctx.mode === 'fx' && !clear && fxAct(fxSelType()) !== 'skip' && (ctx.cont || fxContOld())) await fxContFix(ctx, pin);   // .96: Hold ที่จบด้วย Continue RT แล้ว = ใส่วันกลับมาฉายให้ก่อน (Code.gs ก่อน API 163)
     if (ctx.mode === 'edit') {
       const was = new Set(sjKidsGone(state.cases.find(x => x.id === ctx.rec.id) || ctx.rec).map(c => c.id));   // งานบริเวณที่ค้างอยู่ก่อนบันทึก (ไม่ถามซ้ำ)
+      const rmPrev = state.cases.find(x => x.id === ctx.rec.id);   // RM1: ห้องก่อนแก้
       const cb = caseBaseOf(ctx.rec);
       ctx.rec = savedCase(ctx.rec, await store.editCase(ctx.rec, pin, cb), cb);
       let r = null;
       for (const d of ctx.adjClear || []) r = await store.addFx(ctx.rec.id, d, null, pin);   // .98: ยกเลิกการเพิ่ม / ลบ fraction
       if (r) ctx.rec = normCase(r);
-      caseSaved(ctx.rec); pinDlg.close(); ncNotify(caseMvn.splice(0)); await addSiteJobs(ctx.rec); await sjPrune(ctx.rec, was, id => store.removeCase(id, pin)); return;
+      caseSaved(ctx.rec, rmNtfNote(rmPrev, ctx.rec)); pinDlg.close(); ncNotify(caseMvn.splice(0)); await addSiteJobs(ctx.rec); await sjPrune(ctx.rec, was, id => store.removeCase(id, pin)); return;
     }
     if (ctx.mode === 'del') { await store.removeCase(ctx.id, pin); caseDeleted(ctx.id, ctx.sj ? `ลบงาน ${sjJobText(ctx.rec)} ของ ${ctx.rec.hn} แล้ว` : undefined); pinDlg.close(); return; }
     if (ctx.mode === 'ptadd') { const was = new Set(ctx.isNew ? [] : sjKidsGone(state.cases.find(x => x.id === ctx.rec.id) || ctx.rec).map(c => c.id)); const rec = normCase(await store.courseAdd(ctx.rec, pin)); patientSaved(rec, ctx.isNew); pinDlg.close(); if (ctx.isNew) caseMvn = []; else { ncNotify(caseMvn.splice(0)); await sjPrune(rec, was, id => store.removeCase(id, pin)); } return; }
@@ -36565,7 +36710,7 @@ async function submitPin(e, clear) {
         rp = await syncReplans(ids, day, rpMeta, rx, pin);
       } finally { if (rec) render(); }
       pinDlg.close();
-      toast(`${rec.hn} · ${clear ? `ล้างการย้ายไปห้อง ${ctx.mvCur.room}` : `ย้ายไปฉายห้อง ${mv.room} ${mv.scope === 'on' ? 'ตั้งแต่' : 'เฉพาะ'} ${fmtDay(day)}`}${replanNote(rp)}${mvWait ? ` · รอแจกงานวางแผนใหม่ในแถบ${navLabel('work')}` : ''}`);
+      toast(`${rec.hn} · ${clear ? `ล้างการย้ายไปห้อง ${ctx.mvCur.room}` : `ย้ายไปฉายห้อง ${mv.room} ${mv.scope === 'on' ? 'ตั้งแต่' : 'เฉพาะ'} ${fmtDay(day)}${rmNtfNote(true, true)}`}${replanNote(rp)}${mvWait ? ` · รอแจกงานวางแผนใหม่ในแถบ${navLabel('work')}` : ''}`);
       return;
     }
     if (ctx.mode === 'pname') {   // .84: ชื่อแผน (แผนเดียว)
@@ -37129,6 +37274,79 @@ $('#view-trs398').addEventListener('click', e => {
   if (!t) return;
   if (t.closest('#trs-reload')) return trsLoad(true);
   if (t.closest('#trs-open')) return trsOpen();
+});
+/* ---------- RTT/RA Jobs → เบิกวัสดุ (2026-12-14.10) ----------
+ * เว็บแอปเบิกวัสดุ (Apps Script แยก) แสดงใน iframe แบบเดียวกับ TRS-398 · บันทึกลงชีตของเว็บนั้นเอง ไม่ใช่ชีตของระบบนี้ และไม่เรียก Code.gs ของระบบนี้
+ * เปิด …/exec?embed=1&sso=<บัตร>&theme=<โหมด> · embed=1 = ขอให้เว็บนั้นยอมแสดงใน iframe (ตั้งที่เว็บเบิกวัสดุ) · sso = บัตรผ่าน LPCH ใช้ครั้งเดียว
+ * เว็บนั้นยังไม่ยอมแสดงใน iframe: หน้า Apps Script ที่โหลดได้มี iframe ข้างในเสมอ ส่วนหน้าที่เบราว์เซอร์ปฏิเสธไม่มี (นับได้จาก frame.contentWindow.length)
+ *   → แสดงหมายเหตุ + ปุ่ม เปิดในแท็บใหม่ · iframe โหลดครั้งแรกที่เปิดแถบย่อย และเมื่อกด โหลดใหม่ เท่านั้น
+ */
+const MAT_URL = 'https:\/\/script.google.com/macros/s/AKfycbwjuhNLflqzgo7lhbRzZHl5mQzx9Rt1ubBbhXN1Njyebf3JHYKknqPLvhRAoSuseuNz-g/exec';
+const mat = { src: '', busy: false, tms: [] };
+const matSrc = (t, embed) => MAT_URL + '?' + [embed ? 'embed=1' : '', t ? 'sso=' + encodeURIComponent(t) : '', 'theme=' + lqaTheme()].filter(Boolean).join('&');
+// บัตรผ่านใช้ครั้งเดียวจาก LPCH RO Workspace (แบบเดียวกับ lqaTicket / trsTicket) · บัญชี Google / โหมดตัวอย่าง = ไม่มีบัตร (เว็บนั้นมีฟอร์มเข้าสู่ระบบเอง)
+async function matTicket() {
+  if (store.mode !== 'sheet' || !lpchToken) return '';
+  const ctl = window.AbortController ? new AbortController() : null, tm = ctl ? setTimeout(() => ctl.abort(), 20000) : 0;
+  try {
+    const r = await fetch(state.homeUrl || LPCH_HOME, { method: 'POST', body: JSON.stringify({ action: 'ssoTicket', token: lpchToken, app: 'เบิกวัสดุ', ua: navigator.userAgent }), signal: ctl ? ctl.signal : undefined });
+    const j = await r.json();
+    if (!j || !j.ok || !j.ticket) throw new Error(j && j.error === 'session_expired' ? 'การเข้าสู่ระบบ RT Hub หมดอายุ' : (j && j.error) || 'ขอบัตรผ่านไม่สำเร็จ');
+    return String(j.ticket);
+  } finally { if (tm) clearTimeout(tm); }
+}
+// ตรวจว่าหน้าเว็บขึ้นใน iframe ไหม (0 = เบราว์เซอร์ปฏิเสธ / ยังไม่มีหน้า) · -1 = อ่านไม่ได้ ไม่สรุป
+function matCheck() {
+  const f = $('#mat-frame');
+  if (!f || !mat.src) return;
+  let n = -1;
+  try { n = f.contentWindow ? f.contentWindow.length : -1; } catch (e) { n = -1; }
+  $('#mat-off').hidden = n !== 0;
+}
+function matWatch() {
+  mat.tms.forEach(clearTimeout);
+  mat.tms = [setTimeout(matCheck, 6000), setTimeout(matCheck, 15000)];
+}
+$('#mat-frame').addEventListener('load', () => { if (mat.src) mat.tms.push(setTimeout(matCheck, 2500)); });
+async function matLoad(force) {
+  const f = $('#mat-frame'), note = $('#mat-note');
+  if (!f || mat.busy || (mat.src && !force) || state.gate != null) return;
+  mat.busy = true;
+  note.textContent = 'กำลังเปิดเว็บเบิกวัสดุ…';
+  $('#mat-off').hidden = true;
+  let t = '', why = '';
+  try { t = await matTicket(); } catch (e) { why = errMsg(e); }
+  mat.busy = false;
+  mat.src = matSrc(t, true);
+  f.src = mat.src;
+  note.textContent = why ? `เข้าสู่ระบบอัตโนมัติไม่ได้ (${why}) · เข้าสู่ระบบในหน้าเบิกวัสดุได้` : '';
+  matWatch();
+}
+// เปิดในแท็บใหม่: เปิดหน้าต่างทันทีที่กด (ไม่ถูกบล็อก) แล้วค่อยใส่ลิงก์พร้อมบัตรผ่านใบใหม่ (ใบของ iframe ใช้ไปแล้ว) · ไม่มี embed=1
+async function matOpen() {
+  const w = window.open('', '_blank');
+  if (!w) return toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ · อนุญาตป๊อปอัปของหน้านี้แล้วกดอีกครั้ง', { err: true });
+  let t = '';
+  try { t = await matTicket(); } catch (e) { t = ''; }
+  try { w.opener = null; } catch (e) { /* ไม่เป็นไร */ }
+  w.location.href = matSrc(t, false);
+}
+// โหมดกลางวัน/กลางคืน: ส่งให้หน้าเบิกวัสดุทุกชั้นของ iframe แบบเดียวกับ Linac Monthly QA (ข้อความมีแค่ชื่อโหมด)
+function matThemeSync() {
+  const f = $('#mat-frame');
+  if (!f || !mat.src || !f.contentWindow) return;
+  const msg = { type: 'rthub-theme', theme: lqaTheme() };
+  const send = (w, d) => {
+    try { w.postMessage(msg, '*'); for (let i = 0; d < 4 && i < w.length; i++) send(w[i], d + 1); } catch (e) { /* หน้าที่ยังโหลดไม่เสร็จ */ }
+  };
+  send(f.contentWindow, 0);
+}
+new MutationObserver(matThemeSync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+$('#jobs-mat').addEventListener('click', e => {
+  const t = e.target instanceof Element ? e.target : null;
+  if (!t) return;
+  if (t.closest('#mat-reload')) return matLoad(true);
+  if (t.closest('#mat-open')) return matOpen();
 });
 // ผู้ป่วยที่น่าจะคำนวณ: รอวางแผน (Planning, Evaluation, PSQA) และหยุดฉาย (Hold) จาก RT Workflow
 function tdfSuggest() {
@@ -39594,6 +39812,8 @@ function settingsEdit(el) {
     draft.appt.cbct.def[el.dataset.cbdef] = el.value;
   } else if (el.dataset.mstrole !== undefined) {   // 20 พ.ย.: ตำแหน่งที่ตั้งสถานะเครื่องได้
     draft.machine.roles = $$('[data-mstrole]:checked', settingsEl).map(x => x.value);
+  } else if (el.dataset.mstqantf !== undefined) {   // DQ2: Daily QA ไม่ผ่าน → ประกาศถึง
+    draft.machine.qaNtf = $$('[data-mstqantf]:checked', settingsEl).map(x => x.value);
   } else if (el.dataset.mstcats !== undefined) {   // หมวดอาการ (คั่นด้วย ,)
     draft.machine.cats = [...new Set(el.value.split(',').map(x => str(x).slice(0, 40)).filter(Boolean))].slice(0, 20);
   } else if (el.dataset.msticats !== undefined) {   // หมวดอาการของ Interrupt
@@ -42276,7 +42496,7 @@ function ntflSetHtml(d) {
   const old = store.mode === 'sheet' && !serverHas(NTFL_API);
   const row = x => { const L = ntflOf(x.k, d);
     return `<tr data-nlrow="${x.k}"><td><input type="checkbox" data-nlk="${x.k}" data-nlf="on"${L.on ? ' checked' : ''} aria-label="เปิดลิงก์ ${esc(x.label)}"></td>
-      <td><b>${esc(x.label)}</b><small class="muted" style="display:block">${esc(x.where)}${x.srv ? (x.srv >= 155 && store.mode === 'sheet' && !serverHas(x.srv) ? ' · ต้องใช้ Code.gs รุ่น 2026-11-27.8' : '') : old ? ' · ต้องใช้ Code.gs รุ่น 2026-11-24.10' : ''}</small>${NTF_COND[x.k] ? `<label class="check nl-only"><input type="checkbox" data-nlk="${x.k}" data-nlf="only"${ntflOnly(x.k, d) ? ' checked' : ''}> <small>เฉพาะเคสที่ตรงเงื่อนไข (ประกาศตามเงื่อนไขในฟอร์มด้านล่าง)</small></label>` : ''}</td>
+      <td><b>${esc(x.label)}</b><small class="muted" style="display:block">${esc(x.where)}${x.srv ? (x.srv >= 155 && store.mode === 'sheet' && !serverHas(x.srv) ? ` · ต้องใช้ Code.gs รุ่น ${x.srv >= 209 ? '2026-12-14.3' : '2026-11-27.8'}` : '') : old ? ' · ต้องใช้ Code.gs รุ่น 2026-11-24.10' : ''}</small>${NTF_COND[x.k] ? `<label class="check nl-only"><input type="checkbox" data-nlk="${x.k}" data-nlf="only"${ntflOnly(x.k, d) ? ' checked' : ''}> <small>เฉพาะเคสที่ตรงเงื่อนไข (ประกาศตามเงื่อนไขในฟอร์มด้านล่าง)</small></label>` : ''}</td>
       <td><input type="text" data-nlk="${x.k}" data-nlf="text" maxlength="200" value="${esc(L.text)}" placeholder="${esc(x.text)}" aria-label="ข้อความประกาศ ${esc(x.label)}"></td>
       <td><div class="nl-roles" role="group" aria-label="อาชีพที่ได้รับ ${esc(x.label)}">${roles.map(r => `<label class="check"><input type="checkbox" data-nlk="${x.k}" data-nlf="role" value="${esc(r)}"${L.roles.includes(r) ? ' checked' : ''}> ${esc(r)}</label>`).join('')}</div>${x.srv ? '' : `<div class="nl-roles nl-ppl" role="group" aria-label="ส่งข้อความส่วนตัวถึง ${esc(x.label)}" title="${esc(NTF_PPL_TIP)}"><small class="muted">ส่งข้อความถึง:</small>${NTF_PPL.map(([v, l]) => `<label class="check"><input type="checkbox" data-nlk="${x.k}" data-nlf="ppl" value="${v}"${(L.people || []).includes(v) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div>`}</td>
       <td><button type="button" class="btn ghost danger sm" data-nldel="${x.k}" title="เลิกลิงก์ปุ่มนี้ (ไม่ประกาศ)">ลบลิงก์</button></td></tr>`; };
