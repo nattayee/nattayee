@@ -50,8 +50,8 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-13.4';
-const API_LEVEL = 206;   // 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
+const CODE_VERSION = '2026-12-14.1';
+const API_LEVEL = 207;   // 207: TDF recheck รายการที่บันทึกไว้ (tdfxRecheck / tdfxSave: rec.savedId = เลขที่ของรายการที่เปิดบนหน้าจอ เมื่อหาด้วยลายเซ็นไม่พบ · ผู้คำนวณ = ผู้บันทึก ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · เลข Fx ของคอร์สใส่แร่เรียงตามวันนัด · เลื่อนนัด (bqMove) / แก้วันนัดหรือสถานะ (bqEdit) = นัดที่นับ (นัดแล้ว · มาตามนัด) ของคอร์สสลับเลข Fx ชุดเดิมกันตามวันที่ · คืนนัดที่เปลี่ยนเลขด้วย (bqEdit: _renum) · bqRenum(course) = เรียงเลขของคอร์สเดิม · 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
 // 205: ความปลอดภัย (ข้อ 1–8 จากการตรวจทั้งระบบ) · saveRecord แก้เคส/บันทึกเดิมได้เฉพาะช่องลงชื่อขั้นตอน (ที่เหลือใช้ editCase + PIN) · ชื่อผู้ลงชื่อ = บัญชีที่เข้าสู่ระบบ · deleteRecord ลบเคส/บันทึกได้ภายใน 10 นาทีหลังสร้าง (ที่เหลือ removeCase / removeLog + PIN) · msgSend ส่งได้เฉพาะคนในรายชื่อ + ผู้ใช้ทั่วไปส่งอีเมลได้วันละ 30 ฉบับ · machineSet ปล่อยเครื่องหลังซ่อมได้เฉพาะ MP แม้ผ่านสถานะอื่น · leaveCancel ใช้ชื่อ/ทีมจากแถวที่บันทึกไว้ · ผูกชื่อกับบัญชีแรกที่ใช้ (แถวที่ยังไม่ผูก username) · PIN ผิดซ้ำล็อกนานขึ้น + login ผิด 10 ครั้งรอ 15 นาที · getData ซ่อนอีเมล/โทรศัพท์คนอื่น · admins · ลิงก์ชีต จากผู้ใช้ทั่วไป · ชีต TDF / HDR / บันทึกทะเบียน ข้อความขึ้นต้น = ไม่เป็นสูตร
 // 204: ข้อมูลทับ / หาย (ข้อ 9–16 จากการตรวจทั้งระบบ) · saveRecord / editCase / ctSave / jobsSave รับ _base (ค่าตอนเปิดฟอร์ม) = เขียนเฉพาะช่องที่แก้ · saveConfig รับ base = เขียนเฉพาะหัวข้อที่แก้ · ล้างความจำ Config เมื่อได้ล็อก · addCases ไม่สร้างงานซ้ำ · ncallAtt ตรวจก่อนเขียน · clearAdvance_ อ่านแถวใหม่ในล็อก · ตรวจ HN ซ้ำแบบ hnLoose_ · ประวัตินอกล็อกขอล็อกก่อน · ย้ายบันทึกเก่าไปไฟล์เก็บถาวร
 // 203: cxRemove ไม่ลบ course ที่แจกงานให้ MP แล้ว (เคส Planning ที่ Cancel RT · รายการ CT-SIM ที่แจกเป็นเคส) = เก็บไว้นับ P4P ทุกอาชีพ
@@ -2808,6 +2808,11 @@ function bqEdit(id, ch, pin, token) {
     const out = { updated: new Date().toISOString(), editedBy: bqWho_(u), hist: bqHist_(cur.hist, u, diff.map(k => ({ f: k, from: String(cur[k] || ''), to: set[k] }))) };
     diff.forEach(k => { out[k] = set[k]; });
     const row = saveRow_(x, TABLES.bq.fields, out);
+    if (cur.course && (diff.indexOf('date') >= 0 || diff.indexOf('status') >= 0)) {   // API 207: เลข Fx เรียงตามวันนัด
+      const rn = bqRenum_(ss, cur.course, u, out.updated), me = rn.filter(r => r.id === cur.id)[0];
+      if (me) ['fx', 'hist', 'updated', 'editedBy'].forEach(k => { row[k] = me[k]; });
+      row._renum = rn.filter(r => r.id !== cur.id);
+    }
     // API 111: รอบ CT ที่เพิ่งบันทึก (CT / Re-CT1 / Re-CT2 ที่ยังไม่มีในนัดนี้) = ประกาศ HDR ส่งภาพแล้ว · ประกาศไม่สำเร็จไม่กระทบการบันทึก CT
     if ('ct' in set) {
       const before = bqCtPairs_(cur.ct, cur.ctRoom).map(p => p.t), added = bqCtPairs_(set.ct, set.ctRoom).map(p => p.t).filter(t => before.indexOf(t) < 0);
@@ -2903,8 +2908,42 @@ function bqMove(id, date, scope, token) {
       writeFields_(t0.sh, t.row, t0.header, TABLES.bq.fields.filter(f => f[0] in o), o, t.vals);
       recs.push(Object.assign({}, x, o));
     });
+    if (date && tg.course) bqRenum_(ss, tg.course, u, now).forEach(r => { const i = recs.map(x => x.id).indexOf(r.id); if (i >= 0) recs[i] = r; else recs.push(r); });   // API 207
     return recs;
   });
+  bqStats_();
+  return out;
+}
+/**
+ * API 207 (14 ธ.ค.): เลข Fx ของคอร์สเรียงตามวันนัด · นัดที่นับ (นัดแล้ว · มาตามนัด) สลับเลข Fx ชุดเดิมของนัดเหล่านั้นตามวันที่ (วันเดียวกัน = ตามลำดับที่ลงนัด)
+ * ยกเลิก / ไม่มา / เลื่อนนัดไม่มีกำหนด คงเลขเดิม · เลข Fx หรือวันที่ไม่เป็นตัวเลข = ไม่แตะ · เก็บประวัติ · คืนนัดที่เปลี่ยนเลข (เรียกภายใต้ล็อก)
+ * เช่น เลื่อน Fx 1 ไปหลัง Fx 3: เดิม 2/3 (15) · 3/3 (17) · 1/3 (22) → 1/3 (15) · 2/3 (17) · 3/3 (22)
+ */
+function bqRenum_(ss, course, u, now) {
+  if (!course) return [];
+  const want = readCols_(ss, 'bq', null, ['course']).filter(r => r.course === course).map(r => r.id);
+  if (want.length < 2) return [];
+  const R = openRows_(ss, 'bq', null, v => want.indexOf(v) >= 0);
+  const rows = want.filter(k => R.at[k]).map(k => ({ k: k, cur: R.cv.conv(R.at[k].vals) })).filter(t => [BQ_BOOKED, BRACHY_ST_DONE].indexOf(t.cur.status) >= 0);
+  if (rows.length < 2 || rows.some(t => !/^\d{1,2}$/.test(String(t.cur.fx || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(String(t.cur.date || '')))) return [];
+  const nums = rows.map(t => Number(t.cur.fx)).sort((a, b) => a - b);
+  rows.sort((a, b) => String(a.cur.date).localeCompare(String(b.cur.date)) || String(a.cur.created || '').localeCompare(String(b.cur.created || '')) || Number(a.cur.fx) - Number(b.cur.fx));
+  const out = [];
+  rows.forEach((t, i) => {
+    const x = t.cur, to = String(nums[i]);
+    if (String(x.fx) === to) return;
+    const o = { fx: to, updated: now, editedBy: bqWho_(u), hist: bqHist_(x.hist, u, [{ f: 'fx', from: String(x.fx), to: to }]) };
+    writeFields_(R.sh, R.at[t.k].row, R.header, TABLES.bq.fields.filter(f => f[0] in o), o, R.at[t.k].vals);
+    out.push(Object.assign({}, x, o));
+  });
+  return out;
+}
+// API 207: เรียงเลข Fx ของคอร์สที่เลื่อนนัดไว้ก่อนรุ่นนี้ (หน้าของผู้ป่วยในแถบนัดคิวใส่แร่) · เลขชุดเดิมสลับตามวันที่ = ไม่ต้องใส่ PIN · คืนนัดที่เปลี่ยน
+function bqRenum(course, token) {
+  const u = requireEdit_(token, EDIT_VIEWS.bq);
+  course = bqCut_(course, 40);
+  if (!course) throw new Error('ไม่พบคอร์สนี้');
+  const out = withLock_(() => bqRenum_(ss_(), course, u, new Date().toISOString()));
   bqStats_();
   return out;
 }
@@ -6948,6 +6987,21 @@ function tdfxFind_(rows, id) {
   for (let i = rows.length - 1; i >= 1; i--) if (String(rows[i][0]) === String(id)) return { row: i + 1, values: rows[i] };
   return null;
 }
+// รายการที่บันทึกไว้ซึ่งเปิดจาก "รายการคำนวณ" มาบนหน้าจอ (rec.savedId) เมื่อหาด้วยลายเซ็นไม่พบ: ต้องเป็นชนิด ผู้ป่วย (HN) และค่า TDF เดียวกัน
+// strict = recheck: เลขที่ไม่พบหรือไม่ตรงกับหน้าจอ = แจ้งเหตุ (ไม่ถือว่าผู้ที่เข้าสู่ระบบอยู่เป็นผู้คำนวณ)
+function tdfxSaved_(rows, rec, strict) {
+  const out = { approved: null, pending: null }, id = String(rec.savedId || '').trim().slice(0, 40);
+  if (!id) return out;
+  const f = tdfxFind_(rows, id), r = f && f.values, hn = v => String(v === null || v === undefined ? '' : v).trim().slice(0, 20).replace(/^0+/, '');
+  const same = !!r && String(r[3]) === String(rec.type) && hn(r[4]) === hn((rec.patient || {}).hn) && Math.abs(Number(r[7]) - Number(rec.tdf)) < 0.05;
+  if (!same || (r[2] !== 'pending' && r[2] !== 'approved')) {
+    if (!strict) return out;
+    throw new Error(!r ? 'ไม่พบรายการเลขที่ ' + id + ' (อาจถูกผู้คำนวณถอนแล้ว) · เปิด “รายการคำนวณ” ใหม่อีกครั้ง'
+      : 'รายการเลขที่ ' + id + ' ไม่ตรงกับการคำนวณบนหน้าจอ (ชนิด ผู้ป่วย หรือค่า TDF ต่างกัน) · เปิดรายการนั้นจาก “รายการคำนวณ” ใหม่แล้ว recheck อีกครั้ง');
+  }
+  out[r[2]] = f;
+  return out;
+}
 const tdfxId_ = date => Utilities.formatDate(date, 'Asia/Bangkok', 'yyMMdd') + '-' + Utilities.getUuid().slice(0, 6);
 const tdfxName_ = p => ((p.prefix && p.prefix !== '-' ? String(p.prefix) : '') + [p.first, p.last].filter(x => x).join(' ')).trim().slice(0, 120);
 function tdfxJson_(rec) {
@@ -6971,7 +7025,9 @@ function tdfxList(token) {
 function tdfxSave(rec, token) {
   const x = tdfxUser_(token, true), me = x.me, json = tdfxJson_(rec), p = rec.patient, sh = tdfxSheet_(tdfxUrl_(x.cfg));
   return tdfxLocked_(() => {
-    const sig = String(rec.sig || ''), found = tdfxBySig_(sh.getDataRange().getValues(), sig);
+    const sig = String(rec.sig || ''), rows = sh.getDataRange().getValues();
+    let found = tdfxBySig_(rows, sig);
+    if (!found.approved && !found.pending) found = tdfxSaved_(rows, rec, false);
     if (found.approved) throw new Error(TDFX_DONE(found.approved.values[0]));
     if (found.pending) { const kept = tdfxRecord_(found.pending.values); kept.existing = true; return kept; }
     const now = new Date(), row = [tdfxId_(now), now, 'pending', rec.type, String(p.hn).slice(0, 20), tdfxName_(p), String(rec.doctor).slice(0, 80), Number(rec.tdf),
@@ -6992,16 +7048,20 @@ function tdfxRecheck(rec, username, password, token) {
   if (v.role !== TDFX_ROLE) throw new Error('ผู้ recheck ต้องเป็นนักฟิสิกส์การแพทย์ (ตำแหน่ง ' + TDFX_ROLE + ' ใน Workspace)');
   const sh = tdfxSheet_(tdfxUrl_(x.cfg));
   return tdfxLocked_(() => {
-    const sig = String(rec.sig || ''), found = tdfxBySig_(sh.getDataRange().getValues(), sig), now = new Date();
+    const sig = String(rec.sig || ''), rows = sh.getDataRange().getValues(), now = new Date();
+    // รายการที่บันทึกไว้ = ผู้คำนวณคือผู้บันทึก (ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · หาด้วยลายเซ็น ไม่พบ = เลขที่ของรายการที่เปิดบนหน้าจอ
+    let found = tdfxBySig_(rows, sig);
+    if (!found.approved && !found.pending) found = tdfxSaved_(rows, rec, true);
     if (found.approved) throw new Error(TDFX_DONE(found.approved.values[0]));
     if (found.pending) {
       const row = found.pending.values;
-      if (v.username === row[8]) throw new Error('ผู้ recheck ต้องเป็นนักฟิสิกส์การแพทย์คนละคนกับผู้คำนวณ (' + row[9] + ')');
+      if (v.username.toLowerCase() === String(row[8]).toLowerCase()) throw new Error('ผู้ recheck ต้องเป็นนักฟิสิกส์การแพทย์คนละคนกับผู้คำนวณ (' + row[9] + ')');
       row[2] = 'approved'; row[11] = v.username; row[12] = v.name; row[13] = v.role; row[14] = now; row[15] = ''; row[16] = Number(rec.tdf);
+      if (sig) row[17] = sig;   // ลายเซ็นของสิ่งที่ผู้ recheck ตรวจบนหน้าจอ (บันทึกซ้ำจากหน้าจอนี้ = recheck แล้ว)
       sh.getRange(found.pending.row, 1, 1, row.length).setValues([tdfxSafe_(row)]);
       return tdfxRecord_(row);
     }
-    if (v.username === me.username) throw new Error('ผู้ recheck ต้องเป็นนักฟิสิกส์การแพทย์คนละคนกับผู้คำนวณ (ผู้ที่เข้าสู่ระบบอยู่)');
+    if (v.username.toLowerCase() === me.username.toLowerCase()) throw new Error('ผู้ recheck ต้องเป็นนักฟิสิกส์การแพทย์คนละคนกับผู้คำนวณ · การคำนวณบนหน้าจอยังไม่ได้บันทึกไว้ ผู้คำนวณจึงเป็นผู้ที่เข้าสู่ระบบอยู่ (' + me.name + ') · ถ้าจะ recheck รายการที่ผู้อื่นบันทึกไว้ เปิดรายการนั้นจาก “รายการคำนวณ” แล้วกด Recheck โดยไม่แก้ค่า');
     const fresh = [tdfxId_(now), now, 'approved', rec.type, String(p.hn).slice(0, 20), tdfxName_(p), String(rec.doctor).slice(0, 80), Number(rec.tdf),
       me.username, me.name, me.role, v.username, v.name, v.role, now, '', Number(rec.tdf), sig, json, '', ''];
     sh.appendRow(tdfxSafe_(fresh));

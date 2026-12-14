@@ -243,6 +243,49 @@ for old, new, n in CGY_APP:
 app = one(app, '  const localKey = () =>', '  const draftStore = () => env.drafts || localStorage;   // RT Hub: ที่เก็บฉบับร่างจากหน้านี้\n  const localKey = () =>', 'ฉบับร่าง')
 app = many(app, 'localStorage.getItem(localKey())', 'draftStore().getItem(localKey())', 1, 'ฉบับร่าง')
 app = many(app, 'localStorage.setItem(localKey(), ', 'draftStore().setItem(localKey(), ', 2, 'ฉบับร่าง')
+# 2026-12-14.2: recheck รายการที่บันทึกไว้โดยผู้ที่เข้าสู่ระบบมาทีหลัง · รายการที่เปิดจาก "รายการคำนวณ" (ยังไม่แก้ค่า) = รายการนั้น
+# แม้ลายเซ็นที่เก็บไว้ทำจากเครื่องอื่นหรือหน้าเว็บรุ่นเก่า · ส่งเลขที่ (rec.savedId) ให้ Code.gs หารายการเมื่อหาด้วยลายเซ็นไม่พบ (API 207)
+app = one(app, '''  /** The saved record ("รอ recheck") of the calculation on screen, if there is one. */
+  function pendingOnScreen() {
+    const snap = snapshot();
+    if (!snap) return null;
+    const sig = sigOf(snap);
+    return records.find((r) => r.status === "pending" && sigOf(r) === sig) || null;
+  }
+  const doneOnScreen = (rec) => records.find((r) => sigOf(r) === rec.sig && r.status === "approved");''',
+          '''  // RT Hub: the record last opened from the list, with the screen's identity right after opening it. While the values are
+  // unchanged the screen is that record, even when its stored identity was made on another computer or an older page.
+  let opened = null;
+  const openedAs = (sig, status) => (opened && opened.sig === sig && records.find((r) => r.id === opened.id && r.status === status)) || null;
+  /** The saved record ("รอ recheck") of the calculation on screen, if there is one. */
+  function pendingOnScreen() {
+    const snap = snapshot();
+    if (!snap) return null;
+    const sig = sigOf(snap);
+    return records.find((r) => r.status === "pending" && sigOf(r) === sig) || openedAs(sig, "pending");
+  }
+  const doneOnScreen = (rec) => records.find((r) => sigOf(r) === rec.sig && r.status === "approved") || openedAs(rec.sig, "approved");''',
+          'recheck: รายการที่เปิดจากรายการคำนวณ')
+app = one(app, '''    const btn = $("saveBtn");
+    btn.disabled = true;
+    backend.save(rec)''', '''    const pend = pendingOnScreen();
+    if (pend) rec.savedId = pend.id;   // RT Hub: บันทึกซ้ำ = รายการเดิม (หาด้วยเลขที่เมื่อลายเซ็นไม่ตรง)
+    const btn = $("saveBtn");
+    btn.disabled = true;
+    backend.save(rec)''', 'recheck: บันทึกซ้ำส่งเลขที่')
+app = one(app, '''    const rec = recordFromScreen();
+    if (!rec) return;
+    $("rcSubmit").disabled = true;''', '''    const rec = recordFromScreen();
+    if (!rec) return;
+    if (calc && calc.saved) rec.savedId = calc.saved.id;   // RT Hub: ผู้คำนวณ = ผู้บันทึกรายการนี้ (ผู้ recheck เข้าสู่ระบบเองได้)
+    $("rcSubmit").disabled = true;''', 'recheck: ส่งเลขที่')
+app = one(app, '''    openHistory(false);
+    restore(r);
+''', '''    openHistory(false);
+    restore(r);
+    const openSnap = snapshot();
+    opened = openSnap ? { id: r.id, sig: sigOf(openSnap) } : null;
+''', 'recheck: จำรายการที่เปิด')
 for bad in ('document.getElementById(', 'location.', 'window.TDFApp', 'document.body'):
     rest = app.replace('root.getElementById(id) || document.getElementById(id)', '')
     if bad in rest:
