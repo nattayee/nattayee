@@ -4473,6 +4473,17 @@ dialog.bg-hide::backdrop{opacity:0}
 .set-row .lvf input{width:min(240px,100%);padding-top:4px;padding-bottom:4px;font-size:12.5px}
 .set-row .lvf input[type="tel"]{width:min(170px,100%)}
 .set-row .lvf input.jno-in{width:72px}
+.jno-imp{margin:10px 0;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.jno-imp>summary{cursor:pointer;font-weight:600;font-size:13.5px}
+.jno-imp p{margin:6px 0;font-size:12.5px}
+.jno-imp textarea{width:100%;font-size:13px;font-family:inherit}
+.jno-tbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.jno-tbl th,.jno-tbl td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.jno-tbl th{font-weight:600;color:var(--muted);font-size:12px}
+.jno-tbl select{width:auto;min-width:180px;max-width:100%;font-size:13px}
+.jno-st{font-size:12px;color:var(--muted)}
+.jno-st.ok{color:var(--ok)}
+.jno-st.warn{color:var(--warn);font-weight:600}
 @media print{
   body.printing-lf>*:not(#lf-print){display:none !important}
   body.printing-lf #lf-print{display:block !important}
@@ -11704,7 +11715,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-14.8';
+const PAGE_VERSION = '2026-12-14.9';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -30970,6 +30981,79 @@ function crewNoPaint() {
     if (sm) sm.textContent = crewNoHint(x, m);
   }
 }
+// PJ2: ใส่ลำดับไฟล์ RTT/RA Jobs จากรายชื่อไฟล์เดิม (เช่น "1.ชื่อ พย 69.xlsx" · Copy as path ของ Windows ก็ได้)
+// จับคู่ชื่อต้น (ไม่สนคำนำหน้า) กับคน RTT / RA ในร่างการตั้งค่า → ใส่เลขในช่อง ลำดับไฟล์ Excel แล้วแอดมินกดบันทึกเอง
+const jnoSt = { txt: '', rows: null };   // rows: [{ no, file, nm, pick, st }] · pick = ลำดับใน draft.crew (-1 = ไม่ใส่)
+function jnoParse(text) {
+  const out = [];
+  for (const raw of str(text).split(/\r?\n/)) {
+    const s = raw.replace(/[\u200b-\u200d\u2060\ufeff"']/g, '').trim().split('\\').pop().split('/').pop().replace(/\.xls[xm]?$/i, '').trim();
+    const m = /^(\d{1,3})\s*[.)_\s-]?\s*(\D.*)$/.exec(s), no = m ? jobNoVal(m[1]) : 0, nm = m ? nmParts(m[2]).first : '';
+    if (no && nm) out.push({ no, file: s, nm });
+  }
+  return out;
+}
+function jnoCands(d) {   // คน RTT / RA ในรายชื่อ (ทุกสถานะ · ไม่ได้ปฏิบัติงานเลือกได้แต่มีป้าย)
+  const dr = d.dutyRoles || { rtt: [], ra: [] };
+  return (d.crew || []).map((x, i) => ({ x, i, first: nmParts(x.name).first })).filter(c => c.first && c.x.role && (dr.rtt.includes(c.x.role) || dr.ra.includes(c.x.role)));
+}
+function jnoFind(nm, cands) {
+  let hit = cands.filter(c => c.first === nm), st = 'ok';
+  if (!hit.length && nm.length >= 3) { hit = cands.filter(c => c.first.length >= 3 && (c.first.startsWith(nm) || nm.startsWith(c.first))); st = 'near'; }
+  if (hit.length > 1) { const act = hit.filter(c => c.x.active); if (act.length === 1) hit = act; }
+  return hit.length === 1 ? { pick: hit[0].i, st } : { pick: -1, st: hit.length ? 'dup' : 'none' };
+}
+function jnoMatch() {
+  const cands = jnoCands(draft);
+  jnoSt.rows = jnoParse(jnoSt.txt).map(r => ({ ...r, ...jnoFind(r.nm, cands) }));
+}
+const JNO_ST = { ok: ['ok', 'ชื่อตรง'], near: ['warn', 'ชื่อใกล้เคียง · ตรวจอีกครั้ง'], dup: ['warn', 'ชื่อซ้ำหลายคน · เลือกเอง'], none: ['warn', 'ไม่พบในรายชื่อ RTT / RA'], man: ['', 'เลือกเอง'] };
+function jnoResHtml() {
+  const rows = jnoSt.rows;
+  if (!rows || !draft) return '';
+  if (!rows.length) return '<p class="muted">ไม่พบบรรทัดที่ขึ้นต้นด้วยเลข เช่น 1.ชื่อ พย 69</p>';
+  const cands = jnoCands(draft), used = new Map(), nos = new Map();
+  for (const r of rows) { if (r.pick >= 0) used.set(r.pick, (used.get(r.pick) || 0) + 1); nos.set(r.no, (nos.get(r.no) || 0) + 1); }
+  const opt = r => '<option value="-1">— ไม่ใส่ —</option>' + cands.map(c => `<option value="${c.i}"${c.i === r.pick ? ' selected' : ''}>${esc(c.x.name)}${c.x.active ? '' : ' (ไม่ได้ปฏิบัติงาน)'}</option>`).join('');
+  const body = rows.map((r, k) => {
+    const x = r.pick >= 0 ? draft.crew[r.pick] : null, warn = r.pick >= 0 && used.get(r.pick) > 1 ? 'คนนี้ถูกเลือกซ้ำ' : nos.get(r.no) > 1 ? 'เลขลำดับซ้ำ' : '';
+    const [cls, txt] = warn ? ['warn', warn] : JNO_ST[r.st] || JNO_ST.man;
+    return `<tr><td class="num">${r.no}</td><td>${esc(r.file)}</td><td><select data-jnoi="${k}" aria-label="คนในรายชื่อของลำดับ ${r.no}">${opt(r)}</select></td><td><span class="jno-st ${cls}">${esc(txt)}</span></td><td class="num">${x && jobNoVal(x.no) ? jobNoVal(x.no) : '–'}</td></tr>`;
+  }).join('');
+  const ok = rows.filter(r => r.pick >= 0).length, rest = cands.filter(c => c.x.active && !rows.some(r => r.pick === c.i));
+  return `<p><b>จับคู่ได้ ${ok} จาก ${rows.length} ไฟล์</b>${ok < rows.length ? ` · ไม่ใส่ ${rows.length - ok} ไฟล์ (ไม่พบ / ยังไม่เลือก)` : ''}</p>`
+    + `<div class="tbl-wrap"><table class="jno-tbl"><thead><tr><th>ลำดับ</th><th>ชื่อไฟล์</th><th>คนในรายชื่อ RTT / RA</th><th>ผลการจับคู่</th><th>เลขเดิม</th></tr></thead><tbody>${body}</tbody></table></div>`
+    + (rest.length ? `<p class="muted">คนที่ปฏิบัติงานแต่ไม่อยู่ในรายชื่อไฟล์ (${rest.length} คน: ${rest.map(c => esc(c.x.name)).join(', ')}) = ล้างเลขเดิม · ต่อท้ายจากเลขมากสุดอัตโนมัติ</p>` : '')
+    + '<div><button type="button" class="btn sm" data-jno="apply">ใส่เลขตามนี้</button> <span class="muted">แล้วกดบันทึกการตั้งค่า</span></div>';
+}
+function jnoPaint() { const el = $('#jno-res'); if (el) el.innerHTML = jnoResHtml(); }
+function jnoApply() {
+  const rows = (jnoSt.rows || []).filter(r => r.pick >= 0 && draft.crew[r.pick]);
+  if (!rows.length) return toast('ยังไม่มีชื่อที่จับคู่ได้ · กด จับคู่ชื่อ ก่อน', { err: true });
+  const who = new Map(), nos = new Map();
+  for (const r of rows) {
+    if (who.has(r.pick)) return toast(`${draft.crew[r.pick].name} ถูกเลือกซ้ำ (ลำดับ ${who.get(r.pick)} และ ${r.no}) · เลือกใหม่ก่อน`, { err: true });
+    if (nos.has(r.no)) return toast(`ลำดับ ${r.no} มี 2 คน · แก้รายชื่อไฟล์หรือเลือก ไม่ใส่ ก่อน`, { err: true });
+    who.set(r.pick, r.no); nos.set(r.no, r.pick);
+  }
+  let cleared = 0;
+  for (const c of jnoCands(draft)) {
+    const n = who.get(c.i), el = $(`input[data-k="crew.${c.i}.no"]`, settingsEl);
+    if (n) c.x.no = n; else if ('no' in c.x) { if (jobNoVal(c.x.no)) cleared++; delete c.x.no; }
+    if (el) el.value = n ? String(n) : '';
+  }
+  crewNoPaint();
+  jnoPaint();
+  updateSaveBar();
+  toast(`ใส่ลำดับไฟล์ ${who.size} คนแล้ว${cleared ? ` · ล้างเลขเดิม ${cleared} คนที่ไม่อยู่ในรายชื่อไฟล์` : ''} · กดบันทึกการตั้งค่า`);
+}
+function jnoImpHtml() {
+  return `<details class="jno-imp" id="jno-imp"${jnoSt.txt ? ' open' : ''}><summary>RTT/RA Jobs: ใส่ลำดับไฟล์ Excel ตามรายชื่อไฟล์เดิม</summary>`
+    + '<p class="muted">วางรายชื่อไฟล์ทีละบรรทัด เช่น 1.ชื่อ พย 69 · Windows: เลือกไฟล์ทั้งหมด → กด Shift ค้างแล้วคลิกขวา → Copy as path → วางที่นี่ · จับคู่จากชื่อต้น (ไม่สนคำนำหน้าและนามสกุล) กับรายชื่อ RTT / RA ด้านล่าง</p>'
+    + `<textarea id="jno-txt" rows="5" aria-label="รายชื่อไฟล์">${esc(jnoSt.txt)}</textarea>`
+    + '<div><button type="button" class="btn ghost sm" data-jno="match">จับคู่ชื่อ</button></div>'
+    + `<div id="jno-res">${jnoResHtml()}</div></details>`;
+}
 const jobNoOf = (who, ym) => (jobPeople(ym).find(p => nameKey(p.who) === nameKey(who)) || {}).no || 0;
 const jobsSel = { who: '' };   // แอดมินเลือกคน (ผู้ใช้ทั่วไป = ตัวเองเสมอ)
 // ภาระงานที่แสดง: ตัวเอง (RTT / RA) · แอดมินเลือกได้ทุกคน
@@ -33326,6 +33410,7 @@ function renderSettings() {
     <div class="sec" data-sec="crew"><div class="sec-head"><h2>RTT, RA และบุคลากรอื่น</h2><p>รายชื่อเดียวที่ใช้ทุกแถบ: ผู้ปฏิบัติงานประจำวัน (ห้องฉาย, CT-SIM) · RTT/RA Jobs · RTT ของนัดใส่แร่ · ตำแหน่งที่เป็น RTT / RA ตั้งที่ ตารางวันฉาย
       · เชื่อมบัญชี LPCH RO Workspace = ระบบรู้ว่าใครเข้าสู่ระบบ (ภาระงานของตัวเอง ลง RTT ของตัวเอง) · ไม่ติ๊ก ปฏิบัติงาน = ไม่เสนอให้เลือก (ที่บันทึกไว้แล้วยังอยู่) · ยังไม่มีรายชื่อ = ใช้สมาชิก LPCH ตามตำแหน่ง</p></div>
       ${acctBar('crew')}
+      ${jnoImpHtml()}
       <div class="set-list">${crewRows || '<p class="muted" style="margin:0">ยังไม่มีรายชื่อ · กดดึงรายชื่อจาก LPCH แล้วกด เพิ่ม หรือเพิ่มเอง</p>'}</div>
       <div style="margin-top:8px"><button type="button" class="btn ghost" data-add="crew">+ เพิ่มรายชื่อ</button></div></div>
     <div class="sec" data-sec="teams"><div class="sec-head"><h2>ตำแหน่งในทีม (หัวหน้า / ลูกน้อง)</h2><p>ทุกทีมเลือกตำแหน่งของแต่ละคนได้แบบทีมนักฟิสิกส์ (ช่องตำแหน่งหลังชื่อในรายชื่อด้านบน · มีผลตั้งแต่เดือนนี้ เดือนก่อนหน้าคงตำแหน่งเดิม) · ทีม = แพทย์ และตำแหน่งใน LPCH ของรายชื่อ RTT, RA และบุคลากรอื่น (RTT, RA, พยาบาล, Register, Refer …)
@@ -38451,6 +38536,14 @@ document.addEventListener('click', e => {
   }
   if (ds.lpchnames !== undefined) { const xs = lpchNameDiffs(draft); for (const x of xs) draft[x.list][x.i].name = x.to; renderSettings(); return toast(`ใช้ชื่อตาม RO Workspace แล้ว ${xs.length} คน · กดบันทึกการตั้งค่า`); }
   if (ds.lpchadd) return lpchAdd(ds.lpchadd === 'all' ? ['staff', 'doctors', 'crew'] : [ds.lpchadd]);
+  if (ds.jno && draft) {   // PJ2: ลำดับไฟล์ RTT/RA Jobs จากรายชื่อไฟล์
+    if (ds.jno === 'apply') return jnoApply();
+    const ta = $('#jno-txt');
+    if (ta) jnoSt.txt = ta.value;
+    if (!jnoSt.txt.trim()) return toast('วางรายชื่อไฟล์ก่อน (ทีละบรรทัด เช่น 1.ชื่อ พย 69)', { err: true });
+    jnoMatch();
+    return jnoPaint();
+  }
   // 23 พ.ย.: ตรวจรายชื่อกับ LPCH RO Workspace
   if (ds.lpchlink) { const [l, i, u] = ds.lpchlink.split('|'); lpchLinkTo(l, i, u); renderSettings(); return toast(`เชื่อมบัญชี ${u} แล้ว · กดบันทึกการตั้งค่า`); }
   if (ds.lpchlinkall !== undefined) { const xs = lpchCmp(draft).filter(r => r.st === 'link'); for (const r of xs) lpchLinkTo(r.e.list, r.e.i, r.u.username); renderSettings(); return toast(`เชื่อมบัญชี ${xs.length} คนแล้ว · กดบันทึกการตั้งค่า`); }
@@ -39363,6 +39456,12 @@ function festSetEdit(el) {   // .03.5: แก้ร่างใต้ draft.xmas
   return updateSaveBar();
 }
 function settingsEdit(el) {
+  if (el.id === 'jno-txt') { jnoSt.txt = el.value; return; }   // PJ2: เก็บข้อความไว้เมื่อหน้าวาดใหม่
+  if (el.dataset.jnoi !== undefined) {
+    const r = jnoSt.rows && jnoSt.rows[+el.dataset.jnoi];
+    if (r) { r.pick = +el.value; r.st = 'man'; jnoPaint(); }
+    return;
+  }
   if (el.dataset.k === 'navStyle') {   // 2026-12-07.1: รูปแบบแถบเมนู · ดูผลบนแถบจริงทันที (จากร่าง)
     if (!el.checked) return;
     draft.navStyle = NAV_STY.includes(el.value) ? el.value : '';
