@@ -331,6 +331,15 @@ t('one-click sign-in from LPCH (?sso=) and sign out', () => {
   assert.strictEqual(run('whoAmI', r.token).expired, true);
 });
 
+t('setup adds missing setting rows once', () => {
+  const sh = mock.ss.getSheetByName('ตั้งค่า');
+  const count = () => sh.getRange(1, 5, sh.getLastRow(), 1).getValues().filter(r => r[0] === 'บังคับเข้าสู่ระบบก่อนเบิก (ใช่/ไม่)').length;
+  ctx.setup(); ctx.setup();
+  assert.strictEqual(count(), 1);
+  const st = ctx.settings_ ? ctx.settings_() : null;
+  if (st) assert.strictEqual(st.requireLogin, false);
+});
+
 t('page scripts survive Apps Script comment stripping', () => {
   const { naiveStrip } = require('./strip.js');
   for (const f of ['Index.html', 'Labels.html']) {

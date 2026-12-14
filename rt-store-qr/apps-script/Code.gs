@@ -743,6 +743,7 @@ function setup() {
     ]);
     st.setFrozenRows(1);
   }
+  addMissingSettings_(st, [[SETTING.REQUIRE_LOGIN, 'ไม่']]);
 
   ensureImageColumn_(items);
   imageFolder_();
@@ -993,6 +994,19 @@ function status_(bal, min) {
 function settings_() {
   var sh = ss_().getSheetByName(SHEET.SETTINGS);
   return parseSettings_((sh && sh.getLastRow() > 1) ? sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues() : []);
+}
+
+/** เพิ่มแถวตั้งค่าที่ยังไม่มี (สำหรับชีตที่สร้างจากรุ่นก่อน) ต่อท้ายคอลัมน์ E:F */
+function addMissingSettings_(st, pairs) {
+  var last = Math.max(st.getLastRow(), 1);
+  var keys = last > 1 ? st.getRange(2, 5, last - 1, 1).getValues().map(function (r) { return String(r[0]).trim(); }) : [];
+  var lastE = 1;
+  keys.forEach(function (k, i) { if (k) lastE = i + 2; });
+  pairs.forEach(function (p) {
+    if (keys.indexOf(p[0]) >= 0) return;
+    lastE++;
+    st.getRange(lastE, 5, 1, 2).setValues([p]);
+  });
 }
 
 function parseSettings_(rows) {
