@@ -2858,11 +2858,12 @@ dialog.dlg-wide.ntf-dlg{width:min(880px,calc(100vw - 16px))}
 .nurse-ord button.mv:disabled{opacity:.3;cursor:default}
 .nurse-g .nurse-list{padding:0 12px 6px}
 /* 18 พ.ย.: แจกงานแพทย์ คอลัมน์รับคืน (ติ๊กเมื่อได้รับคืนจากแพทย์) */
-.dq-back-h,.dq-back-c{text-align:center;width:1%;white-space:nowrap}
+.dq-back-h,.dq-back-c,.dq-dl-h,.dq-dl-c{text-align:center;width:1%;white-space:nowrap}
 .dq-ok{display:inline-flex;flex-direction:column;align-items:center;gap:1px;line-height:1.1}
 .dq-ok b{color:var(--ok);font-size:16px}
 .dq-ok small{font-size:11px;color:var(--muted)}
 .dq-ok.old b{color:var(--muted)}
+.dq-ok.stale b{color:var(--warn)}
 .dq-back{display:inline-flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;padding:4px 6px;margin:-4px -6px}
 .dq-back input{width:18px;height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
 .dq-back input:disabled{cursor:default}
@@ -11961,7 +11962,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-15.13';
+const PAGE_VERSION = '2026-12-15.14';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -20215,6 +20216,16 @@ function dqOkCell(r) {
   if (z && !isNaN(z)) return `<span class="dq-ok" title="${esc(`ยืนยัน Standing order แล้ว ${soNfHm(r.nurse)}${r.nurseBy ? ` · ${r.nurseBy}` : ''}`)}"><b aria-label="ยืนยันแล้ว">✓</b><small>${esc(fmtDay(localDay(z.toISOString())))}</small></span>`;
   return r.back ? `<span class="dq-ok old" title="${esc(dqBackTip(r))} (บันทึกรับคืนแบบเดิม)"><b aria-label="รับคืนแล้ว">✓</b><small>${esc(fmtDay(localDay(r.back)))}</small></span>` : '';
 }
+// DL1 (2026-12-15.14): คอลัมน์ ดาวน์โหลดแล้ว (ขวาสุด) = ดาวน์โหลดใบ Standing order จากแถบลงทะเบียน → Standing order แล้ว
+// ✓ + วันที่ดาวน์โหลดล่าสุด (soDl / soDlBy / soDlF · Code.gs API 189) · พยาบาลยืนยันใหม่หลังดาวน์โหลด = ⚠ ต้องดาวน์โหลดใบใหม่ (เหมือนแถบลงทะเบียน)
+function dqDlCell(r) {
+  const f = soDlFmts(r), z = f.length ? new Date(r.soDl) : null;
+  if (!z || isNaN(z)) return '';
+  const st = rgSoStale(r), what = f.map(x => (x === 'jpg' ? 'JPEG' : 'PDF')).join(' · '), by = str(r.soDlBy);
+  const tip = st ? `พยาบาลยืนยันใหม่หลังดาวน์โหลดครั้งล่าสุด (${soNfHm(r.soDl)}${by ? ` · ${by}` : ''}) · ดาวน์โหลดใบใหม่ที่แถบลงทะเบียน → Standing order`
+    : `ดาวน์โหลดแล้ว (${what}) ครั้งล่าสุด ${soNfHm(r.soDl)}${by ? ` · ${by}` : ''}`;
+  return `<span class="dq-ok${st ? ' stale' : ''}" title="${esc(tip)}"><b aria-label="${st ? 'ต้องดาวน์โหลดใหม่' : 'ดาวน์โหลดแล้ว'}">${st ? '⚠' : '✓'}</b><small>${esc(fmtDay(localDay(z.toISOString())))}</small></span>`;
+}
 // แถบย่อย (Code.gs API 75): Call center (แถบเดิม · ค่าเริ่มต้น Refer) · ภายใน/Walk in (ค่าเริ่มต้น Nurse) · คิวแพทย์ วันลา เวร S1 รายงาน ใช้ร่วมกัน
 // ตำแหน่งที่อยู่ในรายการของแถบย่อยใด = เห็นเฉพาะแถบย่อยนั้น · ตำแหน่งอื่น แอดมิน และบัญชี Google = ทุกแถบย่อย (ตรงกับ dqDesks_ ใน Code.gs)
 const DQ_DESK_API = 76;   // API 76: ภายใน / Walk in (API 75 เก็บ Walk in อย่างเดียว)
@@ -21158,8 +21169,8 @@ function renderDq() {
   $('#dq-docf').innerHTML = dqDocF ? `รายการเฉพาะแพทย์ <b>${esc(dqDocText(dqDocF))}</b> (กดจากสรุปการแจกในแถบย่อย${esc(subLabel('dq', 'form'))}) <button type="button" class="btn ghost sm" data-dqdoc="${esc(dqDocF)}">ดูทุกแพทย์</button>` : '';
   dqVTabsHtml(view, nDesk);
   const st = r => { const s = dqState(r), a = s === 'done' ? dqAppt(r) : null, v = dqInfo(r).visit; return `<span class="dq-st ${s === 'his' ? 'skip' : s === 'nort' && dqEvalDay(r) ? 'eval' : s}">${s === 'wait' ? 'รอลงนัด' : s === 'skip' ? 'ไม่ต้องลงนัด' : s === 'doc' ? 'รอเอกสาร' : s === 'nort' ? (dqEvalDay(r) ? `นัดพบแพทย์ประเมินอาการ ${esc(fmtDay(dqEvalDay(r)))}${dqEvalDue(r) ? ' · ถึงวันนัด รอลงนัด' : ''}` : 'ไม่ RT') : s === 'notx' ? 'No Treatment' : s === 'hdr' ? (b => `ใส่แร่อย่างเดียว${b ? ` · HDR ${esc(fmtDay(b.date))}` : ''}`)(dqHdr(r)) : s === 'cx' ? (x => `ยกเลิก Course${x && x.at ? ` ${esc(fmtDay(x.at))}` : ''}`)(dqCxOf(r)) : s === 'his' ? (v ? `นัดมา ${esc(fmtDay(v))}` : 'จาก HIS') : `ลงนัดแล้ว${a && isDay(a.date) ? ` · CT ${esc(fmtDay(a.date))}` : ''}`}</span>`; };
-  const row = r => { const h = dqHow(r), other = !dqInDesk(r); return `<tr class="ct-row click" data-dqedit="${esc(r.id)}" tabindex="0"${roTip(edit)}><td class="num" title="เดือน/ลำดับที่">${esc(dqSeqText(r))}</td><td>${esc(fmtDay(r.date))}</td><td class="ct-hn">${dqEmerTag(r, true)}<b class="hn">${esc(r.hn)}</b></td><td>${esc(r.name)}</td><td>${docChip(r.doc)} ${esc(docName(r.doc))}</td><td><span class="dq-how ${h.kind}" title="${esc(h.title)}">${esc(h.label)}</span>${r.desk || other ? ` <span class="dq-desk-tag${r.desk === 'walk' ? ' walk' : ''}" title="แจกจากแถบย่อย ${esc(dqDeskName(dqDeskOf(r)))}">${esc(r.desk ? dqViaName(r.desk) : dqDeskName(dqDeskOf(r)))}</span>` : ''}</td><td>${st(r)}${(k => (k ? `<span class="chip warn dq-dup-tag" title="${esc(`น่าจะแจกซ้ำ: HN นี้มีอีกรายการ (${dqRowText(k)}) · ลบรายการนี้ได้ (กดแถว → ลบ) · ย้ายแพทย์เจ้าของไข้ = แก้แพทย์ที่รายการเดิม`)}">ซ้ำ? ลบรายการนี้ได้</span>` : ''))(dqDupOf(r))}</td><td class="muted">${esc([r.note, r.by].filter(Boolean).join(' · '))}</td><td class="dq-back-c">${dqOkCell(r)}</td></tr>`; };
-  $('#dq-tbl').innerHTML = `<thead><tr><th title="เดือน/ลำดับที่">ลำดับ</th><th>วันที่แจก</th><th>HN</th><th>ชื่อ-สกุล</th><th>แพทย์</th><th>การแจก</th><th>สถานะ</th><th>Note · แจกโดย</th><th class="dq-back-h" title="พยาบาลยืนยัน Standing order แล้ว (✓ + วันที่ยืนยัน)">ยืนยันแล้ว</th></tr></thead><tbody>${list.map(row).join('') || `<tr><td colspan="9" class="empty-state">${words.length ? 'ไม่พบรายการที่ตรงกับคำค้น' : `ยังไม่มีการแจกงานแพทย์ใน${esc(fmtMonth(ym))}`}</td></tr>`}</tbody>`;
+  const row = r => { const h = dqHow(r), other = !dqInDesk(r); return `<tr class="ct-row click" data-dqedit="${esc(r.id)}" tabindex="0"${roTip(edit)}><td class="num" title="เดือน/ลำดับที่">${esc(dqSeqText(r))}</td><td>${esc(fmtDay(r.date))}</td><td class="ct-hn">${dqEmerTag(r, true)}<b class="hn">${esc(r.hn)}</b></td><td>${esc(r.name)}</td><td>${docChip(r.doc)} ${esc(docName(r.doc))}</td><td><span class="dq-how ${h.kind}" title="${esc(h.title)}">${esc(h.label)}</span>${r.desk || other ? ` <span class="dq-desk-tag${r.desk === 'walk' ? ' walk' : ''}" title="แจกจากแถบย่อย ${esc(dqDeskName(dqDeskOf(r)))}">${esc(r.desk ? dqViaName(r.desk) : dqDeskName(dqDeskOf(r)))}</span>` : ''}</td><td>${st(r)}${(k => (k ? `<span class="chip warn dq-dup-tag" title="${esc(`น่าจะแจกซ้ำ: HN นี้มีอีกรายการ (${dqRowText(k)}) · ลบรายการนี้ได้ (กดแถว → ลบ) · ย้ายแพทย์เจ้าของไข้ = แก้แพทย์ที่รายการเดิม`)}">ซ้ำ? ลบรายการนี้ได้</span>` : ''))(dqDupOf(r))}</td><td class="muted">${esc([r.note, r.by].filter(Boolean).join(' · '))}</td><td class="dq-back-c">${dqOkCell(r)}</td><td class="dq-dl-c">${dqDlCell(r)}</td></tr>`; };
+  $('#dq-tbl').innerHTML = `<thead><tr><th title="เดือน/ลำดับที่">ลำดับ</th><th>วันที่แจก</th><th>HN</th><th>ชื่อ-สกุล</th><th>แพทย์</th><th>การแจก</th><th>สถานะ</th><th>Note · แจกโดย</th><th class="dq-back-h" title="พยาบาลยืนยัน Standing order แล้ว (✓ + วันที่ยืนยัน)">ยืนยันแล้ว</th><th class="dq-dl-h" title="ดาวน์โหลดใบ Standing order จากแถบลงทะเบียนแล้ว (✓ + วันที่ดาวน์โหลดล่าสุด · ⚠ = พยาบาลยืนยันใหม่หลังดาวน์โหลด ต้องดาวน์โหลดใบใหม่)">ดาวน์โหลดแล้ว</th></tr></thead><tbody>${list.map(row).join('') || `<tr><td colspan="10" class="empty-state">${words.length ? 'ไม่พบรายการที่ตรงกับคำค้น' : `ยังไม่มีการแจกงานแพทย์ใน${esc(fmtMonth(ym))}`}</td></tr>`}</tbody>`;
 }
 /* ---------- 2026-12-05.1: ผู้ป่วยต่อแพทย์ต่อห้อง เทียบลิมิต (เฉพาะแอดมิน) · ใช้ประกอบการหักคิวรายเดือน ---------- */
 // นับเหมือนลิมิตต่อแพทย์ต่อห้องตอนลงนัด Start RT (roomLoad: ฉายอยู่ + นัดที่จะฉาย รวมนัดที่รอ CT-Sim) · วันทำการแรกของแต่ละสัปดาห์ 6 สัปดาห์
