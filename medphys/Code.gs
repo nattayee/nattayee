@@ -50,8 +50,8 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-15.1';
-const API_LEVEL = 210;   // 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
+const CODE_VERSION = '2026-12-15.2';
+const API_LEVEL = 211;   // 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
 // 209: ย้ายห้องฉาย (แก้ไขเคส · บริเวณเพิ่มเติม · ย้ายห้องในตารางวันฉาย · CT Order · CT-SIM) = ประกาศผู้ป่วย rm.mv (ค่าเริ่มต้น RTT, MP, RO) + Telegram + บรรทัด 🔀 ในกลุ่ม log · ผลติ๊ก QA ข้อที่ไม่ผ่านเก็บค่าที่วัดได้ ([รายการ, 2, ค่า] · ไม่เกิน 80 ตัวอักษร) · Daily QA (qc) มีข้อที่ไม่ผ่านใหม่ = ประกาศถึงอาชีพใน config.machine.qaNtf (ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ) + Telegram · machineSet คืน ntf
 // 208: dqMark เปลี่ยนสถานะ / วันนัดพบแพทย์ประเมินอาการ = ล้างการยืนยัน Standing order ของ Nurse (ใบสั่งเปลี่ยน ต้องยืนยันใหม่) · ncallAtt rec.ev = นัดพบแพทย์ประเมินอาการ (ไม่ประกาศ · ข้อความถึงแพทย์ ไม่มาพบแพทย์ประเมินอาการ)
 // 207: TDF recheck รายการที่บันทึกไว้ (tdfxRecheck / tdfxSave: rec.savedId = เลขที่ของรายการที่เปิดบนหน้าจอ เมื่อหาด้วยลายเซ็นไม่พบ · ผู้คำนวณ = ผู้บันทึก ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · เลข Fx ของคอร์สใส่แร่เรียงตามวันนัด · เลื่อนนัด (bqMove) / แก้วันนัดหรือสถานะ (bqEdit) = นัดที่นับ (นัดแล้ว · มาตามนัด) ของคอร์สสลับเลข Fx ชุดเดิมกันตามวันที่ · คืนนัดที่เปลี่ยนเลขด้วย (bqEdit: _renum) · bqRenum(course) = เรียงเลขของคอร์สเดิม · 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
@@ -184,6 +184,7 @@ const TABLES = {
       ['doc', 'แพทย์'], ['icd', 'ICD-10'], ['dx', 'Diagnosis'], ['note', 'Note'], ['by', 'บันทึกโดย'], ['created', 'Created'], ['updated', 'Updated'],
       // API 63 (ตามรายงาน Consult จาก HIS): วันที่รับ Consult · วันที่นัดมา (YYYY-MM-DD) · ช่องทาง · ส่งตัวจาก (โรงพยาบาลต้นทาง) · ICD-10 อื่น (รหัสที่เหลือ คั่นด้วย , ) · ชีตเดิม: เพิ่มคอลัมน์ท้ายให้เอง
       ['consult', 'วันที่รับ Consult'], ['visit', 'วันที่นัดมา'], ['chan', 'ช่องทาง'], ['refer', 'ส่งตัวจาก'], ['icds', 'ICD-10 อื่น'],
+      ['prov', 'จังหวัด'], ['provNote', 'ประเทศ / หมายเหตุ (ต่างชาติ)'],   // API 211 (PV1): จังหวัดที่อยู่ · ต่างชาติ = ประเทศ / หมายเหตุ · ชีตเดิม: เพิ่มคอลัมน์ท้ายให้เอง
       ['rev', 'แก้ไขล่าสุด (ระบบ)'],   // = REV_HEAD (รุ่น 2026-11-10.3): ลงทะเบียน/แก้แล้วหน้าเว็บอื่นรับเฉพาะแถวนั้น ไม่โหลดผู้ป่วยทั้งหมดใหม่
     ],
   },
@@ -3295,7 +3296,10 @@ function vacImport(token) {
  * rec = ช่องใน REG_FIELDS · HN คำนำหน้า ชื่อ-สกุล บังคับตาม ตั้งค่า → ลงทะเบียน (config.reg.form · ยังไม่ตั้ง = บังคับ) · ต้องมี HN หรือชื่อ-สกุล
  * HN ซ้ำกับผู้ป่วยคนอื่นไม่ได้ (ไม่สนช่องว่างและตัวพิมพ์) · id ที่ยังไม่มี = เพิ่มใหม่ · คืนรายการหลังบันทึก
  */
-const REG_FIELDS = ['hn', 'title', 'name', 'sex', 'birth', 'phone', 'right', 'doc', 'icd', 'dx', 'note', 'consult', 'visit', 'chan', 'refer', 'icds'];
+const REG_FIELDS = ['hn', 'title', 'name', 'sex', 'birth', 'phone', 'right', 'doc', 'icd', 'dx', 'note', 'consult', 'visit', 'chan', 'refer', 'icds', 'prov', 'provNote'];
+// API 211: ช่องที่เขียนเฉพาะเมื่อหน้าเว็บส่งมา (หน้าเว็บรุ่นเก่าแก้ผู้ป่วย = ไม่ล้างจังหวัดที่บันทึกไว้)
+const REG_OPT_ = ['prov', 'provNote'];
+const regSetOf_ = (rec, cut) => { const set = {}; REG_FIELDS.forEach(k => { if (REG_OPT_.indexOf(k) < 0 || Object.prototype.hasOwnProperty.call(rec, k)) set[k] = cut(rec[k], REG_CUT_(k)); }); return set; };
 const REG_CUT_ = k => (k === 'hn' ? 40 : k === 'note' || k === 'dx' ? 2000 : k === 'consult' || k === 'visit' ? 10 : 200);
 const hnKey_ = v => String(v == null ? '' : v).replace(/\s+/g, '').toUpperCase();
 // กันงานวางแผนซ้ำ (API 71 · ตรงกับ openJob ในหน้าเว็บ · ตรวจภายใต้ล็อก จึงกันการบันทึกพร้อมกันจากหลายเครื่องได้):
@@ -3873,8 +3877,7 @@ function regSave(rec, pin, token) {
       const back = regMoveBack_(ss, x => hnLoose_(x.hn) === key);
       if (back.length) return regSaveInto_(ss, back[0], rec, cut);
     }
-    const set = {};
-    REG_FIELDS.forEach(k => { set[k] = cut(rec[k], REG_CUT_(k)); });
+    const set = regSetOf_(rec, cut);
     const now = new Date().toISOString();
     if (row) set.updated = now;
     else Object.assign(set, { id: id || Utilities.getUuid(), by: String(u.name || u.username || u.me || ''), created: now, updated: '' });
@@ -3919,8 +3922,7 @@ function regRowAt_(ss, sh, header, row) {
 }
 
 function regSaveInto_(ss, id, rec, cut) {
-  const sh = tableSheet_(ss, 'reg'), header = headerOf_(sh), row = findRow_(sh, header.indexOf('id') + 1, id), set = {};
-  REG_FIELDS.forEach(k => { set[k] = cut(rec[k], REG_CUT_(k)); });
+  const sh = tableSheet_(ss, 'reg'), header = headerOf_(sh), row = findRow_(sh, header.indexOf('id') + 1, id), set = regSetOf_(rec, cut);
   set.updated = new Date().toISOString();
   if (row) writeFields_(sh, row, header, TABLES.reg.fields.filter(f => f[0] in set), set);
   return row ? regRowAt_(ss, sh, header, row) : null;
