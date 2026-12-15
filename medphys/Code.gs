@@ -50,8 +50,8 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-15.2';
-const API_LEVEL = 211;   // 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
+const CODE_VERSION = '2026-12-15.3';
+const API_LEVEL = 212;   // 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
 // 209: ย้ายห้องฉาย (แก้ไขเคส · บริเวณเพิ่มเติม · ย้ายห้องในตารางวันฉาย · CT Order · CT-SIM) = ประกาศผู้ป่วย rm.mv (ค่าเริ่มต้น RTT, MP, RO) + Telegram + บรรทัด 🔀 ในกลุ่ม log · ผลติ๊ก QA ข้อที่ไม่ผ่านเก็บค่าที่วัดได้ ([รายการ, 2, ค่า] · ไม่เกิน 80 ตัวอักษร) · Daily QA (qc) มีข้อที่ไม่ผ่านใหม่ = ประกาศถึงอาชีพใน config.machine.qaNtf (ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ) + Telegram · machineSet คืน ntf
 // 208: dqMark เปลี่ยนสถานะ / วันนัดพบแพทย์ประเมินอาการ = ล้างการยืนยัน Standing order ของ Nurse (ใบสั่งเปลี่ยน ต้องยืนยันใหม่) · ncallAtt rec.ev = นัดพบแพทย์ประเมินอาการ (ไม่ประกาศ · ข้อความถึงแพทย์ ไม่มาพบแพทย์ประเมินอาการ)
 // 207: TDF recheck รายการที่บันทึกไว้ (tdfxRecheck / tdfxSave: rec.savedId = เลขที่ของรายการที่เปิดบนหน้าจอ เมื่อหาด้วยลายเซ็นไม่พบ · ผู้คำนวณ = ผู้บันทึก ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · เลข Fx ของคอร์สใส่แร่เรียงตามวันนัด · เลื่อนนัด (bqMove) / แก้วันนัดหรือสถานะ (bqEdit) = นัดที่นับ (นัดแล้ว · มาตามนัด) ของคอร์สสลับเลข Fx ชุดเดิมกันตามวันที่ · คืนนัดที่เปลี่ยนเลขด้วย (bqEdit: _renum) · bqRenum(course) = เรียงเลขของคอร์สเดิม · 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
@@ -1094,13 +1094,13 @@ const NAV_LIKE = { pchart: 'reg', evaluate: 'contour', contour: 'appt', reg: 'ap
 // แถบ RTT/RA Jobs ใช้เคส รายการ CT-SIM และผู้ปฏิบัติงานประจำวันคำนวณงานห้องฉาย/CT · ภาระงาน (jobs) ส่งเฉพาะของตัวเอง (แอดมินได้ทุกคน) · นัด (ลงนัด) = Vac-Lok ที่จองไว้
 // แถบลงทะเบียนแสดงนัดของผู้ป่วย · แถบลงนัดและนัดคิวใส่แร่ดึงข้อมูลผู้ป่วยที่ลงทะเบียน · ตารางวันฉาย (ห้องฉาย) ใช้วันนัดใส่แร่เป็นสถานะ HDR อัตโนมัติ · แดชบอร์ดสรุป Brachytherapy จากนัดใส่แร่
 const GUEST_TABLES = { cases: ['work', 'pend', 'queue', 'course', 'dash', 'p4p', 'appt', 'jobs', 'consult', 'flow', 'evaluate'], logs: ['work', 'pend', 'logs', 'p4p'], leaves: ['work', 'queue', 'mpleave', 'deptcal'], duty: ['course', 'ctsim', 'jobs'],
-  ctsim: ['ctsim', 'work', 'appt', 'contour', 'jobs', 'consult', 'flow'], appt: ['appt', 'ctsim', 'course', 'reg', 'jobs', 'dq', 'consult', 'flow'], jobs: ['jobs'], reg: ['reg', 'appt', 'bq', 'dq', 'consult'], bq: ['bq', 'course', 'dash', 'flow', 'consult'], vac: ['jobs', 'ctsim'],
-  dq: ['dq', 'appt', 'consult', 'flow'], dqLeave: ['dq', 'consult', 'rojobs', 'deptcal'], events: ['deptcal'], jobLeaves: ['deptcal', 'jobs'],
+  ctsim: ['ctsim', 'work', 'appt', 'contour', 'jobs', 'consult', 'flow'], appt: ['appt', 'ctsim', 'course', 'reg', 'jobs', 'dq', 'consult', 'flow'], jobs: ['jobs', 'nurse'], reg: ['reg', 'appt', 'bq', 'dq', 'consult'], bq: ['bq', 'course', 'dash', 'flow', 'consult'], vac: ['jobs', 'ctsim'],
+  dq: ['dq', 'appt', 'consult', 'flow'], dqLeave: ['dq', 'consult', 'rojobs', 'deptcal'], events: ['deptcal'], jobLeaves: ['deptcal', 'jobs', 'nurse'],
   see: ['course', 'consult', 'nurse'], rtd: ['consult', 'nurse', 'course'], visit: ['nurse', 'consult'], roJobs: ['rojobs'],
   ncall: ['nurse', 'ctsim', 'consult', 'course', 'appt', 'bq'],
   // API 100: สถานะเครื่อง = ทุกตำแหน่งของแผนกที่เห็นแถบใดก็ได้ (หน่วยงานภายนอกของ Treatment Summary ไม่ได้)
   mlog: ['reg', 'dq', 'consult', 'nurse', 'appt', 'contour', 'evaluate', 'bq', 'work', 'pend', 'queue', 'course', 'ctsim', 'dash', 'logs', 'p4p', 'mpleave', 'tdfcalc', 'sendbook', 'rojobs', 'jobs', 'deptcal', 'flow', 'settings'] };   // API 94: แถบ Nurse (เลื่อนนัด · ไม่มาตามนัด) · แถบอื่นเห็นป้ายไม่มาตามนัด   // API 86: พบแพทย์วันนี้ · คำสั่งแพทย์ระหว่างฉาย
-GUEST_TABLES.lvack = ['mpleave', 'rojobs', 'jobs', 'deptcal', 'queue', 'work', 'dq', 'consult'];   // API 116: รับทราบใบลา = แถบที่มีปฏิทินวันลา
+GUEST_TABLES.lvack = ['mpleave', 'rojobs', 'jobs', 'deptcal', 'queue', 'work', 'dq', 'consult', 'nurse'];   // 212: + แถบ Nurse (วันลา)   // API 116: รับทราบใบลา = แถบที่มีปฏิทินวันลา
 GUEST_TABLES.cck = ['chartchk'];   // API 145: Chart check (ตั้งค่า → แถบเมนู · ยังไม่ตั้ง = แอดมินเท่านั้น)
 ['cases', 'bq', 'rtd'].forEach(t => { if (GUEST_TABLES[t].indexOf('chartchk') < 0) GUEST_TABLES[t].push('chartchk'); });   // ตารางวันฉาย (fx ที่ฉายแล้ว · วันใส่แร่ · Continue RT)
 GUEST_TABLES.hdro = ['bq', 'contour', 'evaluate', 'nurse', 'pchart'];
@@ -1460,7 +1460,7 @@ function jobLeaves_(ss) {
     let ls = [];
     try { ls = JSON.parse(j.leaves || '[]'); } catch (e) { ls = []; }
     (Array.isArray(ls) ? ls : []).forEach((l, i) => {
-      if (l && /^\d{4}-\d{2}-\d{2}$/.test(String(l.date || ''))) out.push({ id: String(j.id || '') + '#' + i, who: String(j.who || ''), date: String(l.date), type: String(l.type || ''), half: !!l.half, at: /^\d{4}-\d{2}-\d{2}$/.test(String(l.at || '')) ? String(l.at) : '' });
+      if (l && /^\d{4}-\d{2}-\d{2}$/.test(String(l.date || ''))) out.push({ id: String(j.id || '') + '#' + i, who: String(j.who || ''), date: String(l.date), type: String(l.type || ''), half: !!l.half, at: /^\d{4}-\d{2}-\d{2}$/.test(String(l.at || '')) ? String(l.at) : '', kind: String(j.kind || '') === 'ns' ? 'ns' : '' });   // 212: kind ns = วันลา Nurse
     });
   });
   return out;
@@ -6606,9 +6606,9 @@ function leaveMine_(cfg, u, src, who) {
   const acc = p ? [p.user, p.email].map(x => String(x || '').trim().toLowerCase()).filter(String) : [];
   return acc.some(a => me.indexOf(a) >= 0);
 }
-function leaveEditor_(token, src, who) {
+function leaveEditor_(token, src, who, team) {
   try {
-    if (src === 'ro') dqLeaveUser_(token, who); else requireEdit_(token, src === 'mp' ? EDIT_VIEWS.leaves : EDIT_VIEWS.jobs);
+    if (src === 'ro') dqLeaveUser_(token, who); else requireEdit_(token, src === 'mp' ? EDIT_VIEWS.leaves : /nurse|พยาบาล/i.test(String(team || '')) ? EDIT_VIEWS.nurse : EDIT_VIEWS.jobs);   // 212: วันลา Nurse (ตำแหน่ง Nurse ในรายชื่อบุคลากร) = สิทธิ์บันทึกแถบ Nurse
     return true;
   } catch (e) { return false; }
 }
@@ -6650,7 +6650,7 @@ function leaveCancel(req, token) {
   const check = (who, team, src) => {
     if (!team) throw new Error('ไม่พบผู้ลา ' + who + ' ในรายชื่อบุคลากร (ตั้งค่า → ทีม)');
     if (head && !leaveHeadOk_(cfg, u, team)) throw new Error('อนุมัติการยกเลิกวันลาได้เฉพาะหัวหน้างานหรือรักษาการแทนของทีม ' + team + ' ที่ตั้งไว้ (ตั้งค่า → ทีม)');
-    if (!head && !leaveMine_(cfg, u, src, who) && !leaveEditor_(token, src, who)) throw new Error('ขอยกเลิกได้เฉพาะเจ้าของวันลา (หรือผู้ที่แก้วันลานี้ได้)');
+    if (!head && !leaveMine_(cfg, u, src, who) && !leaveEditor_(token, src, who, team)) throw new Error('ขอยกเลิกได้เฉพาะเจ้าของวันลา (หรือผู้ที่แก้วันลานี้ได้)');
   };
   const team = leaveTeam_(cfg, src, who);
   check(who, team, src);   // ค่าที่ส่งมา (ตรวจก่อนได้ล็อก) · คำขอที่มีอยู่แล้วตรวจซ้ำจากค่าที่เก็บไว้ในล็อก
@@ -6875,7 +6875,7 @@ function dqPick_(o, trace) {
  * แถบ RTT/RA Jobs: บันทึกภาระงานของเดือน (ของตัวเอง · แอดมินบันทึกแทนได้) ยืนยันด้วยรหัส PIN (ตั้งค่า → รหัส PIN: RTT/RA Jobs)
  * rec = { ym: 'YYYY-MM', who: ชื่อ-สกุล (ตรงกับชื่อในผู้ปฏิบัติงานประจำวัน), kind: 'rtt' | 'ra', prof, cells, leaves (JSON) } · คืนรายการหลังบันทึก
  */
-const JOB_KINDS = ['rtt', 'ra'];
+const JOB_KINDS = ['rtt', 'ra', 'ns'];   // 212: ns = วันลา Nurse (แถวที่มีแต่วันลา)
 // ชื่อเทียบกัน: ไม่สนคำนำหน้าและช่องว่าง (เหมือน nameKey ในหน้าเว็บ)
 // 2026-11-23.2: ไม่สนคำนำหน้า (ซ้อนกันได้ เช่น ผศ.นพ.) ช่องว่าง และตัวอักษรที่มองไม่เห็น · เหมือน nmKey ของหน้าเว็บ 2026-11-22.18
 const NM_TITLE_ = /^(?:ว่าที่\s*(?:ร้อยตรี|ร\.\s*ต\.)(?:\s*หญิง)?|นายแพทย์|แพทย์หญิง|ทันตแพทย์หญิง|ทันตแพทย์|เภสัชกรหญิง|เภสัชกร|นางสาว|นาง|นาย|ทพญ\.|ทพ\.|ภญ\.|ภก\.|นพ\.|พญ\.|น\.ส\.|นส\.|ด\.ช\.|ด\.ญ\.|ผศ\.|รศ\.|ศ\.|ดร\.|(?:mrs|mr|ms|dr)\.|(?:mrs|mr|ms|miss|dr)\s)/i;
@@ -6887,8 +6887,8 @@ const nameKey_ = v => {
 // id แถวภาระงาน (Jobs): แบบเดิม (ก่อน 2026-11-23.2) ไม่เปลี่ยน · แถวที่บันทึกไว้แล้วหาเจอเหมือนเดิม
 const jobRowKey_ = v => String(v == null ? '' : v).trim().replace(/^(นางสาว|นาง|นาย|น\.ส\.|ดร\.|นพ\.|พญ\.)/, '').replace(/\s+/g, '').toLowerCase();
 function jobsSave(rec, pin, token) {
-  const u = requireEdit_(token, EDIT_VIEWS.jobs);
   rec = rec && typeof rec === 'object' ? rec : {};
+  const u = requireEdit_(token, String(rec.kind || '') === 'ns' ? EDIT_VIEWS.nurse : EDIT_VIEWS.jobs);   // 212: วันลา Nurse = สิทธิ์บันทึกแถบ Nurse
   const cut = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
   const ym = cut(rec.ym, 7), who = cut(rec.who, 120), kind = cut(rec.kind, 10);
   if (!/^\d{4}-\d{2}$/.test(ym)) throw new Error('เดือนไม่ถูกต้อง');
@@ -6905,11 +6905,12 @@ function jobsSave(rec, pin, token) {
     if (isArr ? !Array.isArray(o) : !o || typeof o !== 'object' || Array.isArray(o)) throw new Error('ข้อมูลภาระงานไม่ถูกต้อง');
     return JSON.stringify(o);
   };
-  const cells = json(rec.cells, false, 45000), leaves = json(rec.leaves, true, 5000), prof = json(rec.prof, false, 2000);
+  const ns = kind === 'ns', cells = ns ? '' : json(rec.cells, false, 45000), leaves = json(rec.leaves, true, 5000), prof = ns ? '' : json(rec.prof, false, 2000);   // 212: วันลา Nurse ไม่มีภาระงาน
   return withLock_(() => {
     const ss = ss_(), id = jobRowKey_(who) + '|' + ym, x = openRow_(ss, 'jobs', null, id), row = x.row;
-    pinChange_(u, pin, !!row);
     const old = row ? x.cur : null;
+    if (old && (String(old.kind || '') === 'ns') !== ns) throw new Error(ns ? 'ชื่อนี้มีภาระงาน RTT/RA ในเดือนนี้ · ลงวันลาที่แถบ RTT/RA Jobs' : 'ชื่อนี้ลงวันลาไว้ที่แถบ Nurse ในเดือนนี้');
+    pinChange_(u, pin, !!row);
     const set = { id: id, ym: ym, who: who, user: own ? String(u.username || '') : (old && old.user) || cut(rec.user, 80), kind: kind, prof: prof, cells: cells, leaves: leaves,
       by: String(u.name || u.username || u.me || ''), updated: new Date().toISOString() };
     // 204: _base = ค่าตอนเริ่มแก้ · รวมรายช่อง (หัวหน้าทีม / แอดมินแก้แทนพร้อมเจ้าของ = ช่องที่อีกคนแก้ไม่หาย)
