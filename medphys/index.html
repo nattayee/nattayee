@@ -3380,6 +3380,18 @@ form.ro-form .dlg-body :disabled{cursor:default}
 .lv-it.dc-rtt{cursor:default}
 .dc-h{margin:18px 0 6px;font-size:15px}
 .dc-evs{margin:0;padding-left:18px;display:grid;gap:4px}
+.dc-days{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}   /* 2026-12-15.1: รายการรายวันใต้ปฏิทินแผนก */
+.dc-day{display:grid;gap:5px;padding:8px 4px;border-bottom:1px solid var(--line)}
+.dc-day.today{background:var(--accent-soft);border-radius:8px;padding:8px}
+.dc-day-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.dc-day.off .dc-day-h b{color:var(--muted)}
+.dc-today{padding:0 7px;border-radius:999px;background:var(--accent);color:var(--accent-fg);font-size:11.5px;line-height:1.6}
+.dc-day-hol{color:var(--late);font-size:12px}
+.dc-day-n{margin-left:auto;font-size:12.5px}
+.dc-day-g{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:6px;align-items:start}
+.dc-day-k{padding-top:3px;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dc-days .lv-it span,.dc-days .lv-it small{display:inline}
+.dc-days .lv-it .dc-ev-t{max-width:none;white-space:normal}
 .ev-by{margin:4px 0 0;font-size:12.5px}
 .btn.lv-offbtn{background:var(--late);border-color:var(--late);color:#fff;margin-right:6px}
 .btn.lv-offbtn:hover{filter:brightness(1.08)}
@@ -11849,7 +11861,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-14.16';
+const PAGE_VERSION = '2026-12-15.1';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -41769,12 +41781,12 @@ function dcItems(ym) {
   if (show.has('rtt')) for (const l of dcRttLeaves(ym)) out.push({ k: 'rtt', id: l.lid, date: l.date, who: '3' + l.who, chip: `<span>${esc(lvShort(l.who))}</span><small>${esc(l.type || 'ลา')}${l.half ? ' ½' : ''}</small>`, title: `${l.who} · ${l.type || 'ลา'}${l.half ? ' (ครึ่งวัน)' : ''} · ${fmtDay(l.date)}` });
   return out;
 }
+const dcItHtml = x => (x.k === 'ev' ? `<button type="button" class="lv-it dc-ev" data-evedit="${esc(x.id)}" title="${esc(x.title)}">${x.chip}</button>`
+  : x.k === 'rtt' && !x.id ? `<span class="lv-it dc-rtt" title="${esc(x.title)}">${x.chip}</span>`
+  : `<button type="button" class="lv-it dc-${x.k}${x.cls ? ' ' + x.cls : ''}" data-lvedit="${x.k}|${esc(x.id)}" title="${esc(x.title)}">${x.chip}</button>`);
 function dcCalHtml(ym, items, can) {
-  const hol = holidayMap(), td = today(), start = parseISO(ym + '-01').getDay(), n = +monthEnd(ym).slice(8), by = new Map();
+  const hol = holidayMap(), td = today(), start = parseISO(ym + '-01').getDay(), n = +monthEnd(ym).slice(8), by = new Map(), it = dcItHtml;
   for (const x of items) { if (!by.has(x.date)) by.set(x.date, []); by.get(x.date).push(x); }
-  const it = x => (x.k === 'ev' ? `<button type="button" class="lv-it dc-ev" data-evedit="${esc(x.id)}" title="${esc(x.title)}">${x.chip}</button>`
-    : x.k === 'rtt' && !x.id ? `<span class="lv-it dc-rtt" title="${esc(x.title)}">${x.chip}</span>`
-    : `<button type="button" class="lv-it dc-${x.k}${x.cls ? ' ' + x.cls : ''}" data-lvedit="${x.k}|${esc(x.id)}" title="${esc(x.title)}">${x.chip}</button>`);
   let cells = '';
   for (let i = 0; i < start; i++) cells += '<div class="lv-d blank" aria-hidden="true"></div>';
   for (let k = 1; k <= n; k++) {
@@ -41785,14 +41797,29 @@ function dcCalHtml(ym, items, can) {
   }
   return `<div class="lv-cal dc-cal" aria-label="ปฏิทินแผนก ${esc(fmtMonth(ym))}"><div class="lv-wd">${LV_WD.map(x => `<span>${x}</span>`).join('')}</div><div class="lv-grid">${cells}</div></div>`;
 }
+// 2026-12-15.1: รายการรายวันใต้ปฏิทินแผนก · ทุกวันในเดือนที่มีคนลา (MP · แพทย์ · RTT/RA) หรือกิจกรรม ตามชั้นข้อมูลที่เลือก · กดชื่อ = เปิดเหมือนกดในปฏิทิน
+function dcDaysHtml(ym, items) {
+  const hol = holidayMap(), td = today(), by = new Map(), names = new Map(dcKinds());
+  for (const x of items) { if (!by.has(x.date)) by.set(x.date, []); by.get(x.date).push(x); }
+  const days = [...by.keys()].sort();
+  if (!days.length) return '<p class="muted lv-none">ไม่มีคนลาหรือกิจกรรมในเดือนนี้</p>';
+  return `<ol class="dc-days">${days.map(d => {
+    const list = by.get(d), nLeave = list.filter(x => x.k !== 'ev').length, nEv = list.length - nLeave, w = parseISO(d).getDay();
+    const groups = DC_KINDS.map(([k]) => [k, list.filter(x => x.k === k).sort((a, b) => a.who.localeCompare(b.who, 'th'))]).filter(([, xs]) => xs.length);
+    const cnt = [nLeave ? `ลา ${nLeave} คน` : '', nEv ? `กิจกรรม ${nEv}` : ''].filter(Boolean).join(' · ');
+    return `<li class="dc-day${d === td ? ' today' : ''}${w === 0 || w === 6 || hol[d] ? ' off' : ''}" data-dcday="${d}"><div class="dc-day-h"><b>${esc(`${LV_WD[w]}. ${fmtDay(d)}`)}</b>${d === td ? '<span class="dc-today">วันนี้</span>' : ''}${hol[d] ? `<small class="dc-day-hol">${esc(hol[d])}</small>` : ''}<span class="muted dc-day-n">${esc(cnt)}</span></div>`
+      + groups.map(([k, xs]) => `<div class="dc-day-g"><span class="dc-day-k"><i class="dc-dot dc-${k}"></i>${esc(names.get(k) || k)}</span><span class="lv-items">${xs.map(dcItHtml).join('')}</span></div>`).join('') + '</li>';
+  }).join('')}</ol>`;
+}
 function renderDeptCal() {
-  const ym = state.month, show = dcShow(), can = evCan(), mEnd = monthEnd(ym), evOk = dcKinds().some(([k]) => k === 'ev');
+  const ym = state.month, show = dcShow(), can = evCan(), mEnd = monthEnd(ym), evOk = dcKinds().some(([k]) => k === 'ev'), items = dcItems(ym);
   $('#ev-add').hidden = !can;
   $('#dc-api').hidden = !(accessOf('deptcal') === 'edit' && !evOn());
   $('#dc-show').innerHTML = dcKinds().map(([k, l]) => `<button type="button" data-dcshow="${k}" aria-pressed="${show.includes(k)}"><i class="dc-dot dc-${k}"></i>${esc(l)}</button>`).join('');
   const evs = state.events.filter(e => e.from <= mEnd && e.to >= ym + '-01').sort((a, b) => a.from.localeCompare(b.from) || a.title.localeCompare(b.title, 'th'));
-  $('#deptcal-body').innerHTML = `<p class="muted lv-help">วันลาจาก Planning → วันลา (MP) · RO Jobs → วันลา (แพทย์) · RTT/RA Jobs → วันลา · กดชื่อเพื่อดูหรือแก้ตามสิทธิ์ของแถบนั้น${can ? ' · กดวันในปฏิทินเพื่อเพิ่มกิจกรรมของแผนก' : ''}</p>${dcCalHtml(ym, dcItems(ym), can)}
-    ${evOk ? `<h3 class="dc-h">กิจกรรมของแผนก · ${esc(fmtMonth(ym))}</h3>${evs.length ? `<ul class="dc-evs">${evs.map(e => `<li><button type="button" class="linkish" data-evedit="${esc(e.id)}"><b>${esc(e.title)}</b></button> <span class="muted">${esc(rangeText(e))}${e.note ? ` · ${esc(e.note)}` : ''}</span></li>`).join('')}</ul>` : '<p class="muted lv-none">ไม่มีกิจกรรมในเดือนนี้</p>'}` : ''}`;
+  $('#deptcal-body').innerHTML = `<p class="muted lv-help">วันลาจาก Planning → วันลา (MP) · RO Jobs → วันลา (แพทย์) · RTT/RA Jobs → วันลา · กดชื่อเพื่อดูหรือแก้ตามสิทธิ์ของแถบนั้น${can ? ' · กดวันในปฏิทินเพื่อเพิ่มกิจกรรมของแผนก' : ''} · รายการคนลาและกิจกรรมรายวันอยู่ใต้ปฏิทิน</p>${dcCalHtml(ym, items, can)}
+    <h3 class="dc-h">คนลาและกิจกรรมรายวัน · ${esc(fmtMonth(ym))}</h3>${dcDaysHtml(ym, items)}
+    ${evOk && evs.length ? `<h3 class="dc-h">กิจกรรมของแผนก · ${esc(fmtMonth(ym))}</h3><ul class="dc-evs">${evs.map(e => `<li><button type="button" class="linkish" data-evedit="${esc(e.id)}"><b>${esc(e.title)}</b></button> <span class="muted">${esc(rangeText(e))}${e.note ? ` · ${esc(e.note)}` : ''}</span></li>`).join('')}</ul>` : ''}`;
 }
 const evDlg = $('#ev-dlg');
 let evEditing = null;
