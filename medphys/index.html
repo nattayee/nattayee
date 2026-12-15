@@ -4894,6 +4894,10 @@ dialog.bg-hide::backdrop{opacity:0}
 .bq-rtt{display:inline-block;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border-radius:999px;background:var(--sunken);border:1px solid var(--line);font-size:12.5px}
 .fxc.ev.auto{outline:1.5px dashed currentColor;outline-offset:-4px}
 .fx-auto{display:inline-block;margin-top:4px;color:var(--muted)}
+/* HC2 (2026-12-15.15): Hold ที่จบอัตโนมัติด้วย Continue RT แต่ยังไม่มีบันทึกฉาย */
+.fx-gap{display:block;margin-top:8px;padding:8px 10px;border:1px solid var(--warn);border-radius:8px;background:var(--surface);color:var(--fg)}
+.fx-gap>b{color:var(--warn)}
+.fx-gap-c{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 #bq-link .btn{margin-left:8px}
 /* สมาชิก LPCH: เชื่อมกับรายชื่อของระบบนี้แล้ว (ป้ายใต้ชื่อ) · ยังไม่อยู่ในรายชื่อ = จาง */
 .mem-u{display:inline-flex;flex-direction:column;line-height:1.25}
@@ -11962,7 +11966,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-15.14';
+const PAGE_VERSION = '2026-12-15.15';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -29199,7 +29203,8 @@ function syncCourseLeft() {
   if (!el || !ctx || ctx.mode !== 'course') return;
   const c = state.cases.find(x => x.id === ctx.id), d = $('#pin-date').value, sc = c && isDay(d) && ctx.status === 'complete' ? caseSchedule(c, holidayMap()) : null;
   const left = sc ? Math.max(0, (sc.planned || 0) - fxGiven(sc, nextDate(d))) : 0, added = c ? parseAdds(c).reduce((t, a) => t + Math.max(0, a.n), 0) : 0;
-  el.innerHTML = left ? `<br><span class="acct-warn">ตามตารางยังเหลือ ${left} fx หลัง ${esc(fmtDay(d))}${added ? ` (รวมที่เพิ่ม ${added} fx)` : ''} · Complete course = ไม่ฉายส่วนที่เหลือ</span>` : '';
+  ctx.gaps = sc ? fxGapsOf(c, d) : null;   // HC2
+  el.innerHTML = (left ? `<br><span class="acct-warn">ตามตารางยังเหลือ ${left} fx หลัง ${esc(fmtDay(d))}${added ? ` (รวมที่เพิ่ม ${added} fx)` : ''} · Complete course = ไม่ฉายส่วนที่เหลือ</span>` : '') + (ctx.gaps ? '<br>' + fxGapsWarn(ctx) : '');
 }
 $('#pin-date').addEventListener('change', syncCourseLeft);
 $('#pin-date').addEventListener('input', syncCourseLeft);
@@ -29287,6 +29292,13 @@ function openFx(id, day, away, lane = '') {
   pinCtx = { mode: 'fx', id, ids: hnGroup(c).filter(planReady).map(x => x.id), date, day, cur, num, lane, laneLbl, forgot: false, auto: false, n0: list ? (list.find(v => v.site === 0 || v.boost) || list[0]).from : 0, mvCur, mvDay, fromRoom, addCur, addIds, last: sc0 ? sc0.planned : 0, ret, retNum };
   // 23 พ.ย. (.22): Verify image ของวันนั้น · ค่าเริ่มต้น = ตามแนวทาง (หรือที่บันทึกไว้)
   pinCtx.cont = fxContNeed(lane || !pinCtx.ids.length ? [id] : pinCtx.ids, date);   // .96 · .97
+  // HC2 (2026-12-15.15): วันแรกที่จะบันทึกหลัง Hold ที่จบอัตโนมัติด้วย Continue RT และวันระหว่างนั้นยังไม่มีบันทึก = ถามก่อน
+  pinCtx.gap = !cur && !shIn && day <= today() ? fxContGap(c, day, hol) : null;
+  if (pinCtx.gap) {   // เลขของวันนี้เมื่อขยาย Hold ถึงวันนี้ (บันทึกใหม่ = เวลาปัจจุบัน · Continue RT เดิมไม่ย่อ)
+    const g = pinCtx.gap, scG = caseSchedule({ ...c, noAuto: day, fxlog: JSON.stringify(evs.map(e => (e.act === 'skip' && e.date === g.h.date ? { ...e, back: day, at: nowStamp() } : e))) }, hol), lG = scG && scG.fx.get(day);
+    const rn = lG ? fxNum(lane ? laneList(lG, lane) || lG : lG) : '', tl = n => `${n ? `Fx ${n} · ` : ''}${laneLbl ? laneLbl + ' · ' : ''}${fmtDay(day)} · ${c.hn || ''}`;
+    Object.assign(g, { retNum: rn, num0: num, title0: tl(num), titleRet: tl(rn), ans: '' });
+  }
   pinCtx.ig = num ? igrtAt(c, num, fromRoom || roomOf(c)) : null;
   pinCtx.imgDef = pinCtx.ig ? { ...pinCtx.ig.def } : {};
   pinCtx.img = igImgParse(cur && cur.date === date ? cur.img : '') || igImgParse(imgPlanAt(c, date)) || { ...pinCtx.imgDef };   // .98: Verify image ล่วงหน้า = ค่าเริ่มต้น
@@ -29307,6 +29319,7 @@ function openFx(id, day, away, lane = '') {
   if (pinCtx.ids.length > 1) $('#pin-what').innerHTML += `<br>บันทึกให้ทุกเทคนิคของผู้ป่วยนี้ (${pinCtx.ids.length} เคส)`;
   if (!cur && imgPlanCan(c, date, num)) { const pl = igImgParse(imgPlanAt(c, date)); $('#pin-what').innerHTML += `<br><button type="button" class="btn ghost sm fx-plan-btn" data-fximgplan="1">Verify image ล่วงหน้า${pl ? `: ${esc(igImgText(pl))}` : ''}</button> <span class="muted">วันที่ยังไม่ถึง · บันทึกภาพไว้ก่อน (สถานะ fraction ไม่เปลี่ยน)</span>`; }   // .98
   if (pinCtx.cont) $('#pin-what').innerHTML += `<br><span class="fx-auto">${esc(fxContHolds([id], date).map(x => `${x.h.label} ตั้งแต่ ${fmtDay(x.h.date)}`).join(' · ') || 'Hold')} จบแล้ว (แพทย์สั่ง Continue RT · พยาบาลยืนยันแล้ว) · ${fxContOld() ? 'Code.gs รุ่นที่ใช้อยู่ยังไม่ได้ใส่วันกลับมาฉายให้' : 'ข้อมูล Hold ยังไม่มีวันกลับมาฉาย'} = ใส่ PIN เพื่อบันทึกวันกลับมาฉายให้ก่อน แล้วจึงบันทึกวันนี้</span>`;
+  if (pinCtx.gap) $('#pin-what').insertAdjacentHTML('beforeend', fxGapHtml(pinCtx.gap));   // HC2
   $('#pin-val-field').hidden = true;
   const base = (state.config.fxTypes || []).filter(t => t.act !== 'given' || fx2On());   // Code.gs รุ่นเก่ายังเก็บ "ฉายแล้ว" ไม่ได้
   if (cur && cur.act !== 'shift' && !base.some(t => t.id === cur.type)) base.push({ id: cur.type, label: cur.label, title: '', act: cur.act, reasons: cur.reason ? [cur.reason] : [], need: false });
@@ -29528,6 +29541,7 @@ $('#pin-img-box').addEventListener('click', e => {
 function syncFx() {
   const ctx = pinCtx, t = fxSelType(), box = $('#pin-fx-reason');
   if (t) ctx.hadSel = true;
+  fxGapSync(ctx, t);   // HC2: ก่อนส่วนที่ใช้ ctx.ret / ctx.cur
   // MD2: สถานะที่ตั้งค่า ฉายห้องอื่นได้ (เช่น Machine Down): ไม่ฉาย = เลื่อน fraction · ฉาย แต่ย้ายไปห้องอื่น = ย้ายห้องเฉพาะ fraction นี้ (หมายเหตุ = ชื่อสถานะ)
   if (t && t.room && t.act === 'skip' && !t.base) ctx.mdType = t; else if (t && t.act !== 'move') ctx.mdType = null;
   const md = fxMdOn(ctx, t);
@@ -29562,6 +29576,7 @@ function syncFx() {
   $('#pin-fx-addsign').hidden = !!(t && t.sign);   // เพิ่ม fraction / ลบ fraction แยกปุ่มแล้ว
   $('#pin-fx-off-box').hidden = !off || !courseOn();
   $('#pin-clear').hidden = !(adding ? ctx.addCur : moving ? ctx.mvCur : off === 'complete' || off === 'cancel' ? null : ctx.cur);   // ล้างตามสิ่งที่เลือก: การเพิ่ม fraction การย้ายห้อง หรือสถานะของวันนี้
+  if (ctx.gap && ctx.ret) $('#pin-clear').hidden = true;   // HC2: ใช่ (ขยาย Hold) = ไม่ล้าง Hold เดิม
   $('#pin-clear').textContent = adding ? 'ล้างการเพิ่ม / ลบ fraction' : moving ? 'ล้างการย้ายห้อง' : shifting && ctx.cur && ctx.cur.act === 'shift' ? 'ล้างการเลื่อน fraction' : 'ล้างสถานะ';
   // เลือกเพิ่ม fraction ครั้งแรก: เหตุผลเดิม (ถ้ามี) ในช่องหมายเหตุ
   if (adding && ctx.addCur && ctx.noteFor !== 'add' && !str($('#pin-note').value)) $('#pin-note').value = ctx.addCur.reason;
@@ -29581,7 +29596,7 @@ function syncFx() {
     .filter((x, i, a) => a.findIndex(y => y[0] === x[0]) === i).map(([v, l]) => `<button type="button" class="chip-btn" data-fxback="${v}" aria-pressed="${v === 'today' ? pz : !pz && $('#pin-fx-back').value === v}">${esc(l)}</button>`).join('');
   $('#pin-fx-back-lbl').textContent = pausable ? 'ฉายวันนี้ หรือหยุดฉาย กลับมาฉายวันที่' : 'กลับมาฉายวันที่';
   $('#pin-fx-back-sub').textContent = pausable ? 'ค่าเริ่มต้น = ฉายวันนี้ · เว้นว่าง = จนกว่าจะกลับมา' : one ? 'ค่าเริ่มต้น = วันทำการถัดไป (fraction เลื่อนไปวันนั้น) · เว้นว่าง = จนกว่าจะกลับมา' : 'เว้นว่าง = จนกว่าจะกลับมา';
-  ctx.auto = !ctx.cur && !ctx.ret && !!t && t.act === 'given' && !t.replan && ctx.date <= today() && !(t.need && t.reasons.length && !chipValue(box)) && !(must && !chipValue($('#pin-fx-see')));
+  ctx.auto = !(ctx.gap && !ctx.gap.ans) && !ctx.cur && !ctx.ret && !!t && t.act === 'given' && !t.replan && ctx.date <= today() && !(t.need && t.reasons.length && !chipValue(box)) && !(must && !chipValue($('#pin-fx-see')));
   // งานวางแผนใหม่ที่จะส่งให้ MP คนเดิม (สถานะที่ตั้งไว้ · ย้ายห้อง)
   // CP ไม่ทำ CT ใหม่ · ย้ายห้อง: งานวางแผนใหม่ไปรอแจกในแถบแจกงานฟิสิกส์ (เคสเดิม) · สถานะอื่นที่ตั้งให้ส่งงาน: ส่งให้ MP คนเดิมเลย
   const cpWait = replanOn() && !!t && !adding && (moving ? !!state.config.moveReplan : !!t.replan && t.act !== 'off' && noNewCt(t.reasons.length ? chipValue(box) : ''));
@@ -29638,7 +29653,7 @@ function syncFx() {
   if (t.act === 'given') {
     const reCt = apptOn() && isReCt({ act: t.act, type: t.base || t.id, label: t.label, reason: chipValue($('#pin-fx-reason')) }) ? ` · ส่งไป<b>รอ CT Order</b> ในแถบ ${esc(navLabel('appt'))} (ไม่ส่งงานวางแผนใหม่ให้ MP)` : '';
     prev.innerHTML = d > today() ? `ยังไม่ถึง ${esc(fmtDay(d))} บันทึกฉายแล้วล่วงหน้าไม่ได้`
-      : `${back}บันทึกว่า <b>${n ? `Fx ${esc(n)}` : 'วันนี้'} ฉายแล้ว</b> ${esc(fmtDay(d))}${reCt}${ctx.auto && state.user.hasPin && pinNeed('fx') ? ' · ใส่รหัส PIN ครบ 4 หลักแล้วบันทึกเลย' : ''}`;
+      : `${fxGapAsk(ctx)}${back}บันทึกว่า <b>${n ? `Fx ${esc(n)}` : 'วันนี้'} ฉายแล้ว</b> ${esc(fmtDay(d))}${reCt}${ctx.auto && state.user.hasPin && pinNeed('fx') ? ' · ใส่รหัส PIN ครบ 4 หลักแล้วบันทึกเลย' : ''}`;
     return;
   }
   if (d > today() && t.act === 'off') { prev.textContent = advMsg(d, fxAdvWhat(t)); return; }   // Off RT (Complete course / Cancel RT) ล่วงหน้าไม่ได้
@@ -29649,7 +29664,8 @@ function syncFx() {
   if (off === 'complete' || off === 'cancel') {
     const sc0 = caseSchedule(c, hol), n = fxGiven(sc0, off === 'complete' ? nextDate(ctx.date) : ctx.date);
     const left = off === 'complete' && sc0 ? Math.max(0, (sc0.planned || 0) - n) : 0, added = parseAdds(c).reduce((t2, a) => t2 + Math.max(0, a.n), 0);
-    prev.innerHTML = back + (left ? `<span class="acct-warn">ตามตารางยังเหลือ ${left} fx หลัง ${esc(fmtDay(ctx.date))}${added ? ` (รวมที่เพิ่ม ${added} fx)` : ''} · Complete course = ไม่ฉายส่วนที่เหลือ</span><br>` : '') + (off === 'complete'
+    ctx.gaps = off === 'complete' ? fxGapsOf(c, ctx.date, hol) : null;   // HC2
+    prev.innerHTML = back + fxGapsWarn(ctx) + (left ? `<span class="acct-warn">ตามตารางยังเหลือ ${left} fx หลัง ${esc(fmtDay(ctx.date))}${added ? ` (รวมที่เพิ่ม ${added} fx)` : ''} · Complete course = ไม่ฉายส่วนที่เหลือ</span><br>` : '') + (off === 'complete'
       ? `บันทึก <b>Complete course</b> · ฉายครั้งสุดท้าย <b>${esc(fmtDay(ctx.date))}</b> · ฉายแล้ว ${n}/${sc0 ? sc0.planned : '?'} fx · ${ctx.date >= today() ? `อยู่ในตารางวันฉายและนับสถิติถึงสิ้นวัน ${esc(fmtDay(ctx.date))} แล้วย้ายไปแถบ Complete course` : 'เคสย้ายไปแถบ Complete course'}`
       : `<b>Cancel RT</b> · ไม่ได้ฉายตั้งแต่ <b>${esc(fmtDay(ctx.date))}</b> · ฉายไปแล้ว ${n}/${sc0 ? sc0.planned : '?'} fx · เคสย้ายไปแถบ Cancel RT${str($('#pin-note').value) ? '' : ' · กรอกสาเหตุในช่องด้านล่าง'}`);
     return;
@@ -29657,7 +29673,7 @@ function syncFx() {
   if (t.act === 'off' && courseOn()) { prev.textContent = 'เลือก Complete course หรือ Cancel RT'; return; }
   if (t.act === 'off') { prev.innerHTML = `หยุดฉายตั้งแต่ <b>${esc(fmtDay(ctx.date))}</b> · ฉายไปแล้ว ${fxGiven(sc, ctx.date)}/${sc ? sc.planned : '?'} fx · เคสย้ายไปแถบ Off RT`; return; }
   const toAp = apptOn() && isReCt({ act: ev.act, type: t.id, label: t.label, reason: chipValue($('#pin-fx-reason')) }) && !(ev.back && ev.back <= td) ? ` · ส่งไป<b>รอ CT Order</b> ในแถบ ${esc(navLabel('appt'))} (ไม่ส่งงานวางแผนใหม่ให้ MP)` : '';
-  if (ev.act === 'treat') { prev.innerHTML = `${back}ฉายตามปกติ · บันทึก <b>${esc(t.label)}</b> ไว้ที่วันนี้${end}${toAp}`; return; }
+  if (ev.act === 'treat') { prev.innerHTML = `${fxGapAsk(ctx)}${back}ฉายตามปกติ · บันทึก <b>${esc(t.label)}</b> ไว้ที่วันนี้${end}${toAp}`; return; }
   const n0 = ctx.n0, hit = n0 && sc ? [...sc.fx].find(([d, l]) => d >= ctx.date && l.some(v => (v.site === 0 || v.boost) && v.from <= n0 && n0 <= v.to)) : null;
   let lastOff = ev.back ? plusDays(ev.back, -1) : '';   // วันทำการสุดท้ายที่ไม่ได้ฉาย
   while (lastOff > ctx.date && !isWorkday(lastOff, hol)) lastOff = plusDays(lastOff, -1);
@@ -34986,8 +35002,13 @@ function parseFx(c, all) {
     return { date, type: str(x.type), label: str(x.label) || str(x.type) || '?', act, back: back > date ? back : '', reason: str(x.reason), note: str(x.note), by: str(x.by), at: str(x.at), ...(lane ? { lane } : {}), ...(String(x.see) === '1' || x.see === true ? { see: '1' } : {}), ...(igImgParse(x.img) ? { img: igImgStr(igImgParse(x.img)) } : {}), ...(act === 'shift' ? { to } : {}), ...(x.ord ? { ord: str(x.ord) } : {}) };
   }).sort((a, b) => a.date.localeCompare(b.date));
   if (evs.some(e => e.act === 'skip')) {   // .60: Continue RT ที่พยาบาลยืนยันแล้ว = กลับมาฉายวันที่สั่ง (ยืนยันทีหลัง = วันที่ยืนยัน · 2026-12-04.4)
-    const cd = rtdContDays(c);
-    if (cd.length) for (const e of evs) if (e.act === 'skip' && !isReCt(e)) { const d = cd.find(x => x > e.date && (!e.back || x < e.back)); if (d) { e.back = d; e.cont = 1; } }
+    // HC2 (2026-12-15.15): วันกลับมาฉายที่บันทึกไว้หลังพยาบาลยืนยัน Continue RT (เช่น RTT ขยาย Hold เพราะผู้ป่วยยังไม่มา) = ข้อมูลใหม่กว่า
+    // ไม่ย่อกลับไปวันที่ยืนยัน · Continue RT ที่ยืนยันหลังบันทึก Hold ครั้งล่าสุด / Hold ที่ยังไม่มีวันกลับมาฉาย = เหมือนเดิม (Code.gs fxContBack_ แก้เฉพาะ Hold ที่ยังไม่กลับมา)
+    const cl = rtdContList(c);
+    if (cl.length) for (const e of evs) if (e.act === 'skip' && !isReCt(e)) {
+      const t = e.back ? stampMs(e.at) : 0, d = cl.find(x => x.day > e.date && (!e.back || (x.day < e.back && !(t && x.ms && x.ms < t))));
+      if (d) { e.back = d.day; e.cont = 1; }
+    }
   }
   return evs;
 }
@@ -35000,6 +35021,64 @@ function rtdContDays(c) {
   for (const r of state.rtd || []) if (r.rt === 'continue' && r.nurse && isDay(r.date) && ((c.id && r.case === c.id) || (k && hnKey(r.hn) === k))) out.push(rtdContDay(r));
   return out.sort();
 }
+// HC2: วันกลับมาฉาย (rtdContDay) + เวลาที่พยาบาลยืนยัน (ms) เรียงตามวัน
+function rtdContList(c) {
+  const k = hnKey(c.hn), out = [];
+  for (const r of state.rtd || []) if (r.rt === 'continue' && r.nurse && isDay(r.date) && ((c.id && r.case === c.id) || (k && hnKey(r.hn) === k))) { const ms = Date.parse(str(r.nurse)); out.push({ day: rtdContDay(r), ms: Number.isFinite(ms) ? ms : 0 }); }
+  return out.sort((a, b) => a.day.localeCompare(b.day) || a.ms - b.ms);
+}
+// เวลาในรายการสถานะ fraction ("yyyy-MM-dd HH:mm" เวลาไทย) → ms · ไม่มี = 0
+const stampMs = s => { const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(str(s)); const t = m ? Date.parse(`${m[1]}T${m[2]}`) : NaN; return Number.isFinite(t) ? t : 0; };
+// HC2 (2026-12-15.15): Hold ที่จบอัตโนมัติด้วย Continue RT (กลับมาฉาย = วันที่สั่ง / วันที่พยาบาลยืนยัน) แต่ตั้งแต่วันนั้นยังไม่มีบันทึกใดเลย
+// = ผู้ป่วยอาจยังไม่ได้กลับมา (เช่น admit ที่อื่น) แต่ตารางนับวันเหล่านั้นเป็น fraction ไปแล้ว (เคสจริง: ฉายครบตามตาราง แต่ขาด 2 fx)
+// fxContGaps(c, upto) = ทุกช่วงถึงวัน upto (Complete course) [{ h, days, end, dtxt, fx }] · fxContGap(c, day) = ช่วงที่จบก่อนวันที่กำลังบันทึกฉายแล้วพอดี
+function fxContGaps(c, upto, hol) {
+  const out = [], sc = isDay(upto) ? caseSchedule(c, hol || holidayMap()) : null;
+  if (!sc) return out;
+  const evs = parseFx(c), all = parseFx(c, true), cd = new Set(rtdContDays(c)), fxDays = [...sc.fx.keys()].sort();
+  for (const h of evs) {
+    if (h.act !== 'skip' || isReCt(h) || !h.back || h.back > upto || !(h.cont || cd.has(h.back))) continue;
+    const nx = all.find(e => e.date >= h.back), end = nx && nx.date <= upto ? nx.date : nextDate(upto);
+    const days = fxDays.filter(d => d >= h.back && d < end);
+    if (!days.length) continue;
+    const ns = days.map(d => fxNum(sc.fx.get(d))).filter(Boolean), a = ns.length ? ns[0].split('–')[0] : '', b = ns.length ? ns[ns.length - 1].split('–').pop() : '';
+    out.push({ h, days, end, dtxt: days.length > 1 ? `${fmtDay(days[0])} – ${fmtDay(days[days.length - 1])}` : fmtDay(days[0]), fx: a && b ? (a === b ? `Fx ${a}` : `Fx ${a}–${b}`) : '' });
+  }
+  return out;
+}
+const fxContGap = (c, day, hol) => (parseFx(c, true).some(e => e.date === day) ? null : fxContGaps(c, plusDays(day, -1), hol).filter(g => g.end === day).pop() || null);
+const fxGapsOf = (c, upto, hol) => { const g = c ? fxContGaps(c, upto, hol) : []; return g.length ? g : null; };
+// หน้าต่างสถานะ fraction: ถามก่อนบันทึกฉายแล้ว (ใช่ = ขยาย Hold ถึงวันนี้ · ไม่ใช่ = บันทึกฉายแล้วย้อนหลังให้วันเหล่านั้น)
+const fxGapHtml = g => `<span class="fx-gap" id="pin-fx-gap" hidden><b>⚠ ยังไม่มีบันทึกฉาย ${esc(g.dtxt)}${g.fx ? ` (ตารางนับเป็น ${esc(g.fx)})` : ''}</b><br>${esc(g.h.label)} ตั้งแต่ ${esc(fmtDay(g.h.date))} จบอัตโนมัติ ${esc(fmtDay(g.h.back))} (แพทย์สั่ง Continue RT · พยาบาลยืนยันแล้ว) · <b>ผู้ป่วยกลับมาฉายวันนี้ใช่ไหม?</b><span class="fx-gap-c" id="pin-fx-gapc" role="group" aria-label="ผู้ป่วยกลับมาฉายวันนี้ใช่ไหม"></span></span>`;
+const fxGapOn = t => !!t && ['given', 'treat'].includes(fxAct(t));
+const fxGapAsk = ctx => (ctx.gap && !ctx.gap.ans ? '<span class="acct-warn">ตอบคำถามด้านบนก่อน: ผู้ป่วยกลับมาฉายวันนี้ใช่ไหม</span><br>' : '');
+function fxGapSync(ctx, t) {
+  const g = ctx.gap, box = $('#pin-fx-gap');
+  if (!g || !box) return;
+  const on = fxGapOn(t), ret = on && g.ans === 'ret';
+  box.hidden = !on;
+  Object.assign(ctx, { ret: ret ? ctx.day : '', cur: ret ? g.h : null, retNum: ret ? g.retNum : '' });   // ใช่ = ทางเดียวกับกลับมาฉายระหว่างช่วง Hold (fxReturn · ใส่ PIN)
+  $('#pin-title').textContent = ret ? g.titleRet : g.title0;
+  const fx = n => (n ? ` = Fx ${n}` : '');
+  $('#pin-fx-gapc').innerHTML = [['ret', `ใช่ · กลับมาฉายวันนี้${fx(g.retNum)} (${g.h.label} ถึง ${fmtDay(ctx.day)} · ใส่ PIN)`], ['ok', `ไม่ใช่ · มาฉาย ${g.dtxt} จริง (บันทึกฉายแล้วย้อนหลังให้) · วันนี้${fx(g.num0)}`]]
+    .map(([v, l]) => `<button type="button" class="chip-btn" data-fxgap="${v}" aria-pressed="${g.ans === v}">${esc(l)}</button>`).join('');
+}
+// ไม่ใช่ (มาฉายจริง): บันทึกฉายแล้วย้อนหลังให้วันที่ยังไม่มีบันทึก (ทุกเคสของผู้ป่วย) ก่อนบันทึกวันนี้ · ข้อมูลครบ ไม่ถามซ้ำตอน Complete course
+async function fxGapFill(ctx, pin) {
+  // วันที่ขาด = ฉายแล้วแบบปกติ (Complete Fraction) เสมอ · ไม่ใช้สถานะที่เลือกของวันนี้ (เช่น Re-CT / CP)
+  const t0 = (ctx.types || []).find(x => x.act === 'given' && !x.replan) || fxSelType(), ids = ctx.ids && ctx.ids.length ? ctx.ids : [ctx.id];
+  const ev = { type: t0.base || t0.id, label: t0.label, act: 'given', note: `บันทึกย้อนหลัง · ยืนยันว่ามาฉายตอนบันทึก ${fmtDay(ctx.day)}` };
+  for (const d of ctx.gap.days) await casesEach('fractionCase', ids, [d, ev, pin], id => store.fraction(id, d, ev, pin));
+  ctx.gap = null;
+}
+// Complete course: เตือน + ต้องกด ตรวจสอบแล้ว (หรือแก้วันกลับมาฉายของ Hold ก่อน)
+function fxGapsWarn(ctx) {
+  const gs = ctx.gaps;
+  if (!gs) return '';
+  const h = gs[0].h, what = gs.map(g => `${esc(g.dtxt)}${g.fx ? ` (${esc(g.fx)})` : ''}`).join(' · ');
+  return `<span class="fx-gap"><b>⚠ ยังไม่มีบันทึกฉาย ${what}</b><br>${esc(h.label)} ตั้งแต่ ${esc(fmtDay(h.date))} จบอัตโนมัติด้วย Continue RT ที่พยาบาลยืนยัน แต่หลังจากนั้นยังไม่มีบันทึกใดเลย · ผู้ป่วยอาจยังไม่ได้กลับมา (เช่น admit ที่อื่น) แต่ตารางนับวันเหล่านั้นเป็น fraction แล้ว · ตรวจสอบกับเครื่องฉายก่อน · ไม่ได้มาฉาย = กดช่อง ${esc(h.label)} (${esc(fmtDay(h.date))}) แก้ "กลับมาฉายวันที่" เป็นวันที่กลับมาจริง<span class="fx-gap-c"><button type="button" class="chip-btn" data-gapack="1" aria-pressed="${!!ctx.gapAck}">ตรวจสอบแล้ว ผู้ป่วยมาฉายวันดังกล่าวจริง</button></span></span>`;
+}
+const FX_GAP_ERR = 'ยังไม่มีบันทึกฉายบางวันหลัง Hold ที่จบด้วย Continue RT · ตรวจสอบแล้วกด "ตรวจสอบแล้ว ผู้ป่วยมาฉายวันดังกล่าวจริง" หรือแก้วันกลับมาฉายของ Hold ก่อน';
 const laneEvs = c => parseFx(c, true).filter(e => e.lane);
 // แถวย่อยของผู้ป่วย: บริเวณละแถว (Sequential boost ต่อในแถวบริเวณที่ 1) · BID / TID = รอบละแถว · ["0"] = แถวเดียว
 const FXLANE_API = 56;   // Code.gs ที่บันทึก ฉายแล้ว แยกแถว (lane)
@@ -37681,12 +37760,14 @@ async function submitPin(e, clear) {
     if (!t) { const r = $('#pin-fx-type input'); if (r) r.focus(); return pinErr('เลือกสถานะของ fraction'); }
     if (t.need && t.reasons.length && !chipValue($('#pin-fx-reason'))) { $('#pin-fx-reason input').focus(); return pinErr(`เลือกเหตุผลของ ${t.label}`); }
     if (fxSeeMust(t) && !fxAdding() && !fxMoving() && !chipValue($('#pin-fx-see'))) { focusChips($('#pin-fx-see')); return pinErr('เลือก ไม่พบแพทย์ หรือ พบแพทย์'); }   // 20 พ.ย.: กลุ่มฉายแล้ว ต้องเลือก
+    if (ctx.gap && !ctx.gap.ans && fxGapOn(t)) { const b = $('#pin-fx-gapc button'); if (b) b.focus(); return pinErr(`ตอบก่อน: ผู้ป่วยกลับมาฉายวันนี้ใช่ไหม (ยังไม่มีบันทึกฉาย ${ctx.gap.dtxt})`); }   // HC2
     const fd = fxDay();
     if (fxAct(t) === 'skip' && !t.open && back && !(isDay(back) && back > ctx.date)) { $('#pin-fx-back').focus(); return pinErr(`วันกลับมาฉายต้องหลัง ${fmtDay(ctx.date)}`); }
     if (t.act === 'given' && fd > today()) return pinErr(`ยังไม่ถึง ${fmtDay(fd)} บันทึกฉายแล้วล่วงหน้าไม่ได้`);
     if (fd > today() && t.act === 'off') return pinErr(advMsg(fd, fxAdvWhat(t)));
     if (fxOffMode() === 'off' && courseOn()) { $('#pin-fx-off input').focus(); return pinErr('เลือก Complete course หรือ Cancel RT'); }
     if (fxOffMode() === 'cancel' && !str($('#pin-note').value)) { $('#pin-note').focus(); return pinErr('กรอกสาเหตุที่ Cancel RT'); }
+    if (fxOffMode() === 'complete' && ctx.gaps && !ctx.gapAck) return pinErr(FX_GAP_ERR);   // HC2
     if (t.act === 'move' && !chipValue($('#pin-fx-scope'))) { $('#pin-fx-scope input').focus(); return pinErr('เลือก ย้าย (เฉพาะ fraction นี้) หรือ ย้ายตลอดไป'); }
     if (t.act === 'move' && !chipValue($('#pin-fx-room'))) { const r = $('#pin-fx-room input'); if (r) r.focus(); return pinErr('เลือกห้องที่ย้ายไป'); }
     if (t.act === 'shift') { const to = $('#pin-fx-to').value, er = shiftErr(ctx, to); if (er) { $('#pin-fx-to').focus(); return pinErr(er); } }   // .03.3
@@ -37725,6 +37806,7 @@ async function submitPin(e, clear) {
     if (!isDay($('#pin-date').value)) { $('#pin-date').focus(); return pinErr('ใส่วันที่'); }
     if ($('#pin-date').value > today()) { $('#pin-date').focus(); return pinErr(advMsg($('#pin-date').value, ctx.status === 'cancel' ? 'Cancel RT' : 'Complete course')); }
     if (ctx.status === 'cancel' && !str($('#pin-note').value)) { $('#pin-note').focus(); return pinErr('กรอกสาเหตุที่ Cancel RT'); }
+    if (ctx.status === 'complete' && ctx.gaps && !ctx.gapAck) return pinErr(FX_GAP_ERR);   // HC2
   }
   if (ctx.mode === 'fx' && !clear && !need && fxQuickOk(ctx)) return fxQuickSave(ctx);
   btn.disabled = true;
@@ -37745,6 +37827,7 @@ async function submitPin(e, clear) {
     if (ctx.mode === 'dnote') { const rec = normDnote(await store.dnote({ hn: ctx.hn, text: ctx.text, base: ctx.base, pin })); pinDlg.close(); dnSaved(rec, ctx); return; }   // .05.5
     if (ctx.mode === 'fx' && !clear && ctx.ret && fxAct(fxSelType()) !== 'skip') await fxReturn(ctx, pin);   // กลับมาฉายระหว่างช่วง Hold ฯลฯ
     if (ctx.mode === 'fx' && !clear && fxAct(fxSelType()) !== 'skip' && (ctx.cont || fxContOld())) await fxContFix(ctx, pin);   // .96: Hold ที่จบด้วย Continue RT แล้ว = ใส่วันกลับมาฉายให้ก่อน (Code.gs ก่อน API 163)
+    if (ctx.mode === 'fx' && !clear && ctx.gap && ctx.gap.ans === 'ok' && fxGapOn(fxSelType())) await fxGapFill(ctx, pin);   // HC2: ไม่ใช่ = บันทึกฉายแล้วย้อนหลังให้ก่อน
     if (ctx.mode === 'edit') {
       const was = new Set(sjKidsGone(state.cases.find(x => x.id === ctx.rec.id) || ctx.rec).map(c => c.id));   // งานบริเวณที่ค้างอยู่ก่อนบันทึก (ไม่ถามซ้ำ)
       const rmPrev = state.cases.find(x => x.id === ctx.rec.id);   // RM1: ห้องก่อนแก้
@@ -37996,7 +38079,7 @@ async function fxContFix(ctx, pin) {
 function fxQuickOk(ctx) {
   const ev = fxDraft();
   if (ev && ev.act !== 'skip' && fxContNeed(ctx.lane ? [ctx.id] : ctx.ids || [ctx.id], ctx.date)) return false;   // .96: Code.gs เดิม = ทางปกติ (ใส่วันกลับมาฉายให้ Hold ก่อน)
-  if (store.mode !== 'sheet' || !state.loaded || !ev || ev.act !== 'given' || (fxTypeOf(ev.type) || {}).replan || ctx.ret || ctx.cur || fxAdding() || fxMoving()) return false;
+  if (store.mode !== 'sheet' || !state.loaded || !ev || ev.act !== 'given' || (fxTypeOf(ev.type) || {}).replan || ctx.ret || ctx.cur || ctx.gap || fxAdding() || fxMoving()) return false;   // HC2: ctx.gap = ทางปกติ
   const ids = ctx.lane ? [ctx.id] : ctx.ids || [ctx.id];
   return !state.cases.some(c => { const m = rpOf(c); return m && ids.includes(m.of) && m.date === ctx.date; });   // มีงานวางแผนใหม่ของวันนี้ = ทางปกติ (ลบงานที่ยังไม่เริ่ม)
 }
@@ -39712,6 +39795,8 @@ document.addEventListener('click', e => {
     else if (c.mdNote && note.value === c.mdNote) { note.value = ''; c.mdNote = ''; }
     pinErr(''); syncFx(); syncPinForm(); return;
   }
+  if (ds.fxgap && pinCtx && pinCtx.mode === 'fx' && pinCtx.gap) { pinCtx.gap.ans = ds.fxgap; pinErr(''); syncFx(); syncPinForm(); return; }   // HC2
+  if (ds.gapack !== undefined && pinCtx && pinCtx.gaps) { pinCtx.gapAck = !pinCtx.gapAck; t.setAttribute('aria-pressed', String(pinCtx.gapAck)); pinErr(''); return; }   // HC2: Complete course
   if (ds.viewas) { state.viewAs = ''; state.viewAsReal = null; pref.set('demoRole', ds.viewas); state.user = demoUser(); draft = null; render(); return refresh(true).then(() => render()); }   // โหลดใหม่: คำขอของแอดมินรองตามมุมมอง
   if (ds.histView) return openHist(t);   // ประวัติการบันทึก
   if (ds.trashView !== undefined) return openTrash(ds.trashView);   // 19 พ.ย.: ถังขยะของแถบนี้
