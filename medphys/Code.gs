@@ -50,8 +50,8 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-15.3';
-const API_LEVEL = 212;   // 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
+const CODE_VERSION = '2026-12-15.4';
+const API_LEVEL = 213;   // 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
 // 209: ย้ายห้องฉาย (แก้ไขเคส · บริเวณเพิ่มเติม · ย้ายห้องในตารางวันฉาย · CT Order · CT-SIM) = ประกาศผู้ป่วย rm.mv (ค่าเริ่มต้น RTT, MP, RO) + Telegram + บรรทัด 🔀 ในกลุ่ม log · ผลติ๊ก QA ข้อที่ไม่ผ่านเก็บค่าที่วัดได้ ([รายการ, 2, ค่า] · ไม่เกิน 80 ตัวอักษร) · Daily QA (qc) มีข้อที่ไม่ผ่านใหม่ = ประกาศถึงอาชีพใน config.machine.qaNtf (ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ) + Telegram · machineSet คืน ntf
 // 208: dqMark เปลี่ยนสถานะ / วันนัดพบแพทย์ประเมินอาการ = ล้างการยืนยัน Standing order ของ Nurse (ใบสั่งเปลี่ยน ต้องยืนยันใหม่) · ncallAtt rec.ev = นัดพบแพทย์ประเมินอาการ (ไม่ประกาศ · ข้อความถึงแพทย์ ไม่มาพบแพทย์ประเมินอาการ)
 // 207: TDF recheck รายการที่บันทึกไว้ (tdfxRecheck / tdfxSave: rec.savedId = เลขที่ของรายการที่เปิดบนหน้าจอ เมื่อหาด้วยลายเซ็นไม่พบ · ผู้คำนวณ = ผู้บันทึก ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · เลข Fx ของคอร์สใส่แร่เรียงตามวันนัด · เลื่อนนัด (bqMove) / แก้วันนัดหรือสถานะ (bqEdit) = นัดที่นับ (นัดแล้ว · มาตามนัด) ของคอร์สสลับเลข Fx ชุดเดิมกันตามวันที่ · คืนนัดที่เปลี่ยนเลขด้วย (bqEdit: _renum) · bqRenum(course) = เรียงเลขของคอร์สเดิม · 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
@@ -1186,6 +1186,7 @@ function saveRecord_(table, rec, token, edit) {
     const base = found && rec._base && typeof rec._base === 'object' && !Array.isArray(rec._base) ? rec._base : null;
     delete rec._base;
     if (base) { const t = v => String(v == null ? '' : v); fields = fields.filter(f => t(rec[f[0]]) !== t(base[f[0]])); }
+    if (found && (table === 'cases' || table === 'logs')) ptLock_(u, x.cur, rec, ['hn', 'name'].filter(k => fields.some(f => f[0] === k)));   // API 213 (HA1)
     // 205 (ข้อ 1): เคส / กิจกรรมที่มีอยู่แล้ว ส่งมาทาง saveRecord (ไม่มี PIN) = เติมช่องขั้นตอนที่ยังว่างได้อย่างเดียว (ปุ่ม Finish / Evaluate ของหมวดงานสั้น · เลิกทำ)
     // แก้ช่องอื่นต้องผ่าน editCase / editLog (ตรวจ PIN) · เดิมเรียก saveRecord ตรงจากเครื่องมือของเบราว์เซอร์ = แก้เคสได้โดยไม่ใส่ PIN
     if (found && !edit && (table === 'cases' || table === 'logs')) {
@@ -1562,14 +1563,27 @@ function cfgReqBad_(cfg, changes, tabs) {
   });
   return bad;
 }
-// คำขอที่ผู้ใช้นี้เห็น: แอดมินหลัก = ทุกคำขอ · แอดมินรอง = ของตัวเอง · รออนุมัติ + ตัดสินแล้วไม่เกิน CFG_REQ_DAYS วัน
-// stale = ค่าปัจจุบันของส่วนนั้นเปลี่ยนหลังส่งคำขอ (อนุมัติแล้วค่าในคำขอแทนทั้งส่วน)
+// API 213 (AP1): ตัดสินคำขอได้ = แอดมินหลัก · แอดมินรองคนอื่น (ไม่ใช่ผู้ขอ) ที่ได้สิทธิ์ทุกหมวดของคำขอ
+// ส่วนที่ไม่อยู่ในหมวดใด (รายชื่อแอดมิน · แอดมินรอง ฯลฯ) = แอดมินหลักเท่านั้น (แอดมินรองแบบทุกหมวดก็ตัดสินส่วนนี้ไม่ได้)
+function cfgDecider_(cfg, u, rows) {
+  if (u && u.isAdmin) return true;
+  const me = String((u && (u.username || u.me)) || '').toLowerCase(), tabs = ((u && u.sub) || []).filter(t => t !== SUB_ALL);
+  if (!u || !u.isSub || !me || !tabs.length || !rows || !rows.length || rows.some(r => String(r.byUser || '').toLowerCase() === me)) return false;
+  const ch = {};
+  rows.forEach(r => { try { ch[r.key] = JSON.parse(r.value); } catch (e) { ch[r.key] = null; } });
+  return !cfgReqBad_(cfg, ch, tabs).length;
+}
+// คำขอที่ผู้ใช้นี้เห็น: แอดมินหลัก = ทุกคำขอ · แอดมินรอง = ของตัวเอง + ของแอดมินรองคนอื่นที่ตัดสินได้ (API 213) · รออนุมัติ + ตัดสินแล้วไม่เกิน CFG_REQ_DAYS วัน
+// stale = ค่าปัจจุบันของส่วนนั้นเปลี่ยนหลังส่งคำขอ (อนุมัติแล้วค่าในคำขอแทนทั้งส่วน) · dec = รออนุมัติและผู้ใช้นี้ตัดสินได้
 function cfgReqs_(ss, cfg, u) {
   const me = String(u.username || u.me || '').toLowerCase(), since = new Date(Date.now() - CFG_REQ_DAYS * 864e5).toISOString();
-  return readTable_(ss, 'cfgreq')
-    .filter(r => (u.isAdmin || String(r.byUser).toLowerCase() === me) && (r.status === 'pending' || r.decAt >= since))
+  const all = readTable_(ss, 'cfgreq'), by = {}, can = {};
+  all.forEach(r => { (by[r.req] = by[r.req] || []).push(r); });
+  const may = req => (req in can ? can[req] : (can[req] = cfgDecider_(cfg, u, by[req])));
+  return all
+    .filter(r => (u.isAdmin || String(r.byUser).toLowerCase() === me || may(r.req)) && (r.status === 'pending' || r.decAt >= since))
     .map(r => ({ id: r.id, req: r.req, key: r.key, value: r.value, note: r.note, by: r.by, byUser: r.byUser, at: r.at, status: r.status, decBy: r.decBy, decAt: r.decAt, why: r.why,
-      stale: r.status === 'pending' && JSON.stringify(cfg[r.key] === undefined ? null : cfg[r.key]) !== r.base }));
+      stale: r.status === 'pending' && JSON.stringify(cfg[r.key] === undefined ? null : cfg[r.key]) !== r.base, dec: r.status === 'pending' && may(r.req) }));
 }
 
 /**
@@ -1601,19 +1615,20 @@ function cfgPropose(changes, note, token) {
 }
 
 /**
- * ตัดสินคำขอ: แอดมินหลัก ok = true อนุมัติ (ค่าในคำขอแทนส่วนนั้นของ Config) · false ไม่อนุมัติ
+ * ตัดสินคำขอ: แอดมินหลัก หรือแอดมินรองคนอื่นที่ได้สิทธิ์ (API 213) ok = true อนุมัติ (ค่าในคำขอแทนส่วนนั้นของ Config) · false ไม่อนุมัติ
  * แอดมินรองยกเลิกคำขอของตัวเองที่ยังรออนุมัติได้ (ok = false) · คืนคำขอที่ผู้ใช้นี้เห็น
  */
 function cfgDecide(req, ok, why, token) {
-  const ss = ss_(), u = who_(token, ss, readConfig_(ss) || {});
+  const ss = ss_(), cfg0 = readConfig_(ss) || {}, u = who_(token, ss, cfg0);
   req = String(req || '');
   return withLock_(() => {
     const rows = readTable_(ss, 'cfgreq').filter(r => r.req === req);
     if (!req || !rows.length) throw new Error('ไม่พบคำขอนี้');
     if (rows.some(r => r.status !== 'pending')) throw new Error('คำขอนี้ตัดสินไปแล้ว');
     const mine = !!rows[0].byUser && String(rows[0].byUser).toLowerCase() === String(u.username || u.me || '').toLowerCase();
-    if (!u.isAdmin && !(mine && !ok)) throw new Error('อนุมัติคำขอได้เฉพาะแอดมินหลัก');
-    const status = ok ? 'approved' : u.isAdmin ? 'rejected' : 'cancelled', now = new Date().toISOString();
+    // API 213 (AP1): แอดมินคนอื่นอนุมัติ / ไม่อนุมัติได้ (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ) · ผู้ขอยกเลิกคำขอของตัวเองได้ แต่อนุมัติเองไม่ได้
+    if (!(mine && !ok) && !cfgDecider_(cfg0, u, rows)) throw new Error(mine ? 'อนุมัติคำขอของตัวเองไม่ได้ · รอแอดมินคนอื่นอนุมัติ' : 'ตัดสินคำขอนี้ได้เฉพาะแอดมินหลัก หรือแอดมินรองคนอื่นที่ได้สิทธิ์ทุกหมวดของคำขอ');
+    const status = ok ? 'approved' : mine ? 'cancelled' : 'rejected', now = new Date().toISOString();
     if (ok) {
       const cfg = readConfig_(ss) || {};
       rows.forEach(r => { cfg[r.key] = JSON.parse(r.value); });
@@ -2352,6 +2367,7 @@ function courseAdd(rec, pin, token) {
     DIRECT_FIELDS.concat(fields.map(f => f[0]).filter(k => /^x_/.test(k))).forEach(k => { set[k] = cut(rec[k], k === 'sites' ? 5000 : k === 'dx' || k === 'note' ? 2000 : 200); });
     if (planned) delete set.cat;   // เคสที่แจกงาน: หมวดเป็นส่วนของ MP (แต้มและคิว)
     set.sim = sim;
+    if (row) ptLock_(u, x.cur, set);   // API 213 (HA1)
     const now = new Date().toISOString();
     if (row) set.updated = now;
     else Object.assign(set, { id: id || Utilities.getUuid(), how: 'direct', mp: '', in: Utilities.formatDate(new Date(), tz_(ss), 'yyyy-MM-dd'), created: now, updated: '' });
@@ -2460,6 +2476,7 @@ function ctSave(rec, pin, token) {
     // 204: _base = ค่าตอนเปิดฟอร์ม · ช่องที่ไม่ได้แก้ใช้ค่าล่าสุดในชีต (คนอื่นแก้ระหว่างเปิดฟอร์มค้างไว้ = ไม่ถูกทับ)
     const b = row && rec._base && typeof rec._base === 'object' && !Array.isArray(rec._base) ? rec._base : null;
     if (b) CT_FIELDS.forEach(k => { if (set[k] === cut(b[k], L(k))) set[k] = String(x.cur[k] == null ? '' : x.cur[k]); });
+    if (row) ptLock_(u, x.cur, set);   // API 213 (HA1)
     set.img = /^(yes|y|true|1)$/i.test(set.img) ? 'YES' : '';   // API 168: ตัดดูภาพ = ไม่ส่งแถบงาน
     set.send = set.send && !set.img ? 'yes' : '';
     const now = new Date().toISOString();
@@ -3121,6 +3138,7 @@ function vacSave(rec, pin, token) {
     pinChange_(u, pin, !!row);
     const set = {};
     VAC_FIELDS.forEach(k => { set[k] = cut(rec[k], k === 'note' ? 1000 : k === 'name' ? 200 : 80); });
+    if (row) ptLock_(u, x.cur, set);   // API 213 (HA1)
     if (row) set.updated = vacNow_();
     else Object.assign(set, { id: id || Utilities.getUuid(), src: 'manual', by: String(u.name || u.username || u.me || ''), created: vacNow_(), updated: '' });
     return saveRow_(x, TABLES.vac.fields, set);
@@ -3675,6 +3693,17 @@ function regDriveRecs_(rows, cfg, d) {
 }
 // HN สำหรับเทียบว่ามีในระบบแล้ว: ไม่สนช่องว่าง ขีด จุด ตัวพิมพ์ และเลข 0 นำหน้า (HN ตัวเลขล้วน)
 const hnLoose_ = v => { const t = String(v == null ? '' : v).replace(/[\s\-\/.]/g, '').toUpperCase(); return /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, '') : t; };
+// API 213 (HA1): HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว = แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง)
+// ค่าเดิมว่าง = เติมได้ · ต่างแค่ช่องว่าง (และขีด / เลข 0 นำหน้าของ HN) = ไม่นับว่าแก้
+// ข้อมูลที่ระบบคัดลอกเอง (vacLink_ · extSync_ · rtd / ncall / cck) ไม่ผ่านตัวนี้ · รายการใหม่กรอกได้ตามเดิม
+const ptAdmin_ = u => !!(u && (u.isAdmin || u.isSub));
+const PT_KEY_ = { hn: 'HN', name: 'ชื่อ-สกุล', title: 'คำนำหน้า' };
+function ptLock_(u, cur, rec, keys, why) {
+  if (!cur || !rec || ptAdmin_(u)) return;
+  const t = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  const bad = (keys || ['hn', 'name']).filter(k => rec[k] !== undefined && t(cur[k]) !== '' && (k === 'hn' ? hnLoose_(rec[k]) !== hnLoose_(cur[k]) : t(rec[k]) !== t(cur[k])));
+  if (bad.length) throw new Error((why ? why + ' · ' : '') + 'แก้ ' + bad.map(k => PT_KEY_[k] || k).join(' / ') + ' ของผู้ป่วยที่บันทึกแล้วได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) · แจ้งแอดมินให้แก้ให้');
+}
 const timeOf_ = v => (Object.prototype.toString.call(v) === '[object Date]' ? (isNaN(v) ? '' : v.toISOString()) : String(v == null ? '' : v).trim());
 // HN ที่มีในระบบแล้ว → { t: ตารางแรกที่พบ (ลงทะเบียนก่อน แล้วเคส กิจกรรม CT-SIM นัด นัดใส่แร่ Vac-Lok),
 //   at: เวลาแรกสุดที่พบในแถบอื่นที่ไม่ใช่ลงทะเบียน (Created หรือวันที่ของรายการ · ไม่มีทั้งคู่ = '' = เก่าสุด · ไม่พบในแถบอื่น = null) }
@@ -3875,9 +3904,10 @@ function regSave(rec, pin, token) {
     if (dup) throw new Error('HN ' + cut(rec.hn, 40) + ' ลงทะเบียนแล้ว (' + regName_(dup) + ')');
     if (!row && key && regArchHas_(ss, key)) {   // HN อยู่ในที่เก็บถาวร: ย้ายกลับ แล้วบันทึกทับรายการนั้น (ไม่สร้างซ้ำ)
       const back = regMoveBack_(ss, x => hnLoose_(x.hn) === key);
-      if (back.length) return regSaveInto_(ss, back[0], rec, cut);
+      if (back.length) return regSaveInto_(ss, back[0], rec, cut, u);
     }
     const set = regSetOf_(rec, cut);
+    if (row && !ptAdmin_(u)) ptLock_(u, regRowAt_(ss, sh, header, row), set, ['hn', 'title', 'name']);   // API 213 (HA1)
     const now = new Date().toISOString();
     if (row) set.updated = now;
     else Object.assign(set, { id: id || Utilities.getUuid(), by: String(u.name || u.username || u.me || ''), created: now, updated: '' });
@@ -3921,8 +3951,10 @@ function regRowAt_(ss, sh, header, row) {
   return r;
 }
 
-function regSaveInto_(ss, id, rec, cut) {
+function regSaveInto_(ss, id, rec, cut, u) {
   const sh = tableSheet_(ss, 'reg'), header = headerOf_(sh), row = findRow_(sh, header.indexOf('id') + 1, id), set = regSetOf_(rec, cut);
+  // API 213 (HA1): HN ที่เคยลงทะเบียน (ย้ายกลับจากที่เก็บถาวรแล้ว) · ชื่อ / คำนำหน้าที่กรอกไม่ตรงทะเบียนเดิม = แอดมินเท่านั้น
+  if (row && u && !ptAdmin_(u)) ptLock_(u, regRowAt_(ss, sh, header, row), set, ['title', 'name'], 'HN ' + String(set.hn || '') + ' เคยลงทะเบียนไว้แล้ว (ย้ายกลับมาที่แถบลงทะเบียนแล้ว · เปิดรายการนั้นเพื่อแก้ช่องอื่น)');
   set.updated = new Date().toISOString();
   if (row) writeFields_(sh, row, header, TABLES.reg.fields.filter(f => f[0] in set), set);
   return row ? regRowAt_(ss, sh, header, row) : null;
@@ -4111,6 +4143,7 @@ function apptSave(rec, pin, token) {
     pinChange_(u, pin, !!row);
     const set = {};
     APPT_FIELDS.forEach(k => { set[k] = cut(rec[k], k === 'order' ? 20000 : k === 'note' || k === 'dx' ? 2000 : 200); });
+    if (row) ptLock_(u, x.cur, set);   // API 213 (HA1)
     const now = new Date().toISOString();
     if (row) set.updated = now;
     else Object.assign(set, { id: id || Utilities.getUuid(), by: String(u.name || u.username || u.me || ''), created: now, updated: '' });
@@ -6227,6 +6260,7 @@ function visitSave(rec, token) {
       const p = r.date.split('-');
       throw new Error('HN ' + r.hn + ' มีรายการพบแพทย์วันที่ ' + (+p[2]) + '/' + (+p[1]) + '/' + (+p[0] + 543) + ' แล้ว (แพทย์ ' + String(dup.doc || '') + (dup.seen ? ' · พบแพทย์แล้ว' : '') + ') · ลงซ้ำไม่ได้ · แก้ไขรายการเดิมแทน (โหลดหน้าใหม่ถ้ายังไม่เห็น)');
     }
+    if (x.row) ptLock_(u, cur, r);   // API 213 (HA1)
     Object.assign(r, { id: id, by: x.row ? String(cur.by || '') : R8_WHO_(u), at: x.row ? String(cur.at || '') : new Date().toISOString(), seen: x.row ? String(cur.seen || '') : '', seenBy: x.row ? String(cur.seenBy || '') : '' });
     writeFields_(x.sh, x.row || x.sh.getLastRow() + 1, x.header, TABLES.visit.fields, r, x.row ? x.vals : null);
     return r;
@@ -6405,6 +6439,7 @@ function dqEdit(id, ch, pin, token) {
     dqDeskCheck_(u, cfg, cur.desk);
     if ('hn' in ch) { set.hn = dqCut_(ch.hn, 40); if (!set.hn) throw new Error('กรอก HN'); }
     if ('name' in ch) set.name = dqCut_(ch.name, 200);
+    ptLock_(u, cur, set);   // API 213 (HA1)
     if ('note' in ch) set.note = dqCut_(ch.note, 500);
     if ('st' in ch) set.st = ch.st === 'skip' ? 'skip' : '';
     if ('so' in ch) set.so = dqSo_(ch.so);

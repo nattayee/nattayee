@@ -4337,6 +4337,8 @@ dialog.dlg-full .dlg-body{flex:1 1 auto}
 .cfgreq-act{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .cfgreq-done summary{cursor:pointer;margin-top:8px;font-size:13px;color:var(--muted)}
 .cfgreq-none{margin:4px 0 0;font-size:13.5px}
+.cfgreq-wait{margin:8px 0 0;font-size:13px}
+input[data-ptlock]{background:var(--sunken);cursor:not-allowed}
 .sec.sec-ro{opacity:.62}
 .sec.sec-ro .sec-head h2::after{content:" · ดูอย่างเดียว";font-size:12px;font-weight:400;color:var(--muted)}
 .sub-admins td{text-align:center}
@@ -10387,7 +10389,7 @@ const DEFAULT_CONFIG = {
   machine: { list: [], roles: ['RTT', 'MP'], qaNtf: ['MP'], hours: { from: '08:00', to: '20:00' }, cats: MST_CATS.slice(), icats: MST_ICATS.slice() },   // 20 พ.ย.: สถานะเครื่อง (list ว่าง = ห้องฉาย + CT ตามตั้งค่า + HDR · ชั่วโมงทำการรวมคิวเย็น)
   skips: {},     // หักคิวรายเดือน { 'YYYY-MM': { cat: { code: n } } } (แอดมินตั้ง)
   manualFrom: '2026-11-01',
-  subAdmins: [],   // แอดมินรอง [{ user: ชื่อผู้ใช้หรืออีเมล RO Workspace, tabs: หมวดในหน้าตั้งค่าที่แก้ได้ }] · ทุกการแก้เป็นคำขอ มีผลเมื่อแอดมินหลักอนุมัติ
+  subAdmins: [],   // แอดมินรอง [{ user: ชื่อผู้ใช้หรืออีเมล RO Workspace, tabs: หมวดในหน้าตั้งค่าที่แก้ได้ }] · ทุกการแก้เป็นคำขอ มีผลเมื่อแอดมินคนอื่นอนุมัติ
   renames: {},   // แก้ชื่อตัวเลือก (ตั้งค่า): { รายการ: { ชื่อเดิม: ชื่อใหม่ } } ข้อมูลที่บันทึกชื่อเดิมแสดงและนับเป็นชื่อใหม่
   fxgHead: Object.fromEntries(FXG_HD.map(([k]) => [k, true])),   // หัวตารางวันฉาย: ข้อมูลใต้วันที่ที่แสดง
   fxgParts: FXG_PARTS.map(([k, , on]) => ({ k, on })),   // ข้อมูลในคอลัมน์ผู้ป่วยของตารางวันฉาย (ลำดับเริ่มต้น)   // เคสเลือกเองนับในคิว (ข้ามคนนั้น) เฉพาะวัน In ตั้งแต่วันนี้ · ก่อนหน้า = ช่วงที่ยังไม่ได้ใช้ระบบเต็ม (หักคิวรายเดือนแทน) · ว่าง = ทุกเคส
@@ -10778,14 +10780,29 @@ function cleanSubAdmins(v) {
     .map(x => ({ user: str(x.user).toLowerCase().slice(0, 120), tabs: [...new Set((Array.isArray(x.tabs) ? x.tabs : []).map(str))].filter(t => CFG_TABS[t]), all: x.all !== false }))   // all (20 พ.ย.): ทุกหมวดเท่าแอดมินหลัก · ค่าเริ่มต้น
     .filter(x => x.user && !seen.has(x.user) && seen.add(x.user));
 }
-// คำขอที่ผู้ใช้นี้เห็น (เหมือน cfgReqs_ ใน Code.gs): แอดมินหลัก = ทุกคำขอ · แอดมินรอง = ของตัวเอง · ตัดสินแล้วไม่เกิน 30 วัน
+// 2026-12-15.8 (AP1): ตัดสินคำขอได้ = แอดมินหลัก · แอดมินรองคนอื่น (ไม่ใช่ผู้ขอ) ที่ได้สิทธิ์ทุกหมวดของคำขอ (เหมือน cfgDecider_ ใน Code.gs API 213)
+// ส่วนที่ไม่อยู่ในหมวดใด (รายชื่อแอดมิน · แอดมินรอง ฯลฯ) = แอดมินหลักเท่านั้น
+function cfgDecider(u, rows, raw) {
+  if (u.isAdmin) return true;
+  const me = str(u.username || u.me).toLowerCase(), tabs = (Array.isArray(u.sub) ? u.sub : []).filter(t => t !== SUB_ALL && CFG_TABS[t]);
+  if (!u.isSub || !me || !tabs.length || !rows.length || rows.some(r => str(r.byUser).toLowerCase() === me)) return false;
+  const ch = {};
+  for (const r of rows) { try { ch[r.key] = JSON.parse(r.value); } catch (e) { ch[r.key] = null; } }
+  return !cfgReqBad(raw || state.config || {}, ch, tabs).length;
+}
+// คำขอที่ผู้ใช้นี้เห็น (เหมือน cfgReqs_ ใน Code.gs): แอดมินหลัก = ทุกคำขอ · แอดมินรอง = ของตัวเอง + ของแอดมินรองคนอื่นที่ตัดสินได้ · ตัดสินแล้วไม่เกิน 30 วัน
 // stale = ค่าปัจจุบันของส่วนนั้นเปลี่ยนหลังส่งคำขอ (โหมดตัวอย่างคิดจาก base · เซิร์ฟเวอร์ส่ง stale มาแล้ว)
+// dec = รออนุมัติและผู้ใช้นี้ตัดสินได้ (เซิร์ฟเวอร์ API 213 ส่งมา · รุ่นเก่า = แอดมินหลักเท่านั้น) · แถวจากเซิร์ฟเวอร์กรองตามผู้ใช้มาแล้ว
 function cfgReqsFor(rows, u, raw) {
   const me = str(u.username || u.me).toLowerCase(), since = new Date(Date.now() - 30 * 864e5).toISOString();
-  return (Array.isArray(rows) ? rows : []).filter(r => r && (u.isAdmin || str(r.byUser).toLowerCase() === me) && (r.status === 'pending' || str(r.decAt) >= since))
+  const list = (Array.isArray(rows) ? rows : []).filter(Boolean), by = new Map(), can = new Map();
+  for (const r of list) { if (!by.has(r.req)) by.set(r.req, []); by.get(r.req).push(r); }
+  const may = req => { if (!can.has(req)) can.set(req, cfgDecider(u, by.get(req) || [], raw)); return can.get(req); };
+  return list.filter(r => (r.base === undefined || u.isAdmin || str(r.byUser).toLowerCase() === me || may(r.req)) && (r.status === 'pending' || str(r.decAt) >= since))
     .map(r => {
       const { base, ...x } = r;
       x.stale = base === undefined ? !!r.stale : r.status === 'pending' && JSON.stringify(raw && hasOwn(raw, r.key) ? raw[r.key] : null) !== base;
+      x.dec = r.status === 'pending' && (base === undefined ? !!u.isAdmin || !!r.dec : may(r.req));
       return x;
     });
 }
@@ -11358,7 +11375,7 @@ async function nlpSave(btn) {
   const next = mergeConfig({ ...state.config, ntfLink: nlp.cfg.ntfLink || {}, noShow: nlp.cfg.noShow, bq: { ...state.config.bq, ntf: (nlp.cfg.bq || {}).ntf || [] } });
   btn.disabled = true;
   try {
-    if (!state.user.isAdmin) {   // .44: แอดมินรอง = ส่งเฉพาะส่วนที่แก้เป็นคำขอ (มีผลเมื่อแอดมินหลักอนุมัติ · เหมือนบันทึกหน้าตั้งค่า)
+    if (!state.user.isAdmin) {   // .44: แอดมินรอง = ส่งเฉพาะส่วนที่แก้เป็นคำขอ (มีผลเมื่อแอดมินคนอื่นอนุมัติ · เหมือนบันทึกหน้าตั้งค่า)
       const changes = {};
       for (const k of ['ntfLink', 'noShow', 'bq']) if (JSON.stringify(next[k]) !== JSON.stringify(state.config[k])) changes[k] = next[k];
       if (!Object.keys(changes).length) { nlpEnd(); return toast('ไม่มีการแก้ไข'); }
@@ -11367,7 +11384,7 @@ async function nlpSave(btn) {
       const rows = await store.cfgPropose(changes, 'ตั้งลิงก์ประกาศบนหน้าเว็บ');
       state.cfgReqs = cfgReqsFor(rows, state.user, null);
       nlpEnd();
-      return toast(`ส่งคำขอแล้ว (${Object.keys(changes).map(cfgKeyLabel).join(', ')}) · มีผลเมื่อแอดมินหลักอนุมัติ`);
+      return toast(`ส่งคำขอแล้ว (${Object.keys(changes).map(cfgKeyLabel).join(', ')}) · มีผลเมื่อแอดมินคนอื่นอนุมัติ`);
     }
     await store.saveConfig(next);
     state.config = next;
@@ -11911,7 +11928,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-15.7';
+const PAGE_VERSION = '2026-12-15.8';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -12815,10 +12832,10 @@ function localStore() {
       const u = state.user, rows = (db.cfgreq || []).filter(r => r.req === req);
       if (!req || !rows.length) throw new Error('ไม่พบคำขอนี้');
       if (rows.some(r => r.status !== 'pending')) throw new Error('คำขอนี้ตัดสินไปแล้ว');
-      const mine = !!rows[0].byUser && rows[0].byUser === u.username;
-      if (!u.isAdmin && !(mine && !ok)) throw new Error('อนุมัติคำขอได้เฉพาะแอดมินหลัก');
+      const mine = !!rows[0].byUser && str(rows[0].byUser).toLowerCase() === str(u.username).toLowerCase();
+      if (!(mine && !ok) && !cfgDecider(u, rows, db.config || {})) throw new Error(mine ? 'อนุมัติคำขอของตัวเองไม่ได้ · รอแอดมินคนอื่นอนุมัติ' : 'ตัดสินคำขอนี้ได้เฉพาะแอดมินหลัก หรือแอดมินรองคนอื่นที่ได้สิทธิ์ทุกหมวดของคำขอ');
       if (ok) { db.config = { ...(db.config || {}) }; rows.forEach(r => { db.config[r.key] = JSON.parse(r.value); }); }
-      const dec = { status: ok ? 'approved' : u.isAdmin ? 'rejected' : 'cancelled', decBy: u.name, decAt: nowISO(), why: str(why).slice(0, 500) };
+      const dec = { status: ok ? 'approved' : mine ? 'cancelled' : 'rejected', decBy: u.name, decAt: nowISO(), why: str(why).slice(0, 500) };
       rows.forEach(r => Object.assign(r, dec));
       persist();
       return cfgReqsFor(db.cfgreq, u, db.config || {});
@@ -12847,9 +12864,9 @@ function localStore() {
       persist();
       return clone(c);
     },
-    editCase: async (rec, pin) => { demoCheckPin(pin); const p0 = db.cases.find(x => x.id === rec.id), prev = p0 ? { ...p0 } : null; upsert(db.cases, clone(rec)); if (prev) { demoDtNtf(prev, rec, [['ct', 'ct'], ['sim', 'sim']]); demoRmNtf(prev, rec, 'cases'); } persist(); return rec; },
+    editCase: async (rec, pin) => { demoCheckPin(pin); const p0 = db.cases.find(x => x.id === rec.id), prev = p0 ? { ...p0 } : null; demoPtLock(p0, rec); upsert(db.cases, clone(rec)); if (prev) { demoDtNtf(prev, rec, [['ct', 'ct'], ['sim', 'sim']]); demoRmNtf(prev, rec, 'cases'); } persist(); return rec; },
     removeCase: async (id, pin) => { demoCheckPin(pin); db.cases = db.cases.filter(x => x.id !== id); persist(); return true; },
-    editLog: async (rec, pin) => { demoCheckPin(pin); upsert(db.logs, clone(rec)); persist(); return rec; },
+    editLog: async (rec, pin) => { demoCheckPin(pin); demoPtLock(db.logs.find(x => x.id === rec.id), rec); upsert(db.logs, clone(rec)); persist(); return rec; },
     course: async (id, status, date, note, pin) => {
       if (status === 'cancel' && !str(note)) throw new Error('กรอกสาเหตุที่ Cancel RT');
       if (status && date > today()) throw new Error(advMsg(date, status === 'cancel' ? 'Cancel RT' : 'Complete course'));
@@ -13140,6 +13157,7 @@ function localStore() {
       for (const k of DIRECT_KEYS) set[k] = str(rec[k]);
       if (old && old.how !== 'direct') delete set.cat;   // เคสที่แจกงาน: แก้ข้อมูลผู้ป่วย ไม่แตะส่วนของ MP (MP หมวด จำนวนครั้ง ขั้นตอน In)
       for (const k of Object.keys(rec)) if (/^x_[\w-]+$/.test(k)) set[k] = str(rec[k]);
+      demoPtLock(old, set);   // HA1
       if (old) { const prev = { ...old }; Object.assign(old, set, { updated: nowISO() }); demoRmNtf(prev, old, 'cases'); persist(); return clone(old); }
       const c = { ...set, id: rec.id || uid(), how: 'direct', mp: '', in: today(), created: nowISO(), updated: '' };
       db.cases.push(c);
@@ -13191,6 +13209,7 @@ function localStore() {
         return { ...clone(c), vacAll: clone(db.vac) };
       };
       const old = rec.id && db.ctsim.find(x => x.id === rec.id);
+      demoPtLock(old, set);   // HA1
       if (old) { const prev = { ...old }; Object.assign(old, set, { updated: nowISO() }); demoDtNtf(prev, set, [['date', 'ct'], ['sim', 'sim']]); demoRmNtf(prev, old, 'ctsim'); persist(); return withVac(old); }
       if (!set.hdr && !set.research && !yesV(set.img) && nurseGateOn()) {   // .95: เหมือน ctSave ใน Code.gs (API 162) · .7: ตัดดูภาพไม่ใช้
         const open = db.appt.filter(x => hnKey(x.hn) === hnKey(set.hn) && !x.took), sel = rec.apptFrom && rec.apptFrom !== '-' ? open.find(x => x.id === rec.apptFrom) : null;
@@ -13220,6 +13239,7 @@ function localStore() {
       demoCheckPin(pin);
       const set = Object.fromEntries(['no', 'hn', 'name', 'room', 'ct', 'off', 'hold', 'note', 'ctId'].map(k => [k, str(rec[k])]));
       const old = rec.id && db.vac.find(x => x.id === rec.id);
+      demoPtLock(old, set);   // HA1
       if (old) { Object.assign(old, set, { updated: nowISO() }); persist(); return clone(old); }
       const v = { ...set, id: rec.id || uid(), src: 'manual', by: state.user.name || 'ผู้ใช้ตัวอย่าง', created: nowISO(), updated: '' };
       db.vac.push(v);
@@ -13242,6 +13262,7 @@ function localStore() {
       demoCheckPin(pin);
       const set = Object.fromEntries(APPT_KEYS.filter(k => !['id', 'took', 'tookBy', 'tookAt', 'by', 'created', 'updated'].includes(k)).map(k => [k, str(rec[k])]));
       const old = rec.id && db.appt.find(x => x.id === rec.id);
+      demoPtLock(old, set);   // HA1
       if (old) { const prev = { ...old }; Object.assign(old, set, { updated: nowISO() }); demoDtNtf(prev, set, [['date', 'ct'], ['sim', 'sim']]); demoRmNtf(prev, old, 'appt'); persist(); return clone(old); }
       const a = { ...set, id: rec.id || uid(), took: '', tookBy: '', tookAt: '', by: state.user.name || 'ผู้ใช้ตัวอย่าง', created: nowISO(), updated: '' };
       db.appt.push(a);
@@ -13259,6 +13280,7 @@ function localStore() {
       const old = rec.id && db.reg.find(x => x.id === rec.id), dup = hnKey(rec.hn) && db.reg.find(x => hnKey(x.hn) === hnKey(rec.hn) && x !== old);
       if (dup) throw new Error(`HN ${str(rec.hn)} ลงทะเบียนแล้ว (${regName(normReg(dup))})`);
       const set = Object.fromEntries(REG_KEYS.filter(k => !['id', 'by', 'created', 'updated'].includes(k)).map(k => [k, str(rec[k])]));
+      demoPtLock(old, set, ['hn', 'title', 'name']);   // HA1
       if (old) { Object.assign(old, set, { updated: nowISO() }); persist(); return clone(old); }
       const r = { ...set, id: rec.id || uid(), by: state.user.name || 'ผู้ใช้ตัวอย่าง', created: nowISO(), updated: '' };
       db.reg.push(r);
@@ -13414,6 +13436,7 @@ function localStore() {
       const r = { id: cur ? cur.id : uid(), date: rec.date, hn: str(rec.hn).trim(), name: str(rec.name).trim(), doc: str(rec.doc).toUpperCase(), note: str(rec.note).trim(), by: cur ? cur.by : state.user.name || 'ผู้ใช้ตัวอย่าง', at: cur ? cur.at : nowISO(), seen: cur ? cur.seen : '', seenBy: cur ? cur.seenBy : '' };
       const dup = db.visit.find(x => x.id !== r.id && x.date === r.date && hnKey(x.hn) === hnKey(r.hn));   // API 123
       if (dup) throw new Error(`HN ${r.hn} มีรายการพบแพทย์วันที่ ${fmtDay(r.date)} แล้ว (แพทย์ ${dup.doc}) · ลงซ้ำไม่ได้ · แก้ไขรายการเดิมแทน`);
+      demoPtLock(cur, r);   // HA1
       if (i >= 0) db.visit[i] = r; else db.visit.push(r);
       persist();
       return clone(r);
@@ -13880,6 +13903,7 @@ function localStore() {
       demoCheckPin(pin);
       const r = db.dq.find(x => x.id === id);
       if (!r) throw new Error('ไม่พบรายการนี้ (อาจถูกลบไปแล้ว)');
+      demoPtLock(r, ch);   // HA1
       for (const k of ['hn', 'name', 'note']) if (k in ch) r[k] = str(ch[k]);
       if ('so' in ch) r.so = str(ch.so).slice(0, 4000);
       if ('desk' in ch) { if (!['in', 'walk'].includes(ch.desk) || !['in', 'walk'].includes(r.desk)) throw new Error('เปลี่ยนได้เฉพาะ ภายใน / Walk in ของรายการในแถบย่อย ภายใน/Walk in'); r.desk = ch.desk; }
@@ -16009,6 +16033,7 @@ function openCtForm(id, ap) {
   syncCtAppt();
   ctViewSet('', true);   // 20 พ.ย.: หน้าเดียว 3 คอลัมน์ (คอลัมน์กลาง = CT Order ของแพทย์) · แถบ = ประวัติ CT-SIM ของ HN นี้
   formRo(ctForm, ro);
+  ptIdLock('t', !!r);   // HA1
   if (!ctDlg.open) ctDlg.showModal();
   fxLeftHint('t');   // .71
   if (!r && ap) focusChips($('#t-machine'));   // จากนัด: ข้อมูลใส่ให้แล้ว (ไม่เปิดปฏิทินบังฟอร์ม) · ตรวจเครื่องและวันที่ทำ CT
@@ -18970,6 +18995,7 @@ function openApForm(id, rg, rc, dqId, mode) {
   formRo(apForm, ro);
   if (!r && !ro) fdApplyNew(apForm, cons ? 'apc' : 'ap');   // .69: ค่าเริ่มต้นเสมอของฟอร์ม (เฉพาะช่องที่ยังว่าง)
   $('#a-fxleft').dataset.skip = rc && rc.np ? '1' : '';   // .71: New CT (New Part) ไม่ใช่ prescription เดิม
+  ptIdLock('a', !!r);   // HA1
   apDlg.showModal();
   fxLeftHint('a');
   if (!r) $('#a-hn').focus();
@@ -19647,6 +19673,7 @@ function openRgForm(id, draft) {
   for (const el of $$('.missing', rgForm)) el.classList.remove('missing');
   syncRgForm();
   formRo(rgForm, ro);
+  ptIdLock('r', !!r);   // HA1
   rgDlg.showModal();
   $('.dlg-body', rgForm).scrollTop = 0;
   if (!r) $('#r-hn').focus();
@@ -19917,6 +19944,7 @@ function setupRegCombo(pre, pick, typed, skipReg) {
   };
   input.addEventListener('input', () => { clearTimeout(closeTimer); active = -1; draw(); if (typed) typed(); });
   input.addEventListener('keydown', e => {
+    if (input.readOnly) return;   // HA1: HN ของรายการที่บันทึกแล้ว (ไม่ใช่แอดมิน)
     if (list.hidden) { if (e.key === 'ArrowDown') draw(); return; }
     if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(items.length - 1, active + 1); draw(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); draw(); }
@@ -19944,6 +19972,43 @@ function ptFill(pre, r, force, after) {
   else if (dx && v && !str(dx.value)) { dx.value = v; dx.dispatchEvent(new Event('change', { bubbles: true })); }
   if (after && force) after();
 }
+// 2026-12-15.8 (HA1): HN / ชื่อ-สกุล (และคำนำหน้าของแถบลงทะเบียน) ของรายการที่บันทึกแล้ว = แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง)
+// เหมือน ptLock_ ใน Code.gs (API 213) · รายการใหม่กรอกได้ตามเดิม · ดูแทนตำแหน่งอื่น = ตามตำแหน่งนั้น
+const ptIdCan = () => !!state.user && (!!state.user.isAdmin || !!state.user.isSub);
+const PT_LOCK_TIP = 'แก้ HN / ชื่อผู้ป่วยของรายการที่บันทึกแล้วได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) · แจ้งแอดมินให้แก้ให้';
+function ptIdLock(pre, existing) {
+  const lock = !!existing && !ptIdCan();
+  for (const k of ['hn', 'name']) {
+    const el = $(`#${pre}-${k}`);
+    if (!el) continue;
+    if (lock) {
+      if (!el.dataset.ptlock) { el.dataset.ptlock = '1'; el.dataset.pttitle = el.getAttribute('title') || ''; }
+      el.readOnly = true; el.title = PT_LOCK_TIP;
+    } else if (el.dataset.ptlock) {
+      el.readOnly = false;
+      if (el.dataset.pttitle) el.title = el.dataset.pttitle; else el.removeAttribute('title');
+      delete el.dataset.ptlock; delete el.dataset.pttitle;
+    }
+  }
+  if (pre === 'r') for (const el of $$('#r-title input, #r-title-other')) {
+    if (lock && !el.disabled) { el.disabled = true; el.dataset.ptdis = '1'; }
+    else if (!lock && el.dataset.ptdis) { el.disabled = false; delete el.dataset.ptdis; }
+  }
+}
+function demoPtLock(cur, rec, keys = ['hn', 'name'], why = '') {
+  if (!cur || !rec || ptIdCan()) return;
+  const t = v => str(v).replace(/\s+/g, ' ').trim(), lab = { hn: 'HN', name: 'ชื่อ-สกุล', title: 'คำนำหน้า' };
+  const bad = keys.filter(k => rec[k] !== undefined && t(cur[k]) !== '' && (k === 'hn' ? hnLoose(rec[k]) !== hnLoose(cur[k]) : t(rec[k]) !== t(cur[k])));
+  if (bad.length) throw new Error((why ? why + ' · ' : '') + 'แก้ ' + bad.map(k => lab[k]).join(' / ') + ' ของผู้ป่วยที่บันทึกแล้วได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) · แจ้งแอดมินให้แก้ให้');
+}
+let ptTipAt = 0;
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (!(t && t.closest && (t.closest('input[data-ptlock]') || (t.closest('#r-title') && $('#r-title [data-ptdis]'))))) return;
+  if (Date.now() - ptTipAt < 4000) return;
+  ptTipAt = Date.now();
+  toast(PT_LOCK_TIP);
+});
 setupRegCombo('i', (r, f) => ptFill('i', r, f));
 setupRegCombo('f', (r, f) => ptFill('f', r, f));
 setupRegCombo('t', (r, f) => ptFill('t', r, f, syncCtAppt));
@@ -21812,6 +21877,7 @@ function openDqEdit(id) {
     : others.length ? `HN นี้มีรายการแจกซ้ำอีก ${others.length} รายการ (${others.map(x => esc(dqRowText(x))).join(' | ')}) · <b>รายการนี้คือรายการหลัก</b> · รายการซ้ำลบได้ที่แถวที่มีป้าย "ซ้ำ?"` : '';
   syncDqMove();
   formRo($('#dqe-form'), ro);
+  ptIdLock('dqe', true);   // HA1
   dqeDlg.showModal();
 }
 // ย้ายแพทย์เจ้าของไข้: รายการนี้มีนัด CT Order ที่แพทย์ยังเป็นคนเดิม = ถามว่าจะเปลี่ยนแพทย์ในนัดด้วยไหม (Code.gs API 106)
@@ -23176,6 +23242,7 @@ function openVisit(id) {
   chipGroup($('#vs-doc'), 'vsdoc', docCodes(), v ? v.doc : '');
   $$('#vs-doc label').forEach(l => { const c = $('input', l).value; if (docName(c)) l.title = docName(c); });
   $('#vs-err').hidden = true;
+  ptIdLock('vs', !!v);   // HA1
   vsDlg.showModal();
   $('#vs-hn').focus();
 }
@@ -31872,6 +31939,7 @@ function openVacForm(id, no) {
   $('#vac-del').hidden = !r;
   vacLinkNote(false);
   formRo($('#vac-form'), ro);
+  ptIdLock('vl', !!r);   // HA1
   vacDlg.showModal();
   if (!r) $('#vl-hn').focus();
 }
@@ -33137,7 +33205,7 @@ document.addEventListener('click', e => { const b = e.target instanceof Element 
 function accSel(x, i, r) {
   if (x.view === 'settings' && r === 'MP') return '<span class="acc-fixed" title="MP เห็นตั้งค่าเสมอ แก้ได้เฉพาะแอดมิน">ดูได้</span>';
   if (x.view === 'settings' && r === ADMIN_ROLE) return '<span class="acc-fixed" title="แอดมินแก้การตั้งค่าได้เสมอ">แก้ได้</span>';
-  if (x.view === 'settings' && r === SUB_ROLE) return '<span class="acc-fixed" title="แอดมินรองแก้ได้เฉพาะหมวดที่ได้รับสิทธิ์ (ตั้งค่า → แอดมิน → แอดมินรอง) แล้วรอแอดมินหลักอนุมัติ">ส่งขออนุมัติ</span>';
+  if (x.view === 'settings' && r === SUB_ROLE) return '<span class="acc-fixed" title="แอดมินรองแก้ได้เฉพาะหมวดที่ได้รับสิทธิ์ (ตั้งค่า → แอดมิน → แอดมินรอง) แล้วรอแอดมินคนอื่นอนุมัติ">ส่งขออนุมัติ</span>';
   // 20 พ.ย.: Treatment Summary = ดูได้อย่างมาก · แอดมินและหน่วยงานในตารางเห็นเสมอ · หน่วยงานภายนอกเห็นเฉพาะแถบนี้
   if (x.view === TXS_VIEW && (r === ADMIN_ROLE || txsUnitOf(r))) return `<span class="acc-fixed" title="${r === ADMIN_ROLE ? 'แอดมินเห็นเสมอ' : 'หน่วยงานในตาราง Treatment Summary (แถบนั้น → หน่วยงานและสิทธิ์) เห็นเสมอ'}">ดูได้</span>`;
   if (x.view !== TXS_VIEW && txsOuterRole(r)) return '<span class="acc-fixed" title="หน่วยงานภายนอกเห็นเฉพาะแถบ Treatment Summary">ไม่เห็น</span>';
@@ -33823,8 +33891,8 @@ function renderSettings() {
     ? `<p class="muted" style="margin:0 0 10px;font-size:14px">ข้อมูลเก็บในแท็บ Cases, Logs และ Config ของ Google Sheet ที่ผูกกับระบบนี้ ทุกคนที่มีสิทธิ์แก้ไขชีตจะเห็นข้อมูลเดียวกัน</p>${state.sheetUrl ? `<a class="btn" href="${esc(state.sheetUrl)}" target="_blank" rel="noopener">เปิด Google Sheet</a>` : ''}`
     : `<p class="muted" style="margin:0 0 10px;font-size:14px">โหมดตัวอย่าง: ข้อมูลอยู่ในเบราว์เซอร์นี้เท่านั้น ถ้าจะใช้งานจริงร่วมกันทั้งทีม ให้ติดตั้งกับ Google Sheet ตามคู่มือ README</p>
        <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn" id="reset-demo">โหลดข้อมูลตัวอย่างใหม่</button><button type="button" class="btn danger" id="clear-all">ล้างเคสและกิจกรรมทั้งหมด</button></div>`;
-  const admin = state.user.isAdmin, subT = subTabs(), subNote = !subT.length ? '' : subAll() ? `<p class="notice sub-note"><b>แอดมินรอง</b><span>แก้การตั้งค่าได้ทุกหมวดเหมือนแอดมินหลัก · กด "ส่งขออนุมัติ" แล้วมีผลเมื่อแอดมินหลักอนุมัติ (ยังไม่มีผลจนกว่าจะอนุมัติ) · งานที่มีผลทันที (สำรองข้อมูล โหมดฝึกใช้ ลบถาวร) ทำได้เฉพาะแอดมินหลัก</span></p>`
-    : `<p class="notice sub-note"><b>แอดมินรอง</b><span>แก้ได้เฉพาะหมวด ${esc(subT.map(tabLabel).join(', '))} · กด "ส่งขออนุมัติ" แล้วมีผลเมื่อแอดมินหลักอนุมัติ · หมวดอื่นดูได้อย่างเดียว</span></p>`;
+  const admin = state.user.isAdmin, subT = subTabs(), subNote = !subT.length ? '' : subAll() ? `<p class="notice sub-note"><b>แอดมินรอง</b><span>แก้การตั้งค่าได้ทุกหมวดเหมือนแอดมินหลัก · กด "ส่งขออนุมัติ" แล้วมีผลเมื่อแอดมินคนอื่นอนุมัติ (ยังไม่มีผลจนกว่าจะอนุมัติ) · งานที่มีผลทันที (สำรองข้อมูล โหมดฝึกใช้ ลบถาวร) ทำได้เฉพาะแอดมินหลัก</span></p>`
+    : `<p class="notice sub-note"><b>แอดมินรอง</b><span>แก้ได้เฉพาะหมวด ${esc(subT.map(tabLabel).join(', '))} · กด "ส่งขออนุมัติ" แล้วมีผลเมื่อแอดมินคนอื่นอนุมัติ · หมวดอื่นดูได้อย่างเดียว</span></p>`;
   const roleBar = store.mode === 'local'
     ? (() => {
       const r = pref.get('demoRole', 'admin');
@@ -33843,7 +33911,7 @@ function renderSettings() {
       ${SUB_TABS.map(([t, l]) => `<td><input type="checkbox" data-subtab="${i}" value="${t}"${x.all || x.tabs.includes(t) ? ' checked' : ''}${x.all ? ' disabled' : ''} aria-label="${esc(`${x.user || 'แอดมินรอง ' + (i + 1)} · ${l}`)}"></td>`).join('')}
       <td><button type="button" class="icon-btn" data-del="subAdmins.${i}" aria-label="ลบแอดมินรอง ${esc(x.user)}">×</button></td></tr>`).join('');
   const subSec = `<h3 class="sub-h">แอดมินรอง</h3>
-      <p class="muted def-note" style="margin:0 0 10px">ผู้ใช้ LPCH RO Workspace (ทุกตำแหน่ง) · <b>ทุกหมวด</b> (ค่าเริ่มต้น) = แก้การตั้งค่าได้ทุกอย่างเหมือนแอดมินหลัก รวมหัวข้อแอดมิน · เอาติ๊กออก = แก้ได้เฉพาะหมวดที่ติ๊ก · ทุกการแก้ของแอดมินรองเป็นคำขอ มีผลเมื่อแอดมินหลักอนุมัติ (กล่อง "คำขอแก้ไขการตั้งค่า" บนสุดของหน้านี้ · ป้ายตัวเลขบนแถบตั้งค่า) · สิทธิ์ในแต่ละแถบของแอดมินรองตั้งที่คอลัมน์ แอดมินรอง ของตาราง แถบเมนู${serverHas(SUB_API) ? '' : ' · ต้องใช้ Code.gs รุ่น 2026-11-04.6 ขึ้นไป'}${store.mode === 'sheet' && serverHas(SUB_API) && !serverHas(SUBALL_API) ? ' · <b>ทุกหมวด</b> ใช้ได้เมื่อวาง Code.gs รุ่น 2026-11-20.8 ขึ้นไป (ระหว่างนี้ใช้หมวดที่ติ๊กไว้เดิม)' : ''}</p>
+      <p class="muted def-note" style="margin:0 0 10px">ผู้ใช้ LPCH RO Workspace (ทุกตำแหน่ง) · <b>ทุกหมวด</b> (ค่าเริ่มต้น) = แก้การตั้งค่าได้ทุกอย่างเหมือนแอดมินหลัก รวมหัวข้อแอดมิน · เอาติ๊กออก = แก้ได้เฉพาะหมวดที่ติ๊ก · ทุกการแก้ของแอดมินรองเป็นคำขอ มีผลเมื่อแอดมินคนอื่นอนุมัติ (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · อนุมัติคำขอของตัวเองไม่ได้ · กล่อง "คำขอแก้ไขการตั้งค่า" บนสุดของหน้านี้ · ป้ายตัวเลขบนแถบตั้งค่า) · สิทธิ์ในแต่ละแถบของแอดมินรองตั้งที่คอลัมน์ แอดมินรอง ของตาราง แถบเมนู${serverHas(SUB_API) ? '' : ' · ต้องใช้ Code.gs รุ่น 2026-11-04.6 ขึ้นไป'}${store.mode === 'sheet' && serverHas(SUB_API) && !serverHas(SUBALL_API) ? ' · <b>ทุกหมวด</b> ใช้ได้เมื่อวาง Code.gs รุ่น 2026-11-20.8 ขึ้นไป (ระหว่างนี้ใช้หมวดที่ติ๊กไว้เดิม)' : ''}</p>
       ${d.subAdmins.length ? `<div class="table-wrap set-table sub-admins"><table><thead><tr><th style="text-align:left">บัญชี RO Workspace</th><th class="sub-all" title="แก้การตั้งค่าได้ทุกอย่างเหมือนแอดมินหลัก (รออนุมัติ)">ทุกหมวด<br><small>เท่าแอดมินหลัก</small></th>${SUB_TABS.map(([, l]) => `<th>${esc(l)}</th>`).join('')}<th></th></tr></thead><tbody>${subRows}</tbody></table></div>` : ''}
       <datalist id="sub-users">${[...subUsers].map(([u, n]) => `<option value="${esc(u)}">${esc(n)}</option>`).join('')}</datalist>
       <div style="margin-top:8px"><button type="button" class="btn ghost" data-add="subadmin">+ เพิ่มแอดมินรอง</button></div>`;
@@ -34156,7 +34224,7 @@ function renderSettings() {
       · แก้ไขเคสต้องบันทึกได้ในแถบ งาน งานรอ หรือตารางแจกเคส · ตั้งค่าแก้ได้เฉพาะแอดมิน · บัญชี Google ของเจ้าของไฟล์ทำได้ทุกแถบ
       · <b>ประกาศ</b> (ไอคอนกระดิ่ง): <b>รับ</b> = เห็นแถบตัววิ่งของตำแหน่งตัวเองและกดรับทราบ · <b>ส่งได้</b> = ส่งประกาศได้ด้วย (ยังไม่ตั้ง = ทุกตำแหน่งส่งได้)
       · <b>Admin</b> = ผู้ที่เป็นแอดมิน (ตั้งค่า → แอดมิน) ใช้คอลัมน์นี้แทนตำแหน่งของตัวเอง (ยังไม่ตั้ง = เท่า MP)${store.mode === 'sheet' && !serverHas(ADMIN_API) ? ' · ต้องใช้ Code.gs รุ่น 2026-11-10.5 ขึ้นไป' : ''}
-      · <b>แอดมินรอง</b> = ผู้ที่อยู่ในรายชื่อแอดมินรอง (ตั้งค่า → แอดมิน) ใช้คอลัมน์นี้แทนตำแหน่งของตัวเอง ("ตามตำแหน่ง" = ใช้คอลัมน์ตำแหน่งของตัวเอง) · แก้ตั้งค่าได้เฉพาะหมวดที่ได้รับสิทธิ์ และต้องรอแอดมินหลักอนุมัติ${store.mode === 'sheet' && !serverHas(SUB_NAV_API) ? ' · ต้องใช้ Code.gs รุ่น 2026-11-10.6 ขึ้นไป' : ''}</p></div>
+      · <b>แอดมินรอง</b> = ผู้ที่อยู่ในรายชื่อแอดมินรอง (ตั้งค่า → แอดมิน) ใช้คอลัมน์นี้แทนตำแหน่งของตัวเอง ("ตามตำแหน่ง" = ใช้คอลัมน์ตำแหน่งของตัวเอง) · แก้ตั้งค่าได้เฉพาะหมวดที่ได้รับสิทธิ์ และต้องรอแอดมินคนอื่นอนุมัติ${store.mode === 'sheet' && !serverHas(SUB_NAV_API) ? ' · ต้องใช้ Code.gs รุ่น 2026-11-10.6 ขึ้นไป' : ''}</p></div>
       · <b>รายบุคคล</b> = เลือกชื่อคนที่ให้ <b>ดูได้</b> / <b>บันทึกได้</b> ในแถบนั้นเพิ่มจากสิทธิ์ตามตำแหน่งของตัวเอง (เช่น คนที่ไม่ใช่แอดมิน · ใช้สิทธิ์ที่สูงกว่า ไม่ลดสิทธิ์ของตำแหน่ง · แถบย่อยเห็นทุกแถบ) · เลือกได้จากคนที่เชื่อมบัญชี RO Workspace ไว้ (ตั้งค่า → ทีมงาน) หรือรายชื่อที่ดึงจาก RO Workspace${store.mode === 'sheet' && !serverHas(NAV_PPL_API) ? ' · <b>ต้อง deploy Code.gs รุ่น 2026-12-02.1</b> จึงมีผล' : ''}
       ${navStySetHtml(d)}
       ${store.mode === 'sheet' && !serverHas(ACCESS_API) ? `<p class="notice"><b>ต้องอัปเดต Code.gs</b><span>สิทธิ์ "บันทึกได้" ของตำแหน่งที่ไม่ใช่ MP และการดึงรายชื่อจาก LPCH ใช้ได้เมื่อวาง Code.gs รุ่น 2026-10-18.3 ขึ้นไป (ที่ใช้อยู่: รุ่น ${esc(state.codeVersion || 'เก่า')}) แล้ว Deploy เวอร์ชันใหม่ · ระหว่างนี้ตำแหน่งอื่นที่ตั้ง "บันทึกได้" จะดูได้อย่างเดียว</span></p>` : ''}
@@ -34258,7 +34326,7 @@ const CFG_ST = { pending: 'รออนุมัติ', approved: 'อนุม
 function cfgReqGroups() {
   const m = new Map();
   for (const r of state.cfgReqs || []) {
-    if (!m.has(r.req)) m.set(r.req, { req: r.req, by: r.by, byUser: r.byUser, at: r.at, note: r.note, status: r.status, decBy: r.decBy, decAt: r.decAt, why: r.why, rows: [] });
+    if (!m.has(r.req)) m.set(r.req, { req: r.req, by: r.by, byUser: r.byUser, at: r.at, note: r.note, status: r.status, decBy: r.decBy, decAt: r.decAt, why: r.why, dec: !!r.dec, mine: !!str(r.byUser) && str(r.byUser).toLowerCase() === str(state.user.username || state.user.me).toLowerCase(), rows: [] });
     m.get(r.req).rows.push(r);
   }
   return [...m.values()].sort((a, b) => str(b.at).localeCompare(str(a.at)));
@@ -34282,34 +34350,37 @@ function cfgReqHtml() {
       <div class="cfgreq-h"><b>${esc(g.by || g.byUser)}</b>${g.byUser && g.byUser !== g.by ? `<span class="muted">${esc(g.byUser)}</span>` : ''}<span class="muted">${esc(stampText(g.at))}</span><span class="cfgreq-st ${esc(g.status)}">${esc(CFG_ST[g.status] || g.status)}</span>${tabs.length ? `<span class="muted">หมวด ${esc(tabs.join(', '))}</span>` : ''}${g.status !== 'pending' && g.decBy ? `<span class="muted">โดย ${esc(g.decBy)} ${esc(stampText(g.decAt))}</span>` : ''}</div>
       ${g.note ? `<p class="cfgreq-note">${esc(g.note)}</p>` : ''}
       <ul class="cfgreq-keys">${g.rows.map(r => `<li><b>${esc(cfgKeyLabel(r.key))}</b>${r.stale ? ' <span class="cfgreq-stale" title="มีการแก้ส่วนนี้หลังส่งคำขอ · อนุมัติแล้วค่าในคำขอแทนทั้งส่วน">ค่าปัจจุบันเปลี่ยนหลังส่งคำขอ</span>' : ''}${g.status === 'pending' ? `<span class="cfgreq-diff">${lines(r).map(esc).join('<br>') || 'ไม่ต่างจากค่าปัจจุบัน'}</span>` : ''}</li>`).join('')}</ul>
-      ${g.status !== 'pending' ? '' : admin ? `<div class="cfgreq-act"><button type="button" class="btn primary" data-cfgok="${esc(g.req)}">อนุมัติ</button><button type="button" class="btn ghost danger" data-cfgno="${esc(g.req)}">ไม่อนุมัติ</button></div>`
-        : `<div class="cfgreq-act"><button type="button" class="btn ghost" data-cfgno="${esc(g.req)}">ยกเลิกคำขอ</button></div>`}
+      ${g.status !== 'pending' ? '' : g.dec && !g.mine ? `<div class="cfgreq-act"><button type="button" class="btn primary" data-cfgok="${esc(g.req)}">อนุมัติ</button><button type="button" class="btn ghost danger" data-cfgno="${esc(g.req)}">ไม่อนุมัติ</button></div>`
+        : g.mine ? `<div class="cfgreq-act"><button type="button" class="btn ghost" data-cfgno="${esc(g.req)}">ยกเลิกคำขอ</button></div><p class="muted cfgreq-wait">รอแอดมินคนอื่นอนุมัติ (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์หมวดของคำขอนี้)</p>`
+        : '<p class="muted cfgreq-wait">รอแอดมินหลักหรือแอดมินรองที่ได้สิทธิ์หมวดของคำขอนี้</p>'}
     </div>`;
   };
-  return `<div class="cfgreq-box" id="cfgreq-box"><h2>คำขอแก้ไขการตั้งค่า${admin ? 'จากแอดมินรอง' : 'ของคุณ'}<span class="n">รออนุมัติ ${pend.length}</span></h2>
-    ${pend.length ? pend.map(card).join('') : `<p class="muted cfgreq-none">${admin ? 'ไม่มีคำขอที่รออนุมัติ' : 'ไม่มีคำขอที่รออนุมัติ · แก้หมวดที่ได้รับสิทธิ์แล้วกด "ส่งขออนุมัติ"'}</p>`}
+  const mineN = pend.filter(g => g.dec && !g.mine).length;
+  return `<div class="cfgreq-box" id="cfgreq-box"><h2>คำขอแก้ไขการตั้งค่า${admin ? 'จากแอดมินรอง' : groups.some(g => !g.mine) ? 'ของคุณ และของแอดมินรองคนอื่น' : 'ของคุณ'}<span class="n">รออนุมัติ ${pend.length}${!admin && mineN ? ` · รอคุณอนุมัติ ${mineN}` : ''}</span></h2>
+    ${pend.length ? pend.map(card).join('') : `<p class="muted cfgreq-none">${admin ? 'ไม่มีคำขอที่รออนุมัติ' : 'ไม่มีคำขอที่รออนุมัติ · แก้หมวดที่ได้รับสิทธิ์แล้วกด "ส่งขออนุมัติ" (แอดมินคนอื่นอนุมัติ · อนุมัติคำขอของตัวเองไม่ได้)'}</p>`}
     ${done.length ? `<details class="cfgreq-done"><summary>ตัดสินแล้ว 30 วันล่าสุด (${done.length})</summary>${done.map(card).join('')}</details>` : ''}</div>`;
 }
 async function cfgDecideUi(req, ok, btn) {
-  if (state.user.isAdmin && settingsDirty()) return toast('บันทึกหรือยกเลิกการแก้ไขของคุณก่อน แล้วค่อยตัดสินคำขอ', { err: true });
+  const mine = !!(cfgReqGroups().find(g => g.req === req) || {}).mine;
+  if (!mine && settingsDirty()) return toast('บันทึกหรือยกเลิกการแก้ไขของคุณก่อน แล้วค่อยตัดสินคำขอ', { err: true });
   btn.disabled = true;
   try {
     const rows = await store.cfgDecide(req, ok, '');
     if (ok) { draft = null; await refresh(true); render(); } else { state.cfgReqs = cfgReqsFor(rows, state.user, null); render(); }
-    toast(ok ? 'อนุมัติแล้ว · การตั้งค่ามีผลแล้ว' : state.user.isAdmin ? 'ไม่อนุมัติคำขอนี้' : 'ยกเลิกคำขอแล้ว');
+    toast(ok ? 'อนุมัติแล้ว · การตั้งค่ามีผลแล้ว' : mine ? 'ยกเลิกคำขอแล้ว' : 'ไม่อนุมัติคำขอนี้');
   } catch (e) { if (btn.isConnected) btn.disabled = false; toast('ไม่สำเร็จ: ' + errMsg(e), { err: true }); }
 }
-// ป้ายบนแถบตั้งค่า: คำขอที่รอแอดมินหลักอนุมัติ
+// ป้ายบนแถบตั้งค่า: คำขอที่รอผู้ใช้นี้อนุมัติ (แอดมินหลัก · แอดมินรองที่ได้สิทธิ์ · 2026-12-15.8)
 function renderCfgBadge() {
   const b = $('.nav [data-view="settings"]');
   if (!b) return;
   let dot = $('.nav-dot', b);
-  const n = state.user.isAdmin ? new Set((state.cfgReqs || []).filter(r => r.status === 'pending').map(r => r.req)).size : 0;
+  const n = new Set((state.cfgReqs || []).filter(r => r.status === 'pending' && r.dec).map(r => r.req)).size;
   if (!n) { if (dot) { dot.remove(); b.removeAttribute('title'); } return; }
   if (!dot) { dot = document.createElement('span'); b.appendChild(dot); }
   dot.className = 'nav-dot warn';
   dot.textContent = n;
-  b.title = `คำขอแก้ไขการตั้งค่าจากแอดมินรอง รออนุมัติ ${n} คำขอ`;
+  b.title = `คำขอแก้ไขการตั้งค่าจากแอดมินรอง รอคุณอนุมัติ ${n} คำขอ`;
 }
 const setTab = () => { const t = pref.get('setTab', 'team'); return SET_TABS.some(x => x[0] === t) ? t : 'team'; };
 function applySetTabs() {
@@ -34578,7 +34649,7 @@ async function proposeSettings(next, btn, touched) {
     state.cfgReqs = cfgReqsFor(rows, state.user, null);
     draft = null;
     render();
-    toast(`ส่งคำขอแล้ว (${Object.keys(changes).map(cfgKeyLabel).join(', ')}) · มีผลเมื่อแอดมินหลักอนุมัติ`);
+    toast(`ส่งคำขอแล้ว (${Object.keys(changes).map(cfgKeyLabel).join(', ')}) · มีผลเมื่อแอดมินคนอื่นอนุมัติ`);
   } catch (e) { toast('ส่งคำขอไม่สำเร็จ: ' + errMsg(e), { err: true }); }
   finally { if (btn.isConnected) btn.disabled = false; }
 }
@@ -36108,6 +36179,7 @@ function openCase(id) {
   rxNoteInit();   // RX1
   formRo($('#case-form'), ro);
   txoRxNote('f');   // RX2 (หลัง formRo: อ่านอย่างเดียว = ไม่มีปุ่ม)
+  ptIdLock('f', true);   // HA1
   caseDlg.showModal();
 }
 /* ---------- ส่งแก้แผน: งานที่ยังไม่ Plan complete (แก้ contour / เปลี่ยนแผนหลัง Evaluate) = งานใหม่ผูกกับงานเดิม ---------- */
@@ -36445,6 +36517,7 @@ function openPatient(id) {
   rxNoteInit();   // RX1
   formRo($('#case-form'), ro);
   txoRxNote('f');   // RX2
+  ptIdLock('f', !!c);   // HA1
   caseDlg.showModal();
   if (!c) $('#f-hn').focus();
 }
@@ -36621,6 +36694,7 @@ function openLog(id, preset = {}) {
   del.hidden = !l; delete del.dataset.armed; del.textContent = 'ลบ';
   syncLogForm();
   formRo($('#log-form'), !!l && !canEdit());
+  ptIdLock('l', !!l);   // HA1
   logDlg.showModal();
 }
 // แถวของ Brachytherapy: { hn, plan (ผู้วางแผน), rc, needle (เสียบเข็ม) }
