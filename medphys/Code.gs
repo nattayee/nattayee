@@ -50,8 +50,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-14.3';
-const API_LEVEL = 209;   // 209: ย้ายห้องฉาย (แก้ไขเคส · บริเวณเพิ่มเติม · ย้ายห้องในตารางวันฉาย · CT Order · CT-SIM) = ประกาศผู้ป่วย rm.mv (ค่าเริ่มต้น RTT, MP, RO) + Telegram + บรรทัด 🔀 ในกลุ่ม log · ผลติ๊ก QA ข้อที่ไม่ผ่านเก็บค่าที่วัดได้ ([รายการ, 2, ค่า] · ไม่เกิน 80 ตัวอักษร) · Daily QA (qc) มีข้อที่ไม่ผ่านใหม่ = ประกาศถึงอาชีพใน config.machine.qaNtf (ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ) + Telegram · machineSet คืน ntf
+const CODE_VERSION = '2026-12-15.1';
+const API_LEVEL = 210;   // 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
+// 209: ย้ายห้องฉาย (แก้ไขเคส · บริเวณเพิ่มเติม · ย้ายห้องในตารางวันฉาย · CT Order · CT-SIM) = ประกาศผู้ป่วย rm.mv (ค่าเริ่มต้น RTT, MP, RO) + Telegram + บรรทัด 🔀 ในกลุ่ม log · ผลติ๊ก QA ข้อที่ไม่ผ่านเก็บค่าที่วัดได้ ([รายการ, 2, ค่า] · ไม่เกิน 80 ตัวอักษร) · Daily QA (qc) มีข้อที่ไม่ผ่านใหม่ = ประกาศถึงอาชีพใน config.machine.qaNtf (ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ) + Telegram · machineSet คืน ntf
 // 208: dqMark เปลี่ยนสถานะ / วันนัดพบแพทย์ประเมินอาการ = ล้างการยืนยัน Standing order ของ Nurse (ใบสั่งเปลี่ยน ต้องยืนยันใหม่) · ncallAtt rec.ev = นัดพบแพทย์ประเมินอาการ (ไม่ประกาศ · ข้อความถึงแพทย์ ไม่มาพบแพทย์ประเมินอาการ)
 // 207: TDF recheck รายการที่บันทึกไว้ (tdfxRecheck / tdfxSave: rec.savedId = เลขที่ของรายการที่เปิดบนหน้าจอ เมื่อหาด้วยลายเซ็นไม่พบ · ผู้คำนวณ = ผู้บันทึก ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · เลข Fx ของคอร์สใส่แร่เรียงตามวันนัด · เลื่อนนัด (bqMove) / แก้วันนัดหรือสถานะ (bqEdit) = นัดที่นับ (นัดแล้ว · มาตามนัด) ของคอร์สสลับเลข Fx ชุดเดิมกันตามวันที่ · คืนนัดที่เปลี่ยนเลขด้วย (bqEdit: _renum) · bqRenum(course) = เรียงเลขของคอร์สเดิม · 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
 // 205: ความปลอดภัย (ข้อ 1–8 จากการตรวจทั้งระบบ) · saveRecord แก้เคส/บันทึกเดิมได้เฉพาะช่องลงชื่อขั้นตอน (ที่เหลือใช้ editCase + PIN) · ชื่อผู้ลงชื่อ = บัญชีที่เข้าสู่ระบบ · deleteRecord ลบเคส/บันทึกได้ภายใน 10 นาทีหลังสร้าง (ที่เหลือ removeCase / removeLog + PIN) · msgSend ส่งได้เฉพาะคนในรายชื่อ + ผู้ใช้ทั่วไปส่งอีเมลได้วันละ 30 ฉบับ · machineSet ปล่อยเครื่องหลังซ่อมได้เฉพาะ MP แม้ผ่านสถานะอื่น · leaveCancel ใช้ชื่อ/ทีมจากแถวที่บันทึกไว้ · ผูกชื่อกับบัญชีแรกที่ใช้ (แถวที่ยังไม่ผูก username) · PIN ผิดซ้ำล็อกนานขึ้น + login ผิด 10 ครั้งรอ 15 นาที · getData ซ่อนอีเมล/โทรศัพท์คนอื่น · admins · ลิงก์ชีต จากผู้ใช้ทั่วไป · ชีต TDF / HDR / บันทึกทะเบียน ข้อความขึ้นต้น = ไม่เป็นสูตร
@@ -4534,9 +4535,12 @@ function mstQa_(v) {
   return out.length ? JSON.stringify(out) : '';
 }
 // API 209: Daily QA (qc) ข้อที่ไม่ผ่านใหม่ (ผลก่อนหน้าของช่วงเดียวกันยังไม่ไม่ผ่าน) = ประกาศ (ด่วน · ถึงสิ้นวัน) ถึงอาชีพใน config.machine.qaNtf
+// API 210: ทุกรอบ QA (qc · qaw · qam · qaa) · ข้อความขึ้นต้นด้วยชื่อรอบ (Daily QA / QA Weekly / QA Monthly / QA Annual)
+const MST_QA_NTF = { qc: 'Daily QA', qaw: 'QA Weekly', qam: 'QA Monthly', qaa: 'QA Annual' };
 // ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ · ข้อความ "Daily QA <เครื่อง> ไม่ผ่าน n รายการ: รายการ = ค่า ; ..." · เรียกภายใต้ล็อก · ผิดพลาด = ไม่ประกาศ (สถานะเครื่องบันทึกตามปกติ)
-function mstQaNtf_(ss, cfg, u, machine, prev, cur) {
+function mstQaNtf_(ss, cfg, u, machine, prev, cur, status) {
   try {
+    if (!MST_QA_NTF[status || 'qc']) return [];
     const mc = cfg && cfg.machine && typeof cfg.machine === 'object' ? cfg.machine : {};
     const roles = ntfRa_(cfg, Array.isArray(mc.qaNtf) ? lkRoles_(mc.qaNtf) : ['MP']);
     if (!roles.length) return [];
@@ -4547,7 +4551,7 @@ function mstQaNtf_(ss, cfg, u, machine, prev, cur) {
     if (!ng.length) return [];
     const m = (Array.isArray(mc.list) ? mc.list : []).filter(y => y && String(y.id) === machine)[0], label = String((m && m.label) || machine).replace(/^CT:/, 'CT ');
     const item = x => { const t = String(x[0]), j = t.lastIndexOf(' · '), v = String(x[2] == null ? '' : x[2]).trim(); return (j > 0 ? t.slice(0, j) : t) + (v ? ' = ' + v : ''); };
-    const text = ('Daily QA ' + label + ' ไม่ผ่าน ' + ng.length + ' รายการ: ' + ng.map(item).join(' ; ')).replace(/\s+/g, ' ').trim().slice(0, 300);
+    const text = (MST_QA_NTF[status || 'qc'] + ' ' + label + ' ไม่ผ่าน ' + ng.length + ' รายการ: ' + ng.map(item).join(' ; ')).replace(/\s+/g, ' ').trim().slice(0, 300);
     const x = openRow_(ss, 'notify', null, '');
     const r = { id: Utilities.getUuid(), text: text, roles: roles.join(', '), level: 'urgent', until: today_(ss), by: String(u.name || u.username || u.me || ''), byUser: String(u.username || u.me || ''),
       at: new Date().toISOString(), acks: '{}', cancelBy: '', cancelAt: '', kind: 'general', hn: '', pname: '', from: '', tgAt: '', doc: '' };
@@ -4607,7 +4611,7 @@ function machineSet(rec, token) {
   }
   const res = withLock_(() => {
     const ss = ss_();
-    let ntf = [];   // API 209: Daily QA ไม่ผ่าน
+    let ntf = [];   // API 209: Daily QA ไม่ผ่าน · API 210: ทุกรอบ QA
     const mine = readCols_(ss, 'mlog', null, ['machine', 'status', 'from', 'to']).filter(x => x.machine === machine && x.status !== MST_EVENT).sort((a, b) => String(a.from).localeCompare(String(b.from)));
     const open = mine.filter(x => !String(x.to || '').trim()).pop() || null;
     const when = v => Utilities.formatDate(new Date(v), tz_(ss), 'yyyy-MM-dd HH:mm');
@@ -4622,7 +4626,7 @@ function machineSet(rec, token) {
         set.from = from;
       }
       out.push(saveRow_(x, TABLES.mlog.fields.filter(f => f[0] in set), set));
-      if (status === 'qc' && 'qa' in set && x.row) ntf = mstQaNtf_(ss, cfg, u, machine, x.cur && x.cur.qa, set.qa);   // API 209
+      if (MST_QA_NTF[status] && 'qa' in set && x.row) ntf = mstQaNtf_(ss, cfg, u, machine, x.cur && x.cur.qa, set.qa, status);   // API 209 · 210: ทุกรอบ QA
       return { rows: out, ntf: ntf };
     }
     // ซ่อมเสร็จ: ปล่อยเครื่องให้ใช้ได้เฉพาะ MP / แอดมิน
@@ -4637,14 +4641,14 @@ function machineSet(rec, token) {
     const end = { to: from };
     if (open && MST_QA_RES.indexOf(open.status) >= 0 && rec.qaEnd != null && rec.qaEnd !== '') end.qa = mstQa_(rec.qaEnd);   // API 198: ผลติ๊กของช่วง QA ที่กำลังปิด
     if (open && x.row) out.push(saveRow_(x, TABLES.mlog.fields.filter(f => f[0] in end), end));
-    if (open && x.row && open.status === 'qc' && 'qa' in end) ntf = ntf.concat(mstQaNtf_(ss, cfg, u, machine, x.cur && x.cur.qa, end.qa));   // API 209: ปิดช่วง Daily QA พร้อมผล
+    if (open && x.row && MST_QA_NTF[open.status] && 'qa' in end) ntf = ntf.concat(mstQaNtf_(ss, cfg, u, machine, x.cur && x.cur.qa, end.qa, open.status));   // API 209: ปิดช่วง Daily QA พร้อมผล · 210: ทุกรอบ QA
     const r = Object.assign({ id: Utilities.getUuid(), machine: machine, status: status, from: from, to: '', wait: wait, by: who, role: admin && !role ? 'Admin' : role, at: now.toISOString(), editBy: '', editAt: '', energy: '' }, info);
     writeFields_(x.sh, x.sh.getLastRow() + 1, x.header, TABLES.mlog.fields, r, null);
     out.push(r);
-    if (status === 'qc' && r.qa) ntf = ntf.concat(mstQaNtf_(ss, cfg, u, machine, '', r.qa));   // API 209: ตั้ง Daily QA พร้อมผล
+    if (MST_QA_NTF[status] && r.qa) ntf = ntf.concat(mstQaNtf_(ss, cfg, u, machine, '', r.qa, status));   // API 209: ตั้ง Daily QA พร้อมผล · 210: ทุกรอบ QA
     return { rows: out, ntf: ntf };
   });
-  if (res.ntf && res.ntf.length) tgNotify_(cfg, res.ntf);   // API 209: Telegram หลังปล่อยล็อก
+  if (res.ntf && res.ntf.length) tgNotify_(cfg, res.ntf);   // API 209: Telegram หลังปล่อยล็อก (210: ทุกรอบ QA)
   return res;
 }
 /**

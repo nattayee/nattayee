@@ -9474,6 +9474,7 @@ const MST_INTR_API = 103;   // Interrupt (Code.gs 2026-11-20.6)
 const MST_QA_API = 198;   // 12 ธ.ค.: QA Weekly / Monthly / Annual + ผลติ๊กรายการตรวจ (Code.gs 2026-12-12.1)
 const MST_OLD_API = 201;   // 12 ธ.ค. (.17): รอบ QA ที่เริ่มก่อนช่วง 400 วันของ getData (เช่น นำเข้าย้อนหลังจาก Google Site) · โหลดเมื่อเปิดสถิติเดือนที่เก่ากว่านั้น (Code.gs 2026-12-12.3 · machineQaOld)
 const MST_QA_API2 = 199;   // 12 ธ.ค.: ผลติ๊ก QA เก็บได้ 200 รายการต่อรอบ (Code.gs 2026-12-12.2 · เดิม 60)
+const MST_QA_API5 = 210;   // 15 ธ.ค. (QN1): QA ไม่ผ่าน = ประกาศถึง MP ทุกรอบ (Daily · Weekly · Monthly · Annual · Code.gs 2026-12-15.1)
 const MST_QA_API4 = 209;   // 14 ธ.ค. (DQ2): ข้อ QA ที่ไม่ผ่านเก็บค่าที่วัดได้ + Daily QA ไม่ผ่าน = ประกาศถึง MP (Code.gs 2026-12-14.3)
 const mstQaValOn = () => store.mode !== 'sheet' || serverHas(MST_QA_API4);
 const MST_QA_API3 = 200;   // 12 ธ.ค. (.10): Daily QA = สถานะ qc เก็บผลติ๊กรายการตรวจ (Code.gs 2026-12-12.3)
@@ -9543,9 +9544,11 @@ const mstCatList = (v, max) => [...new Set((Array.isArray(v) ? v : []).map(x => 
 // แหล่งอ้างอิงไม่มีรอบนั้น = ว่าง (CT-Sim ไม่มีรายสัปดาห์ · HDR ไม่มีรายเดือน: TG-56 / MPPG 13.a ตรวจทุกครั้งที่เปลี่ยน source) · แอดมินแก้ / เพิ่มได้ที่ ตั้งค่า → สถานะเครื่อง
 const MST_QA_K = {
   linac: {
-    // 12 ธ.ค. (.10): d = Daily QA (สถานะ QC / Warm-up ของเครื่องที่มีรายการ Daily) · TG-142 Table II + Table V (imaging) · electron output = รายสัปดาห์ตาม TG-142
+    // 12 ธ.ค. (.10): d = Daily QA (สถานะ QC / Warm-up ของเครื่องที่มีรายการ Daily) · TG-142 Table II + Table V (imaging)
+    // 2026-12-15.2: electron output ย้ายจากรายสัปดาห์มาตรวจทุกวัน (แผนกตรวจทุกพลังงานทุกวัน) · รายสัปดาห์เหลือ MLC picket fence
     d: [
       'X-ray output constancy {X} (±3%) · TG-142',
+      'Electron output constancy {E} (±3%) · TG-142',
       'Laser localization (±1 mm · SRS/SRT) · TG-142',
       'Distance indicator (ODI) ที่ isocenter (±2 mm) · TG-142',
       'Collimator size indicator (±1 mm · SRS/SRT) · TG-142',
@@ -9563,7 +9566,6 @@ const MST_QA_K = {
       'CBCT: imaging & treatment coordinate coincidence (±1 mm · SRS/SRT) · TG-142',
     ],
     w: [
-      'Electron output constancy {E} (±3%) · TG-142',
       'MLC picket fence แบบ qualitative (สลับมุม gantry ทุกสัปดาห์) · TG-142 / TG-198',
     ],
     m: [
@@ -9880,12 +9882,15 @@ const mstQaVal = v => str(v).replace(/\s+/g, ' ').trim().slice(0, 80);
 const mstQaParse = v => { let a; try { a = JSON.parse(str(v) || '[]'); } catch (e) { a = []; } return Array.isArray(a) ? a.filter(x => Array.isArray(x) && str(x[0])).map(x => { const s = [1, 2, 3].includes(+x[1]) ? +x[1] : 0, val = s === 2 ? mstQaVal(x[2]) : ''; return val ? { t: str(x[0]), s, v: val } : { t: str(x[0]), s }; }) : []; };
 const mstQaJson = v => { const a = mstQaParse(v).slice(0, 200).map(x => [x.t.replace(/\s+/g, ' ').trim().slice(0, 150), x.s, ...(x.v ? [x.v] : [])]).filter(x => x[0]); return a.length ? JSON.stringify(a) : ''; };
 // DQ2: Daily QA ข้อที่ไม่ผ่านใหม่ (รอบก่อนของช่วงเดียวกันยังไม่ไม่ผ่าน) = ข้อความประกาศ · เหมือน mstQaNtf_ ใน Code.gs (API 209)
-function mstQaNtfText(id, prev, cur, mc = state.config.machine) {
+// QN1 (API 210): ทุกรอบ QA · ข้อความขึ้นต้นด้วยชื่อรอบ (เหมือน MST_QA_NTF ใน Code.gs)
+const MST_QA_NTF = { qc: 'Daily QA', qaw: 'QA Weekly', qam: 'QA Monthly', qaa: 'QA Annual' };
+function mstQaNtfText(id, prev, cur, mc = state.config.machine, status = 'qc') {
+  if (!MST_QA_NTF[status]) return '';
   const was = new Set(mstQaParse(prev).filter(x => x.s === 2).map(x => x.t)), ng = mstQaParse(cur).filter(x => x.s === 2 && !was.has(x.t));
   if (!ng.length) return '';
   const m = ((mc && mc.list) || []).find(y => y.id === id), label = str((m && m.label) || id).replace(/^CT:/, 'CT ');
   const item = x => { const j = x.t.lastIndexOf(' · '); return (j > 0 ? x.t.slice(0, j) : x.t) + (x.v ? ' = ' + x.v : ''); };
-  return `Daily QA ${label} ไม่ผ่าน ${ng.length} รายการ: ${ng.map(item).join(' ; ')}`.replace(/\s+/g, ' ').trim().slice(0, 300);
+  return `${MST_QA_NTF[status]} ${label} ไม่ผ่าน ${ng.length} รายการ: ${ng.map(item).join(' ; ')}`.replace(/\s+/g, ' ').trim().slice(0, 300);
 }
 const mstQaNtfRoles = (mc = state.config.machine) => ntfRa(Array.isArray(mc && mc.qaNtf) ? mc.qaNtf : ['MP']);
 const mstQaSum = items => { const c = [0, 0, 0, 0]; items.forEach(x => c[x.s]++); return { n: items.length, ok: c[1], ng: c[2], na: c[3], todo: c[0] }; };
@@ -9912,7 +9917,7 @@ function normMachine(m, cfg) {
   }
   for (const d of def) if (!seen.has(d.id)) list.push({ ...d, en: mstEnDef(d.label, d.kind), qaOff: {} });
   return { list, roles: Array.isArray(m.roles) ? [...new Set(m.roles.map(str).filter(r => ROLE_RE.test(r)))] : ['RTT', 'MP'],
-    qaNtf: Array.isArray(m.qaNtf) ? [...new Set(m.qaNtf.map(str).filter(r => ROLE_RE.test(r)))] : ['MP'],   // DQ2: Daily QA ไม่ผ่าน → ประกาศถึง (ว่าง = ไม่ประกาศ)
+    qaNtf: Array.isArray(m.qaNtf) ? [...new Set(m.qaNtf.map(str).filter(r => ROLE_RE.test(r)))] : ['MP'],   // DQ2: Daily QA ไม่ผ่าน → ประกาศถึง (QN1: ทุกรอบ QA) (ว่าง = ไม่ประกาศ)
     hours: { from: hm(m.hours && m.hours.from) || '08:00', to: hm(m.hours && m.hours.to) || '20:00' },
     cats: Array.isArray(m.cats) && m.cats.length ? [...new Set(m.cats.map(x => str(x).slice(0, 40)).filter(Boolean))].slice(0, 20) : MST_CATS.slice(),
     icats: Array.isArray(m.icats) && m.icats.length ? [...new Set(m.icats.map(x => str(x).slice(0, 40)).filter(Boolean))].slice(0, 30) : MST_ICATS.slice(),
@@ -11861,7 +11866,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-15.1';
+const PAGE_VERSION = '2026-12-15.2';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -12196,9 +12201,9 @@ function localStore() {
   // 22 พ.ย.: Telegram ตัวอย่าง (ไม่ส่งจริง · ไม่เก็บ token · กลุ่มสมมติ)
   const TG_DEMO_CHATS = [['-1001000000001', 'RT Hub · แพทย์ (ตัวอย่าง)'], ['-1001000000002', 'RT Hub · ฟิสิกส์ (ตัวอย่าง)'], ['-1001000000003', 'RT Hub · RTT (ตัวอย่าง)'], ['-1001000000004', 'RT Hub · พยาบาล (ตัวอย่าง)'], ['-1001000000009', 'RT Hub · ทุกประกาศ (ตัวอย่าง)']].map(([id, title]) => ({ id, title, type: 'supergroup' }));
   const demoTg = () => ({ set: !!db.tgDemo, bot: db.tgDemo ? db.tgDemo.bot : '', chats: db.tgDemo ? db.tgDemo.chats || [] : [], last: db.tgDemo ? db.tgDemo.last || null : null, url: '', mig: db.tgDemo ? db.tgDemo.mig || {} : {}, menu: db.tgDemo ? db.tgDemo.menu || null : null });
-  // DQ2: Daily QA ข้อที่ไม่ผ่านใหม่ = ประกาศถึง config.machine.qaNtf (เหมือน mstQaNtf_ ใน Code.gs API 209) · ไม่ persist (ผู้เรียก persist)
-  const demoQaNtf = (id, prev, cur, who) => {
-    const roles = mstQaNtfRoles(), text = roles.length ? mstQaNtfText(id, prev, cur) : '';
+  // DQ2: Daily QA ข้อที่ไม่ผ่านใหม่ = ประกาศถึง config.machine.qaNtf (เหมือน mstQaNtf_ ใน Code.gs API 209) · ไม่ persist (ผู้เรียก persist) · QN1 (API 210): ทุกรอบ QA
+  const demoQaNtf = (id, prev, cur, who, status = 'qc') => {
+    const roles = mstQaNtfRoles(), text = roles.length ? mstQaNtfText(id, prev, cur, undefined, status) : '';
     if (!text) return [];
     const r = { id: uid(), text, roles: roles.join(', '), level: 'urgent', until: today(), by: who, byUser: ntfMe(), at: nowISO(), acks: '{}', cancelBy: '', cancelAt: '', kind: 'general', hn: '', pname: '', from: '', tgAt: '', doc: '' };
     db.notify.push(r);
@@ -12622,7 +12627,7 @@ function localStore() {
         }
         const prevQa = open.qa;
         Object.assign(open, info, { editBy: who, editAt: now.toISOString() });
-        const ntf = rec.status === 'qc' ? demoQaNtf(open.machine, prevQa, open.qa, who) : [];   // DQ2: เหมือน Code.gs API 209
+        const ntf = MST_QA_NTF[rec.status] && 'qa' in info ? demoQaNtf(open.machine, prevQa, open.qa, who, rec.status) : [];   // DQ2: เหมือน Code.gs API 209 · QN1: ทุกรอบ QA (API 210)
         persist();
         out.push(clone(open));
         return { rows: out, ntf };
@@ -12632,10 +12637,10 @@ function localStore() {
       const out = [];
       if (open && from < str(open.from) && new Date(open.from) - fd < 60000) from = open.from;   // นาทีเดียวกับเวลาเริ่มของสถานะปัจจุบัน
       let ntf = [];
-      if (open) { if (from < str(open.from)) throw new Error('เวลาเริ่มต้องไม่ก่อนเวลาเริ่มของสถานะปัจจุบัน'); open.to = from; if (MST[open.status] && (MST[open.status].qa || open.status === 'qc') && rec.qaEnd) { const prevQa = open.qa; open.qa = mstQaJson(rec.qaEnd); if (open.status === 'qc') ntf = demoQaNtf(open.machine, prevQa, open.qa, who); } out.push(clone(open)); }
+      if (open) { if (from < str(open.from)) throw new Error('เวลาเริ่มต้องไม่ก่อนเวลาเริ่มของสถานะปัจจุบัน'); open.to = from; if (MST[open.status] && (MST[open.status].qa || open.status === 'qc') && rec.qaEnd) { const prevQa = open.qa; open.qa = mstQaJson(rec.qaEnd); if (MST_QA_NTF[open.status]) ntf = demoQaNtf(open.machine, prevQa, open.qa, who, open.status); } out.push(clone(open)); }
       const r = { id: uid(), machine: str(rec.machine), status: rec.status, from, to: '', ...info, wait: rec.wait === '' || rec.wait == null ? '' : String(rec.wait), by: who, role: role || 'Admin', at: now.toISOString(), editBy: '', editAt: '' };
       db.mlog.push(r);
-      if (r.status === 'qc' && r.qa) ntf = ntf.concat(demoQaNtf(r.machine, '', r.qa, who));
+      if (MST_QA_NTF[r.status] && r.qa) ntf = ntf.concat(demoQaNtf(r.machine, '', r.qa, who, r.status));
       persist();
       out.push(clone(r));
       return { rows: out, ntf };
@@ -25049,7 +25054,7 @@ function mstQaShow(qk) {
 }
 function mstQaDraw(focus) {
   const items = mstUi.qa[mstUi.qk] || [], q = mstQaSum(items), B = [[1, 'ผ่าน'], [2, 'ไม่ผ่าน'], [3, 'N/A']];
-  const qm = mstOf(mstUi.id), qf = mstSt(mstUi.qk, qm).qa, vOn = mstQaValOn(), need = vOn && qf === 'd', miss = need ? items.filter(x => x.s === 2 && !mstQaVal(x.v)).length : 0;   // DQ2: ไม่ผ่าน = กรอกค่าที่วัดได้ (บังคับเฉพาะ Daily QA · Weekly / Monthly / Annual ไม่บังคับ)
+  const qm = mstOf(mstUi.id), qf = mstSt(mstUi.qk, qm).qa, vOn = mstQaValOn(), need = vOn && !!qf, miss = need ? items.filter(x => x.s === 2 && !mstQaVal(x.v)).length : 0;   // DQ2: ไม่ผ่าน = กรอกค่าที่วัดได้ · QN1 (15 ธ.ค.): บังคับทุกรอบ QA (Daily · Weekly · Monthly · Annual)
   $('#ms-qa').innerHTML = items.map((x, i) => { const j = x.t.lastIndexOf(' · '); return `<li class="s${x.s}" data-qi="${i}"><span class="ms-qa-t">${esc(j > 0 ? x.t.slice(0, j) : x.t)}${j > 0 ? `<small>${esc(x.t.slice(j + 3))}</small>` : ''}${x.s === 2 && vOn ? `<input class="ms-qa-v${need && !mstQaVal(x.v) ? ' need' : ''}" data-qv="${i}" maxlength="80" value="${esc(x.v || '')}" placeholder="ค่าที่วัดได้ ${need ? '(ต้องกรอก)' : '(ถ้ามี)'} เช่น +3.4%" aria-label="ค่าที่วัดได้ของข้อ ${i + 1} (ไม่ผ่าน)"${need ? ' aria-required="true"' : ''}>` : x.s === 2 && x.v ? `<span class="ms-qa-val">ค่าที่วัดได้ ${esc(x.v)}</span>` : ''}</span><span class="ms-qa-b" role="group" aria-label="ผลการตรวจข้อ ${i + 1}">${B.map(([v, l]) => `<button type="button" data-qs="${v}" aria-pressed="${x.s === v}">${l}</button>`).join('')}</span></li>`; }).join('');
   $('#ms-qa').hidden = !items.length;
   const hid = qf ? mstQaItems(qm, qf, null, true).length - mstQaItems(qm, qf).length : 0;   // .11: ข้อที่เครื่องนี้ไม่ใช้
@@ -25118,8 +25123,7 @@ $('#ms-form').addEventListener('submit', async e => {
   // 12 ธ.ค. (API 198): ผลติ๊ก QA ของสถานะนี้ · ผลของรอบ QA ที่กำลังปิด (แก้ในหน้าต่างนี้)
   if (mstSt(status, m).qa && mstUi.qa[status]) rec.qa = mstQaOut(status);   // .10: + Daily QA (qc)
   if (!same && mstSt(cur.status, m).qa && mstUi.qaDirty[cur.status] && mstUi.qa[cur.status]) rec.qaEnd = mstQaOut(cur.status);
-  if (mstQaValOn()) for (const k of [rec.qa ? status : '', rec.qaEnd ? cur.status : ''].filter(Boolean)) {   // DQ2: ข้อที่ไม่ผ่านต้องกรอกค่าที่วัดได้ (เฉพาะ Daily QA)
-    if (mstSt(k, m).qa !== 'd') continue;
+  if (mstQaValOn()) for (const k of [rec.qa ? status : '', rec.qaEnd ? cur.status : ''].filter(Boolean)) {   // DQ2: ข้อที่ไม่ผ่านต้องกรอกค่าที่วัดได้ · QN1 (15 ธ.ค.): ทุกรอบ QA (เดิมเฉพาะ Daily QA)
     const items = mstUi.qa[k] || [], miss = items.filter(x => x.s === 2 && !mstQaVal(x.v));
     if (!miss.length) continue;
     if (mstUi.qk !== k) mstQaShow(k);
@@ -25134,7 +25138,7 @@ $('#ms-form').addEventListener('submit', async e => {
   try {
     const r = await store.machineSet(rec);
     for (const x of ((r && r.rows) || []).map(normMlog)) { const i = state.mlog.findIndex(y => y.id === x.id); if (i >= 0) state.mlog[i] = x; else state.mlog.push(x); }
-    const nt = (r && r.ntf) || [];   // DQ2 (API 209): Daily QA ไม่ผ่าน = ประกาศถึง MP
+    const nt = (r && r.ntf) || [];   // DQ2 (API 209): Daily QA ไม่ผ่าน = ประกาศถึง MP · QN1 (API 210): ทุกรอบ QA
     if (nt.length) { ntfMerge(nt); ntfUi.key = ''; renderNtf(); }
     mstDlg.close();
     render();
@@ -25377,7 +25381,7 @@ function mstSec(d) {
         <label class="mst-add-room"${roomOk ? '' : ' title="ต้องมีสิทธิ์แก้หมวด เคส (รายการห้องฉาย)"'}><input type="checkbox" id="mst-add-room"${MST_TX.includes(addK) && roomOk ? ' checked' : ' disabled'}><span>เป็นห้องฉายผู้ป่วยด้วย (เพิ่มในรายการห้องฉาย)</span></label>
         <button type="button" class="btn sm" data-mstadd>+ เพิ่มเครื่อง</button></div>
       <div class="field" style="margin-bottom:12px"><span class="lbl">ตำแหน่งที่ตั้งสถานะได้ <span class="sub-lbl">แอดมินตั้งได้เสมอ · ซ่อมเสร็จ (กำลังซ่อม / ทดสอบหลังซ่อม → พร้อมใช้) ปล่อยเครื่องได้เฉพาะ MP</span></span><div class="chips">${d.roles.map(r => `<label><input type="checkbox" data-mstrole value="${esc(r)}"${m.roles.includes(r) ? ' checked' : ''}><span>${esc(r)}</span></label>`).join('')}</div></div>
-      <div class="field" style="margin-bottom:12px"><span class="lbl">Daily QA ไม่ผ่าน → ประกาศถึง <span class="sub-lbl">ข้อที่ไม่ผ่านต้องกรอกค่าที่วัดได้ · บันทึกแล้วขึ้นแถบประกาศ (ด่วน · ถึงสิ้นวัน) + Telegram ของอาชีพนั้น · ไม่ติ๊กเลย = ไม่ประกาศ${store.mode === 'sheet' && !serverHas(MST_QA_API4) ? ' · ต้องใช้ Code.gs รุ่น 2026-12-14.3 ขึ้นไป' : ''}</span></span><div class="chips">${d.roles.map(r => `<label><input type="checkbox" data-mstqantf value="${esc(r)}"${(m.qaNtf || []).includes(r) ? ' checked' : ''}><span>${esc(r)}</span></label>`).join('')}</div></div>
+      <div class="field" style="margin-bottom:12px"><span class="lbl">QA ไม่ผ่าน (Daily · Weekly · Monthly · Annual) → ประกาศถึง <span class="sub-lbl">ข้อที่ไม่ผ่านต้องกรอกค่าที่วัดได้ · บันทึกแล้วขึ้นแถบประกาศ (ด่วน · ถึงสิ้นวัน) + Telegram ของอาชีพนั้น · ไม่ติ๊กเลย = ไม่ประกาศ${store.mode === 'sheet' && !serverHas(MST_QA_API4) ? ' · ต้องใช้ Code.gs รุ่น 2026-12-14.3 ขึ้นไป' : store.mode === 'sheet' && !serverHas(MST_QA_API5) ? ' · Code.gs ที่ติดตั้งอยู่ประกาศเฉพาะ Daily QA · QA Weekly / Monthly / Annual ต้องใช้ Code.gs รุ่น 2026-12-15.1 ขึ้นไป' : ''}</span></span><div class="chips">${d.roles.map(r => `<label><input type="checkbox" data-mstqantf value="${esc(r)}"${(m.qaNtf || []).includes(r) ? ' checked' : ''}><span>${esc(r)}</span></label>`).join('')}</div></div>
       <div class="form-grid" style="margin-bottom:10px"><label class="field"><span class="lbl">ชั่วโมงทำการ: เริ่ม <span class="sub-lbl">ใช้คิด Uptime %</span></span><input type="time" data-k="machine.hours.from" value="${esc(m.hours.from)}"></label>
         <label class="field"><span class="lbl">ถึง <span class="sub-lbl">รวมคิวเย็น · จันทร์–ศุกร์ที่ไม่ใช่วันหยุด</span></span><input type="time" data-k="machine.hours.to" value="${esc(m.hours.to)}"></label></div>
       <div class="field"><span class="lbl">หมวดอาการ / สาเหตุ ตามชนิดเครื่อง <span class="sub-lbl">ให้เลือกตอนตั้งสถานะ · คั่นด้วย , · Interrupt = Reset แล้วหาย ใช้งานต่อได้ (สูงสุด 30 หมวด) · ล้างช่องให้ว่าง = กลับเป็นค่าเริ่มต้นของชนิดนั้น</span></span>
@@ -40372,7 +40376,7 @@ function settingsEdit(el) {
     draft.appt.cbct.def[el.dataset.cbdef] = el.value;
   } else if (el.dataset.mstrole !== undefined) {   // 20 พ.ย.: ตำแหน่งที่ตั้งสถานะเครื่องได้
     draft.machine.roles = $$('[data-mstrole]:checked', settingsEl).map(x => x.value);
-  } else if (el.dataset.mstqantf !== undefined) {   // DQ2: Daily QA ไม่ผ่าน → ประกาศถึง
+  } else if (el.dataset.mstqantf !== undefined) {   // DQ2: QA ไม่ผ่าน → ประกาศถึง (QN1: ทุกรอบ)
     draft.machine.qaNtf = $$('[data-mstqantf]:checked', settingsEl).map(x => x.value);
   } else if (el.dataset.mstcats !== undefined) {   // หมวดอาการ (คั่นด้วย ,)
     draft.machine.cats = [...new Set(el.value.split(',').map(x => str(x).slice(0, 40)).filter(Boolean))].slice(0, 20);
