@@ -221,13 +221,19 @@
     ['what', 'size', 'skip', 'guides'].forEach(function (id) { $(id).addEventListener('change', render); });
     $('codes').addEventListener('input', render);
     $('printBtn').addEventListener('click', function () { window.print(); });
+    /* เปิดจากปุ่ม QR ของรายการในหน้าเบิก (?p=labels&c=A01) → เลือกตามรหัสให้เลย */
+    if (D.want) { sel.value = 'codes'; $('codes').value = D.want; }
     render();
   }
 
   Promise.all([
     loadQrLib(),
-    new Promise(function (resolve, reject) { google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).labelData(); })
-  ]).then(function (r) { start(r[1]); }).catch(function (e) {
+    new Promise(function (resolve, reject) { google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).labelData(); }),
+    new Promise(function (resolve) {
+      try { google.script.url.getLocation(function (loc) { resolve(String(((loc && loc.parameter) || {}).c || '').toUpperCase().replace(/[^A-Z0-9,\s-]/g, '')); }); }
+      catch (e) { resolve(''); }
+    })
+  ]).then(function (r) { r[1].want = r[2]; start(r[1]); }).catch(function (e) {
     $('pages').innerHTML = '<p style="text-align:center;color:#b91c1c">' + esc(e.message || e) + '</p>';
   });
 })();

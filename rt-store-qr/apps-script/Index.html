@@ -232,6 +232,31 @@
   @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
   @keyframes blink { 50% { opacity: .3; } }
   @media (prefers-reduced-motion: reduce) { .card.flash, .spin, .sk, .syncing { animation: none; } }
+
+  /* ผู้ดูแล: ปุ่มบนการ์ด · QR รายชิ้น · สแกน QR ในหน้าเว็บ */
+  .adm { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 6px; }
+  .adm button { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: rgba(17,24,39,.72); color: #fff; display: grid; place-items: center; }
+  .adm svg.i { width: 18px !important; height: 18px !important; stroke-width: 1.9 !important; }
+  a.primary { display: grid; place-items: center; text-decoration: none; }
+  .primary.bad { background: var(--bad); box-shadow: none; }
+  .ghost.danger { color: var(--bad); }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .two .ghost { display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .movenote { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 8px 10px; font-size: 13px; margin: -2px 0 4px; }
+  .qrbox { width: min(250px, 66vw); min-height: 120px; margin: 10px auto 4px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: grid; place-items: center; }
+  .qrbox svg { display: block; width: 100%; height: auto; }
+  .qrbox .spin { margin: 0; }
+  .qrurl { color: var(--muted); font-size: 12px; text-align: center; word-break: break-all; margin: 4px 0 0; }
+  .btn-ic { display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .scan-row { display: flex; gap: 8px; margin-top: 10px; }
+  .scan-row .ghost { width: auto; flex: 0 0 auto; padding: 0 18px; height: 46px; }
+  .scan-msg { border-radius: 10px; padding: 8px 10px; font-size: 14px; margin-top: 10px; background: var(--pri-soft); color: var(--pri); font-weight: 600; }
+  .scan-msg.err { background: var(--bad-soft); color: var(--bad); }
+  .scan-msg.wait { background: var(--bg); color: var(--muted); }
+  .scan-list { max-height: 32vh; overflow-y: auto; }
+  .scan-list .row { padding: 8px 0; }
+  .scan-cnt { display: flex; gap: 8px; align-items: center; margin: 6px 0 2px; }
+  .filebtn.in { background: var(--in); box-shadow: 0 6px 14px rgba(29,78,216,.25); }
 </style>
 </head>
 <body>
@@ -287,7 +312,9 @@
     camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 10.2a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 1 0 0-7.2z',
     user: 'M12 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8zM4.5 21a7.5 7.5 0 0 1 15 0',
     edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
-    image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01'
+    image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01',
+    qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 14v.01M17 20h3v-3M14 20h.01',
+    scan: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10'
   };
   function ic(name, cls) { return '<svg class="i' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (P[name] || P.box) + '"/></svg>'; }
   var KW = [
@@ -305,8 +332,14 @@
   function look(it) { return '--c:' + it.color + ';--tint:' + (TINT[it.color] || '#f1f5f9'); }
   function pic(it) { return it.img ? '<img class="pimg" src="' + esc(it.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : ''; }
   function mini(it) { return '<div class="mini">' + ic(it.icon) + pic(it) + '</div>'; }
-  /* รูปโหลดไม่ได้ → เอารูปออก ให้เห็นไอคอนแทน */
-  document.addEventListener('error', function (e) { var t = e.target; if (t && t.classList && t.classList.contains('pimg')) t.remove(); }, true);
+  /* รูปโหลดไม่ขึ้น: ลิงก์ lh3 ของ Drive ลองลิงก์ thumbnail อีกครั้ง ถ้ายังไม่ได้ค่อยซ่อนรูป (เหลือไอคอนแทน) */
+  document.addEventListener('error', function (e) {
+    var t = e.target;
+    if (!t || !t.classList || !t.classList.contains('pimg')) return;
+    var m = /^https:\/\/lh3\.googleusercontent\.com\/d\/([\w-]{20,})/.exec(t.getAttribute('src') || '');
+    if (m && !t.getAttribute('data-alt')) { t.setAttribute('data-alt', '1'); t.src = 'https:\/\/drive.google.com/thumbnail?id=' + m[1] + '&sz=w600'; return; }
+    t.remove();
+  }, true);
 
   /* ---------- state ---------- */
   var S = {
@@ -419,10 +452,10 @@
     loadAdmin(); loadCarts();
     $('view').removeAttribute('aria-busy');
     if (p.c) {
-      var code = String(p.c).trim().toUpperCase();
-      if (!S.items[code]) { go('shop'); toast('ไม่พบรหัสวัสดุ ' + code, true); return; }
+      var raw = String(p.c).trim().toUpperCase(), code = resolveCode(raw);
+      if (!code) { go('shop'); toast('ไม่พบรหัสวัสดุ ' + raw, true); return; }
       if (!inCart(code)) setQty(code, 1);
-      S.flash = code; go('cart'); toast('สแกน ' + code + ' แล้ว');
+      S.flash = code; go('cart'); toast('สแกน ' + code + ' แล้ว' + (code !== raw ? ' (ป้ายเดิม ' + raw + ')' : ''));
     } else go(p.p === 'admin' ? 'admin' : 'shop');
     if (!window.RT_SSO) checkAuth();
   }
@@ -464,12 +497,14 @@
     if (S.view === 'shop') {
       h.className = 'hdr';
       h.innerHTML = '<div class="hrow"><div class="logo">RT</div><div class="brand"><b>' + esc(S.boot.store || 'RT-STORE') + '</b><small id="sub">' + subtitle() + '</small></div>' +
+        '<button class="icon-btn" data-scan aria-label="สแกน QR">' + ic('scan') + '</button>' +
         '<button class="icon-btn" data-go="cart" aria-label="ตะกร้า">' + ic('cart') + (n ? '<span class="dot-badge">' + n + '</span>' : '') + '</button></div>' +
         '<div class="search">' + ic('search') + '<input id="q" type="search" placeholder="ค้นหาวัสดุ เช่น ถุงมือ, หมึก, M02" autocomplete="off" value="' + esc(S.q) + '"><button class="clr" id="clr" aria-label="ล้าง"' + (S.q ? '' : ' hidden') + '>×</button></div>';
     } else {
       var title = { cart: S.mode === 'in' ? 'ใบรับเข้า' : 'ตะกร้าของฉัน', done: 'เสร็จเรียบร้อย', history: 'ประวัติการเบิก', admin: lpchMode() ? (S.admin ? 'ผู้ดูแลคลัง' : 'บัญชีของฉัน') : 'ผู้ดูแลคลัง' }[S.view];
       h.className = 'hdr plain';
-      h.innerHTML = '<div class="hrow">' + (S.view === 'cart' ? '<button class="icon-btn" data-go="shop" aria-label="กลับ">' + ic('back') + '</button>' : '') + '<div class="h-title">' + title + '</div></div>';
+      h.innerHTML = '<div class="hrow">' + (S.view === 'cart' ? '<button class="icon-btn" data-go="shop" aria-label="กลับ">' + ic('back') + '</button>' : '') + '<div class="h-title">' + title + '</div>' +
+        (S.view === 'cart' ? '<button class="icon-btn" data-scan aria-label="สแกน QR">' + ic('scan') + '</button>' : '') + '</div>';
     }
   }
 
@@ -488,9 +523,14 @@
   function cardHtml(it) {
     var q = inCart(it.code), sc = stCls(it.status);
     return '<div class="card' + (S.flash === it.code ? ' flash' : '') + '" data-card="' + esc(it.code) + '" style="' + look(it) + '">' +
-      '<div class="thumb">' + ic(it.icon) + pic(it) + (S.admin ? '<button class="cam" data-photo="' + esc(it.code) + '" aria-label="เพิ่มรูป ' + esc(it.code) + '">' + ic('camera') + '</button>' : '') + '<span class="code">' + esc(it.code) + '</span>' + (sc ? '<span class="st ' + sc + '">' + esc(it.status) + '</span>' : '') + '</div>' +
+      '<div class="thumb">' + ic(it.icon) + pic(it) + (S.admin ? admButtons(it.code) : '') + '<span class="code">' + esc(it.code) + '</span>' + (sc ? '<span class="st ' + sc + '">' + esc(it.status) + '</span>' : '') + '</div>' +
       '<div class="body"><div class="name">' + esc(it.name) + '</div><div class="stock ' + sc + '">เหลือ <b>' + fmt(it.bal) + '</b> ' + esc(it.unit) + '</div>' +
       '<div class="act">' + actHtml(it.code, q) + '</div></div></div>';
+  }
+  function admButtons(code) {
+    var c = esc(code);
+    return '<div class="adm"><button data-photo="' + c + '" aria-label="รูป ' + c + '">' + ic('camera') + '</button><button data-qr="' + c + '" aria-label="QR ' + c + '">' + ic('qr') + '</button>' +
+      '<button data-edit="' + c + '" aria-label="แก้ไข ลบ หรือย้ายหมวด ' + c + '">' + ic('edit') + '</button></div>';
   }
   function actHtml(code, q) {
     return q ? '<div class="step"><button data-dec="' + esc(code) + '" aria-label="ลด">−</button><b>' + q + '</b><button data-inc="' + esc(code) + '" aria-label="เพิ่ม">+</button></div>'
@@ -500,7 +540,7 @@
   function renderShop() {
     var cats = S.boot.cats;
     var html = '';
-    if (S.mode === 'in') html += '<div class="modebar">' + ic('box') + 'โหมดรับเข้า: กด + เพื่อเพิ่มลงใบรับ<button data-mode="out">กลับโหมดเบิก</button></div>';
+    if (S.mode === 'in') html += '<div class="modebar">' + ic('box') + 'โหมดรับเข้า: กด + หรือสแกน QR เพื่อเพิ่มลงใบรับ<button data-mode="out">กลับโหมดเบิก</button></div>';
     html += '<div class="chips"><button class="chip' + (!S.cat ? ' on' : '') + '" data-cat="">ทั้งหมด</button>' + cats.map(function (c) {
       return '<button class="chip' + (S.cat === c.name ? ' on' : '') + '" data-cat="' + esc(c.name) + '" style="--c:' + c.color + '"><i></i>' + esc(c.short) + '</button>';
     }).join('') + (S.admin ? '<button class="chip photo' + (S.cat === NOIMG ? ' on' : '') + '" data-cat="' + NOIMG + '">' + ic('camera') + 'ยังไม่มีรูป ' + S.boot.items.filter(function (it) { return !it.img; }).length + '</button>' : '') + '</div><div id="list"></div>';
@@ -671,7 +711,7 @@
     var list = S.boot.items.filter(function (it) { return !q || (it.code + it.name).toLowerCase().replace(/\s+/g, '').indexOf(q) >= 0; });
     $('ilist').innerHTML = list.length ? list.map(function (it) {
       return '<div class="row" style="' + look(it) + '">' + mini(it) + '<div class="info"><b>' + esc(it.name) + '</b><small>' + esc(it.code) + ' · ' + esc(it.unit) + (it.loc ? ' · ' + esc(it.loc) : '') + (it.min !== null && it.min !== undefined ? ' · จุดสั่งซื้อ ' + fmt(it.min) : '') + '</small></div>' +
-        '<button class="iconbtn" data-photo="' + esc(it.code) + '" aria-label="รูป ' + esc(it.code) + '">' + ic('camera') + '</button><button class="iconbtn" data-edit="' + esc(it.code) + '" aria-label="แก้ไข ' + esc(it.code) + '">' + ic('edit') + '</button></div>';
+        '<button class="iconbtn" data-photo="' + esc(it.code) + '" aria-label="รูป ' + esc(it.code) + '">' + ic('camera') + '</button><button class="iconbtn" data-qr="' + esc(it.code) + '" aria-label="QR ' + esc(it.code) + '">' + ic('qr') + '</button><button class="iconbtn" data-edit="' + esc(it.code) + '" aria-label="แก้ไข ' + esc(it.code) + '">' + ic('edit') + '</button></div>';
     }).join('') : '<div class="row"><span class="stock">ไม่พบรายการ</span></div>';
   }
   function nextCode(catName) {
@@ -694,31 +734,77 @@
     var catOpts = S.boot.cats.map(function (c) { return '<option' + (c.name === cat ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('');
     $('modalBox').innerHTML = '<h3>' + (isNew ? 'เพิ่มวัสดุใหม่' : 'แก้ไข ' + esc(it.code)) + '</h3><div class="form-grid">' +
       '<div class="field"><label class="lbl" for="itCode">รหัส</label><input class="text" id="itCode" value="' + esc(isNew ? nextCode(cat) : it.code) + '"' + (isNew ? ' data-auto="1"' : ' disabled') + ' autocapitalize="characters"></div>' +
-      '<div class="field"><label class="lbl" for="itCat">หมวด</label><select id="itCat">' + catOpts + '</select></div>' +
+      '<div class="field"><label class="lbl" for="itCat">หมวด' + (isNew ? '' : ' (เปลี่ยน = ย้ายหมวด)') + '</label><select id="itCat">' + catOpts + '</select></div>' +
+      '<div class="field full movenote" id="itMove" hidden></div>' +
       '<div class="field full"><label class="lbl" for="itName">ชื่อวัสดุ</label><input class="text" id="itName" value="' + esc(it ? it.name : '') + '"></div>' +
       '<div class="field"><label class="lbl" for="itUnit">หน่วย</label><input class="text" id="itUnit" value="' + esc(it ? it.unit : '') + '" placeholder="กล่อง"></div>' +
       '<div class="field"><label class="lbl" for="itMin">จุดสั่งซื้อ</label><input class="text" id="itMin" type="number" inputmode="numeric" min="0" value="' + (it && it.min !== null && it.min !== undefined ? esc(it.min) : '') + '" placeholder="ไม่เตือน"></div>' +
       '<div class="field"><label class="lbl" for="itLoc">ที่เก็บ</label><input class="text" id="itLoc" value="' + esc(it ? it.loc : '') + '" placeholder="ชั้น M"></div>' +
       '<div class="field"><label class="lbl" for="itNote">หมายเหตุ</label><input class="text" id="itNote" value="' + esc(it ? it.note || '' : '') + '"></div>' +
-      '</div><div class="modal-actions"><button class="primary" id="itSave">' + (isNew ? 'เพิ่มรายการ' : 'บันทึก') + '</button><button class="ghost" id="phClose">ยกเลิก</button></div>';
+      '</div><div class="modal-actions"><button class="primary" id="itSave">' + (isNew ? 'เพิ่มรายการ' : 'บันทึก') + '</button>' +
+      (isNew ? '' : '<div class="two"><button class="ghost" data-qr="' + esc(it.code) + '">' + ic('qr') + 'QR / ป้าย</button><button class="ghost danger" data-del="' + esc(it.code) + '">' + ic('trash') + 'ลบรายการ</button></div>') +
+      '<button class="ghost" id="phClose">ยกเลิก</button></div>';
     $('modal').hidden = false;
     $('itSave').setAttribute('data-new', isNew ? '1' : '');
+    $('itSave').setAttribute('data-orig', isNew ? '' : it.code);
+  }
+  /* ย้ายหมวด: เลือกหมวดใหม่ → เสนอรหัสถัดไปของหมวดนั้น (แก้ได้) · กลับหมวดเดิม = รหัสเดิม */
+  function moveCat(cat) {
+    var orig = $('itSave').getAttribute('data-orig'), it = S.items[orig], cd = $('itCode'), note = $('itMove');
+    if (!it || !cd || !note) return;
+    $('itSave').removeAttribute('data-sure'); $('itSave').textContent = 'บันทึก';
+    if (cat === it.cat) { cd.value = orig; cd.disabled = true; note.hidden = true; return; }
+    cd.disabled = false; cd.value = nextCode(cat);
+    note.hidden = false;
+    note.innerHTML = 'ย้ายไปหมวด <b>' + esc(cat) + '</b> · รหัสเปลี่ยนจาก <b>' + esc(orig) + '</b> เป็นรหัสในช่อง รหัส (แก้ได้) · ประวัติเบิก/รับย้ายตามไปด้วย · ป้าย QR เดิมยังสแกนได้ แต่ควรพิมพ์ป้ายใหม่';
+  }
+  /* หลังย้ายหมวดสำเร็จ: เปลี่ยนรหัสในข้อมูลบนเครื่อง ตะกร้า และยอดตรวจนับ */
+  function applyMove(from, to) {
+    var it = S.items[from]; if (!it) return;
+    delete S.items[from]; it.code = to; S.items[to] = it;
+    ['out', 'in'].forEach(function (m) { S.carts[m].forEach(function (l) { if (l.code === from) l.code = to; }); saveCart(m); });
+    if (S.counts[from] !== undefined) { S.counts[to] = S.counts[from]; delete S.counts[from]; store.set('counts', S.counts); }
+    var mv = S.boot.moved = S.boot.moved || {};
+    Object.keys(mv).forEach(function (k) { if (mv[k] === from) mv[k] = to; });
+    mv[from] = to; delete mv[to];
+  }
+  function dropLocal(code) {
+    delete S.items[code];
+    S.boot.items = S.boot.items.filter(function (x) { return x.code !== code; });
+    ['out', 'in'].forEach(function (m) { S.carts[m] = S.carts[m].filter(function (l) { return l.code !== code; }); saveCart(m); });
+    if (S.counts[code] !== undefined) { delete S.counts[code]; store.set('counts', S.counts); }
+    var mv = S.boot.moved || {};
+    Object.keys(mv).forEach(function (k) { if (k === code || mv[k] === code) delete mv[k]; });
+  }
+  function delItem(code) {
+    var it = S.items[code]; if (!it) return;
+    confirmBox('ลบ ' + code + ' ' + it.name + '?', '<p class="stock">' + (it.bal ? 'คงเหลือในระบบ ' + fmt(it.bal) + ' ' + esc(it.unit) + ' จะถูกบันทึก "ปรับยอด" ให้เป็น 0 · ' : '') +
+      'ประวัติเบิก/รับเดิมยังอยู่ในชีต บันทึก · รายการจะหายจากหน้าร้าน และป้าย QR ของรายการนี้จะใช้ไม่ได้</p>', 'ลบรายการ', 'ไม่ลบ', true).then(function (ok) {
+      if (!ok) { openItem(code); return; }
+      adminCall('itemDelete', code).then(function () { dropLocal(code); saveBootLocal(); render(); toast('ลบ ' + code + ' แล้ว'); })
+        .catch(function (e) { toast(errMsg(e), true); });
+    });
   }
   function statusOf(bal, min) { return bal <= 0 ? 'หมด' : (min !== null && min !== undefined && bal <= min) ? 'ใกล้หมด' : 'ปกติ'; }
   function saveItem() {
-    var isNew = $('itSave').getAttribute('data-new') === '1', b = $('itSave');
-    var item = { isNew: isNew, code: $('itCode').value.trim().toUpperCase(), cat: $('itCat').value, name: $('itName').value.trim(), unit: $('itUnit').value.trim(),
+    var isNew = $('itSave').getAttribute('data-new') === '1', b = $('itSave'), orig = b.getAttribute('data-orig') || '', typed = $('itCode').value.trim().toUpperCase();
+    var item = { isNew: isNew, code: isNew ? typed : orig, cat: $('itCat').value, name: $('itName').value.trim(), unit: $('itUnit').value.trim(),
       min: $('itMin').value.trim(), loc: $('itLoc').value.trim(), note: $('itNote').value.trim() };
+    if (!isNew && typed && typed !== orig) {
+      item.newCode = typed;
+      if (b.getAttribute('data-sure') !== typed) { b.setAttribute('data-sure', typed); b.textContent = 'ยืนยันย้าย ' + orig + ' → ' + typed; return; }
+    }
     b.disabled = true; b.textContent = 'กำลังบันทึก…';
     adminCall('itemSave', item).then(function (r) {
+      if (r.oldCode) applyMove(r.oldCode, r.code);
       var it = S.items[r.code];
       if (!it) { it = { code: r.code, bal: 0, pop: 0, img: '' }; S.items[r.code] = it; S.boot.items.push(it); }
       ['name', 'cat', 'unit', 'loc', 'min', 'note', 'color', 'short'].forEach(function (k) { it[k] = r[k]; });
       it.icon = iconFor(it); it.status = statusOf(it.bal, it.min);
       saveBootLocal(); $('modal').hidden = true;
-      toast((isNew ? 'เพิ่ม ' : 'บันทึก ') + r.code + ' แล้ว');
+      toast(r.oldCode ? 'ย้าย ' + r.oldCode + ' → ' + r.code + ' แล้ว · พิมพ์ป้าย QR ใหม่ได้ที่ปุ่ม QR' : (isNew ? 'เพิ่ม ' : 'บันทึก ') + r.code + ' แล้ว');
       render();
-    }).catch(function (e) { b.disabled = false; b.textContent = isNew ? 'เพิ่มรายการ' : 'บันทึก'; toast(errMsg(e), true); });
+    }).catch(function (e) { b.disabled = false; b.removeAttribute('data-sure'); b.textContent = isNew ? 'เพิ่มรายการ' : 'บันทึก'; toast(errMsg(e), true); });
   }
 
   /* ---------- สิทธิ์: ตั้งแอดมินจากรายชื่อสมาชิก RT Hub / LPCH ---------- */
@@ -797,6 +883,7 @@
     if (!S.countCat) S.countCat = cats[0].name;
     var list = S.boot.items.filter(function (it) { return it.cat === S.countCat; });
     var html = '<div class="chips">' + cats.map(function (c) { return '<button class="chip' + (c.name === S.countCat ? ' on' : '') + '" data-ccat="' + esc(c.name) + '" style="--c:' + c.color + '"><i></i>' + esc(c.short) + '</button>'; }).join('') + '</div>' +
+      '<button class="ghost btn-ic" data-scan style="margin-top:10px">' + ic('scan') + 'สแกน QR ที่ป้ายแล้วใส่จำนวน</button>' +
       '<p class="stock" style="margin:10px 2px">ใส่จำนวนที่นับได้จริง ช่องว่าง = ไม่นับ รายการที่ไม่ตรงจะบันทึกเป็น "ปรับยอด"</p><div class="panel">';
     list.forEach(function (it) {
       var v = S.counts[it.code], has = v !== undefined && v !== '';
@@ -907,9 +994,9 @@
     }).catch(function (e) { b.disabled = false; b.textContent = 'เข้าสู่ระบบ'; $('lp').value = ''; toast(errMsg(e), true); });
   }
 
-  function confirmBox(title, body, okText, cancelText) {
+  function confirmBox(title, body, okText, cancelText, danger) {
     return new Promise(function (resolve) {
-      $('modalBox').innerHTML = '<h3>' + esc(title) + '</h3>' + body + '<div class="modal-actions"><button class="primary" id="mOk">' + esc(okText) + '</button><button class="ghost" id="mCancel">' + esc(cancelText) + '</button></div>';
+      $('modalBox').innerHTML = '<h3>' + esc(title) + '</h3>' + body + '<div class="modal-actions"><button class="primary' + (danger ? ' bad' : '') + '" id="mOk">' + esc(okText) + '</button><button class="ghost" id="mCancel">' + esc(cancelText) + '</button></div>';
       $('modal').hidden = false;
       $('mOk').onclick = function () { $('modal').hidden = true; resolve(true); };
       $('mCancel').onclick = function () { $('modal').hidden = true; resolve(false); };
@@ -975,6 +1062,174 @@
     });
   }
 
+  /* ---------- QR: สร้าง (ป้ายรายชิ้น) และอ่าน (สแกนจากรูปถ่าย) ---------- */
+  var QR_SRCS = ['https:\/\/cdn.jsdelivr.net\/npm\/qrcode-generator@1.4.4\/qrcode.js', 'https:\/\/cdnjs.cloudflare.com\/ajax\/libs\/qrcode-generator\/1.4.4\/qrcode.min.js'];
+  var JSQR_SRCS = ['https:\/\/cdn.jsdelivr.net\/npm\/jsqr@1.4.0\/dist\/jsQR.js', 'https:\/\/unpkg.com\/jsqr@1.4.0\/dist\/jsQR.js'];
+  var libs = {};
+  function loadLib(name, srcs) {
+    if (window[name]) return Promise.resolve(window[name]);
+    if (libs[name]) return libs[name];
+    libs[name] = new Promise(function (ok, fail) {
+      (function next(i) {
+        if (i >= srcs.length) { libs[name] = null; fail(new Error('โหลดตัวช่วย QR ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่')); return; }
+        var sc = document.createElement('script');
+        sc.src = srcs[i]; sc.async = true;
+        sc.onload = function () { if (window[name]) ok(window[name]); else next(i + 1); };
+        sc.onerror = function () { sc.remove(); next(i + 1); };
+        document.head.appendChild(sc);
+      })(0);
+    });
+    return libs[name];
+  }
+  function webBase() { return S.boot.url || ''; }
+  function qrUrl(code) { return webBase() + '?c=' + encodeURIComponent(code); }
+  function qrSvg(text) {
+    var qr = window.qrcode(0, 'M'); qr.addData(text); qr.make();
+    var n = qr.getModuleCount(), q = 2, d = '';
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (qr.isDark(r, c)) d += 'M' + (c + q) + ' ' + (r + q) + 'h1v1h-1z';
+    var w = n + q * 2;
+    return '<svg viewBox="0 0 ' + w + ' ' + w + '" shape-rendering="crispEdges" role="img" aria-label="QR ' + esc(text) + '"><rect width="' + w + '" height="' + w + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+  }
+  function openQr(code) {
+    var it = S.items[code]; if (!it) return;
+    $('modalBox').innerHTML = '<h3>QR · ' + esc(code) + '</h3><p class="stock" style="margin:0">' + esc(it.name) + '</p>' +
+      '<div class="qrbox" id="qrBox"><div class="spin"></div></div><p class="qrurl">สแกนแล้วใส่ตะกร้าเบิกทันที<br>' + esc(qrUrl(code)) + '</p>' +
+      '<div class="modal-actions"><a class="primary" target="_blank" href="' + esc(webBase() + '?p=labels&c=' + encodeURIComponent(code)) + '">พิมพ์ป้ายนี้</a>' +
+      '<button class="ghost" data-qrpng="' + esc(code) + '">บันทึกรูป QR (PNG)</button><button class="ghost" id="phClose">ปิด</button></div>';
+    $('modal').hidden = false;
+    loadLib('qrcode', QR_SRCS).then(function () { var b = $('qrBox'); if (b) b.innerHTML = qrSvg(qrUrl(code)); })
+      .catch(function (e) { var b = $('qrBox'); if (b) b.innerHTML = '<p class="stock">' + esc(errMsg(e)) + '</p>'; });
+  }
+  /* รูป QR พร้อมรหัสและชื่อ สำหรับส่งต่อหรือพิมพ์เอง */
+  function qrPng(code) {
+    var it = S.items[code]; if (!it) return;
+    loadLib('qrcode', QR_SRCS).then(function () {
+      var qr = window.qrcode(0, 'M'); qr.addData(qrUrl(code)); qr.make();
+      var n = qr.getModuleCount(), cell = Math.max(4, Math.floor(520 / (n + 8))), W = cell * (n + 8), H = W + 150;
+      var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      var g = cv.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000';
+      for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (qr.isDark(r, c)) g.fillRect((c + 4) * cell, (r + 4) * cell, cell, cell);
+      g.textAlign = 'center';
+      g.fillStyle = it.color || '#111'; g.font = '600 46px Prompt, sans-serif'; g.fillText(code, W / 2, W + 34);
+      g.fillStyle = '#111'; g.font = '500 26px "Noto Sans Thai", Tahoma, sans-serif';
+      var words = it.name.split(' '), line = '', lines = [];
+      words.forEach(function (wd) { var t = line ? line + ' ' + wd : wd; if (g.measureText(t).width > W - 40 && line) { lines.push(line); line = wd; } else line = t; });
+      if (line) lines.push(line);
+      lines.slice(0, 2).forEach(function (l, i) { g.fillText(l, W / 2, W + 80 + i * 34); });
+      var a = document.createElement('a');
+      a.href = cv.toDataURL('image/png'); a.download = 'QR ' + code + '.png';
+      document.body.appendChild(a); a.click(); a.remove();
+    }).catch(function (e) { toast(errMsg(e), true); });
+  }
+
+  /* สแกน: หน้าเว็บนี้อยู่ใน iframe ของ Google ที่ไม่อนุญาตกล้องแบบวิดีโอ จึงถ่ายรูป QR ด้วยกล้องมือถือแล้วอ่านจากรูป */
+  var scan = { ctx: 'cart', log: [], code: '' };
+  function codeFromText(t) {
+    t = String(t || '').trim();
+    var m = /[?&]c=([A-Za-z0-9-]{2,12})/.exec(t);
+    return (m ? m[1] : (/^[A-Za-z][A-Za-z0-9-]{1,11}$/.test(t) ? t : '')).toUpperCase();
+  }
+  function resolveCode(c) {
+    if (!c) return '';
+    if (S.items[c]) return c;
+    var mv = (S.boot && S.boot.moved) || {};
+    return mv[c] && S.items[mv[c]] ? mv[c] : '';
+  }
+  function openScan() {
+    scan.ctx = S.view === 'admin' && S.adminTab === 'count' && S.admin ? 'count' : 'cart';
+    scan.log = []; scan.code = '';
+    var isIn = S.mode === 'in' && scan.ctx === 'cart';
+    var what = scan.ctx === 'count' ? 'ถ่ายรูป QR ที่ป้าย แล้วใส่จำนวนที่นับได้ ทำต่อกันได้ทีละชิ้น' : (isIn ? 'ถ่ายรูป QR ที่ป้าย ของจะถูกเพิ่มลงใบรับทีละ 1' : 'ถ่ายรูป QR ที่ป้าย ของจะถูกใส่ตะกร้าทีละ 1 ถ่ายชิ้นต่อไปได้เลย');
+    $('modalBox').innerHTML = '<h3>สแกน QR</h3><p class="stock" style="margin:0 0 12px">' + what + '</p>' +
+      '<label class="primary filebtn' + (isIn ? ' in' : '') + '" id="scPick">' + ic('camera') + 'ถ่ายรูป QR<input type="file" accept="image/' + '*" capture="environment" id="scFile"></label>' +
+      '<div class="scan-row"><input class="text" id="scCode" placeholder="หรือพิมพ์รหัส เช่น M02" autocomplete="off" autocapitalize="characters"><button class="ghost" id="scGo">ตกลง</button></div>' +
+      '<div id="scMsg"></div><div class="scan-list" id="scList"></div>' +
+      '<div class="modal-actions"><button class="ghost" id="scDone">' + (scan.ctx === 'count' ? 'เสร็จ กลับไปหน้าตรวจนับ' : 'เสร็จ') + '</button></div>';
+    $('modal').hidden = false;
+    $('scFile').addEventListener('change', function () { var f = this.files && this.files[0]; this.value = ''; if (f) scanFile(f); });
+  }
+  function scanMsg(text, kind) { var m = $('scMsg'); if (m) m.innerHTML = text ? '<div class="scan-msg' + (kind ? ' ' + kind : '') + '">' + esc(text) + '</div>' : ''; }
+  function scanFile(file) {
+    var pick = $('scPick'); if (pick) pick.style.opacity = .6;
+    scanMsg('กำลังอ่าน QR จากรูป…', 'wait');
+    readQr(file).then(function (text) {
+      if (pick) pick.style.opacity = 1;
+      if (!text) { scanMsg('อ่าน QR ในรูปไม่ได้ ถ่ายใหม่ให้ QR อยู่กลางภาพ ชัด ไม่เบลอ และไม่สะท้อนแสง', 'err'); return; }
+      onScan(text);
+    }).catch(function (e) { if (pick) pick.style.opacity = 1; scanMsg(errMsg(e), 'err'); });
+  }
+  function readQr(file) {
+    return new Promise(function (ok, fail) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); ok(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); fail(new Error('เปิดรูปนี้ไม่ได้ ลองถ่ายใหม่')); };
+      img.src = url;
+    }).then(function (img) {
+      function frame(max, crop) {
+        var sw = img.naturalWidth * crop, sh = img.naturalHeight * crop, k = Math.min(1, max / Math.max(sw, sh));
+        var cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(sw * k)); cv.height = Math.max(1, Math.round(sh * k));
+        cv.getContext('2d').drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, 0, 0, cv.width, cv.height);
+        return cv;
+      }
+      var first = window.BarcodeDetector ? Promise.resolve().then(function () { return new window.BarcodeDetector({ formats: ['qr_code'] }).detect(frame(1600, 1)); })
+        .then(function (r) { return r && r[0] ? r[0].rawValue : ''; }).catch(function () { return ''; }) : Promise.resolve('');
+      return first.then(function (t) {
+        if (t) return t;
+        return loadLib('jsQR', JSQR_SRCS).then(function (jsQR) {
+          var tries = [[1000, 1], [1600, 1], [1000, 0.6], [700, 1], [1000, 0.35]];
+          for (var i = 0; i < tries.length; i++) {
+            var cv = frame(tries[i][0], tries[i][1]), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height);
+            var r = jsQR(d.data, cv.width, cv.height, { inversionAttempts: 'attemptBoth' });
+            if (r && r.data) return r.data;
+          }
+          return '';
+        });
+      });
+    });
+  }
+  function onScan(text) {
+    var raw = codeFromText(text), code = resolveCode(raw);
+    if (!raw) { scanMsg('QR นี้ไม่ใช่ป้ายของคลัง: ' + String(text).slice(0, 60), 'err'); return; }
+    if (!code) { scanMsg('ไม่พบรหัสวัสดุ ' + raw, 'err'); return; }
+    var it = S.items[code], old = code !== raw ? ' (ป้ายเดิม ' + raw + ')' : '';
+    if (navigator.vibrate) { try { navigator.vibrate(50); } catch (e) {} }
+    if (scan.ctx === 'count') { scanCount(code, old); return; }
+    setQty(code, inCart(code) + 1);
+    S.flash = code;
+    scan.log = scan.log.filter(function (c) { return c !== code; }); scan.log.unshift(code);
+    scanMsg((S.mode === 'in' ? 'เพิ่มลงใบรับ: ' : 'ใส่ตะกร้า: ') + it.name + ' (' + code + ') รวม ' + inCart(code) + ' ' + it.unit + old);
+    var n = cart().length;
+    $('scList').innerHTML = scan.log.map(function (c) {
+      var x = S.items[c];
+      return x ? '<div class="row" style="' + look(x) + '">' + mini(x) + '<div class="info"><b>' + esc(x.name) + '</b><small>' + esc(c) + ' · ' + (S.mode === 'in' ? 'ในใบรับ ' : 'ในตะกร้า ') + fmt(inCart(c)) + ' ' + esc(x.unit) + '</small></div></div>' : '';
+    }).join('') + '<div style="height:8px"></div><button class="primary' + (S.mode === 'in' ? ' in' : '') + '" id="scCart" style="width:100%">' + (S.mode === 'in' ? 'ไปบันทึกรับ' : 'ไปที่ตะกร้า') + ' (' + n + ' รายการ)</button>';
+  }
+  function scanCount(code, old) {
+    var it = S.items[code], v = S.counts[code];
+    scan.code = code;
+    scanMsg('พบ ' + code + old + ' · ใส่จำนวนที่นับได้');
+    $('scList').innerHTML = '<div class="row" style="' + look(it) + '">' + mini(it) + '<div class="info"><b>' + esc(it.name) + '</b><small>' + esc(code) + ' · ในระบบ ' + fmt(it.bal) + ' ' + esc(it.unit) + '</small></div></div>' +
+      '<div class="scan-cnt"><input class="text" id="scCnt" type="number" inputmode="numeric" min="0" placeholder="นับได้กี่' + esc(it.unit) + '" value="' + (v !== undefined ? esc(v) : '') + '">' +
+      '<button class="primary" id="scCntOk" style="flex:0 0 auto;height:46px;padding:0 18px;font-size:15px">บันทึก</button></div>';
+    setTimeout(function () { var i = $('scCnt'); if (i) i.focus(); }, 60);
+  }
+  function scanCountSave() {
+    var code = scan.code, it = S.items[code], i = $('scCnt'); if (!it || !i) return;
+    var v = i.value.trim(), n = Math.floor(Number(v));
+    if (v === '' || isNaN(n) || n < 0) { toast('ใส่จำนวนที่นับได้ (0 ขึ้นไป)', true); i.focus(); return; }
+    S.counts[code] = n; store.set('counts', S.counts); S.countCat = it.cat;
+    if (scan.log.indexOf(code) < 0) scan.log.push(code);
+    scan.code = '';
+    scanMsg('นับ ' + code + ' ได้ ' + fmt(n) + ' ' + it.unit + ' · ถ่ายรูปชิ้นต่อไปได้เลย');
+    $('scList').innerHTML = '<p class="stock" style="margin:8px 2px 0">นับรอบนี้แล้ว ' + scan.log.length + ' รายการ: ' + scan.log.map(function (c) { return esc(c) + ' = ' + fmt(S.counts[c]); }).join(', ') + '</p>';
+  }
+  function scanDone(goCart) {
+    $('modal').hidden = true;
+    if (goCart) { go('cart'); return; }
+    render();
+  }
+
   /* ---------- events ---------- */
   document.addEventListener('click', function (e) {
     var t = e.target.closest('button, a'); if (!t) return;
@@ -1004,6 +1259,14 @@
     else if ((a = t.getAttribute('data-rmadm')) !== null) { S.perm.admins.splice(Number(a), 1); S.perm.dirty = true; drawPerm(); }
     else if (t.id === 'gophotos') { setMode('out'); S.cat = NOIMG; S.q = ''; go('shop'); }
     else if ((a = t.getAttribute('data-photo')) !== null) { e.stopPropagation(); openPhoto(a); }
+    else if ((a = t.getAttribute('data-qr')) !== null) openQr(a);
+    else if ((a = t.getAttribute('data-qrpng')) !== null) qrPng(a);
+    else if ((a = t.getAttribute('data-del')) !== null) delItem(a);
+    else if (t.hasAttribute('data-scan')) { readForm(); openScan(); }
+    else if (t.id === 'scGo') { var sc = $('scCode'); onScan(sc.value); sc.value = ''; }
+    else if (t.id === 'scCntOk') scanCountSave();
+    else if (t.id === 'scCart') scanDone(true);
+    else if (t.id === 'scDone') scanDone(false);
     else if (t.id === 'phRemove') removePhoto();
     else if (t.id === 'phClose') { $('modal').hidden = true; }
   });
@@ -1024,13 +1287,15 @@
     if (t.hasAttribute('data-qty')) { var v = Math.floor(Number(t.value)); readForm(); setQty(t.getAttribute('data-qty'), v >= 1 ? v : 1); render(); }
     else if (t.id === 'person') { S.person = t.value; store.set('person', S.person); }
     else if (t.id === 'hperson') { S.hperson = t.value; loadHistory(); }
-    else if (t.id === 'itCat') { var cd = $('itCode'); if (cd && cd.getAttribute('data-auto')) cd.value = nextCode(t.value); }
+    else if (t.id === 'itCat') { var cd = $('itCode'); if ($('itSave') && $('itSave').getAttribute('data-orig')) moveCat(t.value); else if (cd && cd.getAttribute('data-auto')) cd.value = nextCode(t.value); }
   });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter') return;
     if (e.target.id === 'pin') login();
     else if (e.target.id === 'lp' || e.target.id === 'lu') doSignIn();
     else if (e.target.id === 'dman') addAdmin(e.target.value, '');
+    else if (e.target.id === 'scCode') { onScan(e.target.value); e.target.value = ''; }
+    else if (e.target.id === 'scCnt') scanCountSave();
   });
 
   start();

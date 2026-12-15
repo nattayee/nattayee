@@ -108,12 +108,13 @@ function buildBoot_() {
     auth: lpchUrl_() ? 'lpch' : 'pin',
     lpchHome: lpchUrl_(),
     requireLogin: st.settings.requireLogin && !!lpchUrl_(),
+    moved: movedMap_(),
     at: new Date().getTime()
   };
 }
 
 /* ข้อมูลหน้าร้านเก็บใน cache 10 นาที ล้างทุกครั้งที่มีการเบิก/รับ/ตรวจนับ/แก้ชีต */
-var BOOT_KEY = 'boot';
+var BOOT_KEY = 'boot2';          // เปลี่ยนชื่อเมื่อรูปแบบข้อมูลเปลี่ยน (boot2 = ลิงก์รูปแบบ lh3)
 function bootChanged_() { try { CacheService.getScriptCache().remove(BOOT_KEY); } catch (e) {} }
 
 /** แก้ชีตด้วยมือ (เพิ่มวัสดุ แก้ชื่อ แก้ตั้งค่า) → ล้าง cache ให้หน้าเว็บเห็นข้อมูลใหม่ */
@@ -539,18 +540,27 @@ function lpchDirectory(token) {
 /* แก้ไข / เพิ่มรายการวัสดุ (แอดมิน)                                      */
 /* ------------------------------------------------------------------ */
 
-/** item = { code, name, cat, unit, loc, min, note, isNew } */
+var CODE_RE = /^[A-Z][A-Z0-9-]{1,11}$/;
+
+/**
+ * item = { code, name, cat, unit, loc, min, note, isNew, newCode }
+ * newCode (ย้ายหมวด) = เปลี่ยนรหัสของรายการเดิม เช่น A05 → M06 · ประวัติในชีต บันทึก และ ยกเลิก เปลี่ยนเป็นรหัสใหม่ตามไปด้วย
+ *   ป้าย QR เดิมยังสแกนได้ (เก็บรหัสเดิม → รหัสใหม่ไว้ใน Script property MOVED)
+ */
 function itemSave(item, token) {
   requireAdmin_(token);
   item = item || {};
   var code = clean_(item.code).toUpperCase();
+  var newCode = item.isNew ? '' : clean_(item.newCode).toUpperCase();
+  if (newCode === code) newCode = '';
   var name = clean_(item.name).slice(0, 120);
   var cat = clean_(item.cat);
   var unit = clean_(item.unit).slice(0, 20);
   var loc = clean_(item.loc).slice(0, 40);
   var note = clean_(item.note).slice(0, 200);
   var min = item.min === '' || item.min === null || item.min === undefined ? '' : Number(item.min);
-  if (!/^[A-Z][A-Z0-9-]{1,11}$/.test(code)) throw new Error('รหัสต้องขึ้นต้นด้วยตัวอักษรภาษาอังกฤษ เช่น M21');
+  if (!CODE_RE.test(code)) throw new Error('รหัสต้องขึ้นต้นด้วยตัวอักษรภาษาอังกฤษ เช่น M21');
+  if (newCode && !CODE_RE.test(newCode)) throw new Error('รหัสใหม่ต้องขึ้นต้นด้วยตัวอักษรภาษาอังกฤษ เช่น M21');
   if (!name) throw new Error('กรุณาใส่ชื่อวัสดุ');
   if (!CATS.some(function (c) { return c.name === cat; })) throw new Error('กรุณาเลือกหมวด');
   if (!unit) throw new Error('กรุณาใส่หน่วย');
@@ -566,8 +576,16 @@ function itemSave(item, token) {
       if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), row - sh.getMaxRows() + 10);
       sh.getRange(row, 1).setValue(code);
       sh.getRange(row, 7, 1, 2).setFormulas([itemFormulas_(row)]);   // คงเหลือ / สถานะ ของแถวใหม่
+      dropAlias_(code);
     } else if (!row) {
       throw new Error('ไม่พบรหัสวัสดุ ' + code);
+    }
+    var renamed = 0;
+    if (newCode) {
+      if (itemRow_(sh, newCode)) throw new Error('มีรหัส ' + newCode + ' อยู่แล้ว');
+      sh.getRange(row, 1).setValue(newCode);   // สูตร คงเหลือ/สถานะ และรายงานปีงบ อ้างแถวนี้อยู่แล้ว จึงตามรหัสใหม่ไปเอง
+      renamed = renameInLogs_(code, newCode);
+      moveAlias_(code, newCode);
     }
     sh.getRange(row, 2, 1, 5).setValues([[name, cat, unit, loc, min]]);
     sh.getRange(row, 9).setValue(note);
@@ -575,7 +593,78 @@ function itemSave(item, token) {
     lock.releaseLock();
   }
   bootChanged_();
-  return { code: code, name: name, cat: cat, unit: unit, loc: loc, min: min === '' ? null : min, note: note, color: catColor_(cat), short: catShort_(cat) };
+  return {
+    code: newCode || code, oldCode: newCode ? code : '', renamed: renamed,
+    name: name, cat: cat, unit: unit, loc: loc, min: min === '' ? null : min, note: note, color: catColor_(cat), short: catShort_(cat)
+  };
+}
+
+/**
+ * ลบรายการวัสดุ: ล้างแถวในชีต วัสดุ (เก็บสูตร คงเหลือ/สถานะ ไว้ให้รายการใหม่ใช้แถวนี้ต่อ) และย้ายรูปไปถังขยะ
+ * ยอดคงเหลือที่ยังไม่เป็น 0 ถูกบันทึก "ปรับยอด" ให้เป็น 0 · ประวัติเบิก/รับเดิมยังอยู่ในชีต บันทึก
+ */
+function itemDelete(code, token) {
+  var me = requireAdmin_(token);
+  code = clean_(code).toUpperCase();
+  if (!code) throw new Error('ไม่พบรหัสวัสดุ');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheet_(SHEET.ITEMS);
+    ensureImageColumn_(sh);
+    var row = itemRow_(sh, code);
+    if (!row) throw new Error('ไม่พบรหัสวัสดุ ' + code);
+    var r = sh.getRange(row, 1, 1, 6).getValues()[0];
+    var name = String(r[1]).trim(), unit = String(r[3]).trim();
+    var bal = balances_()[code] || 0;
+    var now = new Date(), bill = '';
+    if (bal !== 0) {
+      bill = nextBill_('C', now);
+      appendRows_(sheet_(SHEET.LOG), [[now, bill, TYPE.ADJ, code, name, -bal, unit, '', me ? me.name : 'ผู้ดูแลคลัง', 'ลบรายการ (ยอดในระบบ ' + bal + ')']]);
+    }
+    var img = String(sh.getRange(row, IMG_COL).getValue()).trim();
+    sh.getRange(row, 1, 1, 6).setValues([['', '', '', '', '', '']]);
+    sh.getRange(row, 9, 1, 2).setValues([['', '']]);
+    trashImage_(img);
+    dropAlias_(code);
+    bootChanged_();
+    return { code: code, name: name, adjusted: -bal, bill: bill };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** เปลี่ยนรหัสในคอลัมน์ รหัส (D) ของชีต บันทึก และ ยกเลิก · คืนจำนวนแถวที่เปลี่ยน */
+function renameInLogs_(from, to) {
+  var count = 0;
+  [SHEET.LOG, SHEET.VOID].forEach(function (name) {
+    var sh = ss_().getSheetByName(name);
+    var n = sh ? sh.getLastRow() - 1 : 0;
+    if (n < 1) return;
+    var rng = sh.getRange(2, 4, n, 1), vals = rng.getValues(), hit = 0;
+    vals.forEach(function (r) { if (String(r[0]).trim().toUpperCase() === from) { r[0] = to; hit++; } });
+    if (hit) { rng.setValues(vals); count += hit; }
+  });
+  return count;
+}
+
+/** รหัสเดิม → รหัสใหม่ ของรายการที่ย้ายหมวด (ให้ป้าย QR เดิมยังสแกนได้) */
+function movedMap_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('MOVED') || '{}') || {}; } catch (e) { return {}; }
+}
+function saveMoved_(m) { PropertiesService.getScriptProperties().setProperty('MOVED', JSON.stringify(m)); }
+function moveAlias_(from, to) {
+  var m = movedMap_();
+  Object.keys(m).forEach(function (k) { if (m[k] === from) m[k] = to; });
+  m[from] = to;
+  delete m[to];
+  saveMoved_(m);
+}
+/** รหัสนี้ถูกลบ หรือถูกใช้เป็นรายการใหม่: เลิกจับคู่รหัสเดิมที่ชี้มา/ชี้ไป */
+function dropAlias_(code) {
+  var m = movedMap_(), changed = false;
+  Object.keys(m).forEach(function (k) { if (k === code || m[k] === code) { delete m[k]; changed = true; } });
+  if (changed) saveMoved_(m);
 }
 
 function firstEmptyItemRow_(sh) {
@@ -641,19 +730,22 @@ function removeItemImage(code, adminToken) {
   }
 }
 
-/** ค่าในคอลัมน์ รูป → URL ที่แสดงได้ (รหัสไฟล์ Drive, ลิงก์แชร์ของ Drive หรือ URL รูปทั่วไป) */
+/**
+ * ค่าในคอลัมน์ รูป → URL ที่แสดงได้ (รหัสไฟล์ Drive, ลิงก์แชร์ของ Drive หรือ URL รูปทั่วไป)
+ * รูปใน Drive ใช้ลิงก์ lh3 ตรง ๆ: ลิงก์ drive.google.com/thumbnail ต้องเด้งข้ามโดเมน ซึ่ง Safari บน iPhone บล็อกเมื่อหน้านี้อยู่ใน iframe (เช่นใน RT Hub)
+ */
 function imageUrl_(v) {
   v = String(v === undefined || v === null ? '' : v).trim();
   if (!v) return '';
   if (/^data:image\//.test(v)) return v;
   var id = driveId_(v);
-  if (id) return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w600';
+  if (id) return 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(id) + '=w600';
   return /^https:\/\//.test(v) ? v : '';
 }
 
 function driveId_(v) {
   if (/^[\w-]{20,}$/.test(v)) return v;
-  var m = /drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=|thumbnail\?id=)([\w-]{20,})/.exec(v);
+  var m = /(?:drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=|thumbnail\?id=)|lh3\.googleusercontent\.com\/d\/)([\w-]{20,})/.exec(v);
   return m ? m[1] : '';
 }
 
