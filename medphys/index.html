@@ -1983,6 +1983,11 @@ html[data-navsty="icon"] .nav > .nav-caret{display:inline-flex;align-items:flex-
 .combo-list li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:7px 8px;border-radius:6px;cursor:pointer;font-size:13.5px;line-height:1.4}
 .combo-list li[aria-selected="true"],.combo-list li:hover{background:var(--accent-soft)}
 .combo-list .code{font:500 13px var(--mono)}
+.prov-list{max-height:320px}
+.prov-list.up{top:auto;bottom:calc(100% + 4px)}
+.prov-list li{display:block;padding:9px 10px;font-size:14.5px}
+.prov-list li.grp{cursor:default;padding:8px 10px 3px;font-size:12px;color:var(--muted);background:none}
+.prov-list li.grp:hover{background:none}
 .combo-list small{display:block;color:var(--muted);font-size:12px}
 .dx{display:inline-flex;gap:5px;align-items:baseline;max-width:100%}
 .dx b{font:500 12px var(--mono);color:var(--fg)}
@@ -6720,7 +6725,7 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
         <div class="field" data-rgf="birth"><span class="lbl"><label for="r-birth">วันเดือนปีเกิด</label><span class="sub-lbl">วว/ดด/ปปปป พ.ศ.</span></span><input id="r-birth" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="เช่น 15/03/2510" aria-describedby="r-age"><span class="rg-age" id="r-age" aria-live="polite"></span></div>
       </div>
       <div class="row2" id="r-prov-row">
-        <div class="field" data-rgf="prov"><span class="lbl"><label for="r-prov">จังหวัด</label><span class="sub-lbl">ที่อยู่ของผู้ป่วย</span></span><select id="r-prov"></select></div>
+        <div class="field" data-rgf="prov"><span class="lbl"><label for="r-prov-q">จังหวัด</label><span class="sub-lbl">ที่อยู่ของผู้ป่วย · พิมพ์ค้นหาได้</span></span><select id="r-prov" hidden tabindex="-1" aria-hidden="true"></select><div class="combo"><input id="r-prov-q" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="r-prov-list" autocomplete="off" enterkeyhint="done" placeholder="พิมพ์หรือกดเลือก เช่น ลำปาง"><ul class="combo-list prov-list" id="r-prov-list" role="listbox" hidden></ul></div></div>
         <label class="field ctf-req" id="r-prov-note-f" hidden><span class="lbl">ประเทศ / หมายเหตุ</span><input id="r-prov-note" maxlength="200" autocomplete="off" placeholder="เช่น เมียนมา, ลาว, กัมพูชา"></label>
       </div>
       <label class="field" data-rgf="phone"><span class="lbl">เบอร์โทร</span><input id="r-phone" type="tel" maxlength="40" autocomplete="off"></label>
@@ -6741,7 +6746,6 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
       <button type="button" class="btn ghost danger" id="rg-del">ลบ</button>
       <span class="spacer"></span>
       <button type="button" class="btn" data-close>ยกเลิก</button>
-      <button type="button" class="btn" id="rg-save-ap" title="บันทึกแล้วเปิดฟอร์มลงนัดพร้อมข้อมูลผู้ป่วยนี้">บันทึก + ลงนัด</button>
       <button type="submit" class="btn primary" id="rg-save">บันทึก</button>
     </footer>
   </form>
@@ -11941,7 +11945,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-15.9';
+const PAGE_VERSION = '2026-12-15.10';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -19710,6 +19714,7 @@ function openRgForm(id, draft) {
   $('#r-birth').value = birthText(g.birth);
   $('#r-prov').innerHTML = provOpts(g.prov);
   $('#r-prov').value = g.prov || '';
+  provSync();
   $('#r-prov-note').value = g.provNote || '';
   ctChips('#r-right', 'rright', cfg.reg.rights, g.right);
   $('#r-consult').value = g.consult;
@@ -19725,7 +19730,6 @@ function openRgForm(id, draft) {
   $('#r-appts').hidden = !aps.length;
   $('#r-appts').textContent = aps.length ? `นัดของผู้ป่วยนี้: ${aps.slice(0, 3).map(apShort).join(' · ')}${aps.length > 3 ? ` · อีก ${aps.length - 3} นัด` : ''}` : '';
   $('#rg-del').hidden = !r;
-  $('#rg-save-ap').hidden = !(accessOf('appt') === 'edit' && apptOn());
   for (const el of $$('.missing', rgForm)) el.classList.remove('missing');
   syncRgForm();
   formRo(rgForm, ro);
@@ -19771,7 +19775,7 @@ function submitRg(e, thenAp) {
   const miss = REG_FORM.find(([k]) => rgMode(k) === 'req' && !RG_FILLED[k]());
   const abroad = $('#r-prov').value === PROV_FOREIGN;
   if (miss) {
-    const [k, l] = miss, box = $(`[data-rgf="${k}"]`, rgForm), el = k === 'title' ? (other ? $('#r-title-other') : $('#r-title input')) : k === 'prov' ? (abroad ? $('#r-prov-note') : $('#r-prov')) : $('input', box);
+    const [k, l] = miss, box = $(`[data-rgf="${k}"]`, rgForm), el = k === 'title' ? (other ? $('#r-title-other') : $('#r-title input')) : k === 'prov' ? (abroad ? $('#r-prov-note') : $('#r-prov-q')) : $('input', box);
     const msg = k === 'hn' ? 'กรอก HN ก่อนบันทึก' : k === 'title' ? (other ? 'กรอกคำนำหน้า' : 'เลือกคำนำหน้า') : k === 'name' ? 'กรอกชื่อ-สกุล'
       : k === 'prov' ? (abroad ? 'ผู้ป่วยต่างชาติ: กรอกประเทศ / หมายเหตุ ก่อนบันทึก' : 'เลือกจังหวัด ก่อนบันทึก (ช่องบังคับ)')
       : `${['phone', 'dx', 'note', 'refer', 'icds'].includes(k) ? 'กรอก' : ['birth', 'consult', 'visit'].includes(k) ? 'ใส่' : 'เลือก'} ${l} ก่อนบันทึก (ช่องบังคับ)`;
@@ -19852,6 +19856,82 @@ rgForm.addEventListener('change', e => {
   syncRgForm();
 });
 rgForm.addEventListener('input', e => { clearMissing(e); if (e.target.id === 'r-hn' || e.target.id === 'r-birth') syncRgForm(); });
+// 2026-12-15.10 (PC3): จังหวัด = พิมพ์ค้นหา + เลื่อนเลือกจากรายการ (select #r-prov ซ่อนไว้เก็บค่าเหมือนเดิม)
+// กดช่อง = เห็นทุกจังหวัด (ใช้บ่อยอยู่บน) เลื่อนเลือกได้ · พิมพ์ = กรองตามชื่อ (เช่น ลำ → ลำปาง ลำพูน) · ออกจากช่อง: ตรงชื่อเดียว = เลือกให้ · ไม่ตรง = กลับเป็นค่าเดิม
+const PROV_ALIAS = { 'กรุงเทพมหานคร': 'กทม กรุงเทพ', [PROV_FOREIGN]: 'ต่างประเทศ foreign' };
+const provLabel = v => (v === PROV_FOREIGN ? 'ต่างชาติ (ระบุประเทศ / หมายเหตุ)' : str(v));
+function provSync() { const v = $('#r-prov').value, l = $('#r-prov-list'); $('#r-prov-q').value = v ? provLabel(v) : ''; l.hidden = true; $('#r-prov-q').setAttribute('aria-expanded', 'false'); }
+(() => {
+  const sel = $('#r-prov'), input = $('#r-prov-q'), list = $('#r-prov-list');
+  let items = [], active = -1, full = true, closeTimer = 0;
+  const norm = v => str(v).toLowerCase().replace(/\s+/g, '').replace(/^(จังหวัด|จ\.)/, '');
+  const opts = () => [...sel.options].filter(o => o.value).map(o => ({ v: o.value, l: o.textContent, g: (o.parentElement && o.parentElement.label) || '' }));
+  const keyOf = x => norm(x.v) + ' ' + norm(PROV_ALIAS[x.v] || '');
+  const hits = q => {
+    const seen = new Set(), m = opts().filter(x => { if (seen.has(x.v) || !keyOf(x).includes(q)) return false; seen.add(x.v); return true; });
+    return [...m.filter(x => norm(x.v).startsWith(q)), ...m.filter(x => !norm(x.v).startsWith(q))];
+  };
+  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); active = -1; };
+  const place = () => {
+    const r = input.getBoundingClientRect(), body = input.closest('.dlg-body'), b = body ? body.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+    const vv = window.visualViewport, vb = vv ? vv.offsetTop + vv.height : innerHeight;
+    const below = Math.min(b.bottom, vb) - r.bottom, above = r.top - Math.max(b.top, vv ? vv.offsetTop : 0), up = below < 220 && above > below;
+    list.classList.toggle('up', up);
+    list.style.maxHeight = `${Math.max(160, Math.min(320, Math.floor((up ? above : below) - 10)))}px`;
+  };
+  const keep = () => { const a = active >= 0 && list.querySelector(`#r-prov-o${active}`); if (!a) return; if (a.offsetTop < list.scrollTop) list.scrollTop = a.offsetTop - 4; else if (a.offsetTop + a.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = a.offsetTop + a.offsetHeight - list.clientHeight + 4; };
+  const draw = () => {
+    const q = norm(input.value), cur = sel.value;
+    full = !q || (!!cur && q === norm(provLabel(cur)));
+    items = full ? opts() : hits(q);
+    let g = null, h = '';
+    items.forEach((x, i) => {
+      if (full && x.g !== g) { g = x.g; if (g) h += `<li class="grp" role="presentation">${esc(g)}</li>`; }
+      h += `<li role="option" id="r-prov-o${i}" data-i="${i}" aria-selected="${i === active}"${full && x.v === cur ? ' class="cur"' : ''}>${esc(x.l)}</li>`;
+    });
+    list.innerHTML = h || '<li class="grp" role="presentation">ไม่พบจังหวัดนี้ · ผู้ป่วยต่างชาติ พิมพ์ ต่างชาติ</li>';
+    list.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    if (active >= 0) input.setAttribute('aria-activedescendant', `r-prov-o${active}`); else input.removeAttribute('aria-activedescendant');
+    place();
+  };
+  const open = () => {
+    draw();
+    const c = full && list.querySelector('li.cur');
+    list.scrollTop = c ? Math.max(0, c.offsetTop - list.clientHeight / 2) : 0;
+  };
+  const set = v => {
+    const was = sel.value;
+    sel.value = v;
+    provSync();
+    if (sel.value !== was) sel.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const choose = i => { const x = items[i]; if (x) set(x.v); };
+  const selAll = () => { const f = () => { try { if (document.activeElement === input) input.select(); } catch (e) { /* บางเครื่องเลือกข้อความไม่ได้ */ } }; f(); setTimeout(f); };   // พิมพ์ทับชื่อเดิมได้เลย (หลังเบราว์เซอร์วางเคอร์เซอร์จากการกด)
+  // ออกจากช่อง: ว่าง = ล้าง · ตรงชื่อ (หรือเหลือจังหวัดเดียว) = เลือก · ไม่ตรง = กลับเป็นค่าเดิม
+  const commit = () => {
+    const q = norm(input.value);
+    if (!q) return set('');
+    if (sel.value && q === norm(provLabel(sel.value))) return provSync();
+    const m = hits(q), x = m.find(y => norm(y.v) === q || norm(y.l) === q) || (m.length === 1 ? m[0] : null);
+    if (x) set(x.v); else provSync();
+  };
+  input.addEventListener('focus', () => { clearTimeout(closeTimer); active = -1; open(); selAll(); });
+  input.addEventListener('click', () => { if (list.hidden) { active = -1; open(); selAll(); } });   // เลือกแล้วกดช่องอีกครั้ง = เปิดรายการ + พิมพ์ทับได้เลย
+  input.addEventListener('input', () => { clearTimeout(closeTimer); active = -1; draw(); list.scrollTop = 0; });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') e.preventDefault();   // Enter ในช่องนี้ไม่ส่งฟอร์ม
+    if (list.hidden) { if (e.key === 'ArrowDown' || e.key === 'Enter') { active = -1; open(); } return; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(items.length - 1, active + 1); draw(); keep(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); draw(); keep(); }
+    else if (e.key === 'Enter') { if (active >= 0) choose(active); else if (!full && items.length) choose(0); else { commit(); close(); } }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); provSync(); }
+  });
+  list.addEventListener('mousedown', e => { e.preventDefault(); const li = e.target.closest('li[data-i]'); if (li) choose(+li.dataset.i); });   // กดรายการ = ไม่หลุดโฟกัสจากช่อง
+  list.addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li && !list.hidden) choose(+li.dataset.i); });
+  input.addEventListener('blur', () => { closeTimer = setTimeout(() => { if (document.activeElement !== input) { commit(); close(); } }, 150); });
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (!list.hidden) place(); });   // แป้นพิมพ์บน iPad / มือถือเปิด-ปิด
+})();
 $('#r-birth').addEventListener('change', () => { const b = parseBirth($('#r-birth').value); if (b) { $('#r-birth').value = birthText(b); syncRgForm(); } });   // 2026-12-14.3 (BD1): 15032510 → 15/03/2510
 $('#rg-arch').addEventListener('keydown', e => { const tr = e.target.closest('tr[data-rgarch]'); if (tr && e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); restoreArch(tr.dataset.rgarch, r => openRgForm(r.id)); } });
 $('#rg-tbl').addEventListener('keydown', e => { const tr = e.target.closest('tr[data-rgedit]'); if (tr && e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openRgForm(tr.dataset.rgedit); } });
@@ -39860,7 +39940,6 @@ document.addEventListener('click', e => {
     case 'bqe-one': return editingBq && openBqPin('bqcancel', { id: editingBq.id, row: editingBq, scope: 'one' });
     case 'bqe-course': return editingBq && openBqPin('bqcancel', { id: editingBq.id, row: editingBq, scope: 'course' });
     case 'rg-del': return openRgPin('rgdel', editingRg);
-    case 'rg-save-ap': return submitRg(null, true);
     case 'ap-del': return openApPin('apdel', editingAp);
     case 'log-del': return deleteLog(t);
     case 'save-settings': return saveSettings();
