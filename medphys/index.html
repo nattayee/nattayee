@@ -2121,6 +2121,13 @@ dialog.hdro-dlg{width:min(1080px,calc(100vw - 16px))}
 .hdr-sigs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
 .hdr-sig{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--sunken)}
 .txo-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:14px}
+.txo-fields{display:flex;flex-wrap:wrap;gap:12px 32px;margin-bottom:12px}.txo-fields>.field{flex:0 1 auto}
+.txo-fq{margin:10px 0 12px}.txo-fqrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.txo-fqrow input{max-width:14em}
+.txo-t input.txo-tot{font-weight:700}.txo-t input.calc{background:var(--sunken);border-style:dashed}.txo-dhint{margin:4px 0 0;font-size:12px}
+.txv-paper{box-sizing:border-box;width:190mm;max-width:100%;margin:0 auto;padding:8mm;background:#fff;color:#000;box-shadow:0 2px 12px rgba(0,0,0,.25)}
+.txo-render>.fp-page{box-sizing:border-box;width:190mm;padding:6mm;background:#fff}.txo-t th.num{text-align:right}
+.txo-dlg .txo-stamp{border:0;background:none;padding:0 2px;border-radius:0}.txo-dlg .txo-stamp.wait::before{content:"○";margin-right:2px}
+.txo-dlg .dlg-head .ap-acts{margin-right:6px}
 .txo-line > b{min-width:7.5em}
 .txo-line input:not([type=checkbox]):not([type=radio]){width:auto;flex:0 1 auto;max-width:100%}
 #fp-print{display:none}
@@ -7167,8 +7174,14 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
 </dialog>
 <dialog id="txo-dlg" class="dlg-wide txo-dlg" aria-labelledby="txo-title">
   <div class="dlg">
-    <header class="dlg-head"><h2 id="txo-title">Treatment Order</h2><button type="button" class="icon-btn" data-close aria-label="ปิด">×</button></header>
+    <header class="dlg-head"><h2 id="txo-title">Treatment Order</h2><span class="ap-acts" id="txo-acts"><button type="button" class="btn primary sm ap-print" data-txact="print" title="พิมพ์ Treatment Order จากข้อมูลในใบนี้">🖨 พิมพ์</button><button type="button" class="btn ghost sm" data-txact="view" title="ดูแบบฟอร์ม Treatment Order (ยังไม่พิมพ์)">ดูใบสั่ง</button><button type="button" class="btn ghost sm" data-txact="pdf" title="ดาวน์โหลด Treatment Order เป็นไฟล์ PDF">download PDF</button></span><button type="button" class="icon-btn" data-close aria-label="ปิด">×</button></header>
     <div class="dlg-body" id="txo-body"></div>
+  </div>
+</dialog>
+<dialog id="txv-dlg" class="dlg-wide txv-dlg" aria-labelledby="txv-title">
+  <div class="dlg">
+    <header class="dlg-head"><h2 id="txv-title">Treatment Order</h2><span class="ap-acts"><button type="button" class="btn primary sm ap-print" data-txvact="print" title="พิมพ์ Treatment Order จากข้อมูลในใบนี้">🖨 พิมพ์</button><button type="button" class="btn ghost sm" data-txvact="pdf" title="ดาวน์โหลด Treatment Order เป็นไฟล์ PDF">download PDF</button></span><button type="button" class="icon-btn" data-close aria-label="ปิด">×</button></header>
+    <div class="dlg-body"><div class="cso-prev"><div class="txv-paper" id="txv-paper"></div></div></div>
   </div>
 </dialog>
 <dialog id="txs-dlg" class="dlg-wide txs-dlg" aria-labelledby="txs-title">
@@ -9563,8 +9576,15 @@ const MST_QA_K = {
     // 12 ธ.ค. (.10): d = Daily QA (สถานะ QC / Warm-up ของเครื่องที่มีรายการ Daily) · TG-142 Table II + Table V (imaging)
     // 2026-12-15.2: electron output ย้ายจากรายสัปดาห์มาตรวจทุกวัน (แผนกตรวจทุกพลังงานทุกวัน) · รายสัปดาห์เหลือ MLC picket fence
     d: [
-      'X-ray output constancy {X} (±3%) · TG-142',
-      'Electron output constancy {E} (±3%) · TG-142',
+      'X-ray output constancy {X} (CAX · ±3%) · TG-142',
+      'Electron output constancy {E} (CAX · ±3%) · TG-142',
+      // QC2 (2026-12-15.7): ค่าอื่นที่ PTW QUICKCHECK แสดงต่อพลังงาน (CAX = output 2 ข้อบน) · ผ่าน / ไม่ผ่าน ตาม ✓ / ✗ ของเครื่องวัด · RATE / TIME ไม่มีเกณฑ์ในเครื่องวัด = เทียบค่าปกติของพลังงานนั้น
+      'Flatness FLAT {A} (✓ ตามเครื่องวัด) · QUICKCHECK',
+      'Symmetry SYM GT {A} (✓ ตามเครื่องวัด) · QUICKCHECK',
+      'Symmetry SYM LR {A} (✓ ตามเครื่องวัด) · QUICKCHECK',
+      'Beam quality factor BQF {A} (✓ ตามเครื่องวัด) · QUICKCHECK',
+      'Dose rate RATE {A} (cGy/min · เทียบค่าปกติ) · QUICKCHECK',
+      'Beam-on TIME {A} (วินาที · เทียบค่าปกติ) · QUICKCHECK',
       'Laser localization (±1 mm · SRS/SRT) · TG-142',
       'Distance indicator (ODI) ที่ isocenter (±2 mm) · TG-142',
       'Collimator size indicator (±1 mm · SRS/SRT) · TG-142',
@@ -9871,15 +9891,19 @@ const mstQaKey = t => { const v = str(t).replace(/\([^()]*\)/g, ' ').replace(/\s
 const mstQaOffClean = v => { const o = {}; for (const [f] of MST_QA_F) { const l = [...new Set((Array.isArray(v && v[f]) ? v[f] : []).map(x => mstQaKey(x).slice(0, 150)).filter(Boolean))].slice(0, 200); if (l.length) o[f] = l; } return o; };
 const mstQaOffSet = (m, f) => new Set(((m && m.qaOff) || {})[f] || []);
 // all = รวมข้อที่เครื่องนั้นไม่ใช้ (หน้าตั้งค่า)
+// QC2 (2026-12-15.7): Daily QA = ข้อแยกพลังงานที่อยู่ติดกันเรียงตามพลังงาน (6X: output · FLAT · SYM … → 10X: … · ตามลำดับวัดของเครื่องวัด) · รอบอื่นเรียงตามข้อเหมือนเดิม
 function mstQaItems(m, f, mc, all) {
   const out = [], en = (m && m.en) || [];
+  let run = [];
+  const flush = () => { if (f === 'd') run.sort((a, b) => en.indexOf(a.e) - en.indexOf(b.e)); out.push(...run.map(x => ({ t: x.t, alt: x.alt }))); run = []; };
   for (const l of mstQaList(m.kind, f, mc)) {
     const k = MST_QA_TOK.exec(l);
-    if (!k) { out.push({ t: l, alt: [] }); continue; }
+    if (!k) { flush(); out.push({ t: l, alt: [] }); continue; }
     const all = l.replace(MST_QA_TOK, 'ทุกพลังงาน'), alt = [all, l.replace(MST_QA_TOK, '').replace(/\s+/g, ' ').trim()];
-    if (!en.length) { out.push({ t: all, alt }); continue; }
-    for (const e of k[1] === 'X' ? en.filter(x => !mstEnIsE(x)) : k[1] === 'E' ? en.filter(mstEnIsE) : en) out.push({ t: l.replace(MST_QA_TOK, e), alt });
+    if (!en.length) { flush(); out.push({ t: all, alt }); continue; }
+    for (const e of k[1] === 'X' ? en.filter(x => !mstEnIsE(x)) : k[1] === 'E' ? en.filter(mstEnIsE) : en) run.push({ t: l.replace(MST_QA_TOK, e), alt, e });
   }
+  flush();
   const off = all ? null : mstQaOffSet(m, f);
   return off && off.size ? out.filter(x => !off.has(mstQaKey(x.t))) : out;
 }
@@ -11887,7 +11911,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-15.6';
+const PAGE_VERSION = '2026-12-15.7';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -17265,11 +17289,16 @@ document.addEventListener('click', e => {
   if (d.evbqedit) { Object.assign(evAsk, { k: 'bq|' + d.evbqedit, note: evAsk.k === 'bq|' + d.evbqedit ? evAsk.note : '', mode: 'edit' }); renderEvaluate(); const f = $('#view-evaluate [data-evlnote]'); if (f) f.focus(); }
 }, true);
 // .72: Treatment Order ตาม External Radiation Process Form · Prescription แยกตาม Site (ตัวเลือก Examination Part ของ CT Order) · Aim · เทคนิค · ความถี่ · Dose constraint Target / OAR · Treatment Remark · MP Recheck · พิมพ์แบบฟอร์ม
-const TXO_TECHS = ['Electron', '3D-CRT', 'IMRT/VMAT', 'SRS/SRT', 'SBRT', 'DIBH', 'Hyperthermia'];
-const TXO_TALIAS = { VMAT: 'IMRT/VMAT', IMRT: 'IMRT/VMAT', '3D': '3D-CRT', '3DCRT': '3D-CRT', SRS: 'SRS/SRT', SRT: 'SRS/SRT', ELECTRON: 'Electron' };
+// TU2 (2026-12-15.7): SRS / SRT แยกปุ่ม · ใบเดิมที่เลือก SRS/SRT ไว้ = ปุ่ม SRS/SRT ที่ติ๊กอยู่ (เอาติ๊กออกแล้วเลือก SRS หรือ SRT)
+const TXO_TECHS = ['Electron', '3D-CRT', 'IMRT/VMAT', 'SRS', 'SRT', 'SBRT', 'DIBH', 'Hyperthermia'];
+const TXO_TALIAS = { VMAT: 'IMRT/VMAT', IMRT: 'IMRT/VMAT', '3D': '3D-CRT', '3DCRT': '3D-CRT', ELECTRON: 'Electron', SRS: 'SRS', SRT: 'SRT', SBRT: 'SBRT', DIBH: 'DIBH' };
 const txoTechs = v => [...new Set(splitList(v).map(x => TXO_TALIAS[x.toUpperCase()] || x))];
+const txoTechOpts = techs => [...new Set([...TXO_TECHS, ...txoTechs(((state.config.appt || {}).specials || []).join(', ')), ...techs])];
+// TU2: เทคนิคพิเศษของ CT-SIM / CT Order ของใบนี้ (SRS · SRT · SBRT · DIBH …) = ค่าเริ่มต้นของเทคนิคในใบใหม่ · ปุ่ม เติมจาก CT Order
+const txoCtSpOf = r => { const ap = r && typeof apOfCt === 'function' ? apOfCt(r) : null; return txoTechs([str(r && r.special), str(ap && ap.special)].join(', ')); };
 const txoSites = () => [...new Set(csoExamRows(state.config.order.exam).map(r => r.part).filter(Boolean))];
 const TXO_FQ = ['Daily', 'EOD', 'BID'];
+const TXO_FQS = () => [...new Set([...(state.config.freqs || []), ...TXO_FQ])];   // TU2: ตัวเลือกเดียวกับ CT Order / ฟอร์มเคส (ตั้งค่า → ความถี่)
 const txo148 = () => store.mode !== 'sheet' || serverHas(148);   // Aim · ความถี่ · Target / OAR · Remark · MP Recheck ต้องใช้ Code.gs API 148
 const TXO148_OLD = 'Aim · ความถี่ · Dose Constraint Target / OAR · Treatment Remark · MP Recheck บันทึกได้เมื่อวาง Code.gs รุ่น 2026-11-27.1 (API 148)';
 // ส่วนของ Prescription ตามแบบฟอร์ม (ใส่ในส่วน D)
@@ -17283,18 +17312,19 @@ function txoRxPlans(e, x, plans) {
 }
 function txoRxHtml(e, ro, src) {
   const plans = txoPlans(txoCases(e));
-  const dv = e.dlv, techs = txoTechs(dv.tech), fq = str(dv.freq || (e.rx[0] || {}).freq), other = fq && !TXO_FQ.includes(fq), dis = ro ? '' : ' disabled';
+  const dv = e.dlv, techs = txoTechs(dv.tech), fq = str(dv.freq || (e.rx[0] || {}).freq), other = fq && !TXO_FQS().includes(fq), dis = ro ? '' : ' disabled', sp = txoCtSpOf(state.ct.find(x => x.id === e.id));
   const rows = e.rx.map((x, i) => `<tr><td>${txoIn(`rx.${i}.site`, x.site, ro, 'Site', ' aria-label="Site" list="txo-sites" size="13"')}</td><td class="txo-pn" id="txo-rxp-${i}" title="ชื่อแผนตั้งในแถบ Planning (แผนที่บริเวณตรงกับ Site)">${txoRxPlans(e, x, plans)}</td><td>${txoIn(`rx.${i}.t`, x.t, ro, 'PTV_…', ' aria-label="PTV" size="10"')}</td>
-      <td class="num" id="txo-rxt-${i}">${txoTot(x) == null ? '–' : num(txoTot(x) * 100, 2)}</td><td class="num">${txoIn(`rx.${i}.fx`, x.fx, ro, '', ' type="number" step="1" min="1" aria-label="in Fx" class="txo-num"')}</td>
-      <td class="num">${txoIn(`rx.${i}.dpf`, x.dpf == null ? '' : cGy(x.dpf), ro, '', ` type="number" step="1" min="0" aria-label="Dose cGy/Fx" class="txo-num${x.dpf > 0 && x.dpf < TXO_LOW ? ' txo-low' : ''}" title="cGy ต่อ fraction (เช่น 2 Gy = 200)"`)}</td><td>${txoIn(`rx.${i}.ph`, x.ph, ro, 'Phase', ' aria-label="Phase" size="8"')}</td>
+      <td class="num">${txoIn(`rx.${i}.dpf`, x.dpf == null ? '' : cGy(x.dpf), ro, '', ` type="number" step="1" min="0" aria-label="Dose/fx (cGy)" class="txo-num${x.dpf > 0 && x.dpf < TXO_LOW ? ' txo-low' : ''}" title="cGy ต่อ fraction (เช่น 2 Gy = 200)"`)}</td><td class="num">${txoIn(`rx.${i}.fx`, x.fx, ro, '', ' type="number" step="1" min="1" aria-label="Fx" class="txo-num"')}</td>
+      <td class="num">${txoIn(`rx.${i}.rx`, txoTot(x) == null ? '' : trimNum(txoTot(x) * 100, 3), ro, '', ` type="number" step="any" min="0" aria-label="Prescription (cGy)" class="txo-num txo-tot${txoTot(x) == null ? '' : ' calc'}"${txoTot(x) == null ? '' : ' title="คำนวณจากอีก 2 ช่อง แก้ช่องนี้เองได้"'}`)}</td><td>${txoIn(`rx.${i}.ph`, x.ph, ro, 'Phase', ' aria-label="Phase" size="8"')}</td>
       <td>${txoIn(`rx.${i}.how`, x.how, ro, 'เช่น V95% ≥ 95%', ' aria-label="วิธีสั่ง dose"')}</td><td>${ro && e.rx.length > 1 ? `<button type="button" class="icon-btn" data-txact="rx-" data-i="${i}" aria-label="ลบแถว ${i + 1}">×</button>` : ''}</td></tr>`).join('');
-  return `${txo148() ? '' : `<p class="txo-warn">${esc(TXO148_OLD)}</p>`}<div class="txo-line"><b>Aim of Treatment</b>${['Curative', 'Palliative'].map(v => `<label class="hdr-ck"><input type="radio" name="txoaim" data-txaim="${v}"${(dv.aim || str(src.aim)) === v ? ' checked' : ''}${dis}> ${v}</label>`).join('')}</div>
-    <div class="txo-line"><b>เทคนิค</b>${TXO_TECHS.map(t => `<label class="hdr-ck"><input type="checkbox" data-txtech="${esc(t)}"${techs.includes(t) ? ' checked' : ''}${dis}> ${esc(t)}</label>`).join('')}${techs.filter(t => !TXO_TECHS.includes(t)).map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>
+  return `${txo148() ? '' : `<p class="txo-warn">${esc(TXO148_OLD)}</p>`}<div class="txo-fields"><div class="field"><span class="lbl">Aim of Treatment</span><div class="chips" role="radiogroup" aria-label="Aim of Treatment">${['Curative', 'Palliative'].map(v => `<label><input type="radio" name="txoaim" data-txaim="${v}"${(dv.aim || str(src.aim)) === v ? ' checked' : ''}${dis}><span>${v}</span></label>`).join('')}</div></div>
+    <div class="field"><span class="lbl"><span>เทคนิค</span><span class="sub-lbl" id="txo-techsp">${sp.length ? `เทคนิคพิเศษใน CT Order: ${esc(sp.join(' · '))}` : 'เลือกได้หลายอย่าง'}</span>${ro && sp.some(x => !techs.includes(x)) ? '<button type="button" class="linkish" data-txact="techct">เติมจาก CT Order</button>' : ''}</span><div class="chips" aria-label="เทคนิค">${txoTechOpts(techs).map(t => `<label${t === 'SRS/SRT' ? ' title="ค่าเดิมก่อนแยก SRS / SRT · เอาติ๊กออกแล้วเลือก SRS หรือ SRT"' : ''}><input type="checkbox" data-txtech="${esc(t)}"${techs.includes(t) ? ' checked' : ''}${dis}><span>${esc(t)}</span></label>`).join('')}</div></div></div>
     <datalist id="txo-sites">${txoSites().map(p => `<option value="${esc(p)}"></option>`).join('')}</datalist>
-    <div class="txo-tw"><table class="txo-t"><thead><tr><th>Site</th><th>ชื่อแผน</th><th>PTV</th><th>cGy</th><th>in Fx</th><th>Dose cGy/Fx</th><th>Phase</th><th>วิธีสั่ง dose</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="txo-tw"><table class="txo-t"><thead><tr><th>Site</th><th>ชื่อแผน</th><th>PTV</th><th class="num">Dose/fx (cGy)</th><th class="num">Fx</th><th class="num" title="Dose/fx × Fx = Prescription · กรอก 2 ใน 3 ช่อง ช่องที่เหลือคำนวณให้">Prescription (cGy)</th><th>Phase</th><th>วิธีสั่ง dose</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${ro ? '<p class="muted txo-dhint">กรอก 2 ใน 3 ช่อง (Dose/fx · Fx · Prescription) ช่องที่เหลือคำนวณให้ · ช่องเส้นประ = ค่าที่คำนวณ</p>' : ''}
     <p class="txo-warn" id="txo-lowhint"${txoLow(e).length ? '' : ' hidden'}>Dose cGy/Fx ต่ำกว่า 50 cGy: ตรวจหน่วย · ช่องนี้เป็น cGy (เช่น 2 Gy = 200) · ค่านี้ไม่ถูกใช้ในเคส Planning</p>
     ${ro && e.rx.length < 8 ? '<button type="button" class="btn ghost sm" data-txact="rx+">+ เพิ่ม Site / PTV (SIB / Boost)</button>' : ''}
-    <div class="txo-line"><b>ความถี่</b>${TXO_FQ.map(v => `<label class="hdr-ck"><input type="radio" name="txofq" data-txfq="${v}"${fq === v ? ' checked' : ''}${dis}> ${v}</label>`).join('')}<label class="hdr-ck"><input type="radio" name="txofq" data-txfq="other"${other ? ' checked' : ''}${dis}> Other</label><input id="txo-fqot" data-txfqot="1" value="${esc(other ? fq : '')}" placeholder="ระบุ" size="12"${dis} aria-label="ความถี่อื่น"></div>
+    <div class="field txo-fq"><span class="lbl">ความถี่ในการฉาย</span><div class="txo-fqrow"><div class="chips" role="radiogroup" aria-label="ความถี่ในการฉาย">${TXO_FQS().map(v => `<label><input type="radio" name="txofq" data-txfq="${esc(v)}"${fq === v ? ' checked' : ''}${dis}><span>${esc(v)}</span></label>`).join('')}<label><input type="radio" name="txofq" data-txfq="other"${other ? ' checked' : ''}${dis}><span>อื่นๆ</span></label></div><input id="txo-fqot" data-txfqot="1" value="${esc(other ? fq : '')}" placeholder="ระบุความถี่"${dis}${other ? '' : ' hidden'} aria-label="ความถี่อื่น"></div></div>
     <div class="txo-grid">${txoFld('พลังงาน', txoIn('dlv.energy', dv.energy, ro, 'เช่น 6 MV, 10 MV FFF'))}${txoFld('Dose Constraint · Target', txoIn('dlv.tgt', dv.tgt, ro, 'เช่น PTV V95% ≥ 95%'))}${txoFld('Dose Constraint · OAR', txoIn('dlv.oar', dv.oar, ro, 'เช่น Rectum V50Gy < 50%'))}</div><button type="button" class="linkish dc-link" data-dcopen="">ดูตาราง Dose constraint</button>`;
 }
 const txoSetFq = v => { const e = txoUi.ed; if (!e) return; txoSet('dlv.freq', v); e.rx.forEach(r => { r.freq = v; }); };
@@ -17320,9 +17350,9 @@ function txoPrintHtml(e) {
   const P = kv([[['Name', esc(e.name)], ['HN', `<b>${esc(e.hn)}</b>`]], [['Gender', esc(o.sex || '')], ['Age', esc(ptAge(e.hn, e.ctDate, o.age))]], [['Diagnosis', esc(dxValue(src))], ['Oncologist', esc(docName(e.doc) || e.doc)]],
     [['CT-Sim', esc([day(e.ctDate), r && r.ct ? ctLabel(r.ct) : ''].filter(Boolean).join(' · '))], ['Start RT', esc(isDay(sim) ? day(sim) : sim)]], [['Immobilization', esc(r ? [r.organ, r.mask, r.bite && `Bite ${r.bite}`].filter(Boolean).join(' · ') : '')], ['Room', esc((c && c.room) || (r && r.room) || '')]]]);
   const other = fq && !TXO_FQ.includes(fq);
-  const T = kv([[['Aim of Treatment', `${fpBox(aim === 'Curative', 'Curative')} &nbsp; ${fpBox(aim === 'Palliative', 'Palliative')}`]], [['Technique', TXO_TECHS.map(t => fpBox(techs.includes(t), t)).join(' &nbsp; ')]],
+  const T = kv([[['Aim of Treatment', `${fpBox(aim === 'Curative', 'Curative')} &nbsp; ${fpBox(aim === 'Palliative', 'Palliative')}`]], [['Technique', txoTechOpts(techs).map(t => fpBox(techs.includes(t), t)).join(' &nbsp; ')]],
       [['Frequency', `${TXO_FQ.map(v => fpBox(fq === v, v)).join(' &nbsp; ')} &nbsp; ${fpBox(other, 'Other')}${other ? ' ' + esc(fq) : ''}`]]])
-    + tbl(['Site', 'Plan Name', 'PTV', 'Total (cGy)', 'Fx', 'cGy / Fx', 'Phase', 'วิธีสั่ง dose'], e.rx.map(x => `<tr><td>${esc(x.site)}</td><td>${txoRxPlans(e, x, plans).replace(/ class="[^"]*"| title="[^"]*"/g, '')}</td><td>${esc(x.t)}</td><td class="num">${txoTot(x) == null ? '' : num(txoTot(x) * 100, 2)}</td><td class="num">${x.fx == null ? '' : esc(String(x.fx))}</td><td class="num">${x.dpf == null ? '' : num(x.dpf * 100, 2)}</td><td>${esc(x.ph)}</td><td>${esc(x.how)}</td></tr>`), 'ยังไม่มี Prescription')
+    + tbl(['Site', 'Plan Name', 'PTV', 'Dose/fx (cGy)', 'Fx', 'Prescription (cGy)', 'Phase', 'วิธีสั่ง dose'], e.rx.map(x => `<tr><td>${esc(x.site)}</td><td>${txoRxPlans(e, x, plans).replace(/ class="[^"]*"| title="[^"]*"/g, '')}</td><td>${esc(x.t)}</td><td class="num">${x.dpf == null ? '' : num(x.dpf * 100, 2)}</td><td class="num">${x.fx == null ? '' : esc(String(x.fx))}</td><td class="num">${txoTot(x) == null ? '' : num(txoTot(x) * 100, 2)}</td><td>${esc(x.ph)}</td><td>${esc(x.how)}</td></tr>`), 'ยังไม่มี Prescription')
     + kv([[['Energy', esc(dv.energy || '')], ['Bolus', esc(dv.bolus || '')]], [['Motion management', esc(dv.motion || '')], ['คำสั่งพิเศษ', esc(dv.special || '')]], [['RO (Rx signed)', esc(e.rxAt ? `${e.rxBy} · ${thDate(localDay(e.rxAt))} · Rx v${e.ver}` : '')]]]);
   const D = kv([[['Target', esc(dv.tgt || '')], ['OAR', esc(dv.oar || '')]]]) + (e.con.length ? tbl(['Structure', 'Metric', 'Limit', 'Priority', 'Achieved', 'Result'], e.con.map(x => { const q = txoPass(x);
     return `<tr><td>${esc(x.s)}${x.ref ? `<small>${esc(x.ref)}</small>` : ''}</td><td>${esc(x.m)}</td><td>${esc(x.op)} ${x.lim == null ? '' : num(x.lim, 2)} ${esc(x.u)}</td><td>${x.pr === 'must' ? 'Must' : 'Want'}</td><td class="num">${x.got == null ? '' : num(x.got, 2)}</td><td>${q === 'na' ? '' : esc(TXO_RES[q])}</td></tr>`; }), '') : '');
@@ -17343,8 +17373,8 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (!(t instanceof HTMLInputElement) || !txoUi.ed || !t.closest('#txo-dlg')) return;
   if (t.dataset.txaim) return txoSet('dlv.aim', t.dataset.txaim);
-  if (t.dataset.txtech !== undefined) { const keep = txoTechs(txoUi.ed.dlv.tech).filter(x => !TXO_TECHS.includes(x)); return txoSet('dlv.tech', [...$$('#txo-dlg [data-txtech]').filter(x => x.checked).map(x => x.dataset.txtech), ...keep].join(', ')); }
-  if (t.dataset.txfq) return txoSetFq(t.dataset.txfq === 'other' ? str(($('#txo-fqot') || {}).value) : t.dataset.txfq);
+  if (t.dataset.txtech !== undefined) return txoSet('dlv.tech', $$('#txo-dlg [data-txtech]').filter(x => x.checked).map(x => x.dataset.txtech).join(', '));   // TU2
+  if (t.dataset.txfq) { const ot = $('#txo-fqot'); if (ot) { ot.hidden = t.dataset.txfq !== 'other'; if (!ot.hidden) ot.focus(); } return txoSetFq(t.dataset.txfq === 'other' ? str((ot || {}).value) : t.dataset.txfq); }
 });
 document.addEventListener('input', e => {
   const t = e.target;
@@ -18025,7 +18055,7 @@ function txoNew(r) {
   }
   const short = /palliat/i.test(str(r.aim)) || /\b(2d|3d|conv)/i.test(str(r.tech));
   return normTxo({ id: r.id, hn: r.hn, name: r.name, ctDate: r.date, doc: r.doc, form: short ? 'short' : 'full', ver: 1,
-    rx: txoNewRx(r), dlv: { tech: str(r.tech), aim: /^(Curative|Palliative)$/.test(str(r.aim)) ? str(r.aim) : '', freq: str((txoCtCase(r) || r).freq) }, con: [] });
+    rx: txoNewRx(r), dlv: { tech: txoTechs([str(r.tech), ...txoCtSpOf(r)].join(', ')).join(', '), aim: /^(Curative|Palliative)$/.test(str(r.aim)) ? str(r.aim) : '', freq: str((txoCtCase(r) || r).freq) }, con: [] });
 }
 function openTxo(id, evk = '') {
   if (!txoOn()) return toast(TXO_OLD, { err: true });
@@ -18160,11 +18190,12 @@ function renderTxo() {
   const sig = (t, by, at) => `<div class="txo-sig"><b>${esc(t)}</b>${at ? `${esc(by)}<br><small>${esc(at)}</small>` : '<small class="muted">ยังไม่ลงนาม</small>'}</div>`;
   const sigs = `<div class="txo-sigs">${sig('แพทย์ผู้สั่ง (Rx)', e.rxBy, whenText(e.rxAt))}${sig('นักฟิสิกส์ผู้วางแผน', c && c.finBy, c && fmtStamp(c.fin))}${sig('แพทย์ผู้ประเมินแผน', c && c.evalBy, c && fmtStamp(c.eval))}${sig('Recheck', rc && rcl.map(x => x.by).join(', '), rc && (rc.day || whenText(rc.at)))}${sig('Plan complete', c && c.pcBy, c && fmtStamp(c.pc))}${sig('RTT รับทราบ', e.rttBy, whenText(e.rttAt))}</div>`;
   const dirty = txoUi.ro || txoUi.mp, dis = txoOn() ? '' : ` disabled title="${esc(TXO_OLD)}"`;
-  const foot = `<div class="txo-foot">${txoEvJump(plans)}${dirty ? '<span class="txo-dirty">มีการแก้ที่ยังไม่บันทึก</span>' : '<span class="muted">บันทึกแล้ว</span>'}<span class="txo-sp"></span><button type="button" class="btn ghost sm" data-txact="print">พิมพ์แบบฟอร์ม</button>
-    ${ro ? `<button type="button" class="btn sm" data-txact="save"${dis}>บันทึก (แพทย์)</button><button type="button" class="btn primary sm" data-txact="sign"${dis}>${e.rxAt && !txoUi.ro ? `ลงนาม Rx v${e.ver} อีกครั้ง` : 'บันทึกและลงนาม Rx'}</button>` : ''}
-    ${mp && full && e.con.length ? `<button type="button" class="btn${ro ? '' : ' primary'} sm" data-txact="mp"${dis}>บันทึกค่า (MP)</button>` : ''}${!ro && !mp ? '<span class="muted">ดูอย่างเดียว · เขียน note ใต้แต่ละส่วนได้</span>' : ''}</div>`;
+  const foot = `<div class="txo-foot">${txoEvJump(plans)}${dirty ? '<span class="txo-dirty">มีการแก้ที่ยังไม่บันทึก</span>' : '<span class="muted">บันทึกแล้ว</span>'}<span class="txo-sp"></span><button type="button" class="btn" data-close>ยกเลิก</button>
+    ${ro ? `<button type="button" class="btn" data-txact="save"${dis}>บันทึก</button><button type="button" class="btn primary" data-txact="sign"${dis}>${e.rxAt && !txoUi.ro ? `ลงนาม Rx v${e.ver} อีกครั้ง` : 'บันทึกและลงนาม Rx'}</button>` : ''}
+    ${mp && full && e.con.length ? `<button type="button" class="btn${ro ? '' : ' primary'}" data-txact="mp"${dis}>บันทึกค่า (MP)</button>` : ''}${!ro && !mp ? '<span class="muted">ดูอย่างเดียว · เขียน note ใต้แต่ละส่วนได้</span>' : ''}</div>`;
   $('#txo-title').textContent = `Treatment Order · HN ${e.hn}`;
   $('#txo-body').innerHTML = head + D + E + F + RM + H + I + OLD + sigs + foot;
+  e.rx.forEach((x, i) => { doseManual['txo-f-rx-' + i] = [x.dpf != null ? 'dpf' : '', x.fx != null ? 'fx' : ''].filter(Boolean); });   // TU2
 }
 // .89: ส่วน Evaluation ในหน้าต่าง Treatment Order (แถบล่างที่ค้างอยู่) · แผนที่รอแพทย์ประเมินของใบนี้ · ผู้ที่บันทึกในแถบ Evaluation ได้
 // ✓ Approved (มีหมายเหตุ = Approved + หมายเหตุ ส่งถึง MP) · Edit = ส่งกลับไปวางแผนเดิม (ต้องมีหมายเหตุ) · เหมือนปุ่มในแถบ Evaluation
@@ -18252,6 +18283,10 @@ async function txoDo(act, btn, extra) {
   const e = txoUi.ed;
   if (!e) return;
   if (!txoOn()) return toast(TXO_OLD, { err: true });
+  if (act === 'save' || act === 'sign') {   // TU2: Fx ต้องเป็นจำนวนเต็มบวก (เหมือน CT Order)
+    const bi = e.rx.findIndex(x => x.fx != null && !(Number.isInteger(x.fx) && x.fx > 0));
+    if (bi >= 0) { const f = $(`#txo-f-rx-${bi}-fx`), calc = !!f && f.classList.contains('calc'); if (f) f.focus(); return toast(calc ? `Prescription ÷ Dose/fx ได้ ${e.rx[bi].fx} fx ซึ่งไม่เป็นจำนวนเต็ม ตรวจตัวเลขอีกครั้ง` : 'จำนวน Fx ต้องเป็นจำนวนเต็มบวก', { err: true }); }
+  }
   if ((act === 'save' || act === 'sign') && txoLow(e).length) {   // RX2: Dose cGy/Fx ต่ำผิดปกติ (กรอกเป็น Gy?) = กดอีกครั้งเพื่อยืนยัน
     const lo = txoLow(e), sig = JSON.stringify(lo.map(x => [x.site, x.t, x.dpf]));
     if (txoUi.lowOk !== sig) { txoUi.lowOk = sig; const f = $(`#txo-f-rx-${e.rx.indexOf(lo[0])}-dpf`); if (f) f.focus(); return toast(`Dose cGy/Fx ${lo[0].site || lo[0].t || ''} = ${cGy(lo[0].dpf)} cGy ต่ำผิดปกติ (กรอกเป็น Gy?) · ช่องนี้เป็น cGy เช่น 2 Gy = 200 · ถ้าตั้งใจใช้ค่านี้ กด${act === 'sign' ? 'ลงนาม' : 'บันทึก'}อีกครั้ง`, { err: true }); }
@@ -18276,9 +18311,19 @@ async function txoDo(act, btn, extra) {
   } catch (err) { if (btn) btn.disabled = false; toast('บันทึกไม่สำเร็จ: ' + errMsg(err), { err: true }); return false; }
 }
 let txoDcT = 0;
+// TU2 (2026-12-15.7): Dose/fx × Fx = Prescription ของแถว Rx · กรอก 2 ช่องไหนก็ได้ ช่องที่ไม่ได้กรอกเองล่าสุดคำนวณให้ (calcDose เดียวกับ CT Order) · เก็บ Dose/fx (Gy) + Fx
+function txoDose(i, key) {
+  const pre = 'txo-f-rx-' + i, el = k => $(`#${pre}-${k}`);
+  if (!el('dpf') || !el('fx') || !el('rx')) return;
+  markManual(pre, key);
+  calcDose(pre);
+  txoSet(`rx.${i}.dpf`, el('dpf').value);
+  txoSet(`rx.${i}.fx`, el('fx').value);
+}
 txoDlg.addEventListener('input', ev => {
   if (ev.target.id === 'txo-ev-note') { txoUi.evNote = ev.target.value; return; }   // .89: หมายเหตุของ Evaluation (ไม่ใช่การแก้ใบสั่ง)
-  const p = ev.target.dataset.txf;
+  const p = ev.target.dataset.txf, dm = p && /^rx\.(\d+)\.(dpf|fx|rx)$/.exec(p);
+  if (dm) return txoDose(+dm[1], dm[2]);   // TU2
   if (p) txoSet(p, ev.target.value);
   if (ev.target.id === 'txo-dc-q' && txoUi.dc) { txoUi.dc.q = ev.target.value; clearTimeout(txoDcT); txoDcT = setTimeout(() => txoDcRedraw(true), 160); }
 });
@@ -18312,6 +18357,9 @@ txoDlg.addEventListener('click', ev => {
   if (a === 'dcall' && txoUi.dc) { const d = txoUi.dc, f = d.free || []; d.pick = f.length && f.every(i => d.pick.includes(i)) ? d.pick.filter(i => !f.includes(i)) : [...new Set([...d.pick, ...f])]; return txoDcRedraw(false); }   // .91
   if (a === 'dccov') { const n = txoCovAdd(); renderTxo(); return toast(n ? `เพิ่ม coverage ${n} ข้อ · ตรวจค่าแล้วกดบันทึก` : 'ไม่มีข้อใหม่ (มีครบแล้ว หรือยังไม่ได้ใส่ PTV ใน Rx)'); }
   if (a === 'print') return fpPrint(txoPrintHtml(e), `Treatment Order ${e.hn}`, { form: 'Treatment Order', hn: e.hn });   // .72
+  if (a === 'view') return txoView(e);   // TU2
+  if (a === 'pdf') return txoPdf(e, b);
+  if (a === 'techct') { txoSet('dlv.tech', txoTechs([str(e.dlv.tech), ...txoCtSpOf(state.ct.find(x => x.id === e.id))].join(', ')).join(', ')); return renderTxo(); }
   if (a === 'rem') { const t = $('#txo-rem-t'), text = str(t && t.value); if (!text) { if (t) t.focus(); return; } return txoDo('rem', b, { text }); }
   if (a === 'rck') return txoDo('rck', b);
   if (['save', 'sign', 'mp', 'ack', 'unack'].includes(a)) return txoDo(a, b);
@@ -18326,6 +18374,36 @@ txoDlg.addEventListener('submit', ev => {
 });
 txoDlg.addEventListener('cancel', ev => { if ((txoUi.ro || txoUi.mp) && !txoUi.warned) { ev.preventDefault(); txoUi.warned = true; toast('มีการแก้ที่ยังไม่บันทึก · กด Esc อีกครั้งเพื่อทิ้ง', { err: true }); } });
 txoDlg.addEventListener('close', () => { txoUi.ed = null; txoUi.ro = txoUi.mp = false; txoUi.evk = txoUi.evNote = ''; });
+// TU2 (2026-12-15.7): ปุ่มแบบ CT Order · ดูใบสั่ง = แบบฟอร์มที่จะพิมพ์ (ตามที่กรอกอยู่ ยังไม่ต้องบันทึก) · download PDF = ไฟล์ A4 หน้าเดียว
+const txvDlg = $('#txv-dlg');
+function txoView(e) {
+  $('#txv-title').textContent = `Treatment Order · HN ${e.hn}`;
+  $('#txv-paper').innerHTML = txoPrintHtml(e);
+  if (!txvDlg.open) txvDlg.showModal();
+}
+const txoFileName = e => `Treatment-order ${str(e.hn) || 'ใหม่'}${isDay(e.ctDate) ? ' ' + e.ctDate : ''}.pdf`;
+async function txoPdf(e, btn) {
+  const label = btn ? btn.textContent : '', box = document.createElement('div');
+  if (btn) { btn.disabled = true; btn.textContent = 'กำลังสร้าง PDF…'; }
+  box.className = 'cso-render txo-render';
+  box.innerHTML = txoPrintHtml(e);
+  document.body.appendChild(box);
+  try {
+    const h2c = await loadH2c();
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    await Promise.all($$('img', box).map(i => (i.decode ? i.decode().catch(() => null) : null)));
+    const canvas = await h2c(box.firstChild, { scale: 2.5, backgroundColor: '#ffffff', logging: false, useCORS: true });
+    const url = canvas.toDataURL('image/jpeg', 0.92), bin = atob(url.slice(url.indexOf(',') + 1));
+    if (await saveBlob(jpegPdf(Uint8Array.from(bin, ch => ch.charCodeAt(0)), canvas.width, canvas.height), txoFileName(e), { form: 'Treatment Order (PDF)', hn: e.hn })) toast(`ดาวน์โหลด Treatment Order ${e.hn || ''} แล้ว`);
+  } catch (err) { toast('ส่งออก PDF ไม่สำเร็จ: ' + errMsg(err), { err: true }); }
+  finally { box.remove(); if (btn) { btn.disabled = false; btn.textContent = label; } }
+}
+txvDlg.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-txvact]'), e = txoUi.ed;
+  if (!b || !e) return;
+  if (b.dataset.txvact === 'print') return fpPrint(txoPrintHtml(e), `Treatment Order ${e.hn}`, { form: 'Treatment Order', hn: e.hn });
+  if (b.dataset.txvact === 'pdf') txoPdf(e, b);
+});
 // ปุ่ม / ป้าย Treatment Order ทุกแถบ (ก่อนตัวจัดการคลิกของแถว)
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-txo]'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); openTxo(b.dataset.txo, b.dataset.txoev || ''); }, true);
 $('#view-contour').addEventListener('click', e => {
