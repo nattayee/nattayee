@@ -4338,6 +4338,19 @@ dialog.dlg-full .dlg-body{flex:1 1 auto}
 .cfgreq-done summary{cursor:pointer;margin-top:8px;font-size:13px;color:var(--muted)}
 .cfgreq-none{margin:4px 0 0;font-size:13.5px}
 .cfgreq-wait{margin:8px 0 0;font-size:13px}
+.cfgh-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px}
+.cfgh-bar .muted{font-size:13px}
+.cfgh-note{margin:0 0 10px;font-size:13px}
+.cfgh-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.cfgh-item{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface)}
+.cfgh-head{font-size:13.5px;margin:0 0 6px}
+.cfgh-how{color:var(--muted)}
+.cfgh-keys{display:flex;flex-wrap:wrap;gap:4px 16px}
+.cfgh-keys details[open]{flex-basis:100%}
+.cfgh-keys summary{cursor:pointer;font-size:13.5px}
+.cfgh-val{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;margin:6px 0 4px;font-size:12px}
+.cfgh-val code{white-space:pre-wrap;word-break:break-all;background:var(--sunken);border-radius:6px;padding:4px 6px;max-height:160px;overflow:auto}
+.cfgh-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 input[data-ptlock]{background:var(--sunken);cursor:not-allowed}
 .sec.sec-ro{opacity:.62}
 .sec.sec-ro .sec-head h2::after{content:" · ดูอย่างเดียว";font-size:12px;font-weight:400;color:var(--muted)}
@@ -11053,7 +11066,7 @@ const NTF_COND = {
 const SV_API = 138;
 const SV_RE = /^sv\.[a-zA-Z]{2,60}$/;
 // คำสั่งที่ไม่ใช่จุดบันทึกของงาน (อ่านข้อมูล · ตั้งค่า · บัญชี · ประกาศ / ข้อความเอง · นำเข้า · ผู้ดูแล)
-const SV_SKIP = new Set(['mode', 'load', 'getData', 'printLog', 'saveConfig', 'cfgPropose', 'cfgDecide', 'msgSend', 'msgRead', 'acctMe', 'acctSave', 'selfProfile', 'acctPassword', 'acctSessions', 'acctSignOut', 'acctMembers', 'acctMemberSave', 'acctMemberDelete',
+const SV_SKIP = new Set(['mode', 'load', 'getData', 'printLog', 'saveConfig', 'cfgPropose', 'cfgDecide', 'cfgHist', 'cfgRestore', 'msgSend', 'msgRead', 'acctMe', 'acctSave', 'selfProfile', 'acctPassword', 'acctSessions', 'acctSignOut', 'acctMembers', 'acctMemberSave', 'acctMemberDelete',
   'tgMe', 'tgLinkStart', 'tgLinkCheck', 'tgMeTest', 'tgUnlink', 'tgPeople', 'tgState', 'tgSetup', 'tgChats', 'tgTest', 'tgMenu', 'sigMine', 'sigSave', 'sigDelete', 'sigForm', 'sbkState', 'ntfLink', 'notifyAdd', 'notifyAck', 'notifyCancel', 'notifyDelete',
   'machineLogEdit', 'machineQaOld', 'txsLog', 'txsLogRead', 'txsSetup', 'txsPdf', 'txsRefer', 'bqCheck', 'bqImport', 'bqImportCheck', 'vacImport', 'vacImportCheck', 'dutyMembers', 'members', 'lpchMembers', 'setPin', 'holidays', 'thaiHolidays',
   'brachyCheck', 'brachyPull', 'tdfCheck', 'tdfPull', 'hdrGet', 'regDriveCheck', 'regDrivePull', 'regFind', 'regRestore', 'regArchiveNow', 'spqCheck', 'spqPull', 'backupStatus', 'backupSave', 'backupNow',
@@ -11928,7 +11941,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-15.8';
+const PAGE_VERSION = '2026-12-15.9';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -12013,6 +12026,8 @@ const sheetStore = {
   saveConfig: (cfg, pin, from) => { const b = au2cOn() ? cfgBaseFor(cfg, from || cfgSrv, from ? CFG_DRAFT_SKIP : null) : null, snap = b ? JSON.stringify(cfg) : ''; return (b ? call('saveConfig', cfg, pin == null ? null : pin, b) : pin == null ? call('saveConfig', cfg) : call('saveConfig', cfg, pin)).then(v => { if (b) cfgSrv = snap; return v; }); },   // from (API 204) = JSON ของการตั้งค่าตอนเริ่มแก้ (ร่างในหน้าตั้งค่า) · ไม่ส่ง = เทียบกับค่าล่าสุดจาก Code.gs · API 193: pin = แอดมินหลักกดบันทึกในหน้าตั้งค่า · ไม่ส่ง = แบบเดิม (Code.gs รุ่นเก่า / ปุ่มลัด)
   cfgPropose: (changes, note) => call('cfgPropose', changes, note),
   cfgDecide: (req, ok, why) => call('cfgDecide', req, ok, why),
+  cfgHist: () => call('cfgHist'),   // API 214 (RS1)
+  cfgRestore: (chg, how, pin) => call('cfgRestore', chg, how, pin),
   moveActCases: () => call('moveActCases'),
   stamp: (id, step, value, pin, at) => (at ? call('stampCaseAt', id, step, value, pin, at) : call('stampCase', id, step, value, pin)),
   stampMany: (id, values, pin, at) => (at ? call('stampStepsAt', id, values, pin, at) : call('stampSteps', id, values, pin)),
@@ -12204,6 +12219,15 @@ function localStore() {
   if (!Array.isArray(db.dnote)) db.dnote = db.demo ? demoDb().dnote || [] : [];   // .05.5: Doctor Note (ข้อมูลตัวอย่างที่เก็บไว้ก่อนหน้านี้ = เพิ่มตัวอย่าง)
   if (!Array.isArray(db.txo)) db.txo = [];   // .65: Treatment Order
   if (!Array.isArray(db.notify)) db.notify = db.demo ? demoDb().notify : [];   // 21 พ.ย.: ประกาศ (ข้อมูลตัวอย่างที่เก็บไว้ก่อนมีประกาศ = เติมประกาศตัวอย่าง)
+  // RS1 โหมดตัวอย่าง: ประวัติเก็บใน db.cfghist (แถวละหัวข้อ เหมือนชีต ConfigHistory) · เก็บล่าสุด 300 แถว
+  const demoCfgHist = (old, nw, how) => {
+    const keys = [...new Set([...Object.keys(old || {}), ...Object.keys(nw || {})])].filter(k => JSON.stringify(old[k]) !== JSON.stringify(nw[k]));
+    if (!keys.length) return;
+    const u = state.user || {}, at = nowISO(), chg = uid(), j = v => (v === undefined ? '' : JSON.stringify(v));
+    db.cfghist = Array.isArray(db.cfghist) ? db.cfghist : [];
+    keys.forEach(k => db.cfghist.push({ at, chg, by: str(u.name), byUser: str(u.username), how, key: k, before: j(old[k]), after: j(nw[k]) }));
+    if (db.cfghist.length > 300) db.cfghist.splice(0, db.cfghist.length - 300);
+  };
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* โหมดส่วนตัว: เก็บในหน่วยความจำ */ } };
   const old = db.cases.filter(c => c && MOVED_CATS.includes(c.cat));
   if (old.length) {
@@ -12811,7 +12835,38 @@ function localStore() {
       persist(); return out;
     },
     remove: async (table, id) => { db[table] = db[table].filter(x => x.id !== id); persist(); return true; },
-    saveConfig: async (cfg, pin) => { if (pin != null) demoCheckPin(pin); db.config = clone(cfg); persist(); return true; },
+    saveConfig: async (cfg, pin) => {
+      if (pin != null) demoCheckPin(pin);
+      const old = db.config;
+      if (state.user && state.user.subFull && old && JSON.stringify(old.admins || []) !== JSON.stringify((cfg && cfg.admins) || [])) throw new Error(ADMINS_MAIN_MSG);   // SF1
+      if (old) demoCfgHist(old, cfg || {}, 'saveConfig');   // RS1
+      db.config = clone(cfg); persist(); return true;
+    },
+    // RS1: ประวัติการตั้งค่า · กติกาเดียวกับ cfgHist / cfgRestore ใน Code.gs
+    cfgHist: async () => {
+      const u = state.user;
+      if (!u.isAdmin) throw new Error('ดูประวัติการตั้งค่าได้เฉพาะแอดมิน');
+      const by = {}, order = [], peek = v => (v.length > 400 ? v.slice(0, 400) + '…' : v);
+      for (const r of db.cfghist || []) {
+        if (!by[r.chg]) { by[r.chg] = { chg: r.chg, at: r.at, by: r.by, byUser: r.byUser, how: r.how, keys: [] }; order.push(r.chg); }
+        by[r.chg].keys.push({ key: r.key, before: peek(r.before), after: peek(r.after), big: false });
+      }
+      return { can: !!u.isAdmin && !u.subFull, list: order.slice(-120).reverse().map(c => by[c]) };
+    },
+    cfgRestore: async (chg, how, pin) => {
+      const u = state.user;
+      if (!(u.isAdmin && !u.subFull)) throw new Error('คืนค่าการตั้งค่าได้เฉพาะแอดมินหลัก');
+      demoCheckPin(pin);
+      const rows = db.cfghist || [], i = rows.findIndex(r => r.chg === chg);
+      if (!chg || i < 0) throw new Error('ไม่พบรายการนี้ในประวัติการตั้งค่า (อาจเก่าเกินที่เก็บไว้)');
+      const back = {};
+      for (const r of how === 'since' ? rows.slice(i) : rows.filter(r => r.chg === chg)) if (!hasOwn(back, r.key)) back[r.key] = r.before;
+      const keys = Object.keys(back), old = clone(db.config || {}), cfg = clone(old);
+      keys.forEach(k => { if (back[k] === '') delete cfg[k]; else cfg[k] = JSON.parse(back[k]); });
+      demoCfgHist(old, cfg, 'cfgRestore');
+      db.config = cfg; persist();
+      return { keys, config: cfg };
+    },
     // แอดมินรอง: กติกาเดียวกับ cfgPropose / cfgDecide ใน Code.gs
     cfgPropose: async (changes, note) => {
       const u = state.user, tabs = subScope(), raw = db.config || {};
@@ -12834,7 +12889,8 @@ function localStore() {
       if (rows.some(r => r.status !== 'pending')) throw new Error('คำขอนี้ตัดสินไปแล้ว');
       const mine = !!rows[0].byUser && str(rows[0].byUser).toLowerCase() === str(u.username).toLowerCase();
       if (!(mine && !ok) && !cfgDecider(u, rows, db.config || {})) throw new Error(mine ? 'อนุมัติคำขอของตัวเองไม่ได้ · รอแอดมินคนอื่นอนุมัติ' : 'ตัดสินคำขอนี้ได้เฉพาะแอดมินหลัก หรือแอดมินรองคนอื่นที่ได้สิทธิ์ทุกหมวดของคำขอ');
-      if (ok) { db.config = { ...(db.config || {}) }; rows.forEach(r => { db.config[r.key] = JSON.parse(r.value); }); }
+      if (ok && u.subFull && rows.some(r => r.key === 'admins')) throw new Error(ADMINS_MAIN_MSG);   // SF1
+      if (ok) { const old = clone(db.config || {}); db.config = { ...(db.config || {}) }; rows.forEach(r => { db.config[r.key] = JSON.parse(r.value); }); demoCfgHist(old, db.config, 'cfgDecide'); }
       const dec = { status: ok ? 'approved' : mine ? 'cancelled' : 'rejected', decBy: u.name, decAt: nowISO(), why: str(why).slice(0, 500) };
       rows.forEach(r => Object.assign(r, dec));
       persist();
@@ -14759,7 +14815,7 @@ let viewAsSum = false;
 const realUser = () => (state.viewAs && state.viewAsReal) || state.user;
 const viewAsRoles = () => [...new Set([...(state.config.roles && state.config.roles.length ? state.config.roles : LPCH_ROLES), ...((state.config.txs || {}).units || []).map(u => u.role)].map(r => str(r).trim()).filter(r => r && r !== ADMIN_ROLE && r !== SUB_ROLE))];   // 20 พ.ย.: รวมหน่วยงานของ Treatment Summary
 const canViewAs = () => { const u = realUser(); return state.gate == null && (store.mode === 'local' ? !!u.isAdmin : state.loaded && (!!u.isAdmin || u.via === 'google')); };
-const viewAsUser = (u, role) => ({ ...u, via: u.via === 'google' ? 'lpch' : u.via, role, isAdmin: false, isSub: false, sub: [], pending: false, viewAs: role });
+const viewAsUser = (u, role) => ({ ...u, via: u.via === 'google' ? 'lpch' : u.via, role, isAdmin: false, isSub: false, subFull: false, sub: [], pending: false, viewAs: role });
 function setViewAs(role) {
   for (const d of $$('dialog[open]')) d.close();
   const pop = $('#viewas-pop');
@@ -14968,7 +15024,7 @@ function renderAcct() {
   const home = state.homeUrl ? `<a class="home-btn" href="${esc(state.homeUrl)}" target="${LINK_TARGET}" rel="noopener" title="กลับหน้าหลัก LPCH RO Workspace" aria-label="Home">${HOME_SVG}<span>Home</span></a>` : '';
   let who = '';
   let chip = (name, tag, title) => `<span class="who" title="${esc(title)}">${USER_SVG}<span class="nm">${esc(name)}</span><span class="chip">${esc(tag)}</span></span>`;
-  const roleTag = () => `${u.role || '—'}${u.isAdmin ? ' · แอดมิน' : u.isSub ? ' · แอดมินรอง' : anyEdit() ? '' : ' · ดูอย่างเดียว'}`;
+  const roleTag = () => `${u.role || '—'}${u.isAdmin ? (u.subFull ? ' · แอดมินรอง' : ' · แอดมิน') : u.isSub ? ' · แอดมินรอง' : anyEdit() ? '' : ' · ดูอย่างเดียว'}`;
   // กดชื่อผู้ใช้ = ตั้งหรือเปลี่ยนรหัส PIN ของตัวเอง (ใช้ยืนยันตอนกดปุ่มบันทึกขั้นตอน)
   if (stampsOn() && (state.loaded || store.mode === 'local')) chip = (name, tag, title) => `<button type="button" class="who" id="pin-btn" title="${esc(title)} · กดเพื่อ${u.hasPin ? 'เปลี่ยน' : 'ตั้ง'}รหัส PIN">${USER_SVG}<span class="nm">${esc(name)}</span><span class="chip">${esc(tag)}</span>${u.hasPin || !u.canEdit ? '' : '<span class="pin-badge">ตั้ง PIN</span>'}</button>`;
   if (!gated && u.via === 'lpch') who = chip(u.name, roleTag(), `เข้าสู่ระบบด้วยบัญชี LPCH RO Workspace: ${u.username} · ${meLinkText() ? `เชื่อมกับ ${meLinkText()} (ตั้งค่า)` : 'ยังไม่เชื่อมกับรายชื่อใน ตั้งค่า'}`) + acctBtn() + `<button type="button" class="logout-btn" id="logout" title="ออกจากระบบ ${esc(u.username)}">${LOGOUT_SVG}<span>ออกจากระบบ</span></button>`;
@@ -33897,11 +33953,11 @@ function renderSettings() {
     ? (() => {
       const r = pref.get('demoRole', 'admin');
       const b = (v, l) => `<button type="button" data-viewas="${v}" aria-pressed="${r === v}">${l}</button>`;
-      return `<div class="notice role-bar"><b>มุมมอง</b><span class="seg-mini">${b('admin', 'MP · แอดมิน')}${b('sub', 'แอดมินรอง')}${b('user', 'MP')}${b('viewer', 'ตำแหน่งอื่น (RTT)')}</span><span>${admin ? 'แก้ไขการตั้งค่าได้' : r === 'sub' ? (subT.length ? 'แอดมินรอง: แก้หมวดที่ได้รับสิทธิ์ แล้วส่งขออนุมัติ' : 'ยังไม่มีแอดมินรอง: สลับเป็น MP · แอดมิน แล้วเพิ่มที่ หมวดทีมงาน → แอดมิน') : state.user.role === 'MP' ? 'บันทึกงานได้ การตั้งค่าแก้ได้เฉพาะแอดมิน' : 'ดูหรือบันทึกได้ตามสิทธิ์ของตำแหน่ง RTT ใน ตั้งค่า → แถบเมนู'}</span></div>`;
+      return `<div class="notice role-bar"><b>มุมมอง</b><span class="seg-mini">${b('admin', 'MP · แอดมิน')}${b('sub', 'แอดมินรอง')}${b('user', 'MP')}${b('viewer', 'ตำแหน่งอื่น (RTT)')}</span><span>${admin ? (state.user.subFull ? 'แอดมินรอง (ทุกหมวด): แก้การตั้งค่าได้เท่าแอดมินหลัก ยกเว้นรายชื่อแอดมินหลักและการคืนค่า' : 'แก้ไขการตั้งค่าได้') : r === 'sub' ? (subT.length ? 'แอดมินรอง: แก้หมวดที่ได้รับสิทธิ์ แล้วส่งขออนุมัติ' : 'ยังไม่มีแอดมินรอง: สลับเป็น MP · แอดมิน แล้วเพิ่มที่ หมวดทีมงาน → แอดมิน') : state.user.role === 'MP' ? 'บันทึกงานได้ การตั้งค่าแก้ได้เฉพาะแอดมิน' : 'ดูหรือบันทึกได้ตามสิทธิ์ของตำแหน่ง RTT ใน ตั้งค่า → แถบเมนู'}</span></div>`;
     })()
     : subT.length ? ''
     : admin
-      ? `<p class="muted" style="margin:0 0 16px;font-size:13px">คุณเป็นแอดมิน · ${esc(state.user.via === 'lpch' ? `${state.user.name} (${state.user.username})` : state.user.me || '')}</p>`
+      ? `<p class="muted" style="margin:0 0 16px;font-size:13px">คุณเป็น${state.user.subFull ? 'แอดมินรอง (ทุกหมวด · ทำได้เท่าแอดมินหลัก ยกเว้นแก้รายชื่อแอดมินหลักและคืนค่าการตั้งค่า)' : 'แอดมิน'} · ${esc(state.user.via === 'lpch' ? `${state.user.name} (${state.user.username})` : state.user.me || '')}</p>`
       : `<p class="notice"><b>ดูได้อย่างเดียว</b><span>การตั้งค่าแก้ได้เฉพาะแอดมิน · คุณเข้าสู่ระบบเป็น ${esc(state.user.via === 'lpch' ? `${state.user.name} (${state.user.role})` : state.user.me || 'ไม่ทราบอีเมล')}</span></p>`;
   const subUsers = new Map();   // บัญชี RO Workspace ที่รู้จัก: สมาชิกที่ดึงมา + บัญชีที่เชื่อมในรายชื่อ
   for (const u of state.lpchDir ? state.lpchDir.users : []) subUsers.set(u.username, `${u.name}${u.role ? ' · ' + u.role : ''}`);
@@ -33911,17 +33967,18 @@ function renderSettings() {
       ${SUB_TABS.map(([t, l]) => `<td><input type="checkbox" data-subtab="${i}" value="${t}"${x.all || x.tabs.includes(t) ? ' checked' : ''}${x.all ? ' disabled' : ''} aria-label="${esc(`${x.user || 'แอดมินรอง ' + (i + 1)} · ${l}`)}"></td>`).join('')}
       <td><button type="button" class="icon-btn" data-del="subAdmins.${i}" aria-label="ลบแอดมินรอง ${esc(x.user)}">×</button></td></tr>`).join('');
   const subSec = `<h3 class="sub-h">แอดมินรอง</h3>
-      <p class="muted def-note" style="margin:0 0 10px">ผู้ใช้ LPCH RO Workspace (ทุกตำแหน่ง) · <b>ทุกหมวด</b> (ค่าเริ่มต้น) = แก้การตั้งค่าได้ทุกอย่างเหมือนแอดมินหลัก รวมหัวข้อแอดมิน · เอาติ๊กออก = แก้ได้เฉพาะหมวดที่ติ๊ก · ทุกการแก้ของแอดมินรองเป็นคำขอ มีผลเมื่อแอดมินคนอื่นอนุมัติ (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · อนุมัติคำขอของตัวเองไม่ได้ · กล่อง "คำขอแก้ไขการตั้งค่า" บนสุดของหน้านี้ · ป้ายตัวเลขบนแถบตั้งค่า) · สิทธิ์ในแต่ละแถบของแอดมินรองตั้งที่คอลัมน์ แอดมินรอง ของตาราง แถบเมนู${serverHas(SUB_API) ? '' : ' · ต้องใช้ Code.gs รุ่น 2026-11-04.6 ขึ้นไป'}${store.mode === 'sheet' && serverHas(SUB_API) && !serverHas(SUBALL_API) ? ' · <b>ทุกหมวด</b> ใช้ได้เมื่อวาง Code.gs รุ่น 2026-11-20.8 ขึ้นไป (ระหว่างนี้ใช้หมวดที่ติ๊กไว้เดิม)' : ''}</p>
-      ${d.subAdmins.length ? `<div class="table-wrap set-table sub-admins"><table><thead><tr><th style="text-align:left">บัญชี RO Workspace</th><th class="sub-all" title="แก้การตั้งค่าได้ทุกอย่างเหมือนแอดมินหลัก (รออนุมัติ)">ทุกหมวด<br><small>เท่าแอดมินหลัก</small></th>${SUB_TABS.map(([, l]) => `<th>${esc(l)}</th>`).join('')}<th></th></tr></thead><tbody>${subRows}</tbody></table></div>` : ''}
+      <p class="muted def-note" style="margin:0 0 10px">ผู้ใช้ LPCH RO Workspace (ทุกตำแหน่ง) · <b>ทุกหมวด</b> (ค่าเริ่มต้น) = ${sfOn() ? 'ทำได้ทุกอย่างเท่าแอดมินหลักในทุกฟังก์ชัน บันทึกการตั้งค่าได้ทันที (ยกเว้นแก้รายชื่อแอดมินหลัก · แอดมินหลักดูและคืนค่าได้ที่ 🕘 ประวัติการตั้งค่า) · เอาติ๊กออก = แก้ได้เฉพาะหมวดที่ติ๊ก และทุกการแก้เป็นคำขอ' : 'แก้การตั้งค่าได้ทุกอย่างเหมือนแอดมินหลัก รวมหัวข้อแอดมิน · เอาติ๊กออก = แก้ได้เฉพาะหมวดที่ติ๊ก · ทุกการแก้ของแอดมินรองเป็นคำขอ'} มีผลเมื่อแอดมินคนอื่นอนุมัติ (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · อนุมัติคำขอของตัวเองไม่ได้ · กล่อง "คำขอแก้ไขการตั้งค่า" บนสุดของหน้านี้ · ป้ายตัวเลขบนแถบตั้งค่า) · สิทธิ์ในแต่ละแถบของแอดมินรองตั้งที่คอลัมน์ แอดมินรอง ของตาราง แถบเมนู${serverHas(SUB_API) ? '' : ' · ต้องใช้ Code.gs รุ่น 2026-11-04.6 ขึ้นไป'}${store.mode === 'sheet' && serverHas(SUB_API) && !serverHas(SUBALL_API) ? ' · <b>ทุกหมวด</b> ใช้ได้เมื่อวาง Code.gs รุ่น 2026-11-20.8 ขึ้นไป (ระหว่างนี้ใช้หมวดที่ติ๊กไว้เดิม)' : ''}</p>
+      ${d.subAdmins.length ? `<div class="table-wrap set-table sub-admins"><table><thead><tr><th style="text-align:left">บัญชี RO Workspace</th><th class="sub-all" title="${sfOn() ? 'เท่าแอดมินหลักทุกฟังก์ชัน (บันทึกได้ทันที)' : 'แก้การตั้งค่าได้ทุกอย่างเหมือนแอดมินหลัก (รออนุมัติ)'}">ทุกหมวด<br><small>เท่าแอดมินหลัก</small></th>${SUB_TABS.map(([, l]) => `<th>${esc(l)}</th>`).join('')}<th></th></tr></thead><tbody>${subRows}</tbody></table></div>` : ''}
       <datalist id="sub-users">${[...subUsers].map(([u, n]) => `<option value="${esc(u)}">${esc(n)}</option>`).join('')}</datalist>
       <div style="margin-top:8px"><button type="button" class="btn ghost" data-add="subadmin">+ เพิ่มแอดมินรอง</button></div>`;
   const adminSec = `<div class="sec" data-main="cfg"><div class="sec-head"><h2>แอดมิน</h2><p>เฉพาะแอดมินแก้การตั้งค่าได้ · MP คนอื่นแจกเคส บันทึก RC และวันลาได้ตามปกติ · ตำแหน่งอื่นดูได้อย่างเดียว เฉพาะแถบที่แอดมินเลือก</p></div>
       <p class="muted" style="margin:0 0 10px;font-size:13.5px">${store.mode === 'sheet'
         ? `แอดมินของ LPCH RO Workspace ที่เป็น MP เป็นแอดมินที่นี่ด้วย · เจ้าของไฟล์ Google Sheet${state.user.owner ? ` (${esc(state.user.owner)})` : ''} เป็นแอดมินเสมอเมื่อเปิดด้วยบัญชี Google · เพิ่มชื่อผู้ใช้หรืออีเมล LPCH ของ MP ที่ให้เป็นแอดมินด้านล่าง`
         : 'โหมดตัวอย่างไม่มีการเข้าสู่ระบบ ใช้ปุ่มมุมมองด้านบนเพื่อดูหน้าจอของแต่ละสิทธิ์ · ตอนใช้งานจริงเข้าสู่ระบบด้วยบัญชี LPCH RO Workspace'}</p>
-      ${optEditor('admins', 'ชื่อผู้ใช้หรืออีเมล LPCH ของแอดมิน')}
+      ${state.user.subFull ? `<fieldset class="ro-wrap" disabled>${optEditor('admins', 'ชื่อผู้ใช้หรืออีเมล LPCH ของแอดมิน')}</fieldset><p class="muted def-note" style="margin:4px 0 10px">${ADMINS_MAIN_MSG}</p>` : optEditor('admins', 'ชื่อผู้ใช้หรืออีเมล LPCH ของแอดมิน')}
       ${subSec}</div>`;
-  el.innerHTML = `${roleBar}${subNote}${cfgReqHtml()}<div class="set-tabs" id="set-tabs"><button type="button" class="btn sm set-toc-btn" data-settoc aria-expanded="false" aria-controls="set-toc" title="สารบัญ: ทุกหมวดและทุกหัวข้อของการตั้งค่า กดแล้วไปที่หัวข้อนั้น">☰ สารบัญ</button><div role="tablist" aria-label="หมวดการตั้งค่า">${SET_TABS.map(([k, l]) => `<button type="button" role="tab" data-settab="${k}" aria-selected="false">${esc(l)}<small></small></button>`).join('')}</div>
+  const cfghBar = cfgHistOn() ? `<div class="cfgh-bar"><button type="button" class="btn ghost sm" data-cfgh>🕘 ประวัติการตั้งค่า${mainAdmin() ? ' · คืนค่า' : ''}</button><span class="muted">${mainAdmin() ? 'ทุกครั้งที่การตั้งค่าเปลี่ยน (ใคร · เมื่อไร · หัวข้อไหน) · แอดมินหลักคืนค่ากลับได้' : 'ทุกครั้งที่การตั้งค่าเปลี่ยน · คืนค่าได้เฉพาะแอดมินหลัก'}</span></div>` : '';
+  el.innerHTML = `${roleBar}${cfghBar}${subNote}${cfgReqHtml()}<div class="set-tabs" id="set-tabs"><button type="button" class="btn sm set-toc-btn" data-settoc aria-expanded="false" aria-controls="set-toc" title="สารบัญ: ทุกหมวดและทุกหัวข้อของการตั้งค่า กดแล้วไปที่หัวข้อนั้น">☰ สารบัญ</button><div role="tablist" aria-label="หมวดการตั้งค่า">${SET_TABS.map(([k, l]) => `<button type="button" role="tab" data-settab="${k}" aria-selected="false">${esc(l)}<small></small></button>`).join('')}</div>
     ${nlpCan() ? '<button type="button" class="btn sm nlp-quick" data-nlpstart title="เปิดหน้าเว็บจริง แล้วกดเลือกปุ่ม / ตัวเลือกในฟอร์มที่ต้องการให้ประกาศ (เห็นเฉพาะแอดมิน) · ตาราง: หมวดระบบ → ลิงก์ประกาศ">🎯 ตั้งลิงก์ประกาศบนหน้าเว็บ</button>' : ''}<input type="search" id="set-q" value="${esc(setQ)}" placeholder="ค้นหาการตั้งค่า เช่น PIN, IGRT, วันหยุด" aria-label="ค้นหาการตั้งค่า" autocomplete="off"><nav class="set-jump" id="set-jump" aria-label="หัวข้อในหมวดนี้" hidden></nav><div class="set-toc" id="set-toc" hidden></div></div>
     <p class="set-empty" id="set-empty" hidden>ไม่พบการตั้งค่าที่มีคำนี้</p>
     <fieldset class="ro-wrap"${admin || subT.length ? '' : ' disabled'}>
@@ -34168,7 +34225,7 @@ function renderSettings() {
     <div class="sec" data-sec="pin"><div class="sec-head"><h2>รหัส PIN</h2><p>กติกาเดียวทุกแถบ ทุกงาน · ยังบันทึกชื่อคนทำจากบัญชีที่เข้าระบบทุกครั้ง</p></div>
       <ul class="pin-rule"><li><b>บันทึกใหม่</b> ไม่ต้องใส่ PIN (แจกเคส ลงนัด ลงทะเบียน เพิ่มผู้ป่วย กิจกรรม ปุ่มขั้นตอน สถานะ fraction ผู้ปฏิบัติงานประจำวัน ลงชื่อ RTT / MP / RC ที่ยังว่าง มาตามนัด ฯลฯ)</li>
         <li><b>แก้ไขหรือลบ</b> ของที่บันทึกไว้แล้ว ต้องใส่รหัส PIN 4 หลักของตัวเอง (แก้ / ลบเคส ล้างขั้นตอน แก้หรือล้างสถานะ ยกเลิกนัด ยกเลิกวันลา ฯลฯ)</li>
-        <li><b>บันทึกการตั้งค่า</b> แอดมินหลักกดบันทึกในหน้าตั้งค่า ต้องใส่รหัส PIN ของตัวเองทุกครั้ง (ปิดไม่ได้)${cfgPinOn() ? '' : ' · ต้องใช้ Code.gs รุ่น 2026-12-11.4 ขึ้นไป'}</li></ul>
+        <li><b>บันทึกการตั้งค่า</b> แอดมินหลัก${sfOn() ? ' / แอดมินรองแบบทุกหมวด' : ''}กดบันทึกในหน้าตั้งค่า ต้องใส่รหัส PIN ของตัวเองทุกครั้ง (ปิดไม่ได้)${cfgPinOn() ? '' : ' · ต้องใช้ Code.gs รุ่น 2026-12-11.4 ขึ้นไป'}</li></ul>
       ${serverHas(PIN_RULE_API) ? '' : `<p class="notice"><b>ต้องอัปเดต Code.gs</b><span>กติกานี้ทำงานครบเมื่อใช้ Code.gs รุ่น 2026-11-01.8 ขึ้นไป (ที่ใช้อยู่: รุ่น ${esc(state.codeVersion || 'เก่า')})</span></p>`}</div>
     <div class="sec"><div class="sec-head"><h2>ค่าเริ่มต้นและช่องบังคับกรอก</h2><p>ค่าเริ่มต้นใส่ให้ในฟอร์มแจกเคสทุกครั้งที่เปิด แจกเคสเสร็จ หรือกดล้างฟอร์ม แก้ในฟอร์มได้ · ไม่มี = เว้นว่าง · บังคับ = ต้องกรอกก่อนกด "แจกเคส" (Doc, Type, Aim, Technique, CT-Sim และ Start RT บังคับเฉพาะงานวางแผน) · หัวข้อเพิ่มเติมตั้งได้ที่หัวข้อนั้น</p></div>
       <div class="table-wrap set-table def-table"><table><thead><tr><th>ช่อง</th><th>ค่าเริ่มต้น</th><th>บังคับกรอก</th></tr></thead><tbody>${defRows(d)}</tbody></table></div>
@@ -34575,7 +34632,11 @@ async function saveSettings() {
     ? lpchAdmin || (!!me && draft.admins.includes(me)) || draft.admins.includes(username)
     : (me && (me === owner || draft.admins.includes(me))) || (!draft.admins.length && !owner);
   // กันแอดมินหลักลบชื่อตัวเองออกจากรายชื่อแอดมิน · แอดมินรองไม่ได้อยู่ในรายชื่อนี้ (อยู่ในรายชื่อแอดมินรอง) และส่งเป็นคำขอ จึงไม่ต้องตรวจ (21 พ.ย. แก้: เดิมแอดมินรองส่งขออนุมัติไม่ได้)
-  if (store.mode === 'sheet' && state.user.isAdmin && !stillAdmin) return toast(via === 'lpch' ? `ต้องมีชื่อผู้ใช้ของคุณ (${username}) อยู่ในรายชื่อแอดมิน ไม่เช่นนั้นจะแก้การตั้งค่าไม่ได้อีก` : me ? 'ต้องมีอีเมลของคุณ (' + me + ') อยู่ในรายชื่อแอดมิน ไม่เช่นนั้นจะแก้การตั้งค่าไม่ได้อีก' : 'ระบบไม่ทราบอีเมลของคุณ จึงตั้งรายชื่อแอดมินไม่ได้ ให้เจ้าของไฟล์เป็นผู้ตั้ง', { err: true });
+  if (store.mode === 'sheet' && state.user.subFull) {   // SF1: แอดมินรองแบบทุกหมวดเอาตัวเองออก / เอาติ๊กทุกหมวดออก = แก้การตั้งค่าไม่ได้อีก
+    const ids = [username, me].map(v => str(v).trim().toLowerCase()).filter(Boolean), mine = draft.subAdmins.find(x => ids.includes(str(x.user).trim().toLowerCase()));
+    if (!mine || mine.all === false) return toast(`ต้องมีบัญชีของคุณ (${username}) ในรายชื่อแอดมินรองแบบทุกหมวด ไม่เช่นนั้นจะแก้การตั้งค่าไม่ได้อีก`, { err: true });
+  }
+  if (store.mode === 'sheet' && state.user.isAdmin && !state.user.subFull && !stillAdmin) return toast(via === 'lpch' ? `ต้องมีชื่อผู้ใช้ของคุณ (${username}) อยู่ในรายชื่อแอดมิน ไม่เช่นนั้นจะแก้การตั้งค่าไม่ได้อีก` : me ? 'ต้องมีอีเมลของคุณ (' + me + ') อยู่ในรายชื่อแอดมิน ไม่เช่นนั้นจะแก้การตั้งค่าไม่ได้อีก' : 'ระบบไม่ทราบอีเมลของคุณ จึงตั้งรายชื่อแอดมินไม่ได้ ให้เจ้าของไฟล์เป็นผู้ตั้ง', { err: true });
   if (Object.values(draft.acts).some(a => !str(a.label))) return toast('กรอกชื่อกิจกรรมให้ครบ', { err: true });
   draft.fields = draft.fields.filter(f => str(f.label) || f.options.length);
   if (draft.fields.some(f => !str(f.label))) return toast('กรอกชื่อหัวข้อเพิ่มเติมให้ครบ', { err: true });
@@ -34621,12 +34682,65 @@ function cfgSaved(next) {
   toast('บันทึกการตั้งค่าแล้ว');
   maybePullBrachy();   // เพิ่งเปิดดึงอัตโนมัติ (ระบบอื่น / Google Drive) = ดึงเลย ไม่ต้องรอรีเฟรชรอบหน้า
 }
+/* ---------- 2026-12-15.9 (RS1 · Code.gs API 214): ประวัติการตั้งค่า + แอดมินหลักคืนค่า ---------- */
+const CFGH_HOW = { saveConfig: 'บันทึกการตั้งค่า', cfgDecide: 'อนุมัติคำขอ', cfgRestore: 'คืนค่า', selfProfile: 'แก้ข้อมูลของตัวเอง', vacImport: 'ดึงข้อมูล Vac-Lok', txsSetup: 'ตั้งค่า Treatment Summary', importLegacy: 'นำเข้าข้อมูลเดิม' };
+document.body.insertAdjacentHTML('beforeend', `<dialog id="cfgh-dlg" class="dlg-wide cfgh-dlg" aria-labelledby="cfgh-title"><div class="dlg"><header class="dlg-head"><h2 id="cfgh-title">ประวัติการตั้งค่า</h2><button type="button" class="icon-btn" data-close aria-label="ปิด">×</button></header><div class="dlg-body"><p class="muted cfgh-note" id="cfgh-note"></p><ol class="cfgh-list" id="cfgh-list"></ol></div></div></dialog>`);
+const cfghDlg = $('#cfgh-dlg');
+let cfghData = null;
+async function openCfgHist() {
+  if (!cfgHistOn()) return;
+  $('#cfgh-note').textContent = 'กำลังโหลด…';
+  $('#cfgh-list').innerHTML = '';
+  if (!cfghDlg.open) cfghDlg.showModal();
+  try { cfghData = await store.cfgHist(); renderCfgHist(); }
+  catch (e) { cfghData = null; $('#cfgh-note').textContent = 'โหลดประวัติไม่สำเร็จ: ' + errMsg(e); }
+}
+function renderCfgHist() {
+  const d = cfghData || { list: [], can: false }, when = at => fmtStamp(isoStamp(at)) || str(at);
+  $('#cfgh-note').innerHTML = `ทุกครั้งที่การตั้งค่าเปลี่ยน ใหม่ก่อน (${d.list.length} ครั้งล่าสุด) · กดชื่อหัวข้อ = ดูค่าก่อน / หลังแก้ · ${d.can
+    ? '<b>คืนเฉพาะครั้งนี้</b> = หัวข้อของครั้งนั้นกลับเป็นค่าก่อนแก้ · <b>คืนทั้งหมดตั้งแต่ครั้งนี้</b> = ทุกหัวข้อที่แก้ตั้งแต่ครั้งนั้นถึงล่าสุด กลับเป็นค่าก่อนครั้งนั้น · การคืนค่าบันทึกเป็นการแก้ครั้งใหม่ (คืนกลับได้อีก) · ยืนยันด้วยรหัส PIN'
+    : 'คืนค่าได้เฉพาะแอดมินหลัก'}`;
+  $('#cfgh-list').innerHTML = d.list.length ? d.list.map((c, i) => `<li class="cfgh-item" data-chg="${esc(c.chg)}">
+      <div class="cfgh-head"><b>${esc(when(c.at))}</b> · ${esc(c.by || c.byUser || '—')} · <span class="cfgh-how">${esc(CFGH_HOW[c.how] || c.how || 'ระบบ')}</span></div>
+      <div class="cfgh-keys">${c.keys.map(k => `<details><summary>${esc(cfgKeyLabel(k.key))}</summary><div class="cfgh-val"><span class="muted">ก่อน</span><code>${esc(k.before || '(ยังไม่มีหัวข้อนี้)')}</code><span class="muted">หลัง</span><code>${esc(k.after || '(ไม่มีหัวข้อนี้)')}</code></div></details>`).join('')}</div>
+      ${d.can ? `<div class="cfgh-btns"><button type="button" class="btn sm" data-cfghone="${esc(c.chg)}">คืนเฉพาะครั้งนี้</button>${i ? `<button type="button" class="btn sm danger" data-cfghsince="${esc(c.chg)}">คืนทั้งหมดตั้งแต่ครั้งนี้ (${i + 1} ครั้ง)</button>` : ''}</div>` : ''}
+    </li>`).join('') : '<li class="muted">ยังไม่มีประวัติ (เริ่มเก็บเมื่อการตั้งค่าเปลี่ยนครั้งแรกหลังวาง Code.gs รุ่นนี้)</li>';
+}
+function openCfgRestore(chg, how) {
+  if (!mainAdmin()) return toast('คืนค่าการตั้งค่าได้เฉพาะแอดมินหลัก', { err: true });
+  if (settingsDirty()) return toast('บันทึกหรือยกเลิกการแก้ไขในหน้าตั้งค่าก่อน แล้วค่อยคืนค่า', { err: true });
+  const d = cfghData || { list: [] }, i = d.list.findIndex(c => c.chg === chg);
+  if (i < 0) return;
+  const pick = how === 'since' ? d.list.slice(0, i + 1) : [d.list[i]], keys = [...new Set(pick.flatMap(c => c.keys.map(k => k.key)))].map(cfgKeyLabel);
+  const at = fmtStamp(isoStamp(d.list[i].at)) || str(d.list[i].at);
+  pinCtx = { mode: 'cfgrestore', chg, how: how === 'since' ? 'since' : 'one', forgot: false, auto: true };
+  $('#pin-title').textContent = 'คืนค่าการตั้งค่า';
+  $('#pin-what').innerHTML = `${how === 'since' ? `คืนทุกหัวข้อที่แก้ตั้งแต่ ${esc(at)} ถึงล่าสุด (${pick.length} ครั้ง)` : `คืนการแก้เมื่อ ${esc(at)} (${esc(d.list[i].by || d.list[i].byUser || '—')})`} กลับเป็นค่าก่อนแก้<br>หัวข้อ: ${esc(keys.slice(0, 8).join(', '))}${keys.length > 8 ? ` และอีก ${keys.length - 8} หัวข้อ` : ''}<br>แอดมินหลักคืนค่า · ยืนยันด้วยรหัส PIN ของ <b>${esc(state.user.name || state.user.me || '')}</b>`;
+  $('#pin-val-field').hidden = true;
+  $('#pin-note-field').hidden = true;
+  $('#pin-clear').hidden = true;
+  syncPinForm();
+  pinDlg.showModal();
+  firstPinInput().focus();
+}
+async function cfgRestored(out) {
+  draft = null;
+  await refresh(true);
+  render();
+  toast(`คืนค่าการตั้งค่าแล้ว: ${((out && out.keys) || []).map(cfgKeyLabel).join(', ') || '—'}`);
+  if (cfghDlg.open) openCfgHist();
+}
+cfghDlg.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-cfghone], [data-cfghsince]');
+  if (b) openCfgRestore(b.dataset.cfghsince || b.dataset.cfghone, b.dataset.cfghsince ? 'since' : 'one');
+});
+document.addEventListener('click', ev => { if (ev.target.closest('[data-cfgh]')) openCfgHist(); });
 // 2026-12-11.11: หน้าต่างรหัส PIN ของการบันทึกการตั้งค่า · บอกหัวข้อที่แก้ในร่างนี้ (touched เหมือนคำขอของแอดมินรอง · สูงสุด 6 หัวข้อ) · ยังไม่ได้ตั้ง PIN = ตั้งรหัสใหม่ในหน้าต่างนี้แล้วบันทึกต่อ
 function openCfgPin(next, touched) {
   const ch = [...new Set(Object.keys(next).filter(k => k !== 'queue' && k !== 'carry' && (!touched || touched.has(k)) && JSON.stringify(next[k]) !== JSON.stringify(state.config[k])).map(cfgKeyLabel))];
   pinCtx = { mode: 'cfgsave', next, from: draftBase, forgot: false, auto: true };
   $('#pin-title').textContent = 'บันทึกการตั้งค่า';
-  $('#pin-what').innerHTML = `${ch.length ? `หัวข้อที่แก้: ${esc(ch.slice(0, 6).join(', '))}${ch.length > 6 ? ` และอีก ${ch.length - 6} หัวข้อ` : ''}<br>` : ''}แอดมินหลักบันทึกการตั้งค่า · ยืนยันด้วยรหัส PIN ของ <b>${esc(state.user.name || state.user.me || '')}</b>`;
+  $('#pin-what').innerHTML = `${ch.length ? `หัวข้อที่แก้: ${esc(ch.slice(0, 6).join(', '))}${ch.length > 6 ? ` และอีก ${ch.length - 6} หัวข้อ` : ''}<br>` : ''}${state.user.subFull ? 'แอดมินรอง' : 'แอดมินหลัก'}บันทึกการตั้งค่า · ยืนยันด้วยรหัส PIN ของ <b>${esc(state.user.name || state.user.me || '')}</b>`;
   $('#pin-val-field').hidden = true;
   $('#pin-note-field').hidden = true;
   $('#pin-clear').hidden = true;
@@ -37301,7 +37415,7 @@ function syncPinForm() {
   $('#pin-proof-lbl').textContent = pinCtx.forgot ? 'รหัสผ่าน LPCH RO Workspace' : 'รหัส PIN เดิม';
   $('#pin-field').hidden = !need || set || !has;
   if (!need) $('#pin-forgot').hidden = $('#pin-proof-box').hidden = true;
-  pinSaveLabel(set ? 'บันทึกรหัส PIN' : pinCtx.mode === 'cfgsave' ? 'บันทึกการตั้งค่า' : pinCtx.mode === 'cxdel' ? 'ลบรายการ' : pinCtx.mode === 'apback' ? 'ส่งกลับ Consult' : pinCtx.mode === 'dnote' ? (pinCtx.text ? 'บันทึก Note' : 'ลบ Note') : pinCtx.mode === 'exmove' || pinCtx.mode === 'nsmove' ? 'เลื่อนนัด' : pinCtx.mode === 'excancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'dqdel' ? 'ลบการแจก' : pinCtx.mode === 'dqldel' ? 'ยกเลิกวันลา' : pinCtx.mode === 'del' ? 'ลบเคส' : pinCtx.mode === 'ptdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'logdel' || pinCtx.mode === 'ctdel' ? 'ลบรายการ' : pinCtx.mode === 'apdel' ? 'ลบนัด' : pinCtx.mode === 'vacdel' ? 'ลบ' : pinCtx.mode === 'rgdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'bqcancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'bqnew' ? 'ลงนัด' : (pinCtx.mode === 'ptadd' || pinCtx.mode === 'ctsave') && pinCtx.isNew ? 'เพิ่มผู้ป่วย' : pinCtx.mode === 'apsave' && pinCtx.isNew ? 'ลงนัด' : pinCtx.mode === 'rgsave' && pinCtx.isNew ? 'ลงทะเบียน' : pinCtx.mode === 'course' ? (pinCtx.status === 'cancel' ? 'Cancel RT' : 'Complete course') : 'บันทึก');
+  pinSaveLabel(set ? 'บันทึกรหัส PIN' : pinCtx.mode === 'cfgsave' ? 'บันทึกการตั้งค่า' : pinCtx.mode === 'cfgrestore' ? 'คืนค่า' : pinCtx.mode === 'cxdel' ? 'ลบรายการ' : pinCtx.mode === 'apback' ? 'ส่งกลับ Consult' : pinCtx.mode === 'dnote' ? (pinCtx.text ? 'บันทึก Note' : 'ลบ Note') : pinCtx.mode === 'exmove' || pinCtx.mode === 'nsmove' ? 'เลื่อนนัด' : pinCtx.mode === 'excancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'dqdel' ? 'ลบการแจก' : pinCtx.mode === 'dqldel' ? 'ยกเลิกวันลา' : pinCtx.mode === 'del' ? 'ลบเคส' : pinCtx.mode === 'ptdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'logdel' || pinCtx.mode === 'ctdel' ? 'ลบรายการ' : pinCtx.mode === 'apdel' ? 'ลบนัด' : pinCtx.mode === 'vacdel' ? 'ลบ' : pinCtx.mode === 'rgdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'bqcancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'bqnew' ? 'ลงนัด' : (pinCtx.mode === 'ptadd' || pinCtx.mode === 'ctsave') && pinCtx.isNew ? 'เพิ่มผู้ป่วย' : pinCtx.mode === 'apsave' && pinCtx.isNew ? 'ลงนัด' : pinCtx.mode === 'rgsave' && pinCtx.isNew ? 'ลงทะเบียน' : pinCtx.mode === 'course' ? (pinCtx.status === 'cancel' ? 'Cancel RT' : 'Complete course') : 'บันทึก');
   $('#pin-save').classList.toggle('danger', danger);
   for (const id of ['#pin', '#pin-new', '#pin-new2', '#pin-proof']) $(id).value = '';
   pinErr('');
@@ -37403,7 +37517,7 @@ function openPinSettings() {
   pinCtx = { mode: 'set', forgot: false };
   $('#pin-title').textContent = state.user.hasPin ? 'เปลี่ยนรหัส PIN' : 'ตั้งรหัส PIN';
   $('#pin-note-field').hidden = true;
-  $('#pin-what').innerHTML = `รหัส PIN ตัวเลข 4 หลักของ <b>${esc(state.user.name || state.user.me || '')}</b> ใช้ยืนยันทุกครั้งที่กดปุ่ม ${STEPS.filter(stepOn).map(x => x.label).join(', ')}${editPinOn() ? ` และตอนบันทึกหรือลบในหน้าแก้ไขเคส${logPinOn() ? 'และหน้าแก้ไขกิจกรรม' : ''}` : ''}${state.user.isAdmin && cfgPinOn() ? ' · แอดมินหลัก: ตอนกดบันทึกในหน้าตั้งค่า' : ''}`;
+  $('#pin-what').innerHTML = `รหัส PIN ตัวเลข 4 หลักของ <b>${esc(state.user.name || state.user.me || '')}</b> ใช้ยืนยันทุกครั้งที่กดปุ่ม ${STEPS.filter(stepOn).map(x => x.label).join(', ')}${editPinOn() ? ` และตอนบันทึกหรือลบในหน้าแก้ไขเคส${logPinOn() ? 'และหน้าแก้ไขกิจกรรม' : ''}` : ''}${state.user.isAdmin && cfgPinOn() ? ` · ${state.user.subFull ? 'แอดมินรอง' : 'แอดมินหลัก'}: ตอนกดบันทึกในหน้าตั้งค่า` : ''}`;
   $('#pin-val-field').hidden = true;
   $('#pin-clear').hidden = true;
   syncPinForm();
@@ -37481,7 +37595,8 @@ async function submitPin(e, clear) {
     if (ctx.mode === 'set') { pinDlg.close(); toast('บันทึกรหัส PIN แล้ว'); return; }
     if (ctx.mode === 'apback') { const out = await store.apptBack(ctx.id, ctx.dqs, pin); pinDlg.close(); apBacked(out, ctx.hn); return; }   // 2026-12-11.13
     if (ctx.mode === 'cxdel') { const cb = $('#pin-cxdq'), out = await store.cxRemove({ ...ctx.rec, dq: cb && cb.checked ? ctx.dqs : [] }, pin); pinDlg.close(); cxDeleted(out); return; }   // 2026-12-11.12
-    if (ctx.mode === 'cfgsave') { await store.saveConfig(ctx.next, pin, ctx.from); pinDlg.close(); cfgSaved(ctx.next); return; }   // 2026-12-11.11: แอดมินหลักบันทึกการตั้งค่า
+    if (ctx.mode === 'cfgsave') { await store.saveConfig(ctx.next, pin, ctx.from); pinDlg.close(); cfgSaved(ctx.next); return; }
+    if (ctx.mode === 'cfgrestore') { const out = await store.cfgRestore(ctx.chg, ctx.how, pin); pinDlg.close(); await cfgRestored(out); return; }   // 2026-12-15.9 (RS1)   // 2026-12-11.11: แอดมินหลักบันทึกการตั้งค่า
     if (ctx.mode === 'dnote') { const rec = normDnote(await store.dnote({ hn: ctx.hn, text: ctx.text, base: ctx.base, pin })); pinDlg.close(); dnSaved(rec, ctx); return; }   // .05.5
     if (ctx.mode === 'fx' && !clear && ctx.ret && fxAct(fxSelType()) !== 'skip') await fxReturn(ctx, pin);   // กลับมาฉายระหว่างช่วง Hold ฯลฯ
     if (ctx.mode === 'fx' && !clear && fxAct(fxSelType()) !== 'skip' && (ctx.cont || fxContOld())) await fxContFix(ctx, pin);   // .96: Hold ที่จบด้วย Continue RT แล้ว = ใส่วันกลับมาฉายให้ก่อน (Code.gs ก่อน API 163)
@@ -41491,9 +41606,9 @@ srtInit();
 /* ---------- เริ่มต้น ---------- */
 // โหมดตัวอย่าง: สลับมุมมองแอดมิน / MP / ตำแหน่งอื่น (ดูอย่างเดียว) ได้ที่หน้าตั้งค่า
 function demoUser() {
-  const r = pref.get('demoRole', 'admin'), sa = r === 'sub' ? state.config.subAdmins[0] : null;
-  return { via: 'demo', name: r === 'sub' ? 'แอดมินรอง ตัวอย่าง' : 'ผู้ใช้ตัวอย่าง', username: r === 'sub' ? (sa ? sa.user : 'demo.sub') : str(pref.get('demoUser', '')), sub: sa ? (sa.all !== false ? [...Object.keys(CFG_TABS), SUB_ALL] : sa.tabs.slice()) : [], isSub: !!sa,
-    role: r === 'viewer' ? 'RTT' : 'MP', me: '', owner: '', canEdit: r !== 'viewer', isAdmin: r === 'admin', demo: true, hasPin: !!demoPin.get() };   // canEdit ของจริงคิดรายแถบที่ accessOf
+  const r = pref.get('demoRole', 'admin'), sa = r === 'sub' ? state.config.subAdmins[0] : null, full = !!sa && sa.all !== false;   // SF1: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลัก
+  return { via: 'demo', name: r === 'sub' ? 'แอดมินรอง ตัวอย่าง' : 'ผู้ใช้ตัวอย่าง', username: r === 'sub' ? (sa ? sa.user : 'demo.sub') : str(pref.get('demoUser', '')), sub: sa && !full ? sa.tabs.slice() : [], isSub: !!sa && !full, subFull: full,
+    role: r === 'viewer' ? 'RTT' : 'MP', me: '', owner: '', canEdit: r !== 'viewer', isAdmin: r === 'admin' || full, demo: true, hasPin: !!demoPin.get() };   // canEdit ของจริงคิดรายแถบที่ accessOf
 }
 // บันทึกได้ในแถบที่เปิดอยู่ (ปุ่มและช่องกรอกของแต่ละแถบใช้ค่านี้)
 const canEdit = () => accessOf(state.view) === 'edit';
@@ -41504,6 +41619,12 @@ const subAll = () => !state.user.isAdmin && Array.isArray(state.user.sub) && sta
 const subScope = () => (subAll() ? [...subTabs(), SUB_ALL] : subTabs());
 const SUBALL_API = 105;   // Code.gs 2026-11-20.8
 const SUB_API = 54;   // Code.gs ที่มีแอดมินรอง (cfgPropose / cfgDecide)
+// 2026-12-15.9 (Code.gs API 214 · SF1 + RS1): แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (Code.gs ส่ง isAdmin + subFull) · ประวัติการตั้งค่า + แอดมินหลักคืนค่าได้
+const SF_API = 214;
+const sfOn = () => store.mode !== 'sheet' || serverHas(SF_API);
+const mainAdmin = () => !!state.user && !!state.user.isAdmin && !state.user.subFull;
+const cfgHistOn = () => !!state.user && !!state.user.isAdmin && !state.viewAs && sfOn();
+const ADMINS_MAIN_MSG = 'รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก (แอดมินรองแก้ส่วนอื่นได้ทั้งหมด)';
 // Code.gs บนเซิร์ฟเวอร์เก่ากว่าที่หน้าเว็บนี้ต้องการ (เช่นยังไม่ได้ Deploy เวอร์ชันใหม่)
 const oldServer = () => store.mode === 'sheet' && state.loaded && (state.api || 0) < NEEDS_API;
 const RO_MSG = 'ตำแหน่งของคุณบันทึกในแถบนี้ไม่ได้ (แอดมินเปิดสิทธิ์ได้ที่ ตั้งค่า → แถบเมนู)';

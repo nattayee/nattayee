@@ -50,8 +50,8 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-15.4';
-const API_LEVEL = 213;   // 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
+const CODE_VERSION = '2026-12-15.5';
+const API_LEVEL = 214;   // 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
 // 209: ย้ายห้องฉาย (แก้ไขเคส · บริเวณเพิ่มเติม · ย้ายห้องในตารางวันฉาย · CT Order · CT-SIM) = ประกาศผู้ป่วย rm.mv (ค่าเริ่มต้น RTT, MP, RO) + Telegram + บรรทัด 🔀 ในกลุ่ม log · ผลติ๊ก QA ข้อที่ไม่ผ่านเก็บค่าที่วัดได้ ([รายการ, 2, ค่า] · ไม่เกิน 80 ตัวอักษร) · Daily QA (qc) มีข้อที่ไม่ผ่านใหม่ = ประกาศถึงอาชีพใน config.machine.qaNtf (ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ) + Telegram · machineSet คืน ntf
 // 208: dqMark เปลี่ยนสถานะ / วันนัดพบแพทย์ประเมินอาการ = ล้างการยืนยัน Standing order ของ Nurse (ใบสั่งเปลี่ยน ต้องยืนยันใหม่) · ncallAtt rec.ev = นัดพบแพทย์ประเมินอาการ (ไม่ประกาศ · ข้อความถึงแพทย์ ไม่มาพบแพทย์ประเมินอาการ)
 // 207: TDF recheck รายการที่บันทึกไว้ (tdfxRecheck / tdfxSave: rec.savedId = เลขที่ของรายการที่เปิดบนหน้าจอ เมื่อหาด้วยลายเซ็นไม่พบ · ผู้คำนวณ = ผู้บันทึก ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · เลข Fx ของคอร์สใส่แร่เรียงตามวันนัด · เลื่อนนัด (bqMove) / แก้วันนัดหรือสถานะ (bqEdit) = นัดที่นับ (นัดแล้ว · มาตามนัด) ของคอร์สสลับเลข Fx ชุดเดิมกันตามวันที่ · คืนนัดที่เปลี่ยนเลขด้วย (bqEdit: _renum) · bqRenum(course) = เรียงเลขของคอร์สเดิม · 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
@@ -1486,6 +1486,7 @@ function saveConfig(config, pin, base, token) {
   return withLock_(() => {
     const cur = readConfig_(ss_()), old = cur || {}, nw = cur ? cfgApply_(old, config || {}, base) : config || {};
     const keys = Object.keys(Object.assign({}, old, nw)).filter(k => JSON.stringify(old[k]) !== JSON.stringify(nw[k]));
+    if (u.subFull && keys.indexOf('admins') >= 0) throw new Error(ADMINS_MAIN_MSG_);   // API 214 (SF1)
     writeConfig_(ss_(), nw);
     if (keys.length) audit_('config', '', '', 'edit', { 'หัวข้อที่แก้': keys.join(', ') });   // API 73: ประวัติการแก้ตั้งค่า (เฉพาะชื่อหัวข้อ)
     try { CacheService.getScriptCache().remove('appName'); } catch (e) { /* แคชใช้ไม่ได้: ชื่อแท็บเปลี่ยนภายใน 6 ชั่วโมง */ }
@@ -1544,6 +1545,9 @@ function subTabs_(cfg, p) {
   return Array.isArray(x.tabs) ? x.tabs.map(String).filter((t, i, a) => CFG_TABS[t] && a.indexOf(t) === i) : [];
 }
 const subAll_ = u => !!(u && u.sub && u.sub.indexOf(SUB_ALL) >= 0);
+// API 214 (SF1): แอดมินหลัก = แอดมินที่ไม่ใช่แอดมินรองแบบทุกหมวด (บัญชี Google ที่เป็นแอดมิน = แอดมินหลัก)
+const mainAdmin_ = u => !!(u && u.isAdmin && !u.subFull);
+const ADMINS_MAIN_MSG_ = 'รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก (แอดมินรองแก้ส่วนอื่นได้ทั้งหมด)';
 function cfgTabOf_(key) {
   for (const t in CFG_TABS) if (CFG_TABS[t].indexOf(key) >= 0) return t;
   return '';
@@ -1592,7 +1596,7 @@ function cfgReqs_(ss, cfg, u) {
  */
 function cfgPropose(changes, note, token) {
   const ss = ss_(), cfg = readConfig_(ss) || {}, u = who_(token, ss, cfg);
-  if (u.isAdmin) throw new Error('แอดมินหลักบันทึกการตั้งค่าได้เลย ไม่ต้องขออนุมัติ');
+  if (u.isAdmin) throw new Error((u.subFull ? 'แอดมินรองแบบทุกหมวด' : 'แอดมินหลัก') + 'บันทึกการตั้งค่าได้เลย ไม่ต้องขออนุมัติ');
   const tabs = u.sub || [];
   if (!tabs.length) throw new Error(u.isSub ? 'แอดมินรอง' + (u.name ? ' ' + u.name : '') + ' ยังไม่ได้รับสิทธิ์แก้หมวดใดในตั้งค่า (แอดมินหลักติ๊กหมวดได้ที่ ตั้งค่า → แอดมิน → แอดมินรอง)'
     : 'แก้การตั้งค่าได้เฉพาะแอดมิน' + (u.name ? ' (' + u.name + ' ไม่ใช่แอดมินหรือแอดมินรอง)' : ''));
@@ -1628,6 +1632,7 @@ function cfgDecide(req, ok, why, token) {
     const mine = !!rows[0].byUser && String(rows[0].byUser).toLowerCase() === String(u.username || u.me || '').toLowerCase();
     // API 213 (AP1): แอดมินคนอื่นอนุมัติ / ไม่อนุมัติได้ (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ) · ผู้ขอยกเลิกคำขอของตัวเองได้ แต่อนุมัติเองไม่ได้
     if (!(mine && !ok) && !cfgDecider_(cfg0, u, rows)) throw new Error(mine ? 'อนุมัติคำขอของตัวเองไม่ได้ · รอแอดมินคนอื่นอนุมัติ' : 'ตัดสินคำขอนี้ได้เฉพาะแอดมินหลัก หรือแอดมินรองคนอื่นที่ได้สิทธิ์ทุกหมวดของคำขอ');
+    if (ok && u.subFull && rows.some(r => r.key === 'admins')) throw new Error(ADMINS_MAIN_MSG_);   // API 214 (SF1): คำขอค้างที่แก้รายชื่อแอดมินหลัก
     const status = ok ? 'approved' : mine ? 'cancelled' : 'rejected', now = new Date().toISOString();
     if (ok) {
       const cfg = readConfig_(ss) || {};
@@ -8313,11 +8318,13 @@ function who0_(token, ss, cfg) {
       const admins = adminList_(cfg);
       const listed = (!!p.email && admins.indexOf(p.email) >= 0) || admins.indexOf(p.username) >= 0;
       // canEdit = บันทึกได้อย่างน้อยหนึ่งแถบ (ตั้งค่า → แถบเมนู) · แอดมินต้องเป็น MP (p.canEdit) และเป็นแอดมินของ LPCH หรืออยู่ในรายชื่อแอดมิน
-      const isAdmin = p.canEdit && (p.lpchAdmin || listed), isSub = !isAdmin && !!subEntry_(cfg, p);
+      // API 214 (SF1): แอดมินรองแบบทุกหมวด (ค่าเริ่มต้น) = เท่าแอดมินหลักทุกฟังก์ชัน (isAdmin + subFull) · แอดมินรองที่จำกัดหมวด = แบบเดิม (คำขอรออนุมัติ)
+      const main = p.canEdit && (p.lpchAdmin || listed), se = main ? null : subEntry_(cfg, p), subFull = !!se && se.all !== false;
+      const isAdmin = main || subFull, isSub = !!se && !subFull;
       const me = { via: 'lpch', isAdmin: isAdmin, isSub: isSub, role: p.role };
       const anyEdit = Object.keys(EDIT_VIEWS).reduce((a, t) => a.concat(EDIT_VIEWS[t]), []).some(v => userAccess_(cfg, v, me) === 'edit');
       return (AUDIT_U_ = { via: 'lpch', name: p.name, username: p.username, role: p.role, me: p.email, owner: g.owner,
-        canEdit: anyEdit, isAdmin: isAdmin, isSub: isSub, lpchAdmin: p.lpchAdmin, sub: isSub ? subTabs_(cfg, p) : [] });
+        canEdit: anyEdit, isAdmin: isAdmin, isSub: isSub, subFull: subFull, lpchAdmin: p.lpchAdmin, sub: isSub ? subTabs_(cfg, p) : [] });
     }
     why = p.error;
   }
@@ -9930,11 +9937,89 @@ function readConfig_(ss) {
 
 function writeConfig_(ss, config) {
   CFG_MEMO_ = null;
+  let old = null;
+  try { old = readConfig_(ss); } catch (e) { old = null; }   // API 214 (RS1): ค่าเดิมในชีต (อ่านใหม่) สำหรับประวัติการตั้งค่า · ชีตยังว่าง = ไม่เก็บ
+  CFG_MEMO_ = null;
   const sh = sheet_(ss, CONFIG_SHEET) || ss.insertSheet(CONFIG_SHEET);
   const rows = Object.keys(config).map(k => [k, JSON.stringify(config[k])]);
   sh.clearContents();
   sh.getRange(1, 1, 1, 2).setValues([['key', 'value (JSON)']]).setFontWeight('bold');
   if (rows.length) sh.getRange(2, 1, rows.length, 2).setNumberFormat('@').setValues(rows);
+  if (old) cfgHistAdd_(ss, old, config);
+}
+
+/* ---------- API 214 (RS1): ประวัติการตั้งค่า · ชีต ConfigHistory ----------
+ * ทุกครั้งที่เขียน Config (บันทึกการตั้งค่า · อนุมัติคำขอ · ดึง Vac-Lok · แก้ข้อมูลตัวเอง · คืนค่า ฯลฯ) = หนึ่งแถวต่อหัวข้อที่เปลี่ยน
+ * เวลา · ครั้งที่แก้ (รหัสเดียวกันทุกหัวข้อของครั้งนั้น) · โดย · บัญชี · วิธี (ฟังก์ชันที่เรียก) · หัวข้อ · ค่าเดิม · ค่าใหม่ (JSON · ว่าง = ยังไม่มีหัวข้อนี้)
+ * เก็บล่าสุด CFGH_MAX แถว · แอดมินดูได้ (cfgHist) · แอดมินหลักคืนค่าได้ (cfgRestore)
+ */
+const CFGH_SHEET = 'ConfigHistory', CFGH_HEAD = ['เวลา', 'ครั้งที่แก้', 'โดย', 'บัญชี', 'วิธี', 'หัวข้อ', 'ค่าเดิม (JSON)', 'ค่าใหม่ (JSON)'];
+const CFGH_MAX = 1500, CFGH_CELL = 50000, CFGH_BIG = '#ยาวเกินเก็บ', CFGH_SHOW = 120, CFGH_PEEK = 400;
+function cfgHistAdd_(ss, old, nw) {
+  try {
+    const keys = Object.keys(Object.assign({}, old, nw)).filter(k => k && k !== '__proto__' && JSON.stringify(old[k]) !== JSON.stringify(nw[k]));
+    if (!keys.length) return;
+    const u = AUDIT_U_ || {}, now = new Date().toISOString(), chg = Utilities.getUuid(), how = String(REQ_.cfgHow || auditFn_() || '');
+    const j = v => { if (v === undefined) return ''; const t = JSON.stringify(v); return t.length > CFGH_CELL ? CFGH_BIG : t; };
+    const rows = keys.map(k => [now, chg, String(u.name || u.username || u.me || ''), String(u.username || u.me || ''), how, k, j(old[k]), j(nw[k])]);
+    const sh = sheet_(ss, CFGH_SHEET) || ss.insertSheet(CFGH_SHEET);
+    if (sh.getLastRow() < 1) sh.getRange(1, 1, 1, CFGH_HEAD.length).setValues([CFGH_HEAD]).setFontWeight('bold');
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, CFGH_HEAD.length).setNumberFormat('@').setValues(rows);
+    const extra = sh.getLastRow() - 1 - CFGH_MAX;
+    if (extra > 0) sh.deleteRows(2, extra);
+  } catch (e) { /* ประวัติเขียนไม่ได้ ไม่ขวางการบันทึกการตั้งค่า */ }
+}
+function cfgHistRows_(ss) {
+  const sh = sheet_(ss, CFGH_SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const t = v => (Object.prototype.toString.call(v) === '[object Date]' ? (isNaN(v) ? '' : v.toISOString()) : String(v == null ? '' : v));
+  return sh.getRange(2, 1, sh.getLastRow() - 1, CFGH_HEAD.length).getValues()
+    .map(r => ({ at: t(r[0]), chg: t(r[1]), by: t(r[2]), byUser: t(r[3]), how: t(r[4]), key: t(r[5]), before: t(r[6]), after: t(r[7]) }))
+    .filter(r => r.chg && r.key);
+}
+// ประวัติล่าสุด (ใหม่ก่อน) จัดกลุ่มตามครั้งที่แก้ · ค่าเดิม / ค่าใหม่ ส่งแค่ช่วงต้น (หน้าเว็บแสดงย่อ) · can = ผู้ใช้นี้คืนค่าได้ (แอดมินหลัก)
+function cfgHist(token) {
+  const ss = ss_(), cfg = readConfig_(ss) || {}, u = who_(token, ss, cfg);
+  if (!u.isAdmin) throw new Error('ดูประวัติการตั้งค่าได้เฉพาะแอดมิน');
+  const peek = v => (v === CFGH_BIG ? v : v.length > CFGH_PEEK ? v.slice(0, CFGH_PEEK) + '…' : v);
+  const by = {}, order = [];
+  cfgHistRows_(ss).forEach(r => {
+    if (!by[r.chg]) { by[r.chg] = { chg: r.chg, at: r.at, by: r.by, byUser: r.byUser, how: r.how, keys: [] }; order.push(r.chg); }
+    by[r.chg].keys.push({ key: r.key, before: peek(r.before), after: peek(r.after), big: r.before === CFGH_BIG });
+  });
+  return { can: mainAdmin_(u), list: order.slice(-CFGH_SHOW).reverse().map(c => by[c]) };
+}
+/**
+ * แอดมินหลักคืนค่าการตั้งค่า (ใส่ PIN) · chg = ครั้งที่แก้ในประวัติ
+ * mode 'one' = เฉพาะหัวข้อของครั้งนั้น กลับเป็นค่าก่อนแก้ · 'since' = ทุกหัวข้อที่แก้ตั้งแต่ครั้งนั้นถึงล่าสุด กลับเป็นค่าก่อนครั้งนั้น
+ * การคืนค่าเป็นการแก้ครั้งใหม่ในประวัติ (คืนกลับได้อีก) · คืน { keys, config }
+ */
+function cfgRestore(chg, mode, pin, token) {
+  const ss = ss_(), cfg0 = readConfig_(ss) || {}, u = who_(token, ss, cfg0);
+  if (!mainAdmin_(u)) throw new Error('คืนค่าการตั้งค่าได้เฉพาะแอดมินหลัก');
+  pinChange_(u, pin, true);
+  chg = String(chg || '');
+  return withLock_(() => {
+    const rows = cfgHistRows_(ss), i = rows.findIndex(r => r.chg === chg);
+    if (!chg || i < 0) throw new Error('ไม่พบรายการนี้ในประวัติการตั้งค่า (อาจเก่าเกินที่เก็บไว้)');
+    const back = {};
+    (mode === 'since' ? rows.slice(i) : rows.filter(r => r.chg === chg)).forEach(r => { if (!(r.key in back)) back[r.key] = r.before; });
+    const keys = Object.keys(back).filter(k => k !== '__proto__');
+    const big = keys.filter(k => back[k] === CFGH_BIG);
+    if (big.length) throw new Error('ค่าเดิมของ ' + big.join(', ') + ' ยาวเกินที่เก็บไว้ คืนค่าไม่ได้');
+    CFG_MEMO_ = null;
+    const cfg = readConfig_(ss) || {};
+    keys.forEach(k => { if (back[k] === '') delete cfg[k]; else cfg[k] = JSON.parse(back[k]); });
+    if (keys.indexOf('admins') >= 0 && u.via === 'lpch' && !u.lpchAdmin) {   // กันแอดมินหลักคืนค่าจนตัวเองหลุดจากรายชื่อแอดมิน
+      const a = adminList_(cfg), me = [u.username, u.me].map(x => String(x || '').toLowerCase().trim()).filter(Boolean);
+      if (!me.some(x => a.indexOf(x) >= 0)) throw new Error('คืนค่านี้จะเอาชื่อของคุณออกจากรายชื่อแอดมินหลัก (คุณจะไม่เป็นแอดมินอีก) · แก้รายชื่อแอดมินในหน้าตั้งค่าแทน');
+    }
+    REQ_.cfgHow = 'cfgRestore';
+    try { writeConfig_(ss, cfg); } finally { REQ_.cfgHow = ''; }
+    audit_('config', '', '', 'edit', { 'คืนค่าการตั้งค่า': keys.join(', ') });
+    try { CacheService.getScriptCache().remove('appName'); } catch (e) { /* แคชใช้ไม่ได้: ชื่อแท็บเปลี่ยนภายใน 6 ชั่วโมง */ }
+    return { keys: keys, config: readConfig_(ss) || {} };
+  });
 }
 
 function cellText_(v, tz) {
