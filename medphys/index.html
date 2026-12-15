@@ -11966,7 +11966,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-15.15';
+const PAGE_VERSION = '2026-12-15.16';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -29292,12 +29292,12 @@ function openFx(id, day, away, lane = '') {
   pinCtx = { mode: 'fx', id, ids: hnGroup(c).filter(planReady).map(x => x.id), date, day, cur, num, lane, laneLbl, forgot: false, auto: false, n0: list ? (list.find(v => v.site === 0 || v.boost) || list[0]).from : 0, mvCur, mvDay, fromRoom, addCur, addIds, last: sc0 ? sc0.planned : 0, ret, retNum };
   // 23 พ.ย. (.22): Verify image ของวันนั้น · ค่าเริ่มต้น = ตามแนวทาง (หรือที่บันทึกไว้)
   pinCtx.cont = fxContNeed(lane || !pinCtx.ids.length ? [id] : pinCtx.ids, date);   // .96 · .97
-  // HC2 (2026-12-15.15): วันแรกที่จะบันทึกหลัง Hold ที่จบอัตโนมัติด้วย Continue RT และวันระหว่างนั้นยังไม่มีบันทึก = ถามก่อน
+  // HC2 (2026-12-15.15) · HC3 (2026-12-15.16): วันแรกที่จะบันทึกหลัง Hold ที่จบอัตโนมัติด้วย Continue RT และวันระหว่างนั้นยังไม่มีบันทึก = บันทึกฉายแล้ว / ฉายตามปกติ ถือว่า Hold ถึงวันนี้ (ไม่ถาม)
   pinCtx.gap = !cur && !shIn && day <= today() ? fxContGap(c, day, hol) : null;
   if (pinCtx.gap) {   // เลขของวันนี้เมื่อขยาย Hold ถึงวันนี้ (บันทึกใหม่ = เวลาปัจจุบัน · Continue RT เดิมไม่ย่อ)
     const g = pinCtx.gap, scG = caseSchedule({ ...c, noAuto: day, fxlog: JSON.stringify(evs.map(e => (e.act === 'skip' && e.date === g.h.date ? { ...e, back: day, at: nowStamp() } : e))) }, hol), lG = scG && scG.fx.get(day);
     const rn = lG ? fxNum(lane ? laneList(lG, lane) || lG : lG) : '', tl = n => `${n ? `Fx ${n} · ` : ''}${laneLbl ? laneLbl + ' · ' : ''}${fmtDay(day)} · ${c.hn || ''}`;
-    Object.assign(g, { retNum: rn, num0: num, title0: tl(num), titleRet: tl(rn), ans: '' });
+    Object.assign(g, { retNum: rn, num0: num, title0: tl(num), titleRet: tl(rn) });
   }
   pinCtx.ig = num ? igrtAt(c, num, fromRoom || roomOf(c)) : null;
   pinCtx.imgDef = pinCtx.ig ? { ...pinCtx.ig.def } : {};
@@ -29596,7 +29596,7 @@ function syncFx() {
     .filter((x, i, a) => a.findIndex(y => y[0] === x[0]) === i).map(([v, l]) => `<button type="button" class="chip-btn" data-fxback="${v}" aria-pressed="${v === 'today' ? pz : !pz && $('#pin-fx-back').value === v}">${esc(l)}</button>`).join('');
   $('#pin-fx-back-lbl').textContent = pausable ? 'ฉายวันนี้ หรือหยุดฉาย กลับมาฉายวันที่' : 'กลับมาฉายวันที่';
   $('#pin-fx-back-sub').textContent = pausable ? 'ค่าเริ่มต้น = ฉายวันนี้ · เว้นว่าง = จนกว่าจะกลับมา' : one ? 'ค่าเริ่มต้น = วันทำการถัดไป (fraction เลื่อนไปวันนั้น) · เว้นว่าง = จนกว่าจะกลับมา' : 'เว้นว่าง = จนกว่าจะกลับมา';
-  ctx.auto = !(ctx.gap && !ctx.gap.ans) && !ctx.cur && !ctx.ret && !!t && t.act === 'given' && !t.replan && ctx.date <= today() && !(t.need && t.reasons.length && !chipValue(box)) && !(must && !chipValue($('#pin-fx-see')));
+  ctx.auto = !ctx.cur && !ctx.ret && !!t && t.act === 'given' && !t.replan && ctx.date <= today() && !(t.need && t.reasons.length && !chipValue(box)) && !(must && !chipValue($('#pin-fx-see')));
   // งานวางแผนใหม่ที่จะส่งให้ MP คนเดิม (สถานะที่ตั้งไว้ · ย้ายห้อง)
   // CP ไม่ทำ CT ใหม่ · ย้ายห้อง: งานวางแผนใหม่ไปรอแจกในแถบแจกงานฟิสิกส์ (เคสเดิม) · สถานะอื่นที่ตั้งให้ส่งงาน: ส่งให้ MP คนเดิมเลย
   const cpWait = replanOn() && !!t && !adding && (moving ? !!state.config.moveReplan : !!t.replan && t.act !== 'off' && noNewCt(t.reasons.length ? chipValue(box) : ''));
@@ -29653,7 +29653,7 @@ function syncFx() {
   if (t.act === 'given') {
     const reCt = apptOn() && isReCt({ act: t.act, type: t.base || t.id, label: t.label, reason: chipValue($('#pin-fx-reason')) }) ? ` · ส่งไป<b>รอ CT Order</b> ในแถบ ${esc(navLabel('appt'))} (ไม่ส่งงานวางแผนใหม่ให้ MP)` : '';
     prev.innerHTML = d > today() ? `ยังไม่ถึง ${esc(fmtDay(d))} บันทึกฉายแล้วล่วงหน้าไม่ได้`
-      : `${fxGapAsk(ctx)}${back}บันทึกว่า <b>${n ? `Fx ${esc(n)}` : 'วันนี้'} ฉายแล้ว</b> ${esc(fmtDay(d))}${reCt}${ctx.auto && state.user.hasPin && pinNeed('fx') ? ' · ใส่รหัส PIN ครบ 4 หลักแล้วบันทึกเลย' : ''}`;
+      : `${back}บันทึกว่า <b>${n ? `Fx ${esc(n)}` : 'วันนี้'} ฉายแล้ว</b> ${esc(fmtDay(d))}${reCt}${ctx.auto && state.user.hasPin && pinNeed('fx') ? ' · ใส่รหัส PIN ครบ 4 หลักแล้วบันทึกเลย' : ''}`;
     return;
   }
   if (d > today() && t.act === 'off') { prev.textContent = advMsg(d, fxAdvWhat(t)); return; }   // Off RT (Complete course / Cancel RT) ล่วงหน้าไม่ได้
@@ -29673,7 +29673,7 @@ function syncFx() {
   if (t.act === 'off' && courseOn()) { prev.textContent = 'เลือก Complete course หรือ Cancel RT'; return; }
   if (t.act === 'off') { prev.innerHTML = `หยุดฉายตั้งแต่ <b>${esc(fmtDay(ctx.date))}</b> · ฉายไปแล้ว ${fxGiven(sc, ctx.date)}/${sc ? sc.planned : '?'} fx · เคสย้ายไปแถบ Off RT`; return; }
   const toAp = apptOn() && isReCt({ act: ev.act, type: t.id, label: t.label, reason: chipValue($('#pin-fx-reason')) }) && !(ev.back && ev.back <= td) ? ` · ส่งไป<b>รอ CT Order</b> ในแถบ ${esc(navLabel('appt'))} (ไม่ส่งงานวางแผนใหม่ให้ MP)` : '';
-  if (ev.act === 'treat') { prev.innerHTML = `${fxGapAsk(ctx)}${back}ฉายตามปกติ · บันทึก <b>${esc(t.label)}</b> ไว้ที่วันนี้${end}${toAp}`; return; }
+  if (ev.act === 'treat') { prev.innerHTML = `${back}ฉายตามปกติ · บันทึก <b>${esc(t.label)}</b> ไว้ที่วันนี้${end}${toAp}`; return; }
   const n0 = ctx.n0, hit = n0 && sc ? [...sc.fx].find(([d, l]) => d >= ctx.date && l.some(v => (v.site === 0 || v.boost) && v.from <= n0 && n0 <= v.to)) : null;
   let lastOff = ev.back ? plusDays(ev.back, -1) : '';   // วันทำการสุดท้ายที่ไม่ได้ฉาย
   while (lastOff > ctx.date && !isWorkday(lastOff, hol)) lastOff = plusDays(lastOff, -1);
@@ -35048,28 +35048,16 @@ function fxContGaps(c, upto, hol) {
 }
 const fxContGap = (c, day, hol) => (parseFx(c, true).some(e => e.date === day) ? null : fxContGaps(c, plusDays(day, -1), hol).filter(g => g.end === day).pop() || null);
 const fxGapsOf = (c, upto, hol) => { const g = c ? fxContGaps(c, upto, hol) : []; return g.length ? g : null; };
-// หน้าต่างสถานะ fraction: ถามก่อนบันทึกฉายแล้ว (ใช่ = ขยาย Hold ถึงวันนี้ · ไม่ใช่ = บันทึกฉายแล้วย้อนหลังให้วันเหล่านั้น)
-const fxGapHtml = g => `<span class="fx-gap" id="pin-fx-gap" hidden><b>⚠ ยังไม่มีบันทึกฉาย ${esc(g.dtxt)}${g.fx ? ` (ตารางนับเป็น ${esc(g.fx)})` : ''}</b><br>${esc(g.h.label)} ตั้งแต่ ${esc(fmtDay(g.h.date))} จบอัตโนมัติ ${esc(fmtDay(g.h.back))} (แพทย์สั่ง Continue RT · พยาบาลยืนยันแล้ว) · <b>ผู้ป่วยกลับมาฉายวันนี้ใช่ไหม?</b><span class="fx-gap-c" id="pin-fx-gapc" role="group" aria-label="ผู้ป่วยกลับมาฉายวันนี้ใช่ไหม"></span></span>`;
+// HC3 (2026-12-15.16): หน้าต่างสถานะ fraction · บันทึกฉายแล้ว / ฉายตามปกติ = ถือว่า Hold ถึงวันนี้ ผู้ป่วยกลับมาฉายวันนี้ (ไม่ถาม · ไม่บันทึกย้อนหลัง)
+const fxGapHtml = g => `<span class="fx-gap" id="pin-fx-gap" hidden><b>⚠ ยังไม่มีบันทึกฉาย ${esc(g.dtxt)}${g.fx ? ` (ตารางนับเป็น ${esc(g.fx)})` : ''}</b><br>${esc(g.h.label)} ตั้งแต่ ${esc(fmtDay(g.h.date))} จบอัตโนมัติ ${esc(fmtDay(g.h.back))} (แพทย์สั่ง Continue RT · พยาบาลยืนยันแล้ว) · <b>บันทึกวันนี้ = ถือว่า ${esc(g.h.label)} ถึงวันนี้ ผู้ป่วยกลับมาฉายวันนี้</b> · ถ้าผู้ป่วยมาฉายวันดังกล่าวจริง ปิดหน้าต่างนี้แล้วบันทึกวันนั้นก่อน</span>`;
 const fxGapOn = t => !!t && ['given', 'treat'].includes(fxAct(t));
-const fxGapAsk = ctx => (ctx.gap && !ctx.gap.ans ? '<span class="acct-warn">ตอบคำถามด้านบนก่อน: ผู้ป่วยกลับมาฉายวันนี้ใช่ไหม</span><br>' : '');
 function fxGapSync(ctx, t) {
   const g = ctx.gap, box = $('#pin-fx-gap');
   if (!g || !box) return;
-  const on = fxGapOn(t), ret = on && g.ans === 'ret';
-  box.hidden = !on;
-  Object.assign(ctx, { ret: ret ? ctx.day : '', cur: ret ? g.h : null, retNum: ret ? g.retNum : '' });   // ใช่ = ทางเดียวกับกลับมาฉายระหว่างช่วง Hold (fxReturn · ใส่ PIN)
+  const ret = fxGapOn(t);
+  box.hidden = !ret;
+  Object.assign(ctx, { ret: ret ? ctx.day : '', cur: ret ? g.h : null, retNum: ret ? g.retNum : '' });   // ทางเดียวกับกลับมาฉายระหว่างช่วง Hold (fxReturn · ใส่ PIN)
   $('#pin-title').textContent = ret ? g.titleRet : g.title0;
-  const fx = n => (n ? ` = Fx ${n}` : '');
-  $('#pin-fx-gapc').innerHTML = [['ret', `ใช่ · กลับมาฉายวันนี้${fx(g.retNum)} (${g.h.label} ถึง ${fmtDay(ctx.day)} · ใส่ PIN)`], ['ok', `ไม่ใช่ · มาฉาย ${g.dtxt} จริง (บันทึกฉายแล้วย้อนหลังให้) · วันนี้${fx(g.num0)}`]]
-    .map(([v, l]) => `<button type="button" class="chip-btn" data-fxgap="${v}" aria-pressed="${g.ans === v}">${esc(l)}</button>`).join('');
-}
-// ไม่ใช่ (มาฉายจริง): บันทึกฉายแล้วย้อนหลังให้วันที่ยังไม่มีบันทึก (ทุกเคสของผู้ป่วย) ก่อนบันทึกวันนี้ · ข้อมูลครบ ไม่ถามซ้ำตอน Complete course
-async function fxGapFill(ctx, pin) {
-  // วันที่ขาด = ฉายแล้วแบบปกติ (Complete Fraction) เสมอ · ไม่ใช้สถานะที่เลือกของวันนี้ (เช่น Re-CT / CP)
-  const t0 = (ctx.types || []).find(x => x.act === 'given' && !x.replan) || fxSelType(), ids = ctx.ids && ctx.ids.length ? ctx.ids : [ctx.id];
-  const ev = { type: t0.base || t0.id, label: t0.label, act: 'given', note: `บันทึกย้อนหลัง · ยืนยันว่ามาฉายตอนบันทึก ${fmtDay(ctx.day)}` };
-  for (const d of ctx.gap.days) await casesEach('fractionCase', ids, [d, ev, pin], id => store.fraction(id, d, ev, pin));
-  ctx.gap = null;
 }
 // Complete course: เตือน + ต้องกด ตรวจสอบแล้ว (หรือแก้วันกลับมาฉายของ Hold ก่อน)
 function fxGapsWarn(ctx) {
@@ -37760,7 +37748,6 @@ async function submitPin(e, clear) {
     if (!t) { const r = $('#pin-fx-type input'); if (r) r.focus(); return pinErr('เลือกสถานะของ fraction'); }
     if (t.need && t.reasons.length && !chipValue($('#pin-fx-reason'))) { $('#pin-fx-reason input').focus(); return pinErr(`เลือกเหตุผลของ ${t.label}`); }
     if (fxSeeMust(t) && !fxAdding() && !fxMoving() && !chipValue($('#pin-fx-see'))) { focusChips($('#pin-fx-see')); return pinErr('เลือก ไม่พบแพทย์ หรือ พบแพทย์'); }   // 20 พ.ย.: กลุ่มฉายแล้ว ต้องเลือก
-    if (ctx.gap && !ctx.gap.ans && fxGapOn(t)) { const b = $('#pin-fx-gapc button'); if (b) b.focus(); return pinErr(`ตอบก่อน: ผู้ป่วยกลับมาฉายวันนี้ใช่ไหม (ยังไม่มีบันทึกฉาย ${ctx.gap.dtxt})`); }   // HC2
     const fd = fxDay();
     if (fxAct(t) === 'skip' && !t.open && back && !(isDay(back) && back > ctx.date)) { $('#pin-fx-back').focus(); return pinErr(`วันกลับมาฉายต้องหลัง ${fmtDay(ctx.date)}`); }
     if (t.act === 'given' && fd > today()) return pinErr(`ยังไม่ถึง ${fmtDay(fd)} บันทึกฉายแล้วล่วงหน้าไม่ได้`);
@@ -37827,7 +37814,6 @@ async function submitPin(e, clear) {
     if (ctx.mode === 'dnote') { const rec = normDnote(await store.dnote({ hn: ctx.hn, text: ctx.text, base: ctx.base, pin })); pinDlg.close(); dnSaved(rec, ctx); return; }   // .05.5
     if (ctx.mode === 'fx' && !clear && ctx.ret && fxAct(fxSelType()) !== 'skip') await fxReturn(ctx, pin);   // กลับมาฉายระหว่างช่วง Hold ฯลฯ
     if (ctx.mode === 'fx' && !clear && fxAct(fxSelType()) !== 'skip' && (ctx.cont || fxContOld())) await fxContFix(ctx, pin);   // .96: Hold ที่จบด้วย Continue RT แล้ว = ใส่วันกลับมาฉายให้ก่อน (Code.gs ก่อน API 163)
-    if (ctx.mode === 'fx' && !clear && ctx.gap && ctx.gap.ans === 'ok' && fxGapOn(fxSelType())) await fxGapFill(ctx, pin);   // HC2: ไม่ใช่ = บันทึกฉายแล้วย้อนหลังให้ก่อน
     if (ctx.mode === 'edit') {
       const was = new Set(sjKidsGone(state.cases.find(x => x.id === ctx.rec.id) || ctx.rec).map(c => c.id));   // งานบริเวณที่ค้างอยู่ก่อนบันทึก (ไม่ถามซ้ำ)
       const rmPrev = state.cases.find(x => x.id === ctx.rec.id);   // RM1: ห้องก่อนแก้
@@ -39795,7 +39781,6 @@ document.addEventListener('click', e => {
     else if (c.mdNote && note.value === c.mdNote) { note.value = ''; c.mdNote = ''; }
     pinErr(''); syncFx(); syncPinForm(); return;
   }
-  if (ds.fxgap && pinCtx && pinCtx.mode === 'fx' && pinCtx.gap) { pinCtx.gap.ans = ds.fxgap; pinErr(''); syncFx(); syncPinForm(); return; }   // HC2
   if (ds.gapack !== undefined && pinCtx && pinCtx.gaps) { pinCtx.gapAck = !pinCtx.gapAck; t.setAttribute('aria-pressed', String(pinCtx.gapAck)); pinErr(''); return; }   // HC2: Complete course
   if (ds.viewas) { state.viewAs = ''; state.viewAsReal = null; pref.set('demoRole', ds.viewas); state.user = demoUser(); draft = null; render(); return refresh(true).then(() => render()); }   // โหลดใหม่: คำขอของแอดมินรองตามมุมมอง
   if (ds.histView) return openHist(t);   // ประวัติการบันทึก
