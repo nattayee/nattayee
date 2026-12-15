@@ -204,8 +204,10 @@ t('admin can add, replace and remove a product image', () => {
 
 t('image column accepts Drive ids, Drive share links and https urls', () => {
   const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456';
-  assert.strictEqual(ctx.imageUrl_(id), 'https://drive.google.com/thumbnail?id=' + id + '&sz=w600');
-  assert.strictEqual(ctx.imageUrl_('https://drive.google.com/file/d/' + id + '/view?usp=sharing'), 'https://drive.google.com/thumbnail?id=' + id + '&sz=w600');
+  assert.strictEqual(ctx.imageUrl_(id), 'https://lh3.googleusercontent.com/d/' + id + '=w600');
+  assert.strictEqual(ctx.imageUrl_('https://drive.google.com/file/d/' + id + '/view?usp=sharing'), 'https://lh3.googleusercontent.com/d/' + id + '=w600');
+  assert.strictEqual(ctx.imageUrl_('https://drive.google.com/thumbnail?id=' + id + '&sz=w600'), 'https://lh3.googleusercontent.com/d/' + id + '=w600');
+  assert.strictEqual(ctx.imageUrl_('https://lh3.googleusercontent.com/d/' + id + '=w600'), 'https://lh3.googleusercontent.com/d/' + id + '=w600');
   assert.strictEqual(ctx.imageUrl_('https://example.com/a.jpg'), 'https://example.com/a.jpg');
   assert.strictEqual(ctx.imageUrl_('http://example.com/a.jpg'), '');
   assert.strictEqual(ctx.imageUrl_('javascript:alert(1)'), '');
@@ -315,6 +317,51 @@ t('admins edit items and add new ones', () => {
   assert.throws(() => run('itemSave', { code: A, name: 'x', cat: 'ไม่มีหมวดนี้', unit: 'ชิ้น' }, tSom), /หมวด/);
   assert.throws(() => run('itemSave', { code: A, name: 'x', cat: 'วัสดุการแพทย์', unit: 'ชิ้น' }, 'nottherealtoken-xxxxxxxxxxxx'), /ADMIN_EXPIRED/);
   run('withdraw', { lines: [{ code: 'P99', qty: 1 }], room: 'CT-Sim', token: tSom, force: true });
+});
+
+t('admins move an item to another category with a new code', () => {
+  const b0 = run('getBoot'), it0 = b0.items.find(i => i.code === B);
+  const logRows = () => logSheet().data.slice(1).filter(r => r && String(r[3]) === B).length;
+  const n0 = logRows();
+  assert(n0 > 0, 'sample item has history');
+  assert.throws(() => run('itemSave', { code: B, newCode: A, name: it0.name, cat: 'วัสดุการแพทย์', unit: it0.unit }, tSom), new RegExp('มีรหัส ' + A + ' อยู่แล้ว'));
+  const r = run('itemSave', { code: B, newCode: 'p77', name: it0.name, cat: 'วัสดุการแพทย์', unit: it0.unit, loc: it0.loc, min: '' }, tSom);
+  assert.strictEqual(r.code, 'P77'); assert.strictEqual(r.oldCode, B); assert.strictEqual(r.renamed, n0);
+  const b1 = run('getBoot');
+  assert(!b1.items.some(i => i.code === B), 'old code gone');
+  const moved = b1.items.find(i => i.code === 'P77');
+  assert.strictEqual(moved.bal, it0.bal, 'balance follows the history');
+  assert.strictEqual(moved.cat, 'วัสดุการแพทย์');
+  assert.strictEqual(b1.items.length, b0.items.length);
+  assert.strictEqual(logRows(), 0);
+  assert.strictEqual(b1.moved[B], 'P77', 'old labels still resolve');
+  run('itemSave', { code: 'P77', newCode: 'P78', name: it0.name, cat: 'วัสดุการแพทย์', unit: it0.unit }, tSom);
+  const m2 = run('getBoot').moved;
+  assert.strictEqual(m2[B], 'P78'); assert.strictEqual(m2.P77, 'P78');
+  assert.throws(() => run('itemSave', { code: 'P78', newCode: '7X', name: 'x', cat: 'วัสดุการแพทย์', unit: 'ชิ้น' }, tSom), /รหัสใหม่/);
+});
+
+t('admins delete an item: stock adjusted to 0, row reused', () => {
+  const b0 = run('getBoot'), it0 = b0.items.find(i => i.code === 'P78');
+  assert(it0.bal !== 0, 'has stock before delete');
+  assert.throws(() => run('itemDelete', 'P78', 'nottherealtoken-xxxxxxxxxxxx'), /ADMIN_EXPIRED/);
+  assert.throws(() => run('itemDelete', 'ZZ99', tSom), /ไม่พบรหัสวัสดุ ZZ99/);
+  const r = run('itemDelete', 'p78', tSom);
+  assert.strictEqual(r.code, 'P78'); assert.strictEqual(r.adjusted, -it0.bal); assert.match(r.bill, /^C/);
+  const b1 = run('getBoot');
+  assert.strictEqual(b1.items.length, b0.items.length - 1);
+  assert(!b1.items.some(i => i.code === 'P78'));
+  assert.deepStrictEqual(b1.moved, {}, 'aliases to a deleted item are dropped');
+  assert.strictEqual(ctx.balances_()['P78'], 0, 'history nets to zero');
+  const items = mock.ss.getSheetByName('วัสดุ');
+  let empty = 0; for (let r = 2; r <= items.getLastRow(); r++) if (items.cell(r, 1) === '' && /SUMIFS/.test(items.cell(r, 7))) { empty = r; break; }
+  assert(empty, 'cleared row keeps its formulas');
+  const n = run('itemSave', { isNew: true, code: 'P78', name: 'รหัสเดิมใช้ใหม่', cat: 'วัสดุการแพทย์', unit: 'ชิ้น' }, tSom);
+  assert.strictEqual(n.code, 'P78');
+  assert.strictEqual(run('getBoot').items.find(i => i.code === 'P78').bal, 0, 'reused code starts at 0');
+  let row = 0; for (let r = 2; r <= items.getLastRow(); r++) if (items.cell(r, 1) === 'P78') row = r;
+  assert.strictEqual(row, empty, 'new item fills the cleared row');
+  run('itemDelete', 'P78', tSom);
 });
 
 t('one-click sign-in from LPCH (?sso=) and sign out', () => {
