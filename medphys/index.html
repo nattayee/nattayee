@@ -737,6 +737,10 @@ dialog.txo-dlg{width:min(1180px,calc(100vw - 16px))}
 .txo-stamp.wait{border-color:var(--line-strong);background:transparent;color:var(--faint);font-weight:500}
 .txo-stamp.warn{border-color:var(--warn);background:var(--warn-soft);color:var(--warn)}
 .txo-warn{padding:2px 10px;border-radius:6px;background:var(--late-soft);color:var(--late);font-size:12.5px;font-weight:600}
+.txo-t input.txo-low{border-color:var(--late);background:var(--late-soft);color:var(--late);font-weight:700}
+.rx-link .txorx-ok{color:var(--ok, inherit);font-weight:600}
+.rx-link .txorx-warn{color:var(--late);font-weight:600}
+.rx-link .btn{margin-left:6px;vertical-align:baseline}
 .txo-tpl{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .txo-help{margin:0;font-size:12.5px}
 /* .84: ข้อมูลจากระบบ (แทนส่วน A · B · C · G) · เลือก constraint จากตาราง Dose constraint ของ RT Hub · รายการแผนพร้อมชื่อแผน */
@@ -5698,6 +5702,7 @@ html.app:not([data-appicon="line"]) :is(.app-tab,.app-tile) .nav-dot.calm{backgr
             <div class="field freq-field"><span class="lbl"><span>ความถี่ในการฉาย<b class="req" data-req="freq" hidden>*</b></span></span><div class="chips" id="i-freq" role="radiogroup" aria-label="ความถี่ในการฉาย"></div><input id="i-freq-other" autocomplete="off" placeholder="กรอกเอง เช่น Weekly, 3 ครั้ง/สัปดาห์" aria-label="ความถี่ (กรอกเอง)" hidden></div>
           </div>
           <p class="fx-left" id="i-fxleft" hidden aria-live="polite"></p>
+          <div class="fxadj-note rx-link" id="i-txorx" hidden aria-live="polite"></div>
           <div class="sites" id="i-sites"></div>
           <div class="add-site-row"><button type="button" class="btn ghost" id="i-addsite" data-addsite="i">+ เพิ่มบริเวณที่ฉาย</button></div>
         </div>
@@ -6555,6 +6560,7 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
           </div>
         <div class="fxadj-note" id="f-fxadj" hidden></div>
         <div class="fxadj-note rx-link" id="f-rxlink" hidden></div>
+        <div class="fxadj-note rx-link" id="f-txorx" hidden aria-live="polite"></div>
         <div class="sites" id="f-sites" data-ptf="sites"></div>
         <div class="add-site-row" data-ptf="sites"><button type="button" class="btn ghost" id="f-addsite" data-addsite="f">+ เพิ่มบริเวณที่ฉาย</button></div>
       </div>
@@ -11878,7 +11884,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-15.4';
+const PAGE_VERSION = '2026-12-15.5';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -16154,6 +16160,7 @@ function renderCtPullBtn() {
   syncIntakeDraft();
   $('#i-ctfrom').hidden = !r;
   if (r) $('#i-ctfrom').innerHTML = `ข้อมูลจาก CT-SIM: <b>${esc(r.hn)}</b> · ${esc(ctLabel(r.ct))} ${esc(fmtDay(r.date))}${r.organ ? ` · ${esc(r.organ)}` : ''} · แจกแล้วรายการนี้ผูกกับเคส <button type="button" class="link-btn" data-ctunlink>ไม่ผูก</button>`;
+  txoRxNote('i');   // RX2
 }
 const ctPullRow = (r, skip) => `<li><div class="ct-pull-main"><b class="hn">${esc(r.hn)}</b> ${esc(r.name)}${skip ? cnActTag(r) : cnTag(r)}${(js => (js.length ? ` <span class="dup-tag" title="${esc(`${js.map(jobText).join(' | ')} · ถ้าเป็นงานเดียวกัน กด ไม่ต้องแจก`)}">มีงานวางแผนอยู่แล้ว</span>` : ''))(skip ? [] : openJobsOf(r.hn))}<small>${[ctLabel(r.ct), fmtDay(r.date), ctDocText(r.doc), r.organ, ctCatLabels(r), r.note].filter(Boolean).map(esc).join(' · ')}</small></div>
   <span class="ct-pull-acts">${skip ? `<button type="button" class="btn ghost sm" data-ctunskip="${esc(r.id)}">คืนกลับรอแจก</button>` : `<button type="button" class="btn ghost sm" data-ctskip="${esc(r.id)}">ไม่ต้องแจก</button><button type="button" class="btn primary sm" data-ctuse="${esc(r.id)}">ใช้ข้อมูลนี้</button>`}</span></li>`;
@@ -16175,8 +16182,10 @@ function ctToIntake(r) {
   try { extra = JSON.parse(r.extra || '{}') || {}; } catch (e) { extra = {}; }
   const area = r.area || state.config.areas.find(a => a.toLowerCase() === str(r.organ).toLowerCase()) || '';
   const cats = splitList(r.cats).filter(id => state.config.cats.some(k => k.id === id && k.on));
+  const t = txoOn() ? txoCaseRx(txoOf(r.id)) : null, rx = t && !t.low.length ? t.main : null;   // RX2: Rx ที่แพทย์ลงนามในใบสั่ง (Dose/Fx ต่ำผิดปกติ = ใช้ค่าของ CT-SIM)
   return { ...extra, hn: r.hn, name: r.name, ct: r.date, in: workdayFrom(today()), note: r.note, sim: r.sim, doc: r.doc, type: r.type, aim: r.aim, room: r.room, tech: r.tech,
-    area, dpf: r.dpf, fx: r.fx, rx: r.rx, freq: r.freq, icd: r.icd, dx: r.dx, cats };
+    area: rx && rx.area ? rx.area : area, dpf: rx ? rx.dpf : r.dpf, fx: rx ? rx.fx : r.fx, rx: rx ? rx.rx : r.rx, freq: rx ? rx.freq || r.freq : r.freq, icd: r.icd, dx: r.dx, cats,
+    ...(rx && t.sites.length && roomSitesOn() ? { sites: JSON.stringify(t.sites) } : {}) };
 }
 // 23 พ.ย. (API 117): บันทึกไว้ก่อน = เก็บค่าที่แก้ในฟอร์มลงรายการ CT-SIM ที่รอแจก (ยังไม่แจกให้ MP) · ส่งเฉพาะช่องที่แสดงในฟอร์ม (ช่องที่ซ่อน = คงเดิม)
 const CTDRAFT_API = 117;
@@ -17273,12 +17282,13 @@ function txoRxHtml(e, ro, src) {
   const dv = e.dlv, techs = txoTechs(dv.tech), fq = str(dv.freq || (e.rx[0] || {}).freq), other = fq && !TXO_FQ.includes(fq), dis = ro ? '' : ' disabled';
   const rows = e.rx.map((x, i) => `<tr><td>${txoIn(`rx.${i}.site`, x.site, ro, 'Site', ' aria-label="Site" list="txo-sites" size="13"')}</td><td class="txo-pn" id="txo-rxp-${i}" title="ชื่อแผนตั้งในแถบ Planning (แผนที่บริเวณตรงกับ Site)">${txoRxPlans(e, x, plans)}</td><td>${txoIn(`rx.${i}.t`, x.t, ro, 'PTV_…', ' aria-label="PTV" size="10"')}</td>
       <td class="num" id="txo-rxt-${i}">${txoTot(x) == null ? '–' : num(txoTot(x) * 100, 2)}</td><td class="num">${txoIn(`rx.${i}.fx`, x.fx, ro, '', ' type="number" step="1" min="1" aria-label="in Fx" class="txo-num"')}</td>
-      <td class="num">${txoIn(`rx.${i}.dpf`, x.dpf == null ? '' : cGy(x.dpf), ro, '', ' type="number" step="1" min="0" aria-label="Dose cGy/Fx" class="txo-num"')}</td><td>${txoIn(`rx.${i}.ph`, x.ph, ro, 'Phase', ' aria-label="Phase" size="8"')}</td>
+      <td class="num">${txoIn(`rx.${i}.dpf`, x.dpf == null ? '' : cGy(x.dpf), ro, '', ` type="number" step="1" min="0" aria-label="Dose cGy/Fx" class="txo-num${x.dpf > 0 && x.dpf < TXO_LOW ? ' txo-low' : ''}" title="cGy ต่อ fraction (เช่น 2 Gy = 200)"`)}</td><td>${txoIn(`rx.${i}.ph`, x.ph, ro, 'Phase', ' aria-label="Phase" size="8"')}</td>
       <td>${txoIn(`rx.${i}.how`, x.how, ro, 'เช่น V95% ≥ 95%', ' aria-label="วิธีสั่ง dose"')}</td><td>${ro && e.rx.length > 1 ? `<button type="button" class="icon-btn" data-txact="rx-" data-i="${i}" aria-label="ลบแถว ${i + 1}">×</button>` : ''}</td></tr>`).join('');
   return `${txo148() ? '' : `<p class="txo-warn">${esc(TXO148_OLD)}</p>`}<div class="txo-line"><b>Aim of Treatment</b>${['Curative', 'Palliative'].map(v => `<label class="hdr-ck"><input type="radio" name="txoaim" data-txaim="${v}"${(dv.aim || str(src.aim)) === v ? ' checked' : ''}${dis}> ${v}</label>`).join('')}</div>
     <div class="txo-line"><b>เทคนิค</b>${TXO_TECHS.map(t => `<label class="hdr-ck"><input type="checkbox" data-txtech="${esc(t)}"${techs.includes(t) ? ' checked' : ''}${dis}> ${esc(t)}</label>`).join('')}${techs.filter(t => !TXO_TECHS.includes(t)).map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>
     <datalist id="txo-sites">${txoSites().map(p => `<option value="${esc(p)}"></option>`).join('')}</datalist>
     <div class="txo-tw"><table class="txo-t"><thead><tr><th>Site</th><th>ชื่อแผน</th><th>PTV</th><th>cGy</th><th>in Fx</th><th>Dose cGy/Fx</th><th>Phase</th><th>วิธีสั่ง dose</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="txo-warn" id="txo-lowhint"${txoLow(e).length ? '' : ' hidden'}>Dose cGy/Fx ต่ำกว่า 50 cGy: ตรวจหน่วย · ช่องนี้เป็น cGy (เช่น 2 Gy = 200) · ค่านี้ไม่ถูกใช้ในเคส Planning</p>
     ${ro && e.rx.length < 8 ? '<button type="button" class="btn ghost sm" data-txact="rx+">+ เพิ่ม Site / PTV (SIB / Boost)</button>' : ''}
     <div class="txo-line"><b>ความถี่</b>${TXO_FQ.map(v => `<label class="hdr-ck"><input type="radio" name="txofq" data-txfq="${v}"${fq === v ? ' checked' : ''}${dis}> ${v}</label>`).join('')}<label class="hdr-ck"><input type="radio" name="txofq" data-txfq="other"${other ? ' checked' : ''}${dis}> Other</label><input id="txo-fqot" data-txfqot="1" value="${esc(other ? fq : '')}" placeholder="ระบุ" size="12"${dis} aria-label="ความถี่อื่น"></div>
     <div class="txo-grid">${txoFld('พลังงาน', txoIn('dlv.energy', dv.energy, ro, 'เช่น 6 MV, 10 MV FFF'))}${txoFld('Dose Constraint · Target', txoIn('dlv.tgt', dv.tgt, ro, 'เช่น PTV V95% ≥ 95%'))}${txoFld('Dose Constraint · OAR', txoIn('dlv.oar', dv.oar, ro, 'เช่น Rectum V50Gy < 50%'))}</div><button type="button" class="linkish dc-link" data-dcopen="">ดูตาราง Dose constraint</button>`;
@@ -17875,6 +17885,75 @@ function txoCaseDiff(o, c) {
   const ct = +c.rx > 0 ? +c.rx : (+c.dpf || 0) * (+c.fx || 0), ot = txoTot(m);
   return Math.abs(ct - ot) > 0.05 || (+c.fx && +c.fx !== m.fx) ? `ใบสั่ง ${txoGy(ot)} / ${m.fx} fx · เคส ${txoGy(ct)} / ${c.fx || '?'} fx` : '';
 }
+/* ---------- RX2 (2026-12-15.5): Prescription ลิงก์ Treatment Order (Rx ที่แพทย์ลงนามแล้ว) → เคส Planning ----------
+ * บริเวณที่ฉาย · Dose/fx · Fx · Prescription · ความถี่: แจกเคสจาก CT-SIM (ดึงจาก CT-SIM · แจกงานจาก Contouring) ใช้ค่าของใบสั่งแทนค่าของ CT-SIM
+ *   รวมถึงแถว "รอ Plan complete" ในตารางวันฉาย · ฟอร์มแก้เคสแสดง Rx ของใบสั่ง + ปุ่มใช้ค่าจากใบสั่งเมื่อค่าในฟอร์มต่างจากใบสั่ง (MP กดบันทึกเอง)
+ * แถวของ Rx: Phase แรก Site แรก = บริเวณที่ 1 · Site อื่นของ Phase แรก = บริเวณเพิ่มเติม (Concurrent) · Phase ถัดไป = Sequential boost
+ *   Site เดียวกันหลาย PTV (SIB) = แถวที่ dose รวมสูงสุด · ความถี่ = ความถี่ของใบสั่ง
+ * Dose cGy/Fx ต่ำกว่า 50 cGy = น่าจะกรอกเป็น Gy (เช่น 2 แทน 200): ไม่ใช้ค่าของใบสั่ง แจ้งให้ตรวจ · ในใบสั่งช่องเป็นสีแดง และบันทึก / ลงนามต้องกดยืนยันอีกครั้ง
+ * ใบสั่งเปิดใหม่หลังแจกเคสแล้ว = ค่าเริ่มต้นของ Rx จากเคส (ไม่ใช่ CT-SIM) */
+const TXO_LOW = 0.5;   // Gy ต่อ fraction
+const txoLow = o => ((o && o.rx) || []).filter(x => x.dpf != null && x.dpf > 0 && x.dpf < TXO_LOW);
+const txoAreaOf = v => state.config.areas.find(a => a.toLowerCase() === str(v).toLowerCase()) || str(v);
+function txoCaseRx(o) {
+  if (!o || !o.rxAt) return null;
+  const rows = (o.rx || []).filter(x => x.dpf > 0 && x.fx >= 1 && Math.floor(x.fx) === x.fx);
+  if (!rows.length) return null;
+  const fq = str((o.dlv || {}).freq) || str(rows[0].freq), ph = x => str(x.ph) || 'Phase 1', p0 = ph(rows[0]), groups = new Map();
+  for (const x of rows) { const k = `${ph(x)}|${txoNorm(x.site)}`; groups.set(k, [...(groups.get(k) || []), x]); }
+  const picks = [...groups.values()].map(xs => xs.reduce((m, x) => (txoTot(x) > txoTot(m) ? x : m)));
+  const part = x => ({ area: txoAreaOf(x.site), dpf: String(x.dpf), fx: String(x.fx), rx: String(Math.round(x.dpf * x.fx * 1e5) / 1e5), freq: fq });
+  return { o, main: part(picks[0]), sites: picks.slice(1).map(x => ({ ...part(x), start: ph(x) === p0 ? 'concurrent' : 'boost' })), low: txoLow(o) };
+}
+const txoRxText = x => `${x.area ? `${x.area} ` : ''}${cGy(x.dpf)} cGy × ${x.fx} fx = ${cGy(x.rx)} cGy${x.freq ? ` · ${x.freq}` : ''}`;
+// เคส Planning ที่แจกจาก CT-SIM นี้แล้ว (เคสแรก ไม่ใช่งานวางแผนใหม่) = ค่าเริ่มต้นของ Rx ในใบสั่งใหม่
+const txoCtCase = r => (r ? state.cases.find(x => splitList(r.took).includes(x.id) && !x.replan && !isSimple(x) && +x.dpf > 0) || null : null);
+// ใบสั่งของฟอร์ม: i = รายการ CT-SIM ที่ดึงมาแจก · f = เคสที่แก้ (ไม่ใช่งานวางแผนใหม่ / งานของบริเวณ ซึ่งเป็น fraction ที่เหลือ)
+function txoOfForm(pre) {
+  if (!txoOn()) return null;
+  if (pre === 'i') { const r = intakeCt && state.ct.find(x => x.id === intakeCt); return r ? txoOf(r.id) : null; }
+  const c = editingCase && editingCase.id ? state.cases.find(x => x.id === editingCase.id) : null, p = c ? rpOf(c) : null;
+  return c && !isSimple(c) && (!p || p.kind === 'revise') ? txoForCase(c) : null;
+}
+function txoRxNote(pre) {
+  const box = $(`#${pre}-txorx`);
+  if (!box) return;
+  const t = txoCaseRx(txoOfForm(pre));
+  box.hidden = !t;
+  if (!t) { box.innerHTML = ''; return; }
+  const o = t.o, head = `📋 Treatment Order Rx v${o.ver} ✓${o.rxBy ? ` (${esc(firstName(o.rxBy))} ลงนาม ${esc(fmtStamp(o.rxAt))})` : ''}`;
+  const more = t.sites.length ? ` · บริเวณเพิ่มเติม: ${t.sites.map(x => `${esc(txoRxText(x))}${x.start === 'boost' ? ' (Boost)' : ''}`).join(' · ')}` : '';
+  if (t.low.length) {
+    const x = t.low[0];
+    box.innerHTML = `${head}: <span class="txorx-warn">⚠ Dose cGy/Fx ${esc(x.site || x.t || '')} = ${esc(cGy(x.dpf))} cGy ต่ำผิดปกติ (อาจกรอกเป็น Gy) · ระบบไม่ใช้ค่าของใบสั่ง · แจ้งแพทย์ตรวจใบสั่ง</span><button type="button" class="btn ghost sm" data-txo="${esc(o.id)}">เปิด Treatment Order</button>`;
+    return;
+  }
+  const cur = readDose(pre), m = t.main, area = readArea(pre).split(',').map(str).filter(Boolean), diff = [];
+  if (!rxNear(+cur.dpf || 0, +m.dpf)) diff.push('Dose/fx');
+  if (str(cur.fx) !== m.fx) diff.push('Fx');
+  if (!rxNear(+cur.rx || (+cur.dpf || 0) * (+cur.fx || 0), +m.rx)) diff.push('Prescription');
+  if (m.freq && str(cur.freq) !== m.freq) diff.push('ความถี่');
+  if (m.area && !area.some(a => a.toLowerCase() === m.area.toLowerCase())) diff.push('บริเวณที่ฉาย');
+  const can = !$(`#${pre}-dpf`).disabled;
+  box.innerHTML = `${head}: <b>${esc(txoRxText(m))}</b>${more}${diff.length ? ` · <span class="txorx-warn">ค่าในฟอร์มต่างจากใบสั่ง (${esc(diff.join(', '))})</span>${can ? `<button type="button" class="btn ghost sm" data-txorx="${pre}">ใช้ค่าจาก Treatment Order</button>` : ''}` : ' · <span class="txorx-ok">ตรงกับใบสั่ง ✓</span>'}`;
+}
+function txoRxApply(pre) {
+  const t = txoCaseRx(txoOfForm(pre));
+  if (!t || t.low.length) return;
+  const m = t.main;
+  fillDose(pre, { dpf: m.dpf, fx: m.fx, rx: m.rx, freq: m.freq || readDose(pre).freq });
+  if (m.area) renderArea(pre, m.area);
+  syncDose(pre);
+  if (pre === 'i') intakeTouched = true;
+  txoRxNote(pre);
+  toast(`ใช้ Prescription จาก Treatment Order v${t.o.ver}: ${txoRxText(m)} · ตรวจแล้วกดบันทึก`);
+}
+document.addEventListener('click', e => { const b = e.target instanceof Element ? e.target.closest('[data-txorx]') : null; if (!b) return; e.preventDefault(); txoRxApply(b.dataset.txorx); });
+for (const [form, pre] of [[$('#intake'), 'i'], [$('#case-form'), 'f']]) {
+  if (!form) continue;
+  form.addEventListener('input', e => { if (new RegExp(`^${pre}-(dpf|fx|rx|freq-other|area-other)$`).test(e.target.id || '')) txoRxNote(pre); });
+  form.addEventListener('change', e => { if (e.target.name === `${pre}freq` || e.target.name === `${pre}area`) txoRxNote(pre); });
+}
 const txoMs = s => { const t = str(s); if (!t) return 0; const v = Date.parse(/T/.test(t) ? t : t.replace(' ', 'T') + ':00'); return Number.isFinite(v) ? v : 0; };
 const txoReEval = (o, c) => !!(o && c && c.eval && o.rxAt && o.ver > 1 && txoMs(c.eval) < Date.parse(o.rxAt));
 const txoGate = r => txoOn() && !!r && !str(r.hdr) && !(txoOf(r.id) || {}).rxAt;   // Contour เสร็จได้เมื่อแพทย์ลงนาม Rx (ไม่ใช่ HDR)
@@ -17922,8 +18001,8 @@ const txoUi = { id: '', ed: null, ro: false, mp: false, warned: false, evk: '', 
 // .72: แถว Prescription ตาม Examination Part ของ CT Order (หนึ่ง Site ต่อแถว · แถวแรกได้ขนาดรังสีจาก CT-SIM)
 function txoNewRx(r) {
   const ap = typeof apOfCt === 'function' ? apOfCt(r) : null, sites = txoSites(), parts = ap ? (parseOrder(ap.order).exam || []).filter(x => sites.includes(x)) : [];
-  const first = parts[0] || str(r.area) || str(r.organ);
-  return [{ ph: 'Phase 1', t: '', site: first, dpf: txoN(r.dpf), fx: txoN(r.fx), freq: str(r.freq), how: '' }, ...parts.slice(1).map(x => ({ ph: 'Phase 1', t: '', site: x, dpf: null, fx: txoN(r.fx), freq: str(r.freq), how: '' }))];
+  const first = parts[0] || str(r.area) || str(r.organ), s = txoCtCase(r) || r;   // RX2: แจกเคสแล้ว = ขนาดรังสีจากเคส Planning
+  return [{ ph: 'Phase 1', t: '', site: first, dpf: txoN(s.dpf), fx: txoN(s.fx), freq: str(s.freq), how: '' }, ...parts.slice(1).map(x => ({ ph: 'Phase 1', t: '', site: x, dpf: null, fx: txoN(s.fx), freq: str(s.freq), how: '' }))];
 }
 // .91: รายการ CT-SIM ของ Re-CT (นัด CT Order มี Re-CT#n / นัดหลังบันทึก Re-CT / CT-SIM มีคำว่า Re-CT) = ป้าย เช่น RE-CT #2 · '' = ไม่ใช่ Re-CT
 function txoReCtTag(r) {
@@ -17942,7 +18021,7 @@ function txoNew(r) {
   }
   const short = /palliat/i.test(str(r.aim)) || /\b(2d|3d|conv)/i.test(str(r.tech));
   return normTxo({ id: r.id, hn: r.hn, name: r.name, ctDate: r.date, doc: r.doc, form: short ? 'short' : 'full', ver: 1,
-    rx: txoNewRx(r), dlv: { tech: str(r.tech), aim: /^(Curative|Palliative)$/.test(str(r.aim)) ? str(r.aim) : '', freq: str(r.freq) }, con: [] });
+    rx: txoNewRx(r), dlv: { tech: str(r.tech), aim: /^(Curative|Palliative)$/.test(str(r.aim)) ? str(r.aim) : '', freq: str((txoCtCase(r) || r).freq) }, con: [] });
 }
 function openTxo(id, evk = '') {
   if (!txoOn()) return toast(TXO_OLD, { err: true });
@@ -17951,7 +18030,7 @@ function openTxo(id, evk = '') {
   if (!o && !r) return toast('ไม่พบรายการ CT-SIM ของใบสั่งนี้ (อาจเก่ากว่า 400 วัน)', { err: true });
   const ed = clone(o || txoNew(r));
   const rect = txoReCtTag(r), prev = !o && rect ? txoPrevOf(r) : null;
-  Object.assign(txoUi, { id, ed, ro: !!prev, mp: false, warned: false, isNew: !o, rect, prev: prev ? prev.id : '', dc: { ...txoDcGuess(r, ed), src: -1, q: '', pick: [] } });   // .91: ใบ Re-CT ที่ดึงจากใบเดิม = ยังไม่บันทึก
+  Object.assign(txoUi, { id, ed, ro: !!prev, mp: false, warned: false, lowOk: '', isNew: !o, rect, prev: prev ? prev.id : '', dc: { ...txoDcGuess(r, ed), src: -1, q: '', pick: [] } });   // .91: ใบ Re-CT ที่ดึงจากใบเดิม = ยังไม่บันทึก
   renderTxo();
   if (!txoDlg.open) txoDlg.showModal();
 }
@@ -18144,6 +18223,7 @@ function txoSet(path, v) {
   if (/^(con\.\d+\.got|plan\.)/.test(path)) txoUi.mp = true; else txoUi.ro = true;
   const m = /^rx\.(\d+)\./.exec(path);
   if (m) { const c = $(`#txo-rxt-${m[1]}`), t = txoTot(e.rx[+m[1]]); if (c) c.textContent = t == null ? '–' : num(t * 100, 2); const pn = $(`#txo-rxp-${m[1]}`); if (pn && /\.site$/.test(path)) pn.innerHTML = txoRxPlans(e, e.rx[+m[1]], txoPlans(txoCases(e))); }
+  if (m && /\.dpf$/.test(path)) { const x = e.rx[+m[1]], el = $(`#txo-f-rx-${m[1]}-dpf`), h = $('#txo-lowhint'); if (el) el.classList.toggle('txo-low', x.dpf > 0 && x.dpf < TXO_LOW); if (h) h.hidden = !txoLow(e).length; }   // RX2
   const q = /^con\.(\d+)\./.exec(path);
   if (q) {
     const p = txoPass(e.con[+q[1]]), el = $(`#txo-cr-${q[1]}`), st = txoConStat(e), s = $('#txo-csum');
@@ -18168,6 +18248,10 @@ async function txoDo(act, btn, extra) {
   const e = txoUi.ed;
   if (!e) return;
   if (!txoOn()) return toast(TXO_OLD, { err: true });
+  if ((act === 'save' || act === 'sign') && txoLow(e).length) {   // RX2: Dose cGy/Fx ต่ำผิดปกติ (กรอกเป็น Gy?) = กดอีกครั้งเพื่อยืนยัน
+    const lo = txoLow(e), sig = JSON.stringify(lo.map(x => [x.site, x.t, x.dpf]));
+    if (txoUi.lowOk !== sig) { txoUi.lowOk = sig; const f = $(`#txo-f-rx-${e.rx.indexOf(lo[0])}-dpf`); if (f) f.focus(); return toast(`Dose cGy/Fx ${lo[0].site || lo[0].t || ''} = ${cGy(lo[0].dpf)} cGy ต่ำผิดปกติ (กรอกเป็น Gy?) · ช่องนี้เป็น cGy เช่น 2 Gy = 200 · ถ้าตั้งใจใช้ค่านี้ กด${act === 'sign' ? 'ลงนาม' : 'บันทึก'}อีกครั้ง`, { err: true }); }
+  }
   const c = txoCases(e)[0], req = { act, id: e.id, mp: c ? c.mp : '' };
   if (act === 'save' || act === 'sign') Object.assign(req, { form: e.form, clin: e.clin, tv: e.tv, dlv: e.dlv, rx: e.rx, con: e.con.map(({ got, ...x }) => x) });
   if (act === 'mp') Object.assign(req, { got: Object.fromEntries(e.con.map(x => [txoKey(x), x.got == null ? '' : x.got])), plan: e.plan });
@@ -19421,9 +19505,29 @@ function titleChips(v) {
   $('#r-title-other').value = sel === OTHER ? v : '';
 }
 const readTitle = () => { const v = chipValue($('#r-title')); return v === OTHER ? str($('#r-title-other').value) : v; };
+// SX2 (2026-12-15.5): เพศจากคำนำหน้า = titleSex → 'm' / 'f' / '' (ไม่บอกเพศ) · ใช้ได้ทั้งช่องคำนำหน้าและชื่อที่มีคำนำหน้านำหน้า
+// ข้ามคำนำหน้าที่ไม่บอกเพศก่อน (ศ. รศ. ผศ. ดร. ว่าที่ ม.ร.ว. ม.ล. คุณ) · ยศทหาร / ตำรวจของผู้หญิงต่อท้าย "หญิง" (ร.ต.อ.หญิง · พันเอกหญิง) ไม่มี = ชาย
+// คำนำหน้าติดชื่อได้ (นายสมชาย · นส.สมใจ) · ตัวถัดจากคำนำหน้าต้องไม่ใช่สระบน / ล่าง / วรรณยุกต์ (นายิกา = ชื่อ ไม่ใช่ นาย)
+const TSX_SKIP = /^(?:ศาสตราจารย์|รองศาสตราจารย์|ผู้ช่วยศาสตราจารย์|ศ\.|รศ\.|ผศ\.|ดร\.|ว่าที่|หม่อมราชวงศ์|หม่อมหลวง|หม่อมเจ้า|ม\.ร\.ว\.|ม\.ล\.|ม\.จ\.|คุณ(?!หญิง)|(?:dr|prof)(?:\.|\s))\s*/i;
+const TSX_RULES = [
+  [/^(?:(?:พล|พัน|ร้อย|จ่าสิบ|จ่า|สิบ|นาวา|เรือ|พันจ่า)(?:ตำรวจ|อากาศ|เรือ)?(?:เอก|โท|ตรี)|จ่าสิบตำรวจ|พลทหาร|พลตำรวจ|ดาบตำรวจ|(?:[ก-ฮ]{1,2}\.\s?){1,4})\s?หญิง/, 'f'],
+  [/^(?:นางสาว|นาง|เด็กหญิง|แพทย์หญิง|ทันตแพทย์หญิง|เภสัชกรหญิง|สัตวแพทย์หญิง|คุณหญิง|ท่านผู้หญิง|แม่ชี|ภิกษุณี|หญิง)(?![\u0E31\u0E34-\u0E3A\u0E47-\u0E4E])/, 'f'],
+  [/^(?:น\.?\s?ส|ด\.?\s?ญ|พญ|ทพญ|ภญ|สพญ)(?:\.|\s|$)/, 'f'],
+  [/^(?:mrs|ms|miss)(?:\.|\s|$)/i, 'f'],
+  [/^(?:นายแพทย์|นาย|เด็กชาย|ทันตแพทย์|เภสัชกร|สัตวแพทย์|พระภิกษุ|พระครู|พระมหา|พระอธิการ|พระปลัด|พระสมุห์|พระใบฎีกา|พระอาจารย์|สามเณร|หลวงพ่อ|หลวงปู่|หลวงตา)(?![\u0E31\u0E34-\u0E3A\u0E47-\u0E4E])/, 'm'],
+  [/^(?:พระ|ภิกษุ|เณร)(?:\s|$)/, 'm'],
+  [/^(?:ด\.?\s?ช|นพ|ทพ|ภก|สพ)(?:\.|\s|$)/, 'm'],
+  [/^(?:mr|master|mstr)(?:\.|\s|$)/i, 'm'],
+  [/^(?:(?:พล|พัน|ร้อย|จ่าสิบ|จ่า|สิบ|นาวา|เรือ|พันจ่า)(?:ตำรวจ|อากาศ|เรือ)?(?:เอก|โท|ตรี)|จ่าสิบตำรวจ|พลทหาร|พลตำรวจ|ดาบตำรวจ|(?:[ก-ฮ]{1,2}\.\s?){2,4})/, 'm'],
+];
+function titleSex(v) {
+  let s = str(v).replace(/\s+/g, ' ').replace(/^[^0-9A-Za-z\u0E01-\u0E2E\u0E40-\u0E44]+/, '');
+  for (let i = 0; i < 4; i++) { const t = s.replace(TSX_SKIP, ''); if (t === s) break; s = t; }
+  const r = s ? TSX_RULES.find(([re]) => re.test(s)) : null;
+  return r ? r[1] : '';
+}
 // คำนำหน้า → เพศ (ยังไม่ได้เลือกเพศ): ตัวเลือก Gender ของใบสั่ง (Male / Female หรือ ชาย / หญิง)
-const TITLE_SEX = { 'นาย': 'm', 'ด.ช.': 'm', 'เด็กชาย': 'm', 'Mr.': 'm', 'นาง': 'f', 'นางสาว': 'f', 'น.ส.': 'f', 'ด.ญ.': 'f', 'เด็กหญิง': 'f', 'Mrs.': 'f', 'Ms.': 'f', 'Miss': 'f' };
-const sexOfTitle = t => { const s = TITLE_SEX[t]; return s ? state.config.order.genders.find(g => (s === 'f' ? /^(female|หญิง)/i : /^(male|ชาย)/i).test(g)) || '' : ''; };
+const sexOfTitle = t => { const s = titleSex(t); return s ? state.config.order.genders.find(g => (s === 'f' ? /^(female|หญิง)/i : /^(male|ชาย)/i).test(g)) || '' : ''; };
 function openRgForm(id, draft) {
   const r = id ? state.reg.find(x => x.id === id) : null;
   if (id && !r) return;
@@ -19578,6 +19682,7 @@ rgForm.addEventListener('change', e => {
     if (sx && !chipValue($('#r-sex'))) setChip($('#r-sex'), sx);
     if (e.target.value === OTHER) setTimeout(() => $('#r-title-other').focus());
   }
+  if (e.target.id === 'r-title-other') { const sx = sexOfTitle(e.target.value); if (sx && !chipValue($('#r-sex'))) setChip($('#r-sex'), sx); }
   if (e.target.id === 'r-prov' && e.target.value === PROV_FOREIGN) setTimeout(() => $('#r-prov-note').focus());
   syncRgForm();
 });
@@ -19596,7 +19701,8 @@ function apFromReg(rg, force) {
   put($('#a-name'), regName(rg));
   const age = ageOn(rg.birth, $('#a-date').value);
   put($('#a-age'), age);
-  if (rg.sex && (force || !chipValue($('#a-sex')))) ctChips('#a-sex', 'asex', state.config.order.genders, rg.sex);
+  const rgSex = rg.sex || sexOfTitle(rg.title);   // SX2: ไม่ได้เลือกเพศ = จากคำนำหน้า
+  if (rgSex && (force || !chipValue($('#a-sex')))) ctChips('#a-sex', 'asex', state.config.order.genders, rgSex);
   if (rg.doc && !chipValue($('#a-doc'))) { ctChips('#a-doc', 'adoc', docCodes(), rg.doc); $$('#a-doc label').forEach(l => { const v = $('input', l).value; if (docName(v)) l.title = docName(v); }); }
   if ((rg.icd || rg.dx) && !str($('#a-dx').value)) $('#a-dx').value = dxValue(rg);
   apRegNote(rg);
@@ -35493,6 +35599,7 @@ function renderWait() {
  * ฐาน = คอร์สหลักที่เริ่มฉายแล้ว: Start RT อยู่ในช่วงที่เลือกและไม่เกินวันนี้ · ไม่นับงานวางแผนใหม่ (นับที่เคสเดิม) กิจกรรมแบบง่าย ผู้ป่วยที่เพิ่มในแถบห้องฉาย
  * และคอร์สที่ Cancel RT ก่อนฉาย fraction แรก · ผู้ป่วย = HN ไม่ซ้ำ นับที่คอร์สแรกในช่วง
  * อายุ ณ วัน Start RT: วันเดือนปีเกิดในแถบลงทะเบียน (BD1) → อายุใน CT Order · เพศ: ลงทะเบียน → คำนำหน้าในลงทะเบียน → CT Order → คำนำหน้าในชื่อเคส
+ * SX2 (2026-12-15.5): คำนำหน้าทุกแบบ (titleSex) จากชื่อทุกคอร์ส / นัด CT-Sim ของ HN · ยังไม่ทราบ = ICD-10 เฉพาะเพศ (C51–C58 หญิง · C60–C63 ชาย)
  * กลุ่มโรคตาม ICD-10 แบบรายงานทะเบียนมะเร็ง · รหัสแพร่กระจาย C77–C79 ใช้รหัสตำแหน่งต้นจากแถบลงทะเบียน (ICD-10 / หลายรหัส) ถ้ามี */
 const REG_SITES = [
   ['oral', 'ช่องปาก', 'C00-C06'], ['saliv', 'ต่อมน้ำลาย', 'C07-C08'], ['oroph', 'Oropharynx', 'C09-C10'], ['naso', 'Nasopharynx', 'C11'], ['hypo', 'Hypopharynx', 'C12-C14'],
@@ -35524,7 +35631,9 @@ function regDx(c, rgs) {
   return { code: cs[0] || '', use, site: regSiteOf(use), met };
 }
 const regSexOf = v => (/^(f|female|หญิง)/i.test(str(v)) ? 'f' : /^(m|male|ชาย)/i.test(str(v)) ? 'm' : '');
-const REG_TITLE = [[/^(นางสาว|น\.ส\.|นาง|ด\.ญ\.|เด็กหญิง|mrs\.?|ms\.?|miss)/i, 'f'], [/^(นาย|ด\.ช\.|เด็กชาย|mr\.?)/i, 'm']];
+// SX2: ไม่มีเพศและคำนำหน้าที่บอกเพศ = ตำแหน่งมะเร็งเฉพาะเพศ: ปากช่องคลอด – รก C51–C58 = หญิง · องคชาต – อัณฑะ C60–C63 = ชาย · ปนกัน = ไม่ทราบ
+const REG_SEX_ICD = [[/^C5[1-8]/, 'f'], [/^C6[0-3]/, 'm']];
+const regSexIcd = vs => { const s = new Set(); for (const v of vs) for (const x of regCodes(v)) for (const [re, k] of REG_SEX_ICD) if (re.test(x)) s.add(k); return s.size === 1 ? [...s][0] : ''; };
 // ผู้ป่วยของคอร์ส (จำต่อ HN): เพศ อายุ ณ Start RT และที่มา
 function regPtOf(c, memo) {
   const k = hnKey(c.hn);
@@ -35532,7 +35641,7 @@ function regPtOf(c, memo) {
   const rgs = byHn(state.reg, c.hn), on = str(c.sim).slice(0, 10);
   let sex = '', sexSrc = '', age = null, ageSrc = '';
   for (const r of rgs) {
-    if (!sex) { sex = regSexOf(r.sex) || TITLE_SEX[str(r.title)] || ''; if (sex) sexSrc = 'reg'; }
+    if (!sex) { sex = regSexOf(r.sex) || titleSex(r.title) || titleSex(r.name); if (sex) sexSrc = 'reg'; }
     if (age === null) { const a = ageOn(r.birth, on); if (a !== '') { age = +a; ageSrc = 'birth'; } }
   }
   if (age === null || !sex) {
@@ -35543,13 +35652,14 @@ function regPtOf(c, memo) {
       if (age !== null && sex) break;
     }
   }
-  if (!sex) { const t = REG_TITLE.find(([re]) => re.test(str(c.name).trim())); if (t) { sex = t[1]; sexSrc = 'name'; } }
+  if (!sex) for (const n of [c.name, ...byHn(state.cases, c.hn).map(x => x.name), ...byHn(state.appt, c.hn).map(x => x.name)]) { const t = titleSex(n); if (t) { sex = t; sexSrc = 'name'; break; } }
+  if (!sex) { sex = regSexIcd([c.icd, ...byHn(state.cases, c.hn).map(x => x.icd), ...rgs.map(r => `${str(r.icd)} ${str(r.icds)}`)]); if (sex) sexSrc = 'site'; }
   const pr = rgs.find(r => str(r.prov)) || {};   // PV2: จังหวัดจากแถบลงทะเบียน
   const out = { sex, sexSrc, age, ageSrc, birth: rgs.some(r => isDay(r.birth)), reg: rgs.length > 0, rgs, prov: str(pr.prov), provNote: str(pr.provNote) };
   memo.set(k, out);
   return out;
 }
-const regPtText = p => [p.sex === 'm' ? 'ชาย' : p.sex === 'f' ? 'หญิง' : '', p.age !== null ? `${p.age} ปี${p.ageSrc === 'order' ? ' (CT Order)' : ''}` : ''].filter(Boolean).join(' · ');
+const regPtText = p => [p.sex === 'm' ? 'ชาย' : p.sex === 'f' ? 'หญิง' : '', p.sexSrc === 'site' ? '(เพศตาม ICD-10)' : '', p.age !== null ? `${p.age} ปี${p.ageSrc === 'order' ? ' (CT Order)' : ''}` : ''].filter(Boolean).join(' · ');
 const regFxN = c => Math.floor(+c.fx) || 0;
 const regDpf = c => Math.round((+c.dpf || 0) * 100);
 const regTotal = c => Math.round(((+c.dpf || 0) * regFxN(c) + parseSites(c).filter(x => x.start === 'boost').reduce((t, x) => t + (+x.dpf || +c.dpf || 0) * (Math.floor(+x.fx) || 0), 0)) * 100);
@@ -35781,12 +35891,13 @@ function renderRegStats() {
     ['ไม่มีจังหวัด (แถบลงทะเบียน)', pvUnk, 'p'],
     ['ไม่ทราบอายุ (ไม่มีวันเกิดและอายุใน CT Order)', noAge, 'p'],
     ['ไม่ทราบเพศ', nu, 'p'],
+    ['เพศตาม ICD-10 เฉพาะเพศ (ไม่มีเพศและคำนำหน้าที่บอกเพศ)', ptI.filter(x => x.pt.sexSrc === 'site'), 'p'],
   ];
   const dqBody = !cI.length ? '<p class="viz-empty">ไม่มีคอร์สที่เริ่มฉายในช่วงนี้</p>' : `<div class="table-wrap"><table class="vt reg-t"><thead><tr><th>รายการ</th><th>จำนวน</th><th>สัดส่วน</th></tr></thead><tbody>${DQ.map(([l, xs, u]) => `<tr><td>${esc(l)}</td><td>${stlBtn(xs.length, rst(l, xs, fxNote))}${xs.length ? ` ${u === 'p' ? 'คน' : 'คอร์ส'}` : ''}</td><td>${regPct(xs.length, u === 'p' ? ptI.length : cI.length)}</td></tr>`).join('')}</tbody></table></div>`;
   const nC = { name: 'คอร์ส', unit: 'คอร์ส' }, aimS = [{ name: 'Curative', unit: 'คอร์ส' }, { name: 'Palliative', unit: 'คอร์ส' }];
   box.innerHTML = [
     regFig('regage', 'อายุและเพศ', 'ผู้ป่วยนับครั้งเดียว · อายุ ณ วัน Start RT จากวันเดือนปีเกิดในแถบลงทะเบียน · ยังไม่มีวันเกิด = อายุใน CT Order · ช่วงอายุ 5 ปีแบบรายงานทะเบียนมะเร็ง', regSeg('regage', [['pyr', 'พีระมิด'], ['table', 'ตาราง']], ageT), ageTop + ageBody),
-    vizCard('regsite', 'กลุ่มโรค 10 อันดับ แยกเพศ', 'ผู้ป่วยนับครั้งเดียว · กลุ่มตาม ICD-10 แบบรายงานทะเบียนมะเร็ง · C77–C79 ใช้รหัสตำแหน่งต้นจากแถบลงทะเบียนถ้ามี', siteRows, sSeries,
+    vizCard('regsite', 'กลุ่มโรค 10 อันดับ แยกเพศ', 'ผู้ป่วยนับครั้งเดียว · กลุ่มตาม ICD-10 แบบรายงานทะเบียนมะเร็ง · C77–C79 ใช้รหัสตำแหน่งต้นจากแถบลงทะเบียนถ้ามี · เพศจากแถบลงทะเบียน / CT Order / คำนำหน้าชื่อ', siteRows, sSeries,
       { types: ['bar', 'col', 'table'], top: topSex('m', 'ชาย') + topSex('f', 'หญิง'), extra: ['Curative', 'Palliative'], foot: 'รวม (คน)', empty: 'ไม่มีผู้ป่วยที่เริ่มฉายในช่วงนี้' }),
     regFig('regprov', 'จังหวัดที่อยู่', 'ผู้ป่วยนับครั้งเดียว · จังหวัดจากแถบลงทะเบียน · กดตัวเลขเพื่อดูรายชื่อ', '', pvBody, true),
     vizCard('regprovsite', 'กลุ่มโรค รายจังหวัด', 'ผู้ป่วยของจังหวัดที่เลือก นับครั้งเดียว · กลุ่มตาม ICD-10 แบบรายงานทะเบียนมะเร็ง · แยกเพศ', pvRows, sSeries,
@@ -35907,6 +36018,7 @@ function openCase(id) {
   caseAdjInit(!ro);
   rxNoteInit();   // RX1
   formRo($('#case-form'), ro);
+  txoRxNote('f');   // RX2 (หลัง formRo: อ่านอย่างเดียว = ไม่มีปุ่ม)
   caseDlg.showModal();
 }
 /* ---------- ส่งแก้แผน: งานที่ยังไม่ Plan complete (แก้ contour / เปลี่ยนแผนหลัง Evaluate) = งานใหม่ผูกกับงานเดิม ---------- */
@@ -36243,6 +36355,7 @@ function openPatient(id) {
   caseAdjInit(false);
   rxNoteInit();   // RX1
   formRo($('#case-form'), ro);
+  txoRxNote('f');   // RX2
   caseDlg.showModal();
   if (!c) $('#f-hn').focus();
 }
@@ -42483,7 +42596,7 @@ function pcInfo(k) {
   try { fl = flowData(true).filter(x => hnKey(x.hn) === k).sort((a, b) => FLOW_RANK.indexOf(b.stage) - FLOW_RANK.indexOf(a.stage))[0] || null; } catch (e) { fl = null; }
   const stage = fl ? `${flowLabel(flowCols().find(c => c.id === fl.col))}${fl.sub ? ` · ${fl.sub}` : ''}` : '';
   const ntf = (state.notify || []).filter(x => pcHas(x, k) && !x.cancelAt && (!x.until || x.until >= today()) && !ntfWait(x));
-  return { reg, cs, ap, name, doc, dx, stage, ntf, facts: [reg.sex, pcAge(reg.birth), provText(reg), reg.right].filter(Boolean) };
+  return { reg, cs, ap, name, doc, dx, stage, ntf, facts: [reg.sex || sexOfTitle(reg.title), pcAge(reg.birth), provText(reg), reg.right].filter(Boolean) };
 }
 const pcTxRows = cs => cs.filter(c => !isSimple(c)).map(c => ({ c, cat: catOf(c.cat).label, dose: doseText(c) || '—', room: roomLabel(c.room) || '—', sim: isDay(c.sim) ? fmtDay(c.sim) : c.sim || '—', fx: `${parseFx(c).filter(e => e.act === 'given').length}/${c.fx || '?'}`, mp: c.mp || '–', st: caseStatus(c) }));
 function pcUpcoming(k, cs, ap) {
