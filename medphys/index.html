@@ -11945,7 +11945,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-15.11';
+const PAGE_VERSION = '2026-12-15.12';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -21034,7 +21034,7 @@ function dqVTabsHtml(view, nDesk) {
   $('#dq-vtabs').innerHTML = subVisible('dq').map(k => [k, subLabel('dq', k)]).map(([k, l]) => `<button type="button" class="tab" role="tab" data-dqv="${k}" aria-selected="${k === view}"${subQAttr('dq', k)}${k === 'cc' ? ` title="แถบเดียวกับ Nurse → ${esc(subLabel('nurse', 'cc'))} · แพทย์รับและลงนัด CT+RT แล้ว พยาบาลยืนยัน order"` : ''}>${esc(l)}${n[k]}${subQBadge('dq', k)}</button>`).join('');
   // จอแคบ (แถวเดียวเลื่อนซ้าย-ขวา): เลื่อนให้เห็นแถบย่อยที่เลือก
   const row = $('#dq-vtabs'), sel = $('[aria-selected="true"]', row);
-  if (sel && row.scrollWidth > row.clientWidth + 1) { const a = row.getBoundingClientRect(), c = sel.getBoundingClientRect(); if (c.right > a.right) row.scrollLeft += c.right - a.right + 16; else if (c.left < a.left) row.scrollLeft -= a.left - c.left + 16; }
+  if (sel && !subQForce && row.scrollWidth > row.clientWidth + 1) { const a = row.getBoundingClientRect(), c = sel.getBoundingClientRect(); if (c.right > a.right) row.scrollLeft += c.right - a.right + 16; else if (c.left < a.left) row.scrollLeft -= a.left - c.left + 16; }
 }
 // 2026-12-09.4: ยืนยันแล้ว = Call center 60 วันล่าสุดที่พยาบาลกดยืนยัน order แล้ว · จัดกลุ่มตามวันที่ยืนยัน (ล่าสุดก่อน) · ยกเลิก = กลับไปรอยืนยัน
 let dqOkDoc = '';
@@ -22411,7 +22411,7 @@ function renderDqSheet(ym, run) {
 }
 // 22 พ.ย.: ทุกตารางกว้างเท่ากัน = กว้างพอสำหรับตารางที่ยาวสุด (ชื่อแพทย์เต็ม · ป้าย เลือกเอง / นอกคิว / E) · ตารางที่วางเรียงกันไม่ทับกัน
 function dqSheetFit(box) {
-  if (!box || box.hidden) return;
+  if (!box || box.hidden || subQForce) return;   // SP1: ช่วงหาแถบย่อยที่มีผล ไม่วัดความกว้าง
   box.classList.add('fit');
   const w = Math.max(0, ...[...box.querySelectorAll('table')].map(t => t.offsetWidth));
   box.classList.remove('fit');
@@ -22709,7 +22709,9 @@ const whenText = v => { const t = Date.parse(str(v)); if (!Number.isFinite(t)) r
 // ผู้ป่วยที่ฉายอยู่ในวันนั้น (เริ่มฉายแล้ว ยังไม่จบ) และที่ Hold อยู่ · ผู้ป่วยหนึ่งคนหนึ่งรายการ
 // AU2 (ข้อ 24): txCasesAll = ทุก part ที่ฉายอยู่ / Hold RT · txCasesOn = หนึ่ง part ต่อ HN (ฉายอยู่ก่อน) เหมือนเดิม
 // txHoldParts = part ที่ Hold RT ของผู้ป่วยที่อีก part ฉายอยู่ → ขึ้นในรายการ Hold RT (ห้องตรวจ / Nurse) ด้วย
-function txCasesOn(d) {
+// SP1 (2026-12-15.12): ค้นหาในแถบ Nurse / ห้องตรวจ วาดหลายแถบย่อยต่อการค้น 1 ครั้ง · รายการฉายอยู่ของวันเดียวกันคำนวณครั้งเดียวต่อการวาด
+function txCasesOn(d) { return rmemo('txOn|' + d, () => txCasesOn0(d)).slice(); }
+function txCasesOn0(d) {
   const by = new Map();
   for (const x of txCasesAll(d)) { const k = hnKey(x.c.hn), cur = by.get(k); if (!cur || (cur.st.k === 'hold' && x.st.k === 'tx')) by.set(k, x); }
   return [...by.values()];
@@ -22718,7 +22720,8 @@ function txHoldParts(d) {
   const on = txCasesOn(d), ids = new Set(on.map(x => x.c.id)), tx = new Set(on.filter(x => x.st.k === 'tx').map(x => hnKey(x.c.hn)));
   return txCasesAll(d).filter(x => x.st.k === 'hold' && !ids.has(x.c.id) && tx.has(hnKey(x.c.hn)));
 }
-function txCasesAll(d) {
+function txCasesAll(d) { return rmemo('txAll|' + d, () => txCasesAll0(d)).slice(); }
+function txCasesAll0(d) {
   const hol = holidayMap(), out = [], from = plusDays(d, -200);
   for (const c of state.cases) {
     if (!c.hn || isSimple(c) || (c.replan && (rpOf(c) || {}).kind !== 'revise') || revisedBy(c) || !planReady(c)) continue;
@@ -22732,7 +22735,8 @@ function txCasesAll(d) {
   return out;
 }
 // ระหว่างฉาย (วันนี้): แพทย์ที่ติ๊ก "พบแพทย์วันนี้" ในห้องของผู้ป่วย · ผู้ป่วยที่ Hold RT อยู่
-function ontxList() {
+function ontxList() { return rmemo('ontxList', ontxList0).slice(); }
+function ontxList0() {
   const td = today(), out = [];
   for (const { c, st } of [...txCasesOn(td), ...txHoldParts(td)]) {
     const room = roomOnDay(c, td), see = seeDocs(td, room).includes(str(c.doc).toUpperCase()), hold = st.k === 'hold';
@@ -22949,7 +22953,8 @@ function ontxStamps(c, dec) {
 // .61 (Code.gs API 144): HDR จากห้องตรวจ · วันนี้ / เลือกวันที่ = ฟอร์มลงนัดใส่แร่ (ปฏิทินเดียวกับแถบนัดคิวใส่แร่) ใส่ HN ชื่อ แพทย์ให้ · ลงแล้ว = ป้าย HDR วันนัด + ยกเลิก
 // นัดขึ้นในแถบนัดคิวใส่แร่ และตารางวันฉายขึ้น HDR วันนั้นเอง (ตามที่ตั้งไว้ใน ตั้งค่า → นัดคิวใส่แร่)
 const ontxHdrOk = () => bqOn() && (accessOf('bq') === 'edit' || (accessOf('consult') === 'edit' && ceOn()));
-const ontxHdrNext = c => state.bq.filter(a => a.status === BQ_ST.booked && bqSame(a, c.hn, c.name) && a.date >= today()).sort(bqOrder)[0] || null;
+const bqNextIdx = () => rmemo('bqNext', () => { const td = today(), m = new Map(); for (const a of state.bq) { if (a.status !== BQ_ST.booked || !(a.date >= td)) continue; const k = bqPid(a.hn, a.name), p = m.get(k); if (!p || bqOrder(a, p) < 0) m.set(k, a); } return m; });
+const ontxHdrNext = c => bqNextIdx().get(bqPid(c.hn, c.name)) || null;
 function ontxHdrHtml(c) {
   const a = ontxHdrNext(c), can = ontxHdrOk();
   if (a) {
@@ -23057,8 +23062,11 @@ function renderOntx(tab = 'ontx') {
  * Start RT = ทำ CT แล้ว รอเริ่มฉาย (รายการ CT-SIM ที่ยังไม่แจก · เคสที่ยังไม่เริ่มฉาย · หลายแผนของผู้ป่วยคนเดียววันเดียวกัน = แถวเดียว)
  * แพทย์เลื่อนวันนัด CT-Sim / Start RT หรือยกเลิกได้ (ปฏิทินและลิมิตเดียวกับฟอร์มลงนัด · Emergency ลงเกินได้ตามตั้งค่า · แจ้งพยาบาลเลื่อนนัดได้) · เคสของแพทย์ที่เข้าระบบอยู่บนสุด */
 const exSimTxt = v => (isDay(v) ? fmtDay(v) : v === 'on call' ? 'On call' : 'ยังไม่กำหนด');
-function exAllData() {
+function exAllData() { return rmemo('exAll', exAllData0); }
+function exAllData0() {
   const td = today(), out = { tx: [], ct: [], sim: [] }, seen = new Set();
+  let tookIdx = null;
+  const ctTookOf = id => { if (!tookIdx) { tookIdx = new Map(); for (const r of state.ct) if (ctState(r) === 'took') for (const t of splitList(r.took)) if (!tookIdx.has(t)) tookIdx.set(t, r); } return tookIdx.get(id) || null; };
   for (const { c, st } of txCasesOn(td)) {
     seen.add(hnKey(c.hn));
     out.tx.push({ kind: 'tx', id: c.id, hn: c.hn, name: c.name, doc: str(c.doc).toUpperCase(), room: roomOnDay(c, td) || c.room || '', st, c, hdr: bqOn() ? ontxHdrNext(c) : null, key: td });
@@ -23080,7 +23088,7 @@ function exAllData() {
   for (const c of state.cases) {
     if (!c.hn || c.rt || isSimple(c) || c.replan || revisedBy(c) || preRow(c) || !pendRecent(c) || parseFx(c).some(e => e.act === 'off' || e.act === 'given')) continue;
     if (isDay(c.sim) && c.sim <= td && planReady(c)) continue;   // เริ่มฉายแล้ว = On treatment
-    const ct = ctOn() ? state.ct.find(r => ctState(r) === 'took' && splitList(r.took).includes(c.id)) || null : null;
+    const ct = ctOn() ? ctTookOf(c.id) : null;
     add(`${hnKey(c.hn)}|${str(c.sim)}`, { kind: 'sim', id: c.id, hn: c.hn, name: c.name, doc: str(c.doc).toUpperCase(), room: c.room || '', sim: str(c.sim), ct, ap: ct ? apOfCt(ct) : null, cs: [c.id], ctDate: c.ct || (ct && ct.date) || '', wait: '', ready: planReady(c), key: isDay(c.sim) ? c.sim : '9999' });
   }
   for (const x of out.sim) if (x.cs.length) x.wait = x.ready ? 'Plan complete แล้ว' : 'รอวางแผน';
@@ -23975,7 +23983,8 @@ function renderNurseOntx(tab, words, ordHtml) {
  * ส่งพบแพทย์ = รายการพบแพทย์ของวันนี้ → ห้องตรวจ → ระหว่างฉาย (แพทย์สั่ง Continue / Hold → มายืนยันที่รับคำสั่งแพทย์)
  * ยกเลิก course = Cancel RT วันนี้ ต้องใส่สาเหตุ · Note = บันทึกได้หลายครั้ง (เก็บผู้บันทึกและเวลา) */
 const holdUi = { cancel: '', notes: new Map(), reason: new Map() };
-const nurseHoldList = () => { const td = today(); return [...txCasesOn(td), ...txHoldParts(td)].filter(x => x.st.k === 'hold').map(x => ({ c: x.c, st: x.st, room: roomOnDay(x.c, td) })); };
+const nurseHoldList = () => rmemo('nHold', nurseHoldList0).slice();
+const nurseHoldList0 = () => { const td = today(); return [...txCasesOn(td), ...txHoldParts(td)].filter(x => x.st.k === 'hold').map(x => ({ c: x.c, st: x.st, room: roomOnDay(x.c, td) })); };
 const holdNotes = c => state.ncall.filter(r => r.kind === 'note' && (r.ref === c.id || hnKey(r.hn) === hnKey(c.hn))).sort((a, b) => str(b.at).localeCompare(str(a.at)));
 const holdSent = c => (state.visit || []).find(v => v.date === today() && hnKey(v.hn) === hnKey(c.hn)) || null;
 function renderNurseHold(words, ordHtml) {
@@ -27987,7 +27996,8 @@ let ctAppt = '';   // id ของนัดที่ใส่ในฟอร์�
 let ctUnlinked = false;   // 20 พ.ย.: กด "ไม่ผูก" ในฟอร์ม CT-SIM (ไม่ผูกกับนัดให้เอง)
 let ctNoLink = '';   // 18 พ.ย.: HN ของนัดที่ไม่ผูก (HN ในฟอร์มไม่ตรง) · แจ้งในข้อความหลังบันทึก
 // 18 พ.ย.: นัด (CT Order) ของรายการ CT-SIM = นัดที่ผูกไว้และ HN ตรงกัน · ผูกกับ HN อื่น = ผูกผิด (แสดงเตือน + ปุ่มแก้)
-const apOfCt = r => (r ? state.appt.find(a => a.took === r.id && hnKey(a.hn) === hnKey(r.hn)) || null : null);
+const apTookIdx = () => rmemo('apTook', () => { const m = new Map(); for (const a of state.appt) { const l = m.get(a.took); if (l) l.push(a); else m.set(a.took, [a]); } return m; });
+const apOfCt = r => (!r ? null : (rDepth ? apTookIdx().get(r.id) || [] : state.appt).find(a => a.took === r.id && hnKey(a.hn) === hnKey(r.hn)) || null);
 const apWrongOfCt = r => (r ? state.appt.filter(a => a.took === r.id && hnKey(a.hn) !== hnKey(r.hn)) : []);
 const APRELINK_API = 85;   // Code.gs แก้การผูกนัดกับรายการ CT-SIM ที่ HN ไม่ตรง (apptRelink)
 const apRelinkOn = () => store.mode !== 'sheet' || serverHas(APRELINK_API);
@@ -40612,7 +40622,8 @@ function subQCount(view, words) {
   }
   return rows.size;
 }
-function subQRun(view) {
+function subQRun(view) { return inMemo(() => subQRun0(view)); }   // SP1: วาดทุกแถบย่อยในรอบเดียว ใช้ผลคำนวณร่วมกัน
+function subQRun0(view) {
   const P = SUBQ[view], words = tabWords(view);
   if (!P || state.view !== view || !TAB_RENDER[view]) return;
   const tabs = P.tabs();
@@ -40628,6 +40639,7 @@ function subQRun(view) {
   if (go && go !== cur) toast(`พบ "${q}" ในแถบย่อย ${P.name(go)} (${n[go]} รายการ) · ไปแถบนั้นให้แล้ว`);
   else window.scrollTo(0, y);
 }
+const tabRender = v => inMemo(() => TAB_RENDER[v]());   // SP1: วาดแถบจากช่องค้นหา = จำผลคำนวณระหว่างวาด
 const TAB_RENDER = { chartchk: () => renderCck(), evaluate: () => renderEvaluate(), contour: () => renderContour(), flow: () => renderFlow(), consult: () => renderConsult(), nurse: () => renderNurse(), vac: () => renderJobs(), pend: () => renderPend(), queue: () => renderQueue(), course: () => renderCourse(), logs: () => renderLogs(), ctsim: () => renderCt(), appt: () => renderAppt(), reg: () => renderReg(), dq: () => renderDq(), bq: () => { state.bqPt = ''; renderBq(); } };
 for (const el of $$('[data-tq]')) {
   let tqTimer = 0, sqTimer = 0;
@@ -40637,11 +40649,11 @@ for (const el of $$('[data-tq]')) {
     clearTimeout(tqTimer);
     clearTimeout(sqTimer);
     const big = state.cases.length + state.reg.length + state.logs.length > 4000;   // ข้อมูลหลายพันแถว: ไม่ค้นทุกตัวอักษร
-    if (big) tqTimer = setTimeout(() => TAB_RENDER[v](), 150); else TAB_RENDER[v]();
+    if (big) tqTimer = setTimeout(() => tabRender(v), 150); else tabRender(v);
     if (sub) sqTimer = setTimeout(() => subQRun(v), 600);   // 2026-12-04.1: หยุดพิมพ์ = หาแถบย่อยที่มีผล
   });
   el.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && el.value) { e.preventDefault(); clearTimeout(sqTimer); el.value = ''; tabQ[v] = ''; TAB_RENDER[v](); }
+    if (e.key === 'Escape' && el.value) { e.preventDefault(); clearTimeout(sqTimer); el.value = ''; tabQ[v] = ''; tabRender(v); }
     else if (e.key === 'Enter' && sub) { e.preventDefault(); clearTimeout(tqTimer); clearTimeout(sqTimer); tabQ[v] = el.value; subQRun(v); }
   });
 }
