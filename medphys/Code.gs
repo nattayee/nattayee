@@ -50,8 +50,8 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-16.1';
-const API_LEVEL = 214;   // 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
+const CODE_VERSION = '2026-12-16.2';
+const API_LEVEL = 215;   // 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
 // 209: ย้ายห้องฉาย (แก้ไขเคส · บริเวณเพิ่มเติม · ย้ายห้องในตารางวันฉาย · CT Order · CT-SIM) = ประกาศผู้ป่วย rm.mv (ค่าเริ่มต้น RTT, MP, RO) + Telegram + บรรทัด 🔀 ในกลุ่ม log · ผลติ๊ก QA ข้อที่ไม่ผ่านเก็บค่าที่วัดได้ ([รายการ, 2, ค่า] · ไม่เกิน 80 ตัวอักษร) · Daily QA (qc) มีข้อที่ไม่ผ่านใหม่ = ประกาศถึงอาชีพใน config.machine.qaNtf (ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ) + Telegram · machineSet คืน ntf
 // 208: dqMark เปลี่ยนสถานะ / วันนัดพบแพทย์ประเมินอาการ = ล้างการยืนยัน Standing order ของ Nurse (ใบสั่งเปลี่ยน ต้องยืนยันใหม่) · ncallAtt rec.ev = นัดพบแพทย์ประเมินอาการ (ไม่ประกาศ · ข้อความถึงแพทย์ ไม่มาพบแพทย์ประเมินอาการ)
 // 207: TDF recheck รายการที่บันทึกไว้ (tdfxRecheck / tdfxSave: rec.savedId = เลขที่ของรายการที่เปิดบนหน้าจอ เมื่อหาด้วยลายเซ็นไม่พบ · ผู้คำนวณ = ผู้บันทึก ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · เลข Fx ของคอร์สใส่แร่เรียงตามวันนัด · เลื่อนนัด (bqMove) / แก้วันนัดหรือสถานะ (bqEdit) = นัดที่นับ (นัดแล้ว · มาตามนัด) ของคอร์สสลับเลข Fx ชุดเดิมกันตามวันที่ · คืนนัดที่เปลี่ยนเลขด้วย (bqEdit: _renum) · bqRenum(course) = เรียงเลขของคอร์สเดิม · 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
@@ -4292,6 +4292,175 @@ function apptBack(id, dqs, pin, token) {
     }
     const x = openRow_(ss, 'appt', cfg, id);
     if (x.row) delRow_(x.sh, x.row, x.header, x.vals);
+    return out;
+  });
+}
+/* ---------- API 215 (UN1): Undo ทีละจุดของลำดับงานผู้ป่วย ----------
+ * ผู้ส่งกด Undo ได้จนกว่าจุดถัดไปจะกด (กดแล้ว = ล็อก บอกว่าใครกดอะไร · ให้จุดถัดไป Undo ก่อน) · ย้อนได้ทีละจุดจากจุดล่าสุด
+ * kind: dq = แจกงานแพทย์ แจก · ap = ห้องตรวจ → Consult ลงนัด CT+RT · dqst = ห้องตรวจ → Consult นัดพบแพทย์ประเมินอาการ / ใส่แร่อย่างเดียว / No Treatment
+ *       nuap = Nurse → CT Order ยืนยัน · nudq = Nurse → Call center ยืนยัน Standing order · ct = CT-SIM บันทึก (ส่งแถบงาน)
+ *       cn = Contouring ✓ Contour เสร็จ · as = แจกงานฟิสิกส์ แจกเคส (extra.ids = เคสทั้งหมดของการแจกครั้งนั้น)
+ * ใส่รหัส PIN ทุกครั้ง (ไม่ดูตั้งค่าปิด PIN) · สิทธิ์ = บันทึกในแถบของจุดนั้นได้ (แอดมินได้ทุกจุด) · ตรวจล็อกซ้ำภายใต้ล็อก (กดพร้อมกัน = คนหลังได้ข้อความล็อก)
+ * รายการที่ลบไปถังขยะ (กู้คืนได้ 90 วัน) · ประกาศของจุดนั้น (lk|คีย์|id) ที่ยังไม่ยกเลิก = ยกเลิก
+ * คืน { kind, id, up: { ตาราง: [รายการหลังแก้] }, del: { ตาราง: [id ที่ลบ] }, notify: [id ประกาศที่ยกเลิก] }
+ * ฟังก์ชันย่อยทุกตัวลงท้าย _ (ถังขยะ / ประวัติการบันทึกจำชื่อฟังก์ชันจาก stack = undoStep)
+ */
+const UNDO_KINDS_ = { dq: EDIT_VIEWS.dq, ap: EDIT_VIEWS.appt, dqst: EDIT_VIEWS.dq.concat(['consult']), nuap: EDIT_VIEWS.nurse, nudq: EDIT_VIEWS.nurse, ct: EDIT_VIEWS.ctsim, cn: ['contour'], as: ['work'] };
+const UNDO_GONE_ = 'ไม่พบรายการนี้ (อาจถูก Undo หรือลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง';
+// วันที่ (yyyy-MM-dd) ของค่าวันเวลาในชีต (เซลล์วันที่ · ISO · 'yyyy-MM-dd HH:mm')
+function undoDay_(v, tz) {
+  if (Object.prototype.toString.call(v) === '[object Date]') return isNaN(v) ? '' : Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  const s = String(v == null ? '' : v).trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) { const d = new Date(s); if (!isNaN(d)) return Utilities.formatDate(d, tz, 'yyyy-MM-dd'); }
+  return s.slice(0, 10);
+}
+// ข้อความล็อก: จุดถัดไปกดแล้ว (ใคร · เมื่อไหร่) → ให้จุดนั้น Undo ก่อน · {view} = หน้าเว็บแทนด้วยชื่อแถบที่ตั้งไว้
+function undoLock_(what, by, at, where) {
+  const w = [String(by || '').trim(), String(at || '').trim().replace('T', ' ').slice(0, 16)].filter(Boolean).join(' · ');
+  return new Error('UNDOLOCK|' + what + (w ? ' (' + w + ')' : '') + (where ? ' · ให้ ' + where + ' กด Undo ก่อน' : ''));
+}
+// ยกเลิกประกาศ lk|คีย์|ref ที่ยังไม่ยกเลิก (keys ว่าง = ทุกคีย์ของ ref)
+function undoNtfOff_(ss, refs, keys, by, out) {
+  const now = new Date().toISOString(), want = refs.map(String).filter(Boolean);
+  if (!want.length) return;
+  for (const n of readTable_(ss, 'notify')) {
+    const nid = String(n.id || ''), m = /^lk\|([^|]+)\|(.+)$/.exec(nid);
+    if (!m || String(n.cancelAt || '') || want.indexOf(m[2]) < 0 || (keys && keys.length && keys.indexOf(m[1]) < 0)) continue;
+    const x = openRow_(ss, 'notify', null, nid);
+    if (!x.row) continue;
+    writeFields_(x.sh, x.row, x.header, TABLES.notify.fields.filter(f => f[0] === 'cancelBy' || f[0] === 'cancelAt'), { cancelBy: by, cancelAt: now }, x.vals);
+    out.notify.push(nid);
+  }
+}
+function undoStep(kind, id, extra, pin, token) {
+  kind = String(kind || '');
+  if (!UNDO_KINDS_[kind]) throw new Error('ไม่รู้จักจุดที่จะ Undo');
+  const u = requireEdit_(token, UNDO_KINDS_[kind]);
+  pinChange_(u, pin, true);   // ทุกครั้ง (ไม่ดูตั้งค่าปิด PIN ของแต่ละปุ่ม)
+  id = String(id == null ? '' : id).trim().slice(0, 120);
+  if (!id) throw new Error('ไม่มีรายการที่จะ Undo');
+  extra = extra && typeof extra === 'object' && !Array.isArray(extra) ? extra : {};
+  const list = v => { const o = []; (Array.isArray(v) ? v : []).slice(0, 10).forEach(k => { k = String(k == null ? '' : k).trim().slice(0, 120); if (k && o.indexOf(k) < 0) o.push(k); }); return o; };
+  return withLock_(() => {
+    const ss = ss_(), cfg = readConfig_(ss), tz = tz_(ss), by = R8_WHO_(u), out = { kind: kind, id: id, up: {}, del: {}, notify: [] };
+    const put = (t, r) => { (out.up[t] = out.up[t] || []).push(r); }, gone = (t, k) => { (out.del[t] = out.del[t] || []).push(String(k)); };
+    if (kind === 'dq' || kind === 'dqst' || kind === 'nudq') {
+      const x = openRow_(ss, 'dq', cfg, id), r = x.cur || {};
+      if (!x.row) throw new Error(UNDO_GONE_);
+      if (kind === 'dq') {
+        if (String(r.how || '') === 'import') throw new Error('รายการจากรายงาน HIS ไม่ได้แจกจากแถบนี้ · Undo ไม่ได้');
+        if (has_(r.st)) throw undoLock_('ห้องตรวจตั้งสถานะแล้ว', r.stBy, r.stAt, '{consult} → Consult');
+        if (has_(r.nurse)) throw undoLock_('Nurse ยืนยัน Standing order แล้ว', r.nurseBy, r.nurse, '{nurse} → Call center');
+        const day = undoDay_(r.date, tz) || undoDay_(r.created, tz), ap = rowsOfHn_(ss, 'appt', r.hn).filter(a => undoDay_(a.created, tz) >= day)[0];
+        if (ap) throw undoLock_('แพทย์ลงนัด CT+RT แล้ว', ap.by, ap.created, '{consult} → Consult');
+        delRow_(x.sh, x.row, x.header, x.vals);
+        gone('dq', id);
+        undoNtfOff_(ss, [id], [], by, out);
+        return out;
+      }
+      if (kind === 'dqst') {
+        if (['nort', 'hdr', 'notx'].indexOf(String(r.st || '')) < 0) throw new Error('รายการนี้ไม่มีสถานะที่ Undo ได้ (อาจถูก Undo ไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+        if (has_(r.nurse)) throw undoLock_('Nurse ยืนยัน Standing order แล้ว', r.nurseBy, r.nurse, '{nurse} → Call center');
+        const set = { st: '', stNote: '', stBy: by, stAt: dqNow_(), stCm: '', updated: dqNow_() };
+        writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(f => f[0] in set), set, x.vals);
+        put('dq', Object.assign(r, set));
+        return out;
+      }
+      if (!has_(r.nurse)) throw new Error('รายการนี้ยังไม่ได้ยืนยัน Standing order (อาจถูก Undo ไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+      if (has_(r.soDl)) throw undoLock_('ลงทะเบียนดาวน์โหลดใบ Standing order แล้ว', r.soDlBy, r.soDl, '{reg} → Standing order');
+      const set = { nurse: '', nurseBy: '', updated: dqNow_() };
+      writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(f => f[0] in set), set, x.vals);
+      put('dq', Object.assign(r, set));
+      undoNtfOff_(ss, [id], ['nu.dq'], by, out);
+      return out;
+    }
+    if (kind === 'ap' || kind === 'nuap') {
+      const a = openRow_(ss, 'appt', cfg, id), ap = a.cur || {};
+      if (!a.row) throw new Error(UNDO_GONE_);
+      const took = String(ap.took || '').trim();
+      if (took) throw took === 'skip' ? new Error('นัดนี้ยกเลิกแล้ว · Undo ไม่ได้') : undoLock_('CT-SIM ลงข้อมูลแล้ว', ap.tookBy, ap.tookAt, '{ctsim}');
+      if (kind === 'nuap') {
+        if (!has_(ap.nurse)) throw new Error('นัดนี้ยังไม่ได้ยืนยัน CT Order (อาจถูก Undo ไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+        const set = { nurse: '', nurseBy: '' };
+        writeFields_(a.sh, a.row, a.header, TABLES.appt.fields.filter(f => f[0] in set), set, a.vals);
+        put('appt', Object.assign(ap, set));
+        undoNtfOff_(ss, [id], ['nu.ap'], by, out);
+        return out;
+      }
+      if (has_(ap.nurse)) throw undoLock_('Nurse ยืนยัน CT Order แล้ว', ap.nurseBy, ap.nurse, '{nurse} → CT Order');
+      const hn = hnKey_(ap.hn), dqs = list(extra.dqs);
+      for (const k of dqs) {
+        const x = openRow_(ss, 'dq', cfg, k), r = x.cur || {};
+        if (!x.row || !hn || hnKey_(r.hn) !== hn) throw new Error('การแจกงานแพทย์ของนัดนี้ไม่ตรงกัน · โหลดหน้าใหม่แล้วลองอีกครั้ง');
+        if (has_(r.nurse)) throw undoLock_('Nurse ยืนยัน Standing order แล้ว', r.nurseBy, r.nurse, '{nurse} → Call center');
+      }
+      for (const k of dqs) {   // เหมือน apptBack: รายการตรวจที่พยาบาลเพิ่มใน Standing order + การดาวน์โหลดใบ = ล้าง (ความเห็นแพทย์ยังอยู่)
+        const x = openRow_(ss, 'dq', cfg, k);
+        let o = {};
+        try { const v = JSON.parse(String(x.cur.so || '') || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) o = v; } catch (e) { o = {}; }
+        delete o.lab; delete o.labx; delete o.labo;
+        const set = { so: Object.keys(o).length ? JSON.stringify(o) : '', soDl: '', soDlBy: '', soDlF: '', updated: dqNow_() };
+        writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(f => f[0] in set), set, x.vals);
+        put('dq', Object.assign(x.cur, set));
+      }
+      undoNtfOff_(ss, [id], [], by, out);
+      for (const r of readTable_(ss, 'ncall')) {
+        if (String(r.ref || '') !== id) continue;
+        const x = openRow_(ss, 'ncall', cfg, String(r.id));
+        if (x.row) { delRow_(x.sh, x.row, x.header, x.vals); gone('ncall', r.id); }
+      }
+      const y = openRow_(ss, 'appt', cfg, id);
+      if (y.row) { delRow_(y.sh, y.row, y.header, y.vals); gone('appt', id); }
+      return out;
+    }
+    if (kind === 'ct' || kind === 'cn') {
+      const x = openRow_(ss, 'ctsim', cfg, id), r = x.cur || {};
+      if (!x.row) throw new Error(UNDO_GONE_);
+      const took = String(r.took || '').trim();
+      if (took === 'skip') throw undoLock_(String(r.cnAct || '') === 'cancel' ? 'Cancel Treatment แล้ว' : String(r.cnAct || '') === 'rect' ? 'ส่ง Re-CT แล้ว' : 'ตั้งไม่ต้องแจกแล้ว', r.tookBy, r.tookAt, '{work}');
+      if (took) throw undoLock_('แจกงานแล้ว', r.tookBy, r.tookAt, '{work}');
+      if (kind === 'cn') {
+        if (!has_(r.cdone)) throw new Error('รายการนี้ยังไม่ได้กด Contour เสร็จ (อาจถูก Undo ไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+        put('ctsim', saveRow_(x, TABLES.ctsim.fields, { cdone: '', cdBy: '' }));
+        undoNtfOff_(ss, [id], ['cn.done'], by, out);
+        return out;
+      }
+      if (has_(r.cdone)) throw undoLock_('แพทย์กด Contour เสร็จแล้ว', r.cdBy, r.cdone, '{contour}');
+      const o = String(r.hdr || '').trim() ? null : openRow_(ss, 'txo', cfg, id);
+      if (o && o.row && has_((o.cur || {}).rxAt)) throw undoLock_('แพทย์ลงนาม Rx ใน Treatment Order แล้ว', (o.cur || {}).rxBy, (o.cur || {}).rxAt, '{contour}');
+      delRow_(x.sh, x.row, x.header, x.vals);
+      gone('ctsim', id);
+      vacUnlink_(ss, id);
+      const clear = { took: '', tookBy: '', tookAt: '' };   // เหมือน ctRemove: นัดที่ลงเป็นรายการนี้กลับไปรอลง CT-SIM
+      readCols_(ss, 'appt', null, ['took']).filter(a => String(a.took || '') === id).forEach(a => {
+        const y = openRow_(ss, 'appt', null, a.id);
+        if (y.row) { writeFields_(y.sh, y.row, y.header, TABLES.appt.fields.filter(f => f[0] in clear), clear, y.vals); put('appt', Object.assign(y.cur, clear)); }
+      });
+      undoNtfOff_(ss, [id], [], by, out);
+      out.vacAll = readTable_(ss, 'vac');
+      return out;
+    }
+    // as: แจกงานฟิสิกส์ · ทุกเคสของการแจกครั้งนั้นต้องยังไม่มีขั้นตอนใดบันทึก
+    const ids = list([id].concat(list(extra.ids))), keys = Object.keys(STEP_NAMES);
+    for (const k of ids) {
+      const c = openRow_(ss, 'cases', cfg, k), cur = c.cur || {};
+      if (!c.row) throw new Error(UNDO_GONE_);
+      const st = keys.filter(s => has_(cur[s]))[0];
+      if (st) throw undoLock_('MP บันทึก ' + STEP_NAMES[st] + ' แล้ว', cur[st + 'By'], cur[st], '{pend}');
+      if (has_(cur.bsteps) || has_(cur.rt)) throw undoLock_('เคสนี้เริ่มงานแล้ว', '', '', '{pend}');
+    }
+    const cts = readCols_(ss, 'ctsim', null, ['took']).filter(r => String(r.took || '').split(',').some(v => ids.indexOf(v.trim()) >= 0));
+    for (const k of ids) {
+      const c = openRow_(ss, 'cases', cfg, k);
+      if (c.row) { delRow_(c.sh, c.row, c.header, c.vals); gone('cases', k); }
+    }
+    cts.forEach(r => {   // รายการ CT-SIM ของการแจก: เคสที่เหลือ = คงไว้ · ไม่เหลือ = กลับไปรอแจก (เหมือน ctMark ว่าง)
+      const x = openRow_(ss, 'ctsim', null, String(r.id));
+      if (!x.row) return;
+      const left = String(x.cur.took || '').split(',').map(v => v.trim()).filter(v => v && ids.indexOf(v) < 0);
+      put('ctsim', saveRow_(x, TABLES.ctsim.fields, left.length ? { took: left.join(',') } : { took: '', tookBy: '', tookAt: '', cnAct: '', cnNote: '' }));
+    });
+    undoNtfOff_(ss, ids, [], by, out);
     return out;
   });
 }
@@ -10142,7 +10311,7 @@ const TRASH_SHEET = 'Trash';
 const TRASH_HEAD = ['tid', 'ลบเมื่อ', 'ลบโดย', 'บัญชี', 'ตาราง', 'ชีต', 'id', 'HN', 'สรุป', 'ฟังก์ชัน', 'ข้อมูล 1', 'ข้อมูล 2', 'ข้อมูล 3', 'ข้อมูล 4'];
 const TRASH_DAYS = 90, TRASH_CHUNK = 45000;
 // ฟังก์ชันที่ผู้ใช้กดลบ → สิทธิ์ที่ใช้กู้คืน (null = ตามตาราง: เคส กิจกรรม วันลา กิจกรรมแผนก)
-const TRASH_FNS = { deleteRecord: null, cxRemove: null, apptBack: null, courseRemove: 'course', ctRemove: 'ctsim', vacRemove: 'vac', regRemove: 'reg', apptRemove: 'appt', visitRemove: 'visit', dqRemove: 'dq', dqLeaveRemove: 'dqLeave' };
+const TRASH_FNS = { deleteRecord: null, cxRemove: null, apptBack: null, undoStep: null, courseRemove: 'course', ctRemove: 'ctsim', vacRemove: 'vac', regRemove: 'reg', apptRemove: 'appt', visitRemove: 'visit', dqRemove: 'dq', dqLeaveRemove: 'dqLeave' };
 const TRASH_EDIT = { dqLeave: ['dq', 'rojobs'] };
 const trashViews_ = (fn, table) => { const k = TRASH_FNS[fn] || table; return TRASH_EDIT[k] || EDIT_VIEWS[k] || []; };
 function trashVal_(v, tz) {
