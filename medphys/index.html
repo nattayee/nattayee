@@ -3745,6 +3745,7 @@ body.practice::before{content:"";position:fixed;inset:0;border:4px solid #c62828
 .cx-why b{font-weight:600}
 .ap-back-list{margin:4px 0 8px;padding-left:20px}.ap-back-list li{margin:2px 0}
 .undo-btn{white-space:nowrap}.undo-btn.locked{opacity:.7}   /* UN1: Undo · 🔒 = จุดถัดไปกดแล้ว */
+.undo-lock-note{display:inline-block;margin-top:4px;color:var(--muted);font-size:.92em}   /* UN1 รอบ 2: หน้าต่างปุ่มขั้นตอน · Undo ไม่ได้ */
 .cx-del-dq{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:8px 0 6px;font-weight:600}.cx-del-dq small{flex-basis:100%;margin-left:26px;font-weight:400;color:var(--muted)}.cx-del-who{display:block;margin-top:4px}
 .cx-via{font-size:11.5px;font-weight:600;padding:0 6px;border-radius:999px;background:var(--sunken);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 .chip.cx-keep{background:var(--accent-soft);color:var(--accent);font-weight:600}   /* CK1: course ที่แจกงาน MP แล้ว = เก็บไว้ ลบไม่ได้ */
@@ -12032,7 +12033,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-16.2';
+const PAGE_VERSION = '2026-12-16.3';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -13801,6 +13802,7 @@ function localStore() {
     undoStep: async (kind, id, extra, pin) => {
       if (!UNDO_DEF[kind]) throw new Error('ไม่รู้จักจุดที่จะ Undo');
       if (!UNDO_DEF[kind].v.some(v => accessOf(v) === 'edit')) throw new Error('ตำแหน่งนี้บันทึกในแถบนี้ไม่ได้');
+      if (!undoAdm()) throw new Error(UNDO_ADM_MSG);
       if (!str(pin) && demoPin.get()) throw new Error('PINNEED|Undo ต้องใส่รหัส PIN');
       demoCheckPin(pin);
       id = str(id).trim().slice(0, 120);
@@ -13873,6 +13875,71 @@ function localStore() {
           for (const a of db.appt || []) if (a.took === id) { Object.assign(a, { took: '', tookBy: '', tookAt: '' }); put('appt', a); }
           ntfOff([id], []);
           out.vacAll = clone(db.vac);
+        }
+      } else if (kind === 'st' || kind === 'ev') {   // UN1 รอบ 2: เหมือน undoCaseStep_ ใน Code.gs
+        const k = kind === 'ev' ? 'eval' : str(ex.k), sid = str(ex.sid).trim(), c = (db.cases || []).find(x => x.id === id), x = STEPS.find(v => v.key === k);
+        if (!x) throw new Error('ไม่รู้จักขั้นตอนที่จะ Undo');
+        if (!c) throw new Error(GONE);
+        const all = boostStamps(c), r = sid ? all[sid] || {} : c;
+        if (!str(r[k])) throw new Error(`${x.label} ยังไม่ได้บันทึก (อาจถูก Undo ไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง`);
+        const nx = (k === 'fin' ? ['eval', 'mu', 'd0', 'd4', 'mc', 'pc'] : k === 'pc' ? [] : ['pc']).find(s => str(r[s]));
+        if (nx) throw lock(nx === 'eval' ? 'Evaluate (Approved) แล้ว' : `MP บันทึก ${STEPS.find(v => v.key === nx).label} แล้ว`, r[nx + 'By'], r[nx], nx === 'eval' ? '{evaluate}' : '{pend}');
+        if (k === 'pc' && !sid) {
+          if (str(c.rt)) throw lock(`${c.rt === 'cancel' ? 'Cancel RT' : 'Complete course'} แล้ว`, '', '', '{course}');
+          const fx = fxRawOf(c).find(e => !e.ord);
+          if (fx) throw lock(`ห้องฉายบันทึก ${fx.label || 'fraction'} ${str(fx.date).slice(0, 10)} แล้ว`, fx.by, fx.at, '{course}');
+          const at = (db.ncall || []).find(n => n.kind === 'att' && n.what === 'sim' && n.ref === id && ['came', 'see'].includes(n.status));
+          if (at) throw lock(`Nurse บันทึกมาแล้ว (Start RT ${at.date})`, at.nBy, at.nAt, '{nurse} → นัดวันนี้');
+        }
+        const put0 = { [k]: '', [k + 'By']: '', ...(CHECKS.includes(k) ? { [k + 'Val']: '', [k + 'Note']: '' } : {}) };
+        if (sid) {
+          const y = { ...r, ...put0 };
+          for (const q of Object.keys(y)) if (y[q] === '') delete y[q];
+          if (Object.keys(y).length) all[sid] = y; else delete all[sid];
+          c.bsteps = Object.keys(all).length ? JSON.stringify(all) : '';
+        } else Object.assign(c, put0);
+        if (k === 'eval') c.evNote = JSON.stringify([...evNotes(c), { at: nowStamp(), by, act: 'undo', note: '', sid }].slice(-30));
+        put('cases', c);
+        ntfOff([sid ? `${id}|${sid}` : id], [k === 'pc' ? 'pc.done' : 'st.' + k]);
+        if (k === 'eval') ntfOff([`${id}|${sid}`], ['ev.ok']);
+      } else if (kind === 'att') {   // เหมือน undoAtt_ ใน Code.gs
+        const a = (db.ncall || []).find(x => x.id === id && x.kind === 'att');
+        if (!a) throw new Error(GONE);
+        const w = a.what, st = str(a.status), d = str(a.date).slice(0, 10);
+        if (!st) throw new Error('นัดนี้ยังไม่ได้บันทึกสถานะ (อาจถูก Undo ไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+        if (w === 'cmt') throw new Error('นัดเคมีบำบัด Undo ไม่ได้จากจุดนี้');
+        if (st === 'seeadv') throw new Error('UNDOLOCK|ยืนยัน + แนะนำผู้ป่วยแล้ว · ให้ {nurse} → รับคำสั่งแพทย์ กด Undo ก่อน');
+        if (st === 'see' || (['see', 'fx'].includes(w) && st === 'came')) {
+          const vid = w === 'sim' ? `simsee|${a.ref}|${d}` : w === 'off' ? `offsee|${a.ref}|${d}` : w === 'ct' ? `ctsee|${a.ref}|${d}` : '', v = vid && (db.visit || []).find(x => x.id === vid);
+          if (v && str(v.seen)) throw lock('แพทย์พบแล้ว', v.seenBy, v.seen, '{consult} → ระหว่างฉาย');
+          const o = (db.rtd || []).find(r => str(r.date).slice(0, 10) === d && hnKey(r.hn) && hnKey(r.hn) === hnKey(a.hn));
+          if (o) throw lock('แพทย์บันทึกคำสั่งแล้ว', o.by, o.at, '{consult} → ระหว่างฉาย');
+        }
+        if (st === 'came' && w === 'sim') { const c = (db.cases || []).find(x => x.id === a.ref), e = c && fxRawOf(c).find(v => str(v.date).slice(0, 10) === d); if (e) throw lock(`ห้องฉายบันทึก ${e.label || 'fraction'} วันนั้นแล้ว`, e.by, e.at, '{course}'); }
+        if (st === 'came' && w === 'ct') { const ap = (db.appt || []).find(x => x.id === a.ref), t = ap ? str(ap.took).trim() : ''; if (t && t !== 'skip') throw lock('CT-SIM ลงข้อมูลแล้ว', ap.tookBy, ap.tookAt, '{ctsim}'); }
+        const r = await api.ncallAtt({ what: w, ref: a.ref, date: d, hn: a.hn, name: a.name, doc: a.doc, status: '', note: a.note });
+        put('ncall', r.rec);
+        if (r.appt) put('appt', r.appt);
+        if (r.visitDel) (out.del.visit = out.del.visit || []).push(r.visitDel);
+        if (st === 'noshow') for (const n of db.notify || []) if (n.id === 'ns|' + id && !n.cancelAt) { n.cancelAt = now; n.cancelBy = by; out.notify.push(n.id); }
+      } else if (kind === 'rtd' || kind === 'nurt') {   // เหมือน undoRtd_ ใน Code.gs
+        const r = (db.rtd || []).find(x => x.id === id);
+        if (!r) throw new Error(GONE);
+        const d = str(r.date).slice(0, 10);
+        if (kind === 'rtd') {
+          if (str(r.nurse)) throw lock('Nurse ยืนยันคำสั่งแล้ว', r.nurseBy, r.nurse, '{nurse} → รับคำสั่งแพทย์');
+          kill('rtd', r);
+          ntfOff([id], ['rtd.hold']);
+          const v = str(ex.visit) && (db.visit || []).find(x => x.id === str(ex.visit));
+          if (v && str(v.seen) && str(v.date).slice(0, 10) === d && hnKey(v.hn) === hnKey(r.hn)) { Object.assign(v, { seen: '', seenBy: '' }); put('visit', v); }
+        } else {
+          if (!str(r.nurse)) throw new Error('คำสั่งนี้ยังไม่ได้ยืนยัน (อาจถูก Undo ไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+          const c = (db.cases || []).find(x => x.id === r.case), e = c && fxRawOf(c).find(v => str(v.ord) !== id && str(v.date).slice(0, 10) > d);
+          if (e) throw lock(`ห้องฉายบันทึก ${e.label || 'fraction'} ${str(e.date).slice(0, 10)} แล้ว`, e.by, e.at, '{course}');
+          Object.assign(r, { nurse: '', nurseBy: '', cmtw: '', cmtd: '' });
+          put('rtd', r);
+          const cr = rtdHoldLocal(r, false);
+          if (cr) put('cases', cr);
         }
       } else {
         const ids = list([id, ...list(ex.ids)]), ks = ids.map(k => (db.cases || []).find(x => x.id === k));
@@ -17796,7 +17863,7 @@ function renderEvaluate() {
     const prev = p.st === 'wait' && last && last.act === 'edit' ? `<span class="ev-prev" title="${esc(`${last.by} ${last.at}`)}">แก้แผนแล้ว (ครั้งก่อน: ${esc(str(last.note).slice(0, 60))})</span>` : '';
     const acts = p.st === 'wait' ? (can ? `<button type="button" class="btn primary sm" data-evlok="${esc(k)}"${dis}>✓ Approved</button><button type="button" class="btn ghost sm" data-evlokn="${esc(k)}"${dis}>Approved + หมายเหตุ</button><button type="button" class="btn ghost sm" data-evledit="${esc(k)}"${dis}>Edit</button>` : '<span class="cn-tag">รอ Evaluation</span>')
       : p.st === 'edit' ? `<span class="cn-tag rect" title="${esc(`${sent.by} ${sent.at}`)}">ส่งกลับแก้แผน · ${esc(str(sent.note).slice(0, 60))}</span><span class="muted ev-by">${esc(firstName(sent.by))} ${esc(str(sent.at).slice(5, 16))}</span>`
-      : `<span class="cn-ok" title="${esc(`${p.r.evalBy} ${p.r.eval}`)}">✓ Approved · ${esc(firstName(p.r.evalBy))} ${esc(fmtStamp(p.r.eval))}</span>${(o => (o ? `<span class="ev-prev ok" title="${esc(`${o.by} ${o.at}`)}">หมายเหตุ: ${esc(str(o.note).slice(0, 60))}</span>` : ''))(evOkNote(p))}${can && str(p.r.evalBy) === who ? `<button type="button" class="btn ghost sm" data-evlundo="${esc(k)}"${dis}>ยกเลิก</button>` : ''}`;
+      : `<span class="cn-ok" title="${esc(`${p.r.evalBy} ${p.r.eval}`)}">✓ Approved · ${esc(firstName(p.r.evalBy))} ${esc(fmtStamp(p.r.eval))}</span>${(o => (o ? `<span class="ev-prev ok" title="${esc(`${o.by} ${o.at}`)}">หมายเหตุ: ${esc(str(o.note).slice(0, 60))}</span>` : ''))(evOkNote(p))}${can && undo2On() ? undoBtn('ev', k) : can && str(p.r.evalBy) === who ? `<button type="button" class="btn ghost sm" data-evlundo="${esc(k)}"${dis}>ยกเลิก</button>` : ''}`;
     const ask = can && evAsk.k === k && p.st === 'wait' ? (evAsk.mode === 'ok' ? `<div class="cn-ask ev-ask ok" data-evlask="${esc(k)}"><b>Approved พร้อมหมายเหตุ</b> <span class="muted">บันทึก Evaluate · มีหมายเหตุ = ส่งข้อความถึง MP ${esc(c.mp || '–')} (ไม่บังคับกรอก)</span>
       <input class="cn-note" data-evlnote="1" maxlength="300" value="${esc(evAsk.note)}" placeholder="หมายเหตุถึง MP (ไม่บังคับ) เช่น ตรวจ setup วันแรก, ดู coverage ใน CBCT" aria-label="หมายเหตุของ Approved">
       <button type="button" class="btn primary sm" data-evloksend="${esc(k)}"${dis}>✓ Approved</button><button type="button" class="btn ghost sm" data-evlno="1">ไม่ทำ</button></div>` : `<div class="cn-ask ev-ask" data-evlask="${esc(k)}"><b>Edit · ส่งกลับไปวางแผนเดิม</b> <span class="muted">ล้าง Finish ของแผนนี้ · ส่งข้อความถึง MP ${esc(c.mp || '–')}</span>
@@ -17824,7 +17891,8 @@ async function evDo(k, act, btn, withNote) {   // withNote = Approved พร้�
     if (act === 'edit' || withNote) Object.assign(evAsk, { k: '', note: '', mode: '' });
     ntfFire(act === 'edit' ? 'ev.edit' : 'ev.ok', { ref: k, hn: rec.hn, name: rec.name, date: today(), doc: rec.doc, off: act === 'undo', skip: act === 'ok' && note ? 'mp' : '' });   // 2026-12-01.2: skip = MP ได้ข้อความพร้อมหมายเหตุแล้ว   // ลิงก์ประกาศ
     render();
-    if (act === 'ok') toast(`${rec.hn} · ${lbl} · Approved${note ? ` พร้อมหมายเหตุ${out.msg ? ` · ส่งข้อความถึง MP ${rec.mp}` : rec.mp ? ` · MP ${rec.mp} ยังไม่ได้เชื่อมบัญชี (ไม่ได้ส่งข้อความ)` : ''}` : ''}`, { undo: () => evDo(k, 'undo', null) });
+    if (act === 'ok' && undo2On()) toast(`${rec.hn} · ${lbl} · Approved${note ? ' พร้อมหมายเหตุ' : ''}`, { undo: () => undoClick('ev', k), undoLabel: '↶ Undo' });   // UN1 รอบ 2
+    else if (act === 'ok') toast(`${rec.hn} · ${lbl} · Approved${note ? ` พร้อมหมายเหตุ${out.msg ? ` · ส่งข้อความถึง MP ${rec.mp}` : rec.mp ? ` · MP ${rec.mp} ยังไม่ได้เชื่อมบัญชี (ไม่ได้ส่งข้อความ)` : ''}` : ''}`, { undo: () => evDo(k, 'undo', null) });
     else if (act === 'edit') toast(`${rec.hn} · ${lbl} · ส่งกลับไปวางแผนเดิมแล้ว${out.msg ? ` · ส่งข้อความถึง MP ${rec.mp}` : rec.mp ? ` · MP ${rec.mp} ยังไม่ได้เชื่อมบัญชี (ไม่ได้ส่งข้อความ)` : ''}`);
     else toast(`${rec.hn} · ${lbl} · ยกเลิก Approved แล้ว`);
   } catch (e) { if (btn) btn.disabled = false; toast('บันทึกไม่สำเร็จ: ' + errMsg(e), { err: true }); }
@@ -23164,6 +23232,8 @@ function ontxWho(x, tail = '') {   // tail (2026-12-08.11): ต่อท้า�
   return `<div class="ontx-who"><b class="hn">${esc(c.hn)}</b> ${x.chip && c.doc ? docChip(str(c.doc).toUpperCase()) + ' ' : ''}${dnName(c)}${caseEmerTag(c)} <span class="muted">ห้อง ${roomName(x.room)}</span>${x.hold ? st : stPill(x.st)}${x.first ? '<span class="ontx-tag first" title="Start RT วันแรก · Nurse ส่งพบแพทย์ก่อน (มาแล้วพบแพทย์ก่อน)">Start RT วันแรก</span>' : ''}${x.first && !planReady(c) ? '<span class="ontx-tag warn" title="แผนยังไม่ Plan complete">ยังไม่ Plan complete</span>' : ''}${partsTag(c)}${x.see ? '<span class="ontx-tag see">พบแพทย์วันนี้</span>' : ''}${x.rect ? `<span class="ontx-tag rect" title="${esc([x.rect.label, x.rect.reason, x.rect.by && `บันทึกโดย ${x.rect.by}`].filter(Boolean).join(' · '))}">Re-CT · พบแพทย์</span>` : ''}${x.fxsee ? `<span class="ontx-tag see" title="${esc([`สถานะ fraction วันนี้: ${x.fxsee.label}`, x.fxsee.note, x.fxsee.by && `บันทึกโดย ${x.fxsee.by}`].filter(Boolean).join(' · '))}">พบแพทย์ (ห้องฉาย)</span>` : ''}${x.visit ? `<span class="ontx-tag walk" title="${esc([x.visit.note, `ส่งโดย ${x.visit.by}`].filter(Boolean).join(' · '))}">${visitTag(x.visit)}${x.visit.note && x.visit.note !== VISIT_APPT && !visitTag(x.visit).includes(x.visit.note) ? ` · ${esc(x.visit.note)}` : ''}</span>` : ''}${rcAp ? `<span class="ontx-tag rect" title="${esc(rcAp.note)}">Re-CT: ลง CT Order แล้ว ${esc(isDay(rcAp.date) ? `นัด CT ${fmtDay(rcAp.date)}` : 'นัด CT on call')}</span>` : ''}${tail}</div>`;
 }
 // 24 พ.ย.: Nurse ยืนยันคำสั่งแล้ว = แพทย์แก้ / บันทึกซ้ำไม่ได้ (ปุ่มเป็น inactive · Nurse ยกเลิกการยืนยันก่อนจึงแก้ได้) · P4P แพทย์นับจากคำสั่งนี้อัตโนมัติ
+// UN1 รอบ 2: Nurse ยกเลิกการยืนยันคำสั่งแพทย์ = Undo (PIN) · Code.gs รุ่นเก่า = ปุ่มยกเลิกเดิม
+const nurtBtn = id => (undo2On() ? undoBtn('nurt', id) : `<button type="button" class="btn ghost sm" data-nurse="rtd|${esc(id)}" data-on="">ยกเลิก</button>`);
 const RTD_LOCK_MSG = 'Nurse ยืนยันคำสั่งนี้แล้ว · แพทย์แก้ไม่ได้ (Nurse ยกเลิกการยืนยันที่แถบ Nurse → รับคำสั่งแพทย์ ก่อนจึงแก้ได้) · P4P นับให้แพทย์อัตโนมัติแล้ว';
 // 24 พ.ย. (ข้อ 10): ตราใหญ่ของสิ่งที่บันทึกแล้ววันนี้ · Continue / Hold RT · Continue / Hold CMT · Re-CT · New-CT (CT Order ที่ลงวันนี้)
 function ontxStamps(c, dec) {
@@ -23222,7 +23292,7 @@ function ontxOffCard(x, edit) {
   const ct = ctOk ? `<button type="button" class="ontx-opt" data-ontxrect="${esc(c.id)}" title="Re-CT: ลง CT Order ใหม่ของผู้ป่วยนี้ (ฟอร์มเดียวกับ + CT Order)">Re-CT</button><button type="button" class="ontx-opt" data-ontxnew="${esc(c.id)}" title="New CT (New Part): ลง CT Order ของ part ใหม่ (บริเวณใหม่) ของผู้ป่วยนี้">New CT</button>` : '';
   return `<li class="ontx-card off-card" data-ontx="${esc(c.id)}">
     ${offWho(x)}${ontxStamps(c, dec)}
-    <div class="ontx-dec">จบการฉายรังสีแล้ว · เลือก Off RT หรือ Re-CT / New CT (ไม่มี Continue / Hold RT)${dec ? ` · สั่งแล้ว: <b class="st ${decCls(dec)}">${esc(decText(dec))}</b> · ${esc(dec.by)} ${esc(whenText(dec.at))} · ${dec.nurse ? `<span class="nurse-ok">Nurse ยืนยันแล้ว (${esc(dec.nurseBy)})</span>` : '<span class="st wait">รอ Nurse ยืนยัน</span>'}` : ''}</div>
+    <div class="ontx-dec">จบการฉายรังสีแล้ว · เลือก Off RT หรือ Re-CT / New CT (ไม่มี Continue / Hold RT)${dec ? ` · สั่งแล้ว: <b class="st ${decCls(dec)}">${esc(decText(dec))}</b> · ${esc(dec.by)} ${esc(whenText(dec.at))} · ${dec.nurse ? `<span class="nurse-ok">Nurse ยืนยันแล้ว (${esc(dec.nurseBy)})</span>` : '<span class="st wait">รอ Nurse ยืนยัน</span>'}${edit && undo2On() ? ' ' + undoBtn('rtd', dec.id) : ''}` : ''}</div>
     ${offBtn || ct ? `<div class="ontx-form"><span class="ontx-seg" role="group" aria-label="ผู้ป่วยจบการฉาย">${offBtn}${ct}</span>${saveBtn ? `<span class="ontx-act">${saveBtn}</span>` : ''}</div>` : ''}
   </li>`;
 }
@@ -23260,7 +23330,7 @@ function ontxCard(x, edit) {
   const offOn = isOffRt(dec), offRt = edit && exOn() ? `<button type="button" class="btn sm ontx-offrt${offOn ? ' on' : ''}" data-ontxoffrt="${esc(c.id)}"${lock || offOn ? ` disabled title="${esc(lock ? RTD_LOCK_MSG : 'สั่ง OFF RT แล้ว · รอ Nurse ยืนยัน · เปลี่ยนใจ = เลือก Continue / Hold RT แล้วบันทึก')}"` : ' title="OFF RT: แพทย์สั่งหยุดฉาย · Nurse ยืนยันแล้วตารางวันฉายเป็น Off RT (Complete course / Cancel RT เลือกต่อที่แถบตารางวันฉาย)"'}>${offOn ? 'OFF RT แล้ว' : 'OFF RT'}</button>` : '';   // 2026-12-03.6: ต่อจาก HDR
   return `<li class="ontx-card" data-ontx="${esc(c.id)}">
     ${ontxWho(x)}${ontxStamps(c, dec)}
-    ${dec ? `<div class="ontx-dec">สั่งแล้ว: <b class="st ${decCls(dec)}">${esc(decText(dec))}</b>${dec.note ? ` · ${esc(dec.note)}` : ''} · ${esc(dec.by)} ${esc(whenText(dec.at))} · ${dec.nurse ? `<span class="nurse-ok">Nurse ยืนยันแล้ว (${esc(dec.nurseBy)})</span>` : '<span class="st wait">รอ Nurse ยืนยัน</span>'}</div>` : ''}
+    ${dec ? `<div class="ontx-dec">สั่งแล้ว: <b class="st ${decCls(dec)}">${esc(decText(dec))}</b>${dec.note ? ` · ${esc(dec.note)}` : ''} · ${esc(dec.by)} ${esc(whenText(dec.at))} · ${dec.nurse ? `<span class="nurse-ok">Nurse ยืนยันแล้ว (${esc(dec.nurseBy)})</span>` : '<span class="st wait">รอ Nurse ยืนยัน</span>'}${edit && undo2On() ? ' ' + undoBtn('rtd', dec.id) : ''}</div>` : ''}
     ${edit ? `<div class="ontx-form">${seg('kind', [['alone', 'RT Alone'], ['ccrt', 'CCRT']], f.kind, 'ชนิดการรักษา')}${seg('rt', [['continue', 'Continue RT'], ['hold', 'Hold RT']], f.rt, 'RT')}${f.kind === 'ccrt' ? seg('cmt', [['continue', 'Continue CMT'], ['hold', 'Hold CMT']], f.cmt, 'CMT') : ''}
       <input class="ontx-note" data-ontxnote="${esc(c.id)}" value="${esc(f.note)}" maxlength="500" placeholder="หมายเหตุ (ไม่บังคับ)" aria-label="หมายเหตุ HN ${esc(c.hn)}"${dis}>
       <button type="button" class="btn primary sm" data-ontxsave="${esc(c.id)}"${dis}>${dec ? 'บันทึกการแก้ไข' : 'บันทึก'}</button>${rectBtn}${hdr}${offRt}</div>` : rectBtn || hdr ? `<div class="ontx-form">${rectBtn}${hdr}</div>` : ''}
@@ -23431,12 +23501,23 @@ function apBacked(out, hn) {
 }
 /* ---------- UN1 (2026-12-16.2 · Code.gs API 215): Undo ทีละจุดของลำดับงานผู้ป่วย ----------
  * รอบแรก: แจกงานแพทย์ → ห้องตรวจ (ลงนัด CT+RT / สถานะ) → Nurse ยืนยัน (CT Order / Standing order) → CT-SIM → Contour เสร็จ → แจกงานฟิสิกส์
- * ใส่รหัส PIN ทุกครั้ง (ไม่ดูตั้งค่าปิด PIN) · สิทธิ์ = บันทึกในแถบของจุดนั้นได้ (แอดมินได้ทุกจุด)
+ * ใส่รหัส PIN ทุกครั้ง (ไม่ดูตั้งค่าปิด PIN) · 2026-12-16.3: ปุ่ม Undo เห็นและใช้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) · ผู้ใช้อื่น = ปุ่มเดิมของแต่ละจุด
  * จุดถัดไปกดแล้ว = 🔒 กดแล้วบอกว่าให้จุดไหน Undo ก่อน (ย้อนทีละจุดจากท้ายสุด) · Code.gs ตรวจซ้ำภายใต้ล็อก (หน้าเว็บอาจยังไม่รู้ว่าจุดถัดไปเพิ่งกด)
  * รายการที่ลบไปถังขยะ · ประกาศของจุดนั้นที่ยังไม่ยกเลิก = ยกเลิก · Code.gs รุ่นเก่า (ก่อน API 215) = ปุ่มแบบเดิม */
 const UNDO_API = 215, UNDO_LOCK_DAYS = 7;
-const undoOn = () => store.mode !== 'sheet' || serverHas(UNDO_API);
-// แถบที่บันทึกได้ = Undo ได้ (ตรงกับ UNDO_KINDS_ ใน Code.gs) · t = ชื่อจุด
+// UN1 รอบ 2: สถานะ fraction ตามที่บันทึกในเคส (ทุกแถวย่อย · มี ord ของคำสั่งแพทย์)
+function fxRawOf(c) { try { const a = JSON.parse((c && c.fxlog) || '[]'); return Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : []; } catch (e) { return []; } }
+const undoOn = () => undoAdm() && (store.mode !== 'sheet' || serverHas(UNDO_API));   // 2026-12-16.3: เฉพาะแอดมิน (ไม่ใช่แอดมิน = ปุ่มเดิม)
+// UN1 รอบ 2 (Code.gs API 216): Planning ปุ่มขั้นตอน · Evaluation Approved · นัดวันนี้ · คำสั่งแพทย์ระหว่างฉาย · Nurse ยืนยันคำสั่ง
+const UNDO2_API = 216;
+const undo2On = () => undoAdm() && (store.mode !== 'sheet' || serverHas(UNDO2_API));
+// st = เคส|ขั้นตอน|แผน (แผนหลัก = ว่าง) · ev = เคส|แผน (เหมือนคีย์ของแถบ Evaluation)
+const undoStepKey = (kind, id) => { const p = str(id).split('|'); return kind === 'ev' ? { cid: p[0], k: 'eval', sid: p.slice(1).join('|') } : { cid: p[0], k: p[1] || '', sid: p.slice(2).join('|') }; };
+const undoSrvId = (kind, id) => (kind === 'st' || kind === 'ev' ? undoStepKey(kind, id).cid : id);
+const undoMe = () => str(state.user.name) || 'ผู้ใช้ตัวอย่าง';
+const undoAdm = () => !!state.user && !!(state.user.isAdmin || state.user.isSub || state.user.via === 'google');
+const UNDO_ATT_ST = { came: 'มาแล้ว', noshow: 'ไม่มา', see: 'ส่งพบแพทย์', adv: 'ไม่พบแพทย์ + แนะนำแล้ว' };
+// แอดมินที่บันทึกในแถบได้ = Undo ได้ (ตรงกับ UNDO_KINDS_ + undoAdm_ ใน Code.gs) · t = ชื่อจุด
 const UNDO_DEF = {
   dq: { v: ['dq'], t: () => navLabel('dq') },
   ap: { v: ['appt', 'consult'], t: () => 'ลงนัด CT+RT' },
@@ -23446,15 +23527,21 @@ const UNDO_DEF = {
   ct: { v: ['ctsim'], t: () => `บันทึก ${navLabel('ctsim')}` },
   cn: { v: ['contour'], t: () => 'Contour เสร็จ' },
   as: { v: ['work'], t: () => `แจกงาน (${navLabel('work')})` },
+  st: { v: ['work', 'pend', 'queue'], t: id => { const q = undoStepKey('st', id), x = STEPS.find(v => v.key === q.k); return `${x ? x.label : 'ขั้นตอน'}${q.sid ? ' (แผนย่อย)' : ''}`; } },
+  ev: { v: ['evaluate'], t: () => 'Approved' },
+  att: { v: ['nurse'], t: () => `สถานะนัดวันนี้ (${navLabel('nurse')})` },
+  rtd: { v: ['consult'], t: () => 'คำสั่งแพทย์ระหว่างฉาย' },
+  nurt: { v: ['nurse'], t: () => 'Nurse ยืนยันคำสั่งแพทย์' },
 };
-const undoCan = kind => !!UNDO_DEF[kind] && UNDO_DEF[kind].v.some(v => accessOf(v) === 'edit');
+const undoCan = kind => !!UNDO_DEF[kind] && undoAdm() && UNDO_DEF[kind].v.some(v => accessOf(v) === 'edit');
 // {แถบ} = ชื่อแถบที่ตั้งไว้ · UNDOLOCK| (Code.gs) = จุดถัดไปกดแล้ว
 const undoV = s => str(s).replace(/\{(\w+)\}/g, (x, v) => navLabel(v));
 const undoMsg = m => undoV(str(m).replace(/^Error:\s{0,}/, '').replace(/^UNDOLOCK\|/, 'Undo ไม่ได้: '));
 const undoL = (what, by, at, where) => { const w = [str(by), str(at).replace('T', ' ').slice(0, 16)].filter(Boolean).join(' · '); return undoMsg(`UNDOLOCK|${what}${w ? ` (${w})` : ''}${where ? ` · ให้ ${where} กด Undo ก่อน` : ''}`); };
 const undoDayOf = v => (/^\d{4}-\d{2}-\d{2}T/.test(str(v)) ? localDay(v) : str(v).slice(0, 10));
 const UNDO_GONE = 'ไม่พบรายการนี้แล้ว (อาจถูก Undo หรือลบไปแล้ว) · โหลดหน้าใหม่';
-const undoRec = (kind, id) => (['dq', 'dqst', 'nudq'].includes(kind) ? state.dq : kind === 'ap' || kind === 'nuap' ? state.appt : kind === 'ct' || kind === 'cn' ? state.ct : state.cases).find(x => x.id === id) || null;
+const undoRec = (kind, id) => (kind === 'st' || kind === 'ev' ? state.cases.find(x => x.id === undoStepKey(kind, id).cid)
+  : (['dq', 'dqst', 'nudq'].includes(kind) ? state.dq : kind === 'ap' || kind === 'nuap' ? state.appt : kind === 'ct' || kind === 'cn' ? state.ct : kind === 'att' ? state.ncall : kind === 'rtd' || kind === 'nurt' ? state.rtd : state.cases).find(x => x.id === id)) || null;
 // as: เคสทั้งหมดของการแจกครั้งนั้น (ชุดเดียวกัน · ดึงจากรายการ CT-SIM เดียวกัน)
 function undoAsIds(c) {
   if (!c) return [];
@@ -23463,11 +23550,50 @@ function undoAsIds(c) {
   if (ct) for (const k of splitList(ct.took)) ids.add(k);
   return [...ids].filter(k => state.cases.some(x => x.id === k)).slice(0, 10);
 }
-const undoExtra = (kind, r) => (kind === 'ap' ? { dqs: apBackDqs(r).map(x => x.id) } : kind === 'as' ? { ids: undoAsIds(r).filter(k => k !== r.id) } : {});
+// rtd: พบแพทย์นอกตารางของวันที่สั่งที่กดพบแล้ว (ontxSave กดให้ตอนสั่ง) = กลับไปรอพบแพทย์
+const undoRtdVisit = r => (state.visit || []).find(v => v.date === str(r.date).slice(0, 10) && hnKey(v.hn) && hnKey(v.hn) === hnKey(r.hn) && v.seen) || null;
+const undoExtra = (kind, r, id) => (kind === 'ap' ? { dqs: apBackDqs(r).map(x => x.id) } : kind === 'as' ? { ids: undoAsIds(r).filter(k => k !== r.id) }
+  : kind === 'st' ? (q => ({ k: q.k, sid: q.sid }))(undoStepKey(kind, id)) : kind === 'ev' ? { sid: undoStepKey(kind, id).sid } : kind === 'rtd' ? { visit: (undoRtdVisit(r) || {}).id || '' } : {});
 // เหตุที่ Undo ไม่ได้ (ตรงกับ undoStep ใน Code.gs) · '' = Undo ได้
-function undoLock(kind, r) {
+function undoLock(kind, r, id) {
   if (!r) return UNDO_GONE;
   const C = '{consult} → Consult', N = v => `{nurse} → ${v}`;
+  if (kind === 'st' || kind === 'ev') {   // UN1 รอบ 2 (ตรงกับ undoCaseStep_)
+    const q = undoStepKey(kind, id), x = STEPS.find(v => v.key === q.k), b = q.sid ? boostStamps(r)[q.sid] || {} : r;
+    if (!x) return 'ไม่รู้จักขั้นตอนที่จะ Undo';
+    if (!b[q.k]) return `${x.label} ยังไม่ได้บันทึก`;
+    const nx = (q.k === 'fin' ? ['eval', 'mu', 'd0', 'd4', 'mc', 'pc'] : q.k === 'pc' ? [] : ['pc']).find(k => b[k]);
+    if (nx) return undoL(nx === 'eval' ? 'Evaluate (Approved) แล้ว' : `MP บันทึก ${STEPS.find(v => v.key === nx).label} แล้ว`, b[nx + 'By'], b[nx], nx === 'eval' ? '{evaluate}' : '{pend}');
+    if (q.k === 'pc' && !q.sid) {
+      if (r.rt) return undoL(`${r.rt === 'cancel' ? 'Cancel RT' : 'Complete course'} แล้ว`, '', '', '{course}');
+      const fx = fxRawOf(r).find(e => !e.ord);
+      if (fx) return undoL(`ห้องฉายบันทึก ${fx.label || 'fraction'} ${str(fx.date).slice(0, 10)} แล้ว`, fx.by, fx.at, '{course}');
+      const a = state.ncall.find(n => n.kind === 'att' && n.what === 'sim' && n.ref === r.id && ['came', 'see'].includes(n.status));
+      if (a) return undoL(`Nurse บันทึกมาแล้ว (Start RT ${a.date})`, a.nBy, a.nAt, `${N('นัดวันนี้')}`);
+    }
+    return '';
+  }
+  if (kind === 'att') {   // ตรงกับ undoAtt_
+    const st = str(r.status), w = r.what, d = str(r.date).slice(0, 10);
+    if (!st) return 'นัดนี้ยังไม่ได้บันทึกสถานะ';
+    if (w === 'cmt') return 'นัดเคมีบำบัด Undo ไม่ได้จากจุดนี้';
+    if (st === 'seeadv') return undoMsg('UNDOLOCK|ยืนยัน + แนะนำผู้ป่วยแล้ว · ให้ {nurse} → รับคำสั่งแพทย์ กด Undo ก่อน');
+    if (st === 'see' || (['see', 'fx'].includes(w) && st === 'came')) {
+      const vid = w === 'sim' ? `simsee|${r.ref}|${d}` : w === 'off' ? `offsee|${r.ref}|${d}` : w === 'ct' ? `ctsee|${r.ref}|${d}` : '', v = vid && state.visit.find(x => x.id === vid);
+      if (v && v.seen) return undoL('แพทย์พบแล้ว', v.seenBy, v.seen, '{consult} → ระหว่างฉาย');
+      const o = state.rtd.find(x => str(x.date).slice(0, 10) === d && hnKey(x.hn) && hnKey(x.hn) === hnKey(r.hn));
+      if (o) return undoL('แพทย์บันทึกคำสั่งแล้ว', o.by, o.at, '{consult} → ระหว่างฉาย');
+    }
+    if (st === 'came' && w === 'sim') { const c = state.cases.find(x => x.id === r.ref), e = c && fxRawOf(c).find(v => str(v.date).slice(0, 10) === d); if (e) return undoL(`ห้องฉายบันทึก ${e.label || 'fraction'} วันนั้นแล้ว`, e.by, e.at, '{course}'); }
+    if (st === 'came' && w === 'ct') { const a = state.appt.find(x => x.id === r.ref), t = a ? str(a.took).trim() : ''; if (t && t !== 'skip') return undoL('CT-SIM ลงข้อมูลแล้ว', a.tookBy, a.tookAt, '{ctsim}'); }
+    return '';
+  }
+  if (kind === 'rtd') return r.nurse ? undoL('Nurse ยืนยันคำสั่งแล้ว', r.nurseBy, r.nurse, N('รับคำสั่งแพทย์')) : '';
+  if (kind === 'nurt') {
+    if (!r.nurse) return 'คำสั่งนี้ยังไม่ได้ยืนยัน';
+    const c = state.cases.find(x => x.id === r.case), d = str(r.date).slice(0, 10), e = c && fxRawOf(c).find(v => str(v.ord) !== r.id && str(v.date).slice(0, 10) > d);
+    return e ? undoL(`ห้องฉายบันทึก ${e.label || 'fraction'} ${str(e.date).slice(0, 10)} แล้ว`, e.by, e.at, '{course}') : '';
+  }
   if (kind === 'dq') {
     if (r.how === 'import') return 'Undo ไม่ได้: รายการจากรายงาน HIS ไม่ได้แจกจากแถบนี้';
     if (r.st) return undoL('ห้องตรวจตั้งสถานะแล้ว', r.stBy, r.stAt, C);
@@ -23502,20 +23628,22 @@ function undoLock(kind, r) {
 // ปุ่มในแถว: ↶ Undo · จุดถัดไปกดแล้ว = 🔒 Undo (กด = บอกเหตุผล) · since = วันของรายการ: รายการประวัติที่ล็อกแล้วและเก่ากว่า UNDO_LOCK_DAYS วัน = ไม่แสดงปุ่ม
 function undoBtn(kind, id, since) {
   if (!undoOn() || !undoCan(kind)) return '';
-  const lock = undoLock(kind, undoRec(kind, id));
+  const lock = undoLock(kind, undoRec(kind, id), id);
   if (lock && since !== undefined && undoDayOf(since) < plusDays(today(), -UNDO_LOCK_DAYS)) return '';
-  return `<button type="button" class="btn ghost sm undo-btn${lock ? ' locked' : ''}" data-undo="${esc(kind)}" data-undoid="${esc(id)}" title="${esc(lock || `Undo ${UNDO_DEF[kind].t()} · ใส่รหัส PIN`)}">${lock ? '🔒 Undo' : '↶ Undo'}</button>`;
+  return `<button type="button" class="btn ghost sm undo-btn${lock ? ' locked' : ''}" data-undo="${esc(kind)}" data-undoid="${esc(id)}" title="${esc(lock || `Undo ${UNDO_DEF[kind].t(id)} · ใส่รหัส PIN`)}">${lock ? '🔒 Undo' : '↶ Undo'}</button>`;
 }
+const UNDO_ADM_MSG = 'Undo ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง)';
 function undoClick(kind, id, after) {
+  if (!undoAdm()) return toast(UNDO_ADM_MSG, { err: true });
   if (!undoCan(kind)) return toast(RO_MSG, { err: true });
-  const lock = undoLock(kind, undoRec(kind, id));
+  const lock = undoLock(kind, undoRec(kind, id), id);
   if (lock) return toast(lock, { err: true });
   return openUndo(kind, id, after);
 }
 // ประกาศที่ยังไม่ยกเลิกของรายการ (lk|คีย์|ref) · keys ว่าง = ทุกคีย์
 const undoNtfN = (refs, keys) => (state.notify || []).filter(n => { const m = /^lk\|([^|]+)\|(.+)$/.exec(str(n.id)); return m && !n.cancelAt && refs.includes(m[2]) && (!keys || keys.includes(m[1])); }).length;
 // สิ่งที่จะเกิดขึ้น (แสดงในหน้าต่างใส่ PIN)
-function undoEffects(kind, r, ex) {
+function undoEffects(kind, r, ex, id) {
   const T = trashUndo(), C = `${navLabel('consult')} → Consult`, nt = (refs, keys) => { const n = undoNtfN(refs, keys); return n ? `ยกเลิกประกาศ ${n} รายการ (Telegram ที่ส่งไปแล้วเรียกคืนไม่ได้)` : ''; };
   if (kind === 'dq') return [`ลบการแจกงานแพทย์ ${fmtDay(r.date)} ให้ ${dqDocText(r.doc)} · ${T}`, 'คิวแพทย์คำนวณใหม่เหมือนไม่ได้แจกรายการนี้', nt([r.id])];
   if (kind === 'dqst') return [`ยกเลิกสถานะ ${r.st === 'notx' ? 'No Treatment' : r.st === 'hdr' ? 'ใส่แร่อย่างเดียว' : dqEvalDay(r) ? 'นัดพบแพทย์ประเมินอาการ' : 'ไม่ RT'}${r.stNote ? ` (${r.stNote})` : ''}`, `ผู้ป่วยกลับไปรอลงนัดที่ ${C}`];
@@ -23533,16 +23661,33 @@ function undoEffects(kind, r, ex) {
     return [`ลบรายการ ${navLabel('ctsim')} (CT ${fmtDay(r.date)}) · ${T}`, aps.length ? `นัด CT ที่ลงเป็นรายการนี้กลับไปรอลง ${navLabel('ctsim')}` : '', vs.length ? 'Vac-Lok ที่บันทึกจากรายการนี้ลบออก · ที่ผูกไว้เลิกผูก' : '', nt([r.id])];
   }
   if (kind === 'cn') return ['ยกเลิก Contour เสร็จ · กลับไปเป็น กำลัง contour', nt([r.id], ['cn.done'])];
+  if (kind === 'st' || kind === 'ev') {   // UN1 รอบ 2
+    const q = undoStepKey(kind, id), x = STEPS.find(v => v.key === q.k) || { label: q.k }, b = q.sid ? boostStamps(r)[q.sid] || {} : r, pl = q.sid ? (subPlans(r).find(v => v.sid === q.sid) || {}).name || 'แผนย่อย' : '';
+    const val = x.value && b[q.k + 'Val'] ? ` ${b[q.k + 'Val']}` : '';
+    return [`ล้าง ${x.label}${val}${pl ? ` ของ ${pl}` : ''} (${b[q.k + 'By'] || '-'} ${fmtStamp(b[q.k])})`,
+      q.k === 'fin' ? `แผนออกจาก ${navLabel('evaluate')} · กลับไปรอ Finish` : q.k === 'eval' ? `กลับไปรอ Approved ที่ ${navLabel('evaluate')} · MP Undo Finish ได้อีกครั้ง` : q.k === 'pc' ? `กลับไปรอ Plan complete · ออกจาก ${navLabel('nurse')} → นัดวันนี้ (Start RT) และ ${navLabel('course')} จนกว่าจะ Plan complete ใหม่` : '',
+      nt([q.sid ? `${r.id}|${q.sid}` : r.id], [q.k === 'pc' ? 'pc.done' : 'st.' + q.k]), q.k === 'eval' ? nt([`${r.id}|${q.sid}`], ['ev.ok']) : ''];
+  }
+  if (kind === 'att') {
+    const st = str(r.status), w = { ct: 'CT-Sim', sim: 'Start RT', see: 'พบแพทย์ระหว่างฉาย', fx: 'พบแพทย์ (สถานะ fraction)', off: 'Off RT' }[r.what] || r.what;
+    return [`ล้างสถานะ ${UNDO_ATT_ST[st] || st} ของนัด ${w} ${fmtDay(r.date)}`, st === 'noshow' ? 'ออกจากแถบย่อยผู้ป่วยไม่มาตามนัด · ยกเลิกประกาศผู้ป่วยไม่มาตามนัด (Telegram ที่ส่งไปแล้วเรียกคืนไม่ได้)' : '',
+      st === 'noshow' && r.what === 'ct' ? 'คืนคิว CT ที่ตั้งไม่มาไว้' : '', st === 'see' ? 'ยกเลิกส่งพบแพทย์ (รายการพบแพทย์ที่แพทย์ยังไม่พบ = ลบ)' : '', st === 'noshow' ? nsBackWhere({ att: r, what: r.what, date: r.date }) : `กลับไปรอบันทึกที่ ${navLabel('nurse')} → นัดวันนี้`];
+  }
+  if (kind === 'rtd') return [`ลบคำสั่ง ${decText(r)}${r.note ? ` (${r.note})` : ''} · ${r.by} ${whenText(r.at)} · ${T}`, `ผู้ป่วยกลับไปรอพบแพทย์ที่ ${navLabel('consult')} → ระหว่างฉาย`, ex.visit ? 'ยกเลิก พบแพทย์แล้ว ของวันนั้น' : '', nt([r.id], ['rtd.hold'])];
+  if (kind === 'nurt') return ['ยกเลิก Nurse ยืนยันคำสั่งแพทย์', r.rt === 'hold' ? `เอา Hold ที่ลงจากคำสั่งนี้ออกจาก${navLabel('course')}` : isOffRt(r) ? `เอา Off RT ที่ลงจากคำสั่งนี้ออกจาก${navLabel('course')}` : '',
+    r.cmtw ? 'ล้าง CMT Today / วันอื่น' : '', `กลับไปรอยืนยันที่ ${navLabel('nurse')} → รับคำสั่งแพทย์ · แพทย์ Undo / แก้คำสั่งได้อีกครั้ง`];
   const ids = undoAsIds(r), cs = ids.map(k => state.cases.find(x => x.id === k)).filter(Boolean), ct = state.ct.find(x => splitList(x.took).some(k => ids.includes(k)));
   return [`ลบเคสที่แจก ${cs.length} เคส (${cs.map(c => `${catOf(c.cat).label} → ${c.mp}`).join(', ')}) · ${T}`, 'คิว MP คำนวณใหม่เหมือนไม่ได้แจก', ct ? `รายการ ${navLabel('ctsim')} CT ${fmtDay(ct.date)} กลับไปรอแจกที่ ${navLabel('work')}` : '', nt(ids)];
 }
 function openUndo(kind, id, after) {
   const r = undoRec(kind, id);
   if (!r) return toast(UNDO_GONE, { err: true });
+  if (!undoAdm()) return toast(UNDO_ADM_MSG, { err: true });
   if (!undoOn()) return toast('Undo ต้องใช้ Code.gs รุ่น 2026-12-16.2 ขึ้นไป · วาง Code.gs ใหม่แล้ว Deploy เวอร์ชันใหม่', { err: true });
-  const extra = undoExtra(kind, r), fx = undoEffects(kind, r, extra).filter(Boolean);
-  pinCtx = { mode: 'undo', kind, id, extra, hn: r.hn, after: after || null, forgot: false, auto: false };
-  $('#pin-title').textContent = `Undo ${UNDO_DEF[kind].t()} · ${r.hn}`;
+  if (['st', 'ev', 'att', 'rtd', 'nurt'].includes(kind) && !undo2On()) return toast('Undo จุดนี้ต้องใช้ Code.gs รุ่น 2026-12-16.3 ขึ้นไป · วาง Code.gs ใหม่แล้ว Deploy เวอร์ชันใหม่', { err: true });
+  const extra = undoExtra(kind, r, id), fx = undoEffects(kind, r, extra, id).filter(Boolean);
+  pinCtx = { mode: 'undo', kind, id, srv: undoSrvId(kind, id), extra, hn: r.hn, after: after || null, forgot: false, auto: false };
+  $('#pin-title').textContent = `Undo ${UNDO_DEF[kind].t(id)} · ${r.hn}`;
   $('#pin-what').innerHTML = `<ul class="ap-back-list">${fx.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`
     + `<span class="cx-del-who">ใส่รหัส PIN ของ <b>${esc(state.user.name || state.user.me || '')}</b> ทุกครั้งที่ Undo</span>`;
   $('#pin-val-field').hidden = true;
@@ -23553,7 +23698,7 @@ function openUndo(kind, id, after) {
   const f = firstPinInput(); if (f) f.focus();
 }
 // ผลจาก undoStep: { up: { ตาราง: [รายการ] }, del: { ตาราง: [id] }, notify: [id ประกาศที่ยกเลิก], vacAll? }
-const UNDO_TBL = { dq: ['dq', normDq], appt: ['appt', normAppt], ctsim: ['ct', normCt], cases: ['cases', null], ncall: ['ncall', null] };
+const UNDO_TBL = { dq: ['dq', normDq], appt: ['appt', normAppt], ctsim: ['ct', normCt], cases: ['cases', normCase], ncall: ['ncall', normNcall], rtd: ['rtd', normRtd], visit: ['visit', normVisit] };
 function undoApply(out, ctx) {
   const o = out || {}, nt = new Set(o.notify || []);
   let gone = 0;
@@ -23562,12 +23707,13 @@ function undoApply(out, ctx) {
     const m = UNDO_TBL[t];
     if (m && m[1]) for (const r of rows || []) { const n = m[1](r), i = state[m[0]].findIndex(x => x.id === n.id); if (i >= 0) state[m[0]][i] = n; }
   }
+  hnIdxMemo.delete(state.appt);   // ดัชนี HN ชี้ไปที่รายการตัวใหม่
   if (Array.isArray(o.vacAll)) state.vac = o.vacAll.map(normVac).filter(x => x.no && x.hn);
   for (const x of state.notify || []) if (nt.has(x.id) && !x.cancelAt) { x.cancelAt = nowISO(); x.cancelBy = str(state.user.name); }
   dqMemo = null;
   render();
   if (nt.size) renderNtf(state.gate != null);
-  toast(`Undo ${UNDO_DEF[ctx.kind].t()} แล้ว · HN ${ctx.hn}${gone && trashOn() ? ` · รายการที่ลบอยู่ในถังขยะ กู้คืนได้ ${TRASH_DAYS} วัน` : ''}`);
+  toast(`Undo ${UNDO_DEF[ctx.kind].t(ctx.id)} แล้ว · HN ${ctx.hn}${gone && trashOn() ? ` · รายการที่ลบอยู่ในถังขยะ กู้คืนได้ ${TRASH_DAYS} วัน` : ''}`);
   if (ctx.after) ctx.after(o);
 }
 // ปุ่ม Undo ในหน้าต่างแก้ไข (แจกงานแพทย์ · เคส): ล็อก = 🔒 + เหตุผล (กด = บอกเหตุผล ไม่ปิดหน้าต่าง)
@@ -24206,7 +24352,7 @@ function nurseOntxCard(x, edit) {
   if (x.off) {   // .61: ผู้ป่วยจบการฉายวันนี้ · แพทย์เลือก Off RT → ยืนยัน + แนะนำผู้ป่วย · Re-CT / New CT = ยืนยันที่กลุ่ม CT Order
     const pick = offDocPick(c.hn, today()), okL = dec && dec.rt === 'off' ? 'ยืนยัน + แนะนำผู้ป่วยแล้ว' : 'ยืนยัน';
     const act = !dec ? `<span class="st wait">${pick ? `แพทย์ลง CT Order (${esc(pick.t)}) แล้ว · ยืนยันที่กลุ่ม Re-CT / New CT` : `รอแพทย์ที่${esc(navLabel('consult'))} (Off RT / Re-CT / New CT)`}</span>`
-      : dec.nurse ? `<span class="nurse-ok">✓ ${okL} · ${esc(dec.nurseBy)} ${esc(whenText(dec.nurse))}</span>${edit ? `<button type="button" class="btn ghost sm" data-nurse="rtd|${esc(dec.id)}" data-on="">ยกเลิก</button>` : ''}`
+      : dec.nurse ? `<span class="nurse-ok">✓ ${okL} · ${esc(dec.nurseBy)} ${esc(whenText(dec.nurse))}</span>${edit ? nurtBtn(dec.id) : ''}`
       : edit ? `<button type="button" class="btn primary sm" data-nurse="rtd|${esc(dec.id)}" data-on="1">${okL}</button>` : '<span class="st wait">รอ Nurse ยืนยัน</span>';
     return `<li class="ontx-card" data-nontx="${esc(c.id)}">${offWho(x)}
       <div class="ontx-dec">${dec ? `สั่งโดย ${esc(dec.by)} ${esc(whenText(dec.at))} · <b class="st ${decCls(dec)}">${esc(decText(dec))}</b>` : 'จบการฉายแล้ว · แพทย์เลือก Off RT / Re-CT / New CT ที่ห้องตรวจ'}</div>
@@ -24223,7 +24369,7 @@ function nurseOntxCard(x, edit) {
   const segs = isOffRt(dec) ? `<span class="st off">${esc(OFFRT_DEC)}</span>` : ontxSegRo([['alone', 'RT Alone'], ['ccrt', 'CCRT']], dec ? dec.kind : '', 'ชนิดการรักษา') + ontxSegRo([['continue', 'Continue RT'], ['hold', 'Hold RT']], dec ? dec.rt : '', 'RT')
     + (dec && dec.kind === 'ccrt' ? ontxSegRo([['continue', 'Continue CMT'], ['hold', 'Hold CMT']], dec.cmt, 'CMT') : '');
   const act = !dec ? `<span class="st wait">รอแพทย์สั่งที่${esc(navLabel('consult'))}</span>${edit ? '<button type="button" class="btn primary sm" disabled title="ต้องใช้ Code.gs รุ่นใหม่">ยืนยัน</button>' : ''}`
-    : dec.nurse ? `${dec.cmtw ? `<span class="cmt-tag" title="${esc(CMTW_TIP[dec.cmtw])}">${esc(cmtwTxt(dec))}</span>` : ''}<span class="nurse-ok">✓ ยืนยันแล้ว · ${esc(dec.nurseBy)} ${esc(whenText(dec.nurse))}</span>${edit ? `<button type="button" class="btn ghost sm" data-nurse="rtd|${esc(dec.id)}" data-on="">ยกเลิก</button>` : ''}`
+    : dec.nurse ? `${dec.cmtw ? `<span class="cmt-tag" title="${esc(CMTW_TIP[dec.cmtw])}">${esc(cmtwTxt(dec))}</span>` : ''}<span class="nurse-ok">✓ ยืนยันแล้ว · ${esc(dec.nurseBy)} ${esc(whenText(dec.nurse))}</span>${edit ? nurtBtn(dec.id) : ''}`
     : edit ? (cmtwOk(dec) && chemoOn() ? cmtBtns(w => `data-ncmt="${esc(dec.id)}" data-cmtw="${w}"`, dec.id, dec.date) : `<button type="button" class="btn primary sm" data-nurse="rtd|${esc(dec.id)}" data-on="1">ยืนยัน</button>`) : '<span class="st wait">รอ Nurse ยืนยัน</span>';
   return `<li class="ontx-card" data-nontx="${esc(c.id)}">${ontxWho(x, seeAp)}
     ${dec ? `<div class="ontx-dec">${byNurse ? `<span class="ontx-tag walk">พยาบาลบันทึกแทนแพทย์</span> ` : ''}สั่งโดย ${esc(dec.by)} ${esc(whenText(dec.at))}${dec.note ? ` · หมายเหตุ: <b>${esc(dec.note)}</b>` : ''}</div>` : ''}
@@ -24310,7 +24456,7 @@ function chemoRow(x, d, edit, ahead) {
   const key = `${x.r.case}|${d}`, w = x.dec ? x.dec.cmtw : x.att ? x.att.status : '', clr = edit && ceOn() ? `<button type="button" class="btn ghost sm" data-cmtclr="${esc(x.r.id)}" title="ยกเลิกนัดเคมีบำบัดวันนี้ (คำสั่ง CMT วันอื่นของวันที่ ${esc(fmtDay(x.r.date))})">ยกเลิกนัด CMT</button>` : '';
   const st = ahead ? '' : x.dec ? `<span class="cmt-tag">${esc(CMTW_LBL[w])}</span><span class="nurse-ok">✓ เลือกที่รับคำสั่งแพทย์แล้ว · ${esc(x.dec.nurseBy)}</span>`
     : x.att ? `<span class="cmt-tag" title="${esc(CMTW_TIP[w])}">${esc(CMTW_LBL[w])}</span><span class="nurse-ok">✓ ${esc(x.att.nBy)} ${esc(whenText(x.att.nAt))}</span>` : edit ? '' : '<span class="st wait">รอเลือก RT→CMT / CMT→RT</span>';
-  const btn = !edit ? '' : ahead ? clr : x.dec ? `<button type="button" class="btn ghost sm" data-nurse="rtd|${esc(x.dec.id)}" data-on="" title="ยกเลิกการยืนยันคำสั่งวันนี้ (กลับไปเลือกที่รับคำสั่งแพทย์)">ยกเลิก</button>` : x.att ? `<button type="button" class="btn ghost sm" data-cmtatt="${esc(key)}" data-st="">ยกเลิก</button>`
+  const btn = !edit ? '' : ahead ? clr : x.dec ? (undo2On() ? undoBtn('nurt', x.dec.id) : `<button type="button" class="btn ghost sm" data-nurse="rtd|${esc(x.dec.id)}" data-on="" title="ยกเลิกการยืนยันคำสั่งวันนี้ (กลับไปเลือกที่รับคำสั่งแพทย์)">ยกเลิก</button>`) : x.att ? `<button type="button" class="btn ghost sm" data-cmtatt="${esc(key)}" data-st="">ยกเลิก</button>`
     : ['rc', 'cr'].map(v => `<button type="button" class="btn sm cmt-btn" data-cmtatt="${esc(key)}" data-st="${v}" title="${esc(CMTW_TIP[v])}">${esc(CMTW_LBL[v])}</button>`).join('') + clr;
   return `<li class="nc-row" data-chemo="${esc(x.r.case)}"><span class="nurse-who"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x)}${x.room ? ` <span class="muted">· ${roomName(x.room)}</span>` : ''}<span class="ontx-tag walk">CMT ${esc(fmtDay(d))} · สั่ง ${esc(fmtDay(x.r.date))} · ${esc(x.r.nurseBy)}</span></span>${st}<span class="nc-acts">${btn}</span></li>`;
 }
@@ -25126,6 +25272,7 @@ let nsArm = '';
 async function nsBackDo(id, btn) {
   const x = ncMissList().find(y => y.kind === 'noshow' && y.att && y.att.id === id);
   if (!x) return toast('ไม่พบรายการนี้แล้ว', { err: true });
+  if (undo2On()) { const msg = `Undo ${ncNoLbl(x.what)} · ${nsBackWhere(x)} · HN ${x.att.hn}`; return undoClick('att', id, () => { ncTell.delete(id); ncTellOpen.delete(id); toast(msg); }); }   // UN1 รอบ 2: หน้าต่าง PIN = ยืนยัน (ไม่ต้องกดสองครั้ง)
   if (nsArm !== id) {
     nsArm = id;
     btn.textContent = 'กดอีกครั้ง = ยืนยันยกเลิก';
@@ -25325,7 +25472,9 @@ const nsTip = w => '';   // .40: คำอธิบายใส่ตอนใ�
 // .62: ปุ่มตัวเลือกของนัดวันนี้ · ยังไม่เลือก = ปุ่มโปร่ง (ไม่ใช่สีทึบ) · เลือกแล้ว = ทึบ + ✓ ชื่อตัวเลือก (ไม่มา = แดงทึบ) · กดอีกครั้ง = ยกเลิก (ข้อความยกเลิกอยู่ใน title)
 // 2026-12-08.6: บันทึกตัวเลือกแล้ว = ตัวเลือกอื่นกดไม่ได้ · ต้องกดปุ่ม ✓ ที่เลือกไว้ (ยกเลิก) ก่อน
 const ncLockT = lbl => `บันทึกแล้ว: ${lbl} · กดปุ่ม ✓ ${lbl} เพื่อยกเลิกก่อน จึงเลือกตัวเลือกอื่นได้`;
-const ncOptBtn = (key, on, v, lbl, off, cls, lock) => `<button type="button" class="btn ${on ? `sel${/danger/.test(cls) ? ' danger' : ''}` : cls === 'primary' ? '' : cls}${lock && !on ? ' nc-lock' : ''} sm" data-att="${esc(key)}" data-st="${on ? '' : v}" aria-pressed="${on}"${on ? ` title="กดอีกครั้ง = ${esc(off || 'ยกเลิก')}"` : lock ? ` disabled title="${esc(lock)}"` : ''}>${on ? `✓ ${lbl}` : lbl}</button>`;
+const ncOptBtn = (key, on, v, lbl, off, cls, lock) => `<button type="button" class="btn ${on ? `sel${/danger/.test(cls) ? ' danger' : ''}` : cls === 'primary' ? '' : cls}${lock && !on ? ' nc-lock' : ''} sm" data-att="${esc(key)}" data-st="${on ? '' : v}" aria-pressed="${on}"${on ? ` title="${esc(ncUndoTip(key, off))}"` : lock ? ` disabled title="${esc(lock)}"` : ''}>${on ? `✓ ${lbl}` : lbl}</button>`;
+// UN1 รอบ 2: ปุ่มที่เลือกไว้ = กดอีกครั้งเพื่อ Undo (ใส่ PIN) · ล็อก = บอกเหตุผล
+const ncUndoTip = (key, off) => { if (!undo2On()) return `กดอีกครั้ง = ${off || 'ยกเลิก'}`; const id = 'att|' + key, l = undoLock('att', undoRec('att', id), id); return l ? `🔒 ${l}` : `กดอีกครั้ง = ↶ Undo · ${off || 'ยกเลิก'} (ใส่รหัส PIN)`; };
 function ncOffRow(x, edit, pop) {   // 23 พ.ย.: นัดวันนี้ กลุ่ม Off RT · .45: pop = แถวกดเปิดหน้าต่างตัวเลือก
   const key = `${x.what}|${x.ref}|${x.date}`, st = x.att ? x.att.status : '', note = ncNoteDraft.has('att|' + key) ? ncNoteDraft.get('att|' + key) : x.att ? x.att.note : '', v = ncOffVisit(x);
   if (pop) return `<li class="nc-row"><button type="button" class="nurse-who nc-open" data-ncpop="${esc(key)}" title="กดเพื่อเลือกสถานะ"><b class="hn">${esc(x.hn)}</b> ${x.doc ? docChip(x.doc) + ' ' : ''}${pnmH(x, true)} <span class="nc-what off">Off RT</span>${x.where ? ` <span class="muted">· ${roomName(x.where)}</span>` : ''}<span class="ontx-tag off">${esc(x.lbl)}</span>${x.att && x.att.note ? `<small>หมายเหตุ: ${esc(x.att.note)}</small>` : ''}${ncDecHtml(x.dec)}</button>${ncBadge(x)}</li>`;
@@ -25367,7 +25516,7 @@ function ncAttRow(x, edit, pop) {
     + (miss ? '' : b('came', ncCameLbl(x.what), x.what === 'sim' ? 'ยกเลิก RT ได้' : x.what === 'fx' ? 'ยกเลิกส่งพบแพทย์' : 'ยกเลิกมาแล้ว', 'primary'))
     + (!miss && ((x.what === 'sim' && nc2On()) || (x.what === 'ct' && nc4On())) ? b('see', 'มาแล้วพบแพทย์ก่อน', 'ยกเลิกพบแพทย์ก่อน', '') : '')   // .56: CT-Sim ด้วย (API 135)
     + nsBtns
-    + (ns ? `<button type="button" class="btn ghost sm danger" data-nsback="${esc(ns.id)}" data-lbl="ยกเลิก" title="${esc(`ยกเลิก${ncNoLbl(x.what)} · ${nsBackWhere(x)} (กดสองครั้ง)`)}">ยกเลิก</button>`
+    + (ns && undo2On() ? `<button type="button" class="btn ghost sm danger undo-btn" data-nsback="${esc(ns.id)}" data-lbl="↶ Undo" title="${esc(`Undo ${ncNoLbl(x.what)} · ${nsBackWhere(x)} (ใส่รหัส PIN)`)}">↶ Undo</button>` : ns ? `<button type="button" class="btn ghost sm danger" data-nsback="${esc(ns.id)}" data-lbl="ยกเลิก" title="${esc(`ยกเลิก${ncNoLbl(x.what)} · ${nsBackWhere(x)} (กดสองครั้ง)`)}">ยกเลิก</button>`
       : st !== 'noshow' && x.what !== 'fx' ? (lock ? b('noshow', ncNoLbl(x.what), '', 'ghost danger') : qOn ? nsqBtn(x, key, qOpen) : b('noshow', ncNoLbl(x.what), '', 'ghost danger').replace('<button ', `<button title="${esc(nsWho(x))}" `)) : b('noshow', ncNoLbl(x.what), x.what === 'fx' ? 'ยกเลิกไม่ได้พบ' : 'ยกเลิกไม่มา', 'ghost danger')) + `<input class="nc-note" data-attnote="${esc(key)}" maxlength="300" placeholder="หมายเหตุ" value="${esc(note)}" aria-label="หมายเหตุ HN ${esc(x.hn)}">${docB}</span>` : docB;
   const v = x.visit, extra = v ? `<span class="ontx-tag walk">${esc(v.note === NC_HOLD_SEE ? 'Hold RT · ส่งพบแพทย์' : visitTag(v))}${v.note && ![VISIT_APPT, NC_HOLD_SEE].includes(v.note) ? ` · ${esc(v.note)}` : ''}</span>${v.seen ? `<span class="nurse-ok">✓ พบแพทย์แล้ว · ${esc(v.seenBy)}</span>` : ''}`
     : x.dqe ? ncEvTag(x) : x.ev ? `<span class="ontx-tag see" title="${esc([x.ev.note, x.ev.by && `บันทึกโดย ${x.ev.by}`].filter(Boolean).join(' · '))}">${esc(x.ev.label)} · พบแพทย์</span>` : '';
@@ -25409,7 +25558,7 @@ function renderNurseMiss(words, ordHtml) {
   box.innerHTML = old + `<h3 class="ontx-h nc-late">⚠️ เลยวันนัด CT-Sim · ยังไม่ได้ลง CT-SIM <span>(${over.length})</span><small>นัดที่ผ่านวันมาแล้ว (60 วัน) · ติดตามผู้ป่วย แล้วกด "ไม่มา แจ้งแพทย์แล้ว" = ออกจากคิว CT และแจ้งแพทย์ (กลับไปรอลงนัด) เพื่อแก้วันนัดครั้งต่อไป / ยกเลิกนัด</small></h3>`
     + (over.length ? `<ul class="nurse-list nc-list">${over.map(x => ncAttRow(x, edit)).join('')}</ul>` : '<p class="empty-state">ไม่มีนัด CT-Sim ที่เลยวันนัด</p>')
     + `<section class="nurse-sec"><h3>ไม่มาตามนัด (แจ้งแพทย์แล้ว) · 30 วัน · รอแจ้งผู้ป่วย <span class="muted">(${nw.length})</span></h3>`
-    + `<p>${edit && nsTellOn() ? 'แจ้งผู้ป่วยแล้ว = เลือก <b>นัดวันที่</b> (วันที่ตกลงกับผู้ป่วย · เลือกจากปฏิทินหรือพิมพ์) หรือ <b>ไม่มา</b> (ใส่สาเหตุ) · ติดต่อไม่ได้ = นับจำนวนครั้ง · ' + (nsMvOn() ? 'นัดวันที่ของนัด CT-Sim / Start RT = <b>เลื่อนวันในระบบด้วย</b> (ยืนยัน PIN · แจ้งเตือนเปลี่ยนวัน + Telegram · ปฏิทินขยับตาม) · นัดพบแพทย์ = บันทึกผลอย่างเดียว · ' : 'บันทึกอย่างเดียว ไม่แก้วันนัดในระบบ · ') : ''}ใบ HIS = ใบบันทึกผู้ป่วยไม่มาตามนัด สำหรับลงบันทึกใน HIS (คัดลอกข้อความ / พิมพ์)${edit ? ` · <b>ยกเลิก</b> (กดสองครั้ง) = ยกเลิกไม่มาตามนัด ส่งกลับที่เดิม: นัดของวันนี้ → ${esc(subLabel('nurse', 'today'))} · นัด CT-Sim ที่ผ่านมาแล้ว → เลยวันนัด CT-Sim (ด้านบน)` : ''}</p>`
+    + `<p>${edit && nsTellOn() ? 'แจ้งผู้ป่วยแล้ว = เลือก <b>นัดวันที่</b> (วันที่ตกลงกับผู้ป่วย · เลือกจากปฏิทินหรือพิมพ์) หรือ <b>ไม่มา</b> (ใส่สาเหตุ) · ติดต่อไม่ได้ = นับจำนวนครั้ง · ' + (nsMvOn() ? 'นัดวันที่ของนัด CT-Sim / Start RT = <b>เลื่อนวันในระบบด้วย</b> (ยืนยัน PIN · แจ้งเตือนเปลี่ยนวัน + Telegram · ปฏิทินขยับตาม) · นัดพบแพทย์ = บันทึกผลอย่างเดียว · ' : 'บันทึกอย่างเดียว ไม่แก้วันนัดในระบบ · ') : ''}ใบ HIS = ใบบันทึกผู้ป่วยไม่มาตามนัด สำหรับลงบันทึกใน HIS (คัดลอกข้อความ / พิมพ์)${edit ? ` · ${undo2On() ? '<b>↶ Undo</b> (ใส่รหัส PIN)' : '<b>ยกเลิก</b> (กดสองครั้ง)'} = ยกเลิกไม่มาตามนัด ส่งกลับที่เดิม: นัดของวันนี้ → ${esc(subLabel('nurse', 'today'))} · นัด CT-Sim ที่ผ่านมาแล้ว → เลยวันนัด CT-Sim (ด้านบน)` : ''}</p>`
     + (nw.length ? ul(nw) : `<p class="muted" style="margin:4px 0">${no.length ? 'ไม่มีรายการรอแจ้งผู้ป่วย' : 'ไม่มี'}</p>`)
     + (nd.length ? `<details class="ns-done"${nsDoneOpen || nd.some(x => ncTellOpen.has(x.att.id)) ? ' open' : ''}><summary>แจ้งผู้ป่วยแล้ว ${nd.length} รายการ</summary>${ul(nd)}</details>` : '') + '</section>';
 }
@@ -25465,6 +25614,7 @@ async function ncAttDo(key, st, btn, msg) {   // msg = ข้อความแ�
   if (!x) return toast('ไม่พบนัดนี้แล้ว', { err: true });
   // 2026-12-08.6: นัดวันนี้ บันทึกแล้ว = เปลี่ยนเป็นตัวเลือกอื่นไม่ได้ ต้องยกเลิกก่อน · ยกเว้น Off RT พบแพทย์ ↔ ยืนยัน + แนะนำแล้ว (รับคำสั่งแพทย์)
   const st0 = x.att ? x.att.status : '', flow = what === 'off' && ['see', 'seeadv'].includes(st) && ['see', 'seeadv'].includes(st0);
+  if (!st && st0 && x.att && undo2On()) { if (ncDlg.open) ncDlg.close(); return undoClick('att', x.att.id); }   // UN1 รอบ 2: ล้างสถานะ = Undo (PIN)
   if (!x.kind && st && st0 && st !== st0 && !flow) return toast(`HN ${x.hn}: บันทึกแล้ว · กดปุ่ม ✓ ที่เลือกไว้เพื่อยกเลิกก่อน จึงเลือกตัวเลือกอื่นได้`, { err: true });
   if (st === 'noshow' && st0 !== 'noshow' && nsqOn(x)) { if (ncDlg.open) ncDlg.close(); return nsqToggle(key); }   // 2026-12-09.11: เปิดแผงผลการแจ้งผู้ป่วย (บันทึกที่ปุ่มบันทึกในแผง)
   if ((st === 'see' || what === 'see' || what === 'fx') && !nc2On()) return toast(NC2_OLD, { err: true });
@@ -27106,6 +27256,7 @@ $('#rg-pane-so').addEventListener('change', e => { if (e.target.id === 'rgso-doc
 async function nurseMark(table, id, on, btn) {
   if (accessOf('nurse') !== 'edit') return toast(RO_MSG, { err: true });
   if (!on && (table === 'appt' || table === 'dq') && undoOn()) return undoClick(table === 'appt' ? 'nuap' : 'nudq', id);   // UN1: ยกเลิกการยืนยัน = Undo (PIN)
+  if (!on && table === 'rtd' && undo2On()) return undoClick('nurt', id);   // UN1 รอบ 2
   if (!r8On()) return toast(R8_OLD, { err: true });
   if (table === 'appt' && on && !ctNurseCan()) return toast(ctNurseDeny(), { err: true });   // .03.9
   if (btn) btn.disabled = true;
@@ -37973,7 +38124,7 @@ function syncPinForm() {
   $('#pin-img-box').hidden = !['fximg', 'fximgplan'].includes(pinCtx.mode);   // 24 พ.ย. (.29) · .98 ล่วงหน้า
   $('#pin-tags-box').hidden = pinCtx.mode !== 'ptags';
   $('#pin-duty-box').hidden = pinCtx.mode !== 'duty';
-  $('#pin-clear').textContent = pinCtx.mode === 'fx' ? (fxAdding() ? 'ล้างการเพิ่ม / ลบ fraction' : fxMoving() ? 'ล้างการย้ายห้อง' : 'ล้างสถานะ') : 'ล้างการบันทึก';
+  $('#pin-clear').textContent = pinCtx.mode === 'fx' ? (fxAdding() ? 'ล้างการเพิ่ม / ลบ fraction' : fxMoving() ? 'ล้างการย้ายห้อง' : 'ล้างสถานะ') : pinCtx.undo ? '↶ Undo' : 'ล้างการบันทึก';
   if (pinCtx.mode !== 'course') {   // ช่องวันที่และสาเหตุใช้เฉพาะ Complete course / Cancel RT
     $('#pin-date-field').hidden = true;
     $('#pin-note-lbl').textContent = 'หมายเหตุ (ไม่บังคับ)';
@@ -38014,6 +38165,8 @@ function openStamp(id, key, sid = '') {
   const r = sid ? boostStamps(c)[sid] || {} : c, at = r[key], val = x.value ? r[key + 'Val'] : '';
   if (pcNeedsRc(c, key, at)) { rcThenPc = { id, sid }; return openLog(null, { kind: 'rc', caseId: id, need: 'pc' }); }
   pinCtx = { mode: 'stamp', id, sid, step: key, forgot: false, auto: !at };   // บันทึกแล้ว: ต้องเลือกเองว่าบันทึกใหม่หรือล้าง
+  const uk = at && undo2On() && undoCan('st') ? `${id}|${key}|${sid}` : '', ulock = uk ? undoLock('st', c, uk) : '';   // UN1 รอบ 2: ล้าง = ↶ Undo (ย้อนทีละขั้นจากขั้นล่าสุด)
+  if (uk) pinCtx.undo = uk;
   const pick = showStampAt();
   $('#pin-title').textContent = `${x.label}${b ? ` · ${b.name}` : ''} · ${c.hn || ''}`;
   $('#pin-what').innerHTML = at
@@ -38025,7 +38178,8 @@ function openStamp(id, key, sid = '') {
   $('#pin-val').value = val || (sid ? '' : (stampDraft[id] || {})[key] || '');   // ค่าที่พิมพ์ไว้ในช่องใต้ปุ่ม
   $('#pin-note-field').hidden = !(x.value && noteOn());
   $('#pin-note').value = x.value ? str(r[key + 'Note']) : '';
-  $('#pin-clear').hidden = !at;
+  $('#pin-clear').hidden = !at || !!ulock;
+  if (ulock) $('#pin-what').insertAdjacentHTML('beforeend', `<br><span class="undo-lock-note">🔒 ${esc(ulock)}</span>`);
   syncPinForm();
   pinDlg.showModal();
   (x.value && !$('#pin-val').value ? $('#pin-val') : firstPinInput()).focus();
@@ -38173,7 +38327,8 @@ async function submitPin(e, clear) {
     }
     if (ctx.mode === 'set') { pinDlg.close(); toast('บันทึกรหัส PIN แล้ว'); return; }
     if (ctx.mode === 'apback') { const out = await store.apptBack(ctx.id, ctx.dqs, pin); pinDlg.close(); apBacked(out, ctx.hn); return; }   // 2026-12-11.13
-    if (ctx.mode === 'undo') { const out = await store.undoStep(ctx.kind, ctx.id, ctx.extra, pin); pinDlg.close(); undoApply(out, ctx); return; }   // UN1
+    if (ctx.mode === 'undo') { const out = await store.undoStep(ctx.kind, ctx.srv || ctx.id, ctx.extra, pin); pinDlg.close(); undoApply(out, ctx); return; }   // UN1
+    if (ctx.mode === 'stamp' && clear && ctx.undo) { const out = await store.undoStep('st', ctx.id, { k: ctx.step, sid: ctx.sid }, pin); pinDlg.close(); undoApply(out, { kind: 'st', id: ctx.undo, hn: (state.cases.find(c => c.id === ctx.id) || {}).hn || '' }); return; }   // UN1 รอบ 2: ปุ่มขั้นตอน
     if (ctx.mode === 'cxdel') { const cb = $('#pin-cxdq'), out = await store.cxRemove({ ...ctx.rec, dq: cb && cb.checked ? ctx.dqs : [] }, pin); pinDlg.close(); cxDeleted(out); return; }   // 2026-12-11.12
     if (ctx.mode === 'cfgsave') { await store.saveConfig(ctx.next, pin, ctx.from); pinDlg.close(); cfgSaved(ctx.next); return; }
     if (ctx.mode === 'cfgrestore') { const out = await store.cfgRestore(ctx.chg, ctx.how, pin); pinDlg.close(); await cfgRestored(out); return; }   // 2026-12-15.9 (RS1)   // 2026-12-11.11: แอดมินหลักบันทึกการตั้งค่า
@@ -38487,7 +38642,7 @@ async function doStamp(id, step, value, pin, note, at) {
   // เลิกทำได้เฉพาะการบันทึกครั้งแรก (ล้างกลับเป็นว่าง) บันทึกทับของเดิมย้อนกลับไม่ได้
   const fresh = !prev[step], steps = step === 'eval' && !prev.fin && rec.fin ? ['eval', 'fin'] : [step];
   const val = x.value ? rec[step + 'Val'] : '';
-  toast(`${rec.hn} · ${x.label}${val ? ' ' + val : ''} · ${firstName(rec[step + 'By'])} ${fmtStamp(rec[step])}`, fresh ? { undo: () => undoStamp(id, steps, pin) } : {});
+  toast(`${rec.hn} · ${x.label}${val ? ' ' + val : ''} · ${firstName(rec[step + 'By'])} ${fmtStamp(rec[step])}`, !fresh ? {} : undo2On() ? { undo: () => undoClick('st', `${id}|${step}|`), undoLabel: '↶ Undo' } : { undo: () => undoStamp(id, steps, pin) });
 }
 // ขั้นตอนของ Plan 2…n หรือแผน Sequential boost · เลิกทำได้เฉพาะการบันทึกครั้งแรก (เหมือนของเคส)
 async function doBoostStamp(id, sid, step, value, pin, note, at) {
@@ -38505,7 +38660,7 @@ async function doBoostStamp(id, sid, step, value, pin, note, at) {
     try { let u = null; for (const k of steps) u = normCase(await store.stampBoost(id, sid, { [k]: null }, pin)); const j = state.cases.findIndex(c => c.id === id); if (j >= 0 && u) state.cases[j] = u; if (u) stFire(r, bRec(boostStamps(u)[sid] || {}), steps); render(); toast('เลิกทำแล้ว'); }
     catch (e) { toast('เลิกทำไม่สำเร็จ: ' + errMsg(e), { err: true }); }
   };
-  toast(`${rec.hn} · ${name} · ${x.label}${x.value && r[step + 'Val'] ? ' ' + r[step + 'Val'] : ''} · ${firstName(r[step + 'By'])} ${fmtStamp(r[step])}`, prev[step] ? {} : { undo });
+  toast(`${rec.hn} · ${name} · ${x.label}${x.value && r[step + 'Val'] ? ' ' + r[step + 'Val'] : ''} · ${firstName(r[step + 'By'])} ${fmtStamp(r[step])}`, prev[step] ? {} : undo2On() ? { undo: () => undoClick('st', `${id}|${step}|${sid}`), undoLabel: '↶ Undo' } : { undo });
 }
 // บันทึกหลายค่าพร้อมกัน · Code.gs รุ่นเก่า (ไม่มี stampSteps) บันทึกทีละค่าด้วย PIN เดียวกัน
 async function doStamps(id, vals, pin, at) {
@@ -38523,7 +38678,7 @@ async function doStamps(id, vals, pin, at) {
   if (!Object.keys(d).length) delete stampDraft[id];
   stFire(prev0, rec, keys);   // .80
   const by = rec[keys[0] + 'By'];
-  toast(`${rec.hn} · ${keys.map(k => `${STEPS.find(x => x.key === k).label} ${rec[k + 'Val']}`).join(' · ')} · ${firstName(by)} ${fmtStamp(rec[keys[0]])}`, { undo: () => undoStamp(id, keys, pin) });
+  toast(`${rec.hn} · ${keys.map(k => `${STEPS.find(x => x.key === k).label} ${rec[k + 'Val']}`).join(' · ')} · ${firstName(by)} ${fmtStamp(rec[keys[0]])}`, !undo2On() ? { undo: () => undoStamp(id, keys, pin) } : keys.length === 1 && !prev0[keys[0]] ? { undo: () => undoClick('st', `${id}|${keys[0]}|`), undoLabel: '↶ Undo' } : {});
 }
 async function undoStamp(id, steps, pin) {
   try {
