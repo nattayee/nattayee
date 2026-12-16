@@ -2580,6 +2580,13 @@ a.ntf-a:hover,a.ntf-a:focus-visible{text-decoration-thickness:2px}
 .ntf-prev.gen span:last-child{color:var(--ok);font-weight:600}
 .ntf-run .ntf-meta{margin-left:10px;color:var(--muted);font-size:13px}
 @keyframes ntf-run{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+/* NB2 (2026-12-16.11): ข้อความหลักพอดีช่อง = ไม่วิ่ง (ส่วน จาก · เวลา · ถึง ที่เกินช่อง = …) · ยาวเกินช่อง = วิ่งเหมือนเดิม · หลายประกาศ = สลับขึ้นทีละเรื่อง */
+.ntf-sw{display:block}
+.ntf-bar.still .ntf-run{display:block;padding-left:0;overflow:hidden;text-overflow:ellipsis;animation:none}
+.ntf-bar.still .ntf-track{-webkit-mask-image:none;mask-image:none}
+.ntf-sw.in{animation:ntf-up .4s cubic-bezier(.2,.8,.3,1)}
+@keyframes ntf-up{from{transform:translateY(100%);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.ntf-sw.in{animation:none}}
 @media (prefers-reduced-motion:reduce){.ntf-run{animation:none;padding-left:0;display:block;overflow:hidden;text-overflow:ellipsis}.ntf-track{-webkit-mask-image:none;mask-image:none}}   /* 23 พ.ย.: ไม่วิ่ง = บรรทัดเดียว ตัดด้วย … (เดิมแสดงเต็มหลายบรรทัด บังจอมือถือ) · กดที่ข้อความ = อ่านทั้งหมด */
 .ntf-nav{display:inline-flex;flex:none;gap:2px}
 .ntf-nav button{width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--fg);font-size:17px;line-height:1}
@@ -5316,9 +5323,9 @@ html.app.app-fest-on:not([data-desk="left"]){--ntf-gap:18px}
 html.app[data-desk="left"]{--ntf-gap:12px}
 html.app.ntf-dk{--ntf-dh:calc(42px + var(--ntf-gap))}
 #ntf-dock{display:none}
-html.app.ntf-dk #ntf-dock{position:fixed;z-index:40;left:10px;right:10px;bottom:calc(var(--app-bb) + var(--app-gap) + env(safe-area-inset-bottom,0px) + var(--ntf-gap));display:flex;pointer-events:none}
+html.app.ntf-dk #ntf-dock{position:fixed;z-index:40;left:10px;right:10px;bottom:calc(var(--app-bb) + var(--app-gap) + env(safe-area-inset-bottom,0px) + var(--ntf-gap));display:flex;justify-content:center;pointer-events:none}
 html.app.ntf-dk[data-desk="left"] #ntf-dock{left:calc(var(--rail) + 16px);right:16px}
-#ntf-dock>.ntf-bar{pointer-events:auto;flex:1 1 auto;width:100%;min-width:0;height:42px;margin:0;order:0;padding:4px 4px 4px 6px;border-radius:999px;box-shadow:0 10px 26px -10px rgb(0 0 0 / .35),0 0 0 1px rgb(0 0 0 / .04)}
+#ntf-dock>.ntf-bar{pointer-events:auto;flex:0 1 auto;width:min(100%,max(75vw,640px));min-width:0;height:42px;margin:0;order:0;padding:4px 4px 4px 6px;border-radius:999px;box-shadow:0 10px 26px -10px rgb(0 0 0 / .35),0 0 0 1px rgb(0 0 0 / .04)}
 #ntf-dock .ntf-run{font-size:14.5px;line-height:28px}
 #ntf-dock .ntf-ok{min-height:30px;padding:3px 12px}
 #ntf-dock .ntf-tag{padding:3px 9px 3px 7px}
@@ -12081,7 +12088,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-16.10';
+const PAGE_VERSION = '2026-12-16.11';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -45504,23 +45511,42 @@ function renderNtf(gated) {
   bar.hidden = false;
   if (key === ntfUi.key) return;   // ไม่วาดซ้ำ = ตัววิ่งไม่เริ่มใหม่ทุกครั้งที่หน้าเว็บวาด
   ntfUi.key = key;
-  const role = ntfKeyOf(n, ntfRole());
+  const role = ntfKeyOf(n, ntfRole()), sw = ntfUi.swap ? ' in' : '';   // NB2: สลับมาเรื่องถัดไป = เลื่อนขึ้น
+  ntfUi.swap = false;
   bar.classList.toggle('urgent', n.kind === 'patient' || (n.kind === 'general' && n.level === 'urgent'));
   bar.classList.toggle('pt', n.kind === 'patient');
   bar.classList.toggle('bq', n.kind === 'brachy');
   bar.innerHTML = `<span class="ntf-tag">${NTF_BELL}<span class="ntf-tt">${n.kind === 'patient' ? 'ผู้ป่วย' : n.kind === 'brachy' ? 'HDR' : n.level === 'urgent' ? 'ด่วน' : 'ประกาศ'}</span></span>${list.length > 1 ? `<span class="ntf-pos">${ntfUi.idx + 1}/${list.length}</span>` : ''}
-    <div class="ntf-track" tabindex="0" title="ชี้ค้างไว้เพื่อหยุดอ่าน · กดที่ข้อความ = อ่านทั้งหมด"><span class="ntf-run"><b>${ntfPt(n) ? `<span class="ntf-pt">HN ${esc(n.hn)}${ntfDoc(n) ? ' ' + ntfDocTag('span', ntfDoc(n)) : ''}${n.pname ? ' ' + esc(n.pname) : ''}</span> ` : ''}${ntfLinks(ntfBodyText(n))}</b><span class="ntf-meta">จาก ${esc(n.by)} · ${esc(ntfWhen(n.at))} · ถึง ${esc(n.roles.join(', '))}</span></span></div>
+    <div class="ntf-track" tabindex="0" title="ชี้ค้างไว้เพื่อหยุดอ่าน · กดที่ข้อความ = อ่านทั้งหมด"><span class="ntf-sw${sw}"><span class="ntf-run"><b>${ntfPt(n) ? `<span class="ntf-pt">HN ${esc(n.hn)}${ntfDoc(n) ? ' ' + ntfDocTag('span', ntfDoc(n)) : ''}${n.pname ? ' ' + esc(n.pname) : ''}</span> ` : ''}${ntfLinks(ntfBodyText(n))}</b><span class="ntf-meta">จาก ${esc(n.by)} · ${esc(ntfWhen(n.at))} · ถึง ${esc(n.roles.join(', '))}</span></span></span></div>
     ${list.length > 1 ? '<span class="ntf-nav"><button type="button" data-ntfnav="-1" aria-label="ประกาศก่อนหน้า">‹</button><button type="button" data-ntfnav="1" aria-label="ประกาศถัดไป">›</button></span>' : ''}
     ${send ? '<button type="button" class="ntf-link new" data-ntfnew title="เขียนประกาศใหม่">+ ส่ง<span class="ntf-lt">ประกาศ</span></button>' : ''}<button type="button" class="ntf-link" data-ntfhist title="ประกาศที่ผ่านมา และใครรับทราบเมื่อไร">ประวัติ</button>
     <button type="button" class="ntf-ok" data-ntfack="${esc(n.id)}" title="ประกาศนี้จะหายจากทุกคนใน ${esc(ntfRoleName(role))}">รับทราบ</button>`;
   ntfPlace(true);
   ntfTiming();
 }
+// NB2 (2026-12-16.11): ข้อความหลักพอดีช่อง = ไม่วิ่ง (.still) · หลายประกาศ = ค้างไว้ 5–12 วินาที (ตามความยาว) แล้วสลับขึ้น · ชี้ค้าง / โฟกัส = รอ
+// ยาวเกินช่อง = วิ่งเหมือนเดิม (วิ่งครบรอบ = เรื่องถัดไป ที่ animationiteration) · ลดการเคลื่อนไหว = ไม่วิ่ง ใช้การสลับแทน
+let ntfRotT = 0;
 function ntfTiming() {
+  clearTimeout(ntfRotT); ntfRotT = 0;
   const bar = $('#ntf-bar'), run = $('.ntf-run', bar), track = $('.ntf-track', bar);
   if (!run || !track || bar.hidden) return;
-  run.style.setProperty('--dur', `${Math.max(8, run.scrollWidth / 70).toFixed(1)}s`);   // 70 px ต่อวินาที
-  run.style.animationDelay = `${(-(track.clientWidth - 12) / 70 + 1.5).toFixed(2)}s`;   // รอบแรกเริ่มโดยข้อความอยู่ชิดซ้าย (อ่านได้ทันที)
+  const b = $('b', run), rm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  bar.classList.add('still');   // วัดแบบไม่วิ่ง (ไม่มีช่องว่างนำหน้า)
+  const fit = !!b && b.offsetWidth <= track.clientWidth - 2;
+  bar.classList.toggle('still', fit);
+  if (!fit) {
+    run.style.setProperty('--dur', `${Math.max(8, run.scrollWidth / 70).toFixed(1)}s`);   // 70 px ต่อวินาที
+    run.style.animationDelay = `${(-(track.clientWidth - 12) / 70 + 1.5).toFixed(2)}s`;   // รอบแรกเริ่มโดยข้อความอยู่ชิดซ้าย (อ่านได้ทันที)
+  }
+  if ((fit || rm) && ntfForMe().length > 1) ntfRotT = setTimeout(ntfRot, Math.min(12000, Math.max(5000, run.textContent.length * 90)));
+}
+function ntfRot() {
+  ntfRotT = 0;
+  const bar = $('#ntf-bar');
+  if (bar.hidden || ntfForMe().length < 2) return;
+  if (document.hidden || bar.matches(':hover, :focus-within')) { ntfRotT = setTimeout(ntfRot, 1500); return; }   // กำลังอ่าน / ไม่ได้เปิดหน้านี้ = รอ
+  ntfUi.idx++; ntfUi.key = ''; ntfUi.swap = true; renderNtf();
 }
 // 21 พ.ย.: ที่วางแถบประกาศ ไม่ให้เปลืองแถว · ยังเห็นแถวโลโก้ = แถวเดียวกับสถานะเครื่อง (ช่องว่างระหว่างชื่อระบบกับปุ่มเครื่อง)
 // เลื่อนหน้าลงจนแถวโลโก้พ้นจอ = แถวเดียวกับชื่อผู้ใช้ · ลองวางตัวกันที่ (ไม่เห็น) ก่อน: วางแล้วส่วนหัวสูงขึ้นทั้งแถว = ที่ไม่พอ ลองที่ถัดไป
@@ -45580,13 +45606,14 @@ function ntfPlace(force) {
   else topBar.appendChild(bar);
   ntfTiming();
 }
-$('#ntf-bar').addEventListener('animationiteration', () => { if (ntfForMe().length > 1) { ntfUi.idx++; ntfUi.key = ''; renderNtf(); } });
+$('#ntf-bar').addEventListener('animationiteration', () => { if (ntfForMe().length > 1) { ntfUi.idx++; ntfUi.key = ''; ntfUi.swap = true; renderNtf(); } });
+if (window.ResizeObserver) { let w0 = 0; new ResizeObserver(() => { const t = $('#ntf-bar .ntf-track'), w = t ? t.clientWidth : 0; if (w && w !== w0) { const was = w0; w0 = w; if (was) ntfTiming(); } }).observe($('#ntf-bar')); }   // NB2: ความกว้างเปลี่ยน = วัดใหม่ว่าต้องวิ่งไหม
 $('#ntf-bar').addEventListener('click', e => {
   if (e.target.closest('a')) return;   // ลิงก์ในประกาศ: เปิดแท็บใหม่ตามปกติ
   const b = e.target.closest('button');
   if (!b) { if (e.target.closest('.ntf-track')) ntfRead(); return; }
   if (b.dataset.ntfack) ntfAck(b.dataset.ntfack, b);
-  else if (b.dataset.ntfnav) { const n = ntfForMe().length; ntfUi.idx = (ntfUi.idx + +b.dataset.ntfnav + n) % n; ntfUi.key = ''; renderNtf(); }
+  else if (b.dataset.ntfnav) { const n = ntfForMe().length; ntfUi.idx = (ntfUi.idx + +b.dataset.ntfnav + n) % n; ntfUi.key = ''; ntfUi.swap = true; renderNtf(); }
   else if ('ntfhist' in b.dataset) openNtf('hist');
   else if ('ntfnew' in b.dataset) openNtf('new');
 });
