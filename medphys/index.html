@@ -12055,7 +12055,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-16.6';
+const PAGE_VERSION = '2026-12-16.7';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -16417,7 +16417,7 @@ function renderCt() {
   const cell = (r, k) => {
     const v = k === 'doc' ? ctDocText(r.doc) : k === 'cats' ? ctCatLabels(r) : r[k];
     if (k === 'special') return `<td class="ct-sp">${spTags(splitList(r.special))}</td>`;
-    return `<td class="ct-${k}">${k === 'hn' ? `${hnEmerTag(r.hn, r.date, true)}<b class="hn">${esc(v || '—')}</b>${yesV(r.img) ? ' <span class="chip ct-img-chip">ตัดดูภาพ</span>' : ''}` : esc(v)}</td>`;
+    return `<td class="ct-${k}">${k === 'hn' ? `<b class="hn">${esc(v || '—')}</b>${hnEmerTag(r.hn, r.date)}${yesV(r.img) ? ' <span class="chip ct-img-chip">ตัดดูภาพ</span>' : ''}` : esc(v)}</td>`;
   };
   const body = days.map(d => {
     const rows = list.filter(r => r.date === d), du = dutyOfRoom(d, 'CT:' + room), has = du.rtt.length || du.ra.length || du.qc.length;
@@ -19023,7 +19023,6 @@ const hnEmerTag = (hn, day, pre) => emerTagOf(hnEmerWhy(hn, day), pre);
 // เคส Planning / ห้องฉาย / ระหว่างฉาย: วันอ้างอิง = วัน CT-Sim (ไม่มี = วันรับเคส)
 const caseEmerTag = (c, pre) => (c ? hnEmerTag(c.hn, isDay(c.ct) ? c.ct : c.in, pre) : '');
 const emergTag = r => emerTagOf(apEmerWhy(r)) + nsTag(r);
-const emergPre = r => emerTagOf(apEmerWhy(r), true) + (nsTag(r) ? nsTag(r).trim() + ' ' : '');   // .68: + ป้ายไม่พบแพทย์   // 23 พ.ย.: หน้า HN (คอลัมน์ HN ชิดขวา เลข HN ตรงกัน)
 // สถานะ: wait = รอลง CT-SIM · took = ลง CT-SIM แล้ว · skip = ไม่มาทำ CT
 // 20 พ.ย.: dup = นัดซ้ำ · นัดที่ยังรอลง CT-SIM แต่ (1) HN เดียวกันมีนัดที่ลงทีหลัง (ไม่นับนัดที่ไม่มาทำ CT) หรือ (2) มีรายการ CT-SIM ของ HN นั้นที่ลงหลังนัดนี้ (ไม่ใช่ CT ของ HDR / งานวิจัย)
 // = ไม่นับเป็นนัดรอทำ CT (ผู้ป่วยหนึ่งคนมีสถานะเดียว) · อยู่ในกล่อง "นัดซ้ำ" ของหน้าต่างนัดรอลง CT-SIM ให้ลบ
@@ -19261,7 +19260,7 @@ function renderAppt() {
   const span = cols.length + 3;
   const head = `<thead><tr><th>No.</th>${cols.map(([, l]) => `<th>${esc(l)}</th>`).join('')}<th>CT-SIM</th><th>ใบสั่ง</th></tr></thead>`;
   const cell = (r, k) => {
-    if (k === 'hn') return `<td class="ct-hn">${emergPre(r)}<b class="hn">${esc(r.hn || '—')}</b></td>`;
+    if (k === 'hn') return `<td class="ct-hn"><b class="hn">${esc(r.hn || '—')}</b>${emergTag(r)}</td>`;   // ET1: ป้ายหลัง HN
     if (k === 'special') return `<td class="ct-sp">${spTags(splitList(r.special))}</td>`;
     if (k === 'sim') return `<td class="ct-${k}">${esc(apVal(r, k))}${apSimGone(r) && apState(r) === 'wait' ? ' ' + SIMGONE_TAG : ''}${mvFromTag('sim', r.hn, r.sim)}</td>`;   // 2026-12-08.8 · OD1
     return `<td class="ct-${k}">${esc(apVal(r, k))}</td>`;
@@ -21566,7 +21565,7 @@ function renderDq() {
   $('#dq-docf').innerHTML = dqDocF ? `รายการเฉพาะแพทย์ <b>${esc(dqDocText(dqDocF))}</b> (กดจากสรุปการแจกในแถบย่อย${esc(subLabel('dq', 'form'))}) <button type="button" class="btn ghost sm" data-dqdoc="${esc(dqDocF)}">ดูทุกแพทย์</button>` : '';
   dqVTabsHtml(view, nDesk);
   const st = r => { const s = dqState(r), a = s === 'done' ? dqAppt(r) : null, v = dqInfo(r).visit; return `<span class="dq-st ${s === 'his' ? 'skip' : s === 'nort' && dqEvalDay(r) ? 'eval' : s}">${s === 'wait' ? 'รอลงนัด' : s === 'skip' ? 'ไม่ต้องลงนัด' : s === 'doc' ? 'รอเอกสาร' : s === 'nort' ? (dqEvalDay(r) ? `นัดพบแพทย์ประเมินอาการ ${esc(fmtDay(dqEvalDay(r)))}${dqEvalDue(r) ? ' · ถึงวันนัด รอลงนัด' : ''}` : 'ไม่ RT') : s === 'notx' ? 'No Treatment' : s === 'hdr' ? (b => `ใส่แร่อย่างเดียว${b ? ` · HDR ${esc(fmtDay(b.date))}` : ''}`)(dqHdr(r)) : s === 'cx' ? (x => `ยกเลิก Course${x && x.at ? ` ${esc(fmtDay(x.at))}` : ''}`)(dqCxOf(r)) : s === 'his' ? (v ? `นัดมา ${esc(fmtDay(v))}` : 'จาก HIS') : `ลงนัดแล้ว${a && isDay(a.date) ? ` · CT ${esc(fmtDay(a.date))}` : ''}`}</span>`; };
-  const row = r => { const h = dqHow(r), other = !dqInDesk(r); return `<tr class="ct-row click" data-dqedit="${esc(r.id)}" tabindex="0"${roTip(edit)}><td class="num" title="เดือน/ลำดับที่">${esc(dqSeqText(r))}</td><td>${esc(fmtDay(r.date))}</td><td class="ct-hn">${dqEmerTag(r, true)}<b class="hn">${esc(r.hn)}</b></td><td>${esc(r.name)}</td><td>${docChip(r.doc)} ${esc(docName(r.doc))}</td><td><span class="dq-how ${h.kind}" title="${esc(h.title)}">${esc(h.label)}</span>${r.desk || other ? ` <span class="dq-desk-tag${r.desk === 'walk' ? ' walk' : ''}" title="แจกจากแถบย่อย ${esc(dqDeskName(dqDeskOf(r)))}">${esc(r.desk ? dqViaName(r.desk) : dqDeskName(dqDeskOf(r)))}</span>` : ''}</td><td>${st(r)}${undoBtn('dq', r.id, r.date)}${(k => (k ? `<span class="chip warn dq-dup-tag" title="${esc(`น่าจะแจกซ้ำ: HN นี้มีอีกรายการ (${dqRowText(k)}) · ลบรายการนี้ได้ (กดแถว → ลบ) · ย้ายแพทย์เจ้าของไข้ = แก้แพทย์ที่รายการเดิม`)}">ซ้ำ? ลบรายการนี้ได้</span>` : ''))(dqDupOf(r))}</td><td class="muted">${esc([r.note, r.by].filter(Boolean).join(' · '))}</td><td class="dq-back-c">${dqOkCell(r)}</td><td class="dq-dl-c">${dqDlCell(r)}</td></tr>`; };
+  const row = r => { const h = dqHow(r), other = !dqInDesk(r); return `<tr class="ct-row click" data-dqedit="${esc(r.id)}" tabindex="0"${roTip(edit)}><td class="num" title="เดือน/ลำดับที่">${esc(dqSeqText(r))}</td><td>${esc(fmtDay(r.date))}</td><td class="ct-hn"><b class="hn">${esc(r.hn)}</b>${dqEmerTag(r)}</td><td>${esc(r.name)}</td><td>${docChip(r.doc)} ${esc(docName(r.doc))}</td><td><span class="dq-how ${h.kind}" title="${esc(h.title)}">${esc(h.label)}</span>${r.desk || other ? ` <span class="dq-desk-tag${r.desk === 'walk' ? ' walk' : ''}" title="แจกจากแถบย่อย ${esc(dqDeskName(dqDeskOf(r)))}">${esc(r.desk ? dqViaName(r.desk) : dqDeskName(dqDeskOf(r)))}</span>` : ''}</td><td>${st(r)}${undoBtn('dq', r.id, r.date)}${(k => (k ? `<span class="chip warn dq-dup-tag" title="${esc(`น่าจะแจกซ้ำ: HN นี้มีอีกรายการ (${dqRowText(k)}) · ลบรายการนี้ได้ (กดแถว → ลบ) · ย้ายแพทย์เจ้าของไข้ = แก้แพทย์ที่รายการเดิม`)}">ซ้ำ? ลบรายการนี้ได้</span>` : ''))(dqDupOf(r))}</td><td class="muted">${esc([r.note, r.by].filter(Boolean).join(' · '))}</td><td class="dq-back-c">${dqOkCell(r)}</td><td class="dq-dl-c">${dqDlCell(r)}</td></tr>`; };
   $('#dq-tbl').innerHTML = `<thead><tr><th title="เดือน/ลำดับที่">ลำดับ</th><th>วันที่แจก</th><th>HN</th><th>ชื่อ-สกุล</th><th>แพทย์</th><th>การแจก</th><th>สถานะ</th><th>Note · แจกโดย</th><th class="dq-back-h" title="พยาบาลยืนยัน Standing order แล้ว (✓ + วันที่ยืนยัน)">ยืนยันแล้ว</th><th class="dq-dl-h" title="ดาวน์โหลดใบ Standing order จากแถบลงทะเบียนแล้ว (✓ + วันที่ดาวน์โหลดล่าสุด · ⚠ = พยาบาลยืนยันใหม่หลังดาวน์โหลด ต้องดาวน์โหลดใบใหม่)">ดาวน์โหลดแล้ว</th></tr></thead><tbody>${list.map(row).join('') || `<tr><td colspan="10" class="empty-state">${words.length ? 'ไม่พบรายการที่ตรงกับคำค้น' : `ยังไม่มีการแจกงานแพทย์ใน${esc(fmtMonth(ym))}`}</td></tr>`}</tbody>`;
 }
 /* ---------- 2026-12-05.1: ผู้ป่วยต่อแพทย์ต่อห้อง เทียบลิมิต (เฉพาะแอดมิน) · ใช้ประกอบการหักคิวรายเดือน ---------- */
