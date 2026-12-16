@@ -4197,6 +4197,7 @@ dialog.dlg-full .dlg-body{flex:1 1 auto}
 .nav-acc .nav-name{text-align:left;font-weight:500}
 .nav-acc .nav-label{width:150px}
 .nav-acc .nav-sub{font-weight:400;color:var(--muted);padding-left:20px}
+.nav-acc .navacc-sub2 .nav-sub{padding-left:40px}   /* 2026-12-16.5 (NV1): แถบย่อยของแถบที่อยู่ในกลุ่ม · แถบในกลุ่มเอง = แถว └ แบบเดียวกับแถบย่อยของแถบอื่น */
 .nav-acc .nav-subnote{text-align:left;font-size:12px;color:var(--muted);white-space:normal}
 .acc-sel{min-height:32px;padding:3px 6px;font-size:13px}
 .acc-sel[data-v="edit"]{border-color:var(--ok);color:var(--ok);font-weight:600}
@@ -12042,7 +12043,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-16.4';
+const PAGE_VERSION = '2026-12-16.5';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -33967,6 +33968,24 @@ function npplOpen(i) {
   if (!dlg.open) dlg.showModal();
 }
 document.addEventListener('click', e => { const b = e.target instanceof Element ? e.target.closest('[data-nppl]') : null; if (b) npplOpen(+b.dataset.nppl); });
+// 2026-12-16.5 (NV1): ตาราง แถบเมนู · แถบที่อยู่ใต้แถบ (เช่น กลุ่ม Planning) = แถว └ ต่อจากแถบหลักของตัวเอง เหมือนแถบย่อยของแถบอื่น
+// [แถบ, ลำดับใน nav, เป็นแถบในกลุ่ม, เลขแถบหลัก] · ลำดับในกลุ่ม = ลำดับใน nav (ตรงกับเมนู ▾ ของแถบหลัก)
+function navTblRows(d) {
+  const nav = d.nav || [], top = x => !x.parent || !nav.some(p => p.view === x.parent && p.view !== x.view), out = [];
+  let n = 0;
+  nav.forEach((x, i) => {
+    if (!top(x)) return;
+    out.push([x, i, false, ++n]);
+    nav.forEach((k, j) => { if (j !== i && k.parent === x.view && !top(k)) out.push([k, j, true, n]); });
+  });
+  return out;
+}
+// ↑ ของตาราง แถบเมนู: แถบหลักข้ามแถบหลักก่อนหน้า · แถบในกลุ่มข้ามแถบก่อนหน้าในกลุ่มเดียวกัน (-1 = อยู่บนสุดของระดับนั้นแล้ว)
+function navUpAt(nav, i) {
+  const lv = x => (x.parent && nav.some(p => p.view === x.parent && p.view !== x.view) ? x.parent : ''), me = lv(nav[i]);
+  for (let j = i - 1; j >= 0; j--) if (lv(nav[j]) === me) return j;
+  return -1;
+}
 function accSel(x, i, r) {
   if (x.view === 'settings' && r === ADMIN_ROLE) return '<span class="acc-fixed" title="แอดมินแก้การตั้งค่าได้เสมอ">แก้ได้</span>';
   if (x.view === 'settings' && r === SUB_ROLE) return '<span class="acc-fixed" title="แอดมินรองแก้ได้เฉพาะหมวดที่ได้รับสิทธิ์ (ตั้งค่า → แอดมิน → แอดมินรอง) แล้วรอแอดมินคนอื่นอนุมัติ">ส่งขออนุมัติ</span>';
@@ -34983,7 +35002,7 @@ function renderSettings() {
     ${onlSetHtml(d)}
     <div class="sec" data-sec="icons"><div class="sec-head"><h2>ไอคอนบนแถบเมนู</h2><p>ลำดับและการแสดงไอคอนหน้าแถบเมนู ใช้กับทุกคน · กด ↑ เพื่อเลื่อนขึ้น · เอาติ๊ก <b>แสดง</b> ออก = ซ่อนไอคอนนั้นจากทุกคน (กระดิ่งประกาศ: ตัววิ่งยังแสดง · ปิดประกาศทั้งระบบที่ แถบเมนู → ประกาศ) · ตำแหน่งที่เห็น ปฏิทินแผนก และ RT Workflow ตั้งที่ตาราง แถบเมนู ด้านล่าง</p></div>
       <div class="set-list">${d.icons.map((k, i) => `<div class="box-row${(d.iconsOff || []).includes(k) ? ' is-off' : ''}"><span class="idx">${i + 1}</span><span class="box-name">${esc((ICONS.find(x => x[0] === k) || [k, k])[1])}</span><span class="btns"><label class="check"><input type="checkbox" data-iconon="${esc(k)}"${(d.iconsOff || []).includes(k) ? '' : ' checked'}> แสดง</label><button type="button" class="icon-btn" data-iconup="${i}" aria-label="เลื่อน ${esc((ICONS.find(x => x[0] === k) || [k, k])[1])} ขึ้น"${i ? '' : ' disabled'}>↑</button></span></div>`).join('')}</div></div>
-    <div class="sec"><div class="sec-head"><h2>แถบเมนู</h2><p>ลำดับ ชื่อ และสิทธิ์ของแต่ละแถบ ใช้กับทุกคน · กด ↑ เพื่อเลื่อนขึ้น · <b>อยู่ใต้แถบ</b> = รวมไว้ในเมนู ▾ ของแถบนั้น (กดชื่อแถบหลัก = หน้าของแถบหลักเอง · แถบย่อยเรียงตามลำดับในตารางนี้ · ซ้อนได้ชั้นเดียว) · ชื่อที่แสดงว่าง = ชื่อเดิม
+    <div class="sec"><div class="sec-head"><h2>แถบเมนู</h2><p>ลำดับ ชื่อ และสิทธิ์ของแต่ละแถบ ใช้กับทุกคน · กด ↑ เพื่อเลื่อนขึ้น · <b>อยู่ใต้แถบ</b> = รวมไว้ในเมนู ▾ ของแถบนั้น แสดงเป็นแถว └ ใต้แถบหลัก (กดชื่อแถบหลัก = หน้าของแถบหลักเอง · แถบย่อยเรียงตามลำดับในตารางนี้ · ↑ เลื่อนภายในกลุ่ม · ซ้อนได้ชั้นเดียว) · ชื่อที่แสดงว่าง = ชื่อเดิม
       · <b>แถว └</b> = แถบย่อยในหน้าของแถบนั้น: เลือก <b>บันทึกได้</b> / <b>ดูได้</b> / <b>ไม่เห็น</b> ของแต่ละตำแหน่ง (ไม่เกินสิทธิ์ของแถบหลัก · แถบหลักบันทึกได้แต่แถบย่อยตั้งดูได้ = เปิดแถบย่อยนั้นแล้วดูอย่างเดียว · ปฏิทินแผนก = เห็น / ไม่เห็นข้อมูล) และกด ↑ ท้ายแถวเพื่อ<b>เรียงลำดับแถบย่อย</b> (ใช้กับทุกคน · แถบ Nurse แต่ละคนจัดลำดับของตัวเองทับได้ด้วยปุ่ม ⇅ จัดลำดับแถบ)
       · สิทธิ์ตามตำแหน่งใน LPCH RO Workspace: <b>ไม่เห็น</b> / <b>ดูได้</b> (ดูอย่างเดียว) / <b>บันทึกได้</b> (บันทึก แก้ไข ลบในแถบนั้น ยืนยันด้วยรหัส PIN)
       · แก้ไขเคสต้องบันทึกได้ในแถบ งาน งานรอ หรือตารางแจกเคส · ตั้งค่าแก้ได้เฉพาะแอดมิน · บัญชี Google ของเจ้าของไฟล์ทำได้ทุกแถบ
@@ -34993,13 +35012,13 @@ function renderSettings() {
       · <b>รายบุคคล</b> = เลือกชื่อคนที่ให้ <b>ดูได้</b> / <b>บันทึกได้</b> ในแถบนั้นเพิ่มจากสิทธิ์ตามตำแหน่งของตัวเอง (เช่น คนที่ไม่ใช่แอดมิน · ใช้สิทธิ์ที่สูงกว่า ไม่ลดสิทธิ์ของตำแหน่ง · แถบย่อยเห็นทุกแถบ) · เลือกได้จากคนที่เชื่อมบัญชี RO Workspace ไว้ (ตั้งค่า → ทีมงาน) หรือรายชื่อที่ดึงจาก RO Workspace${store.mode === 'sheet' && !serverHas(NAV_PPL_API) ? ' · <b>ต้อง deploy Code.gs รุ่น 2026-12-02.1</b> จึงมีผล' : ''}
       ${navStySetHtml(d)}
       ${store.mode === 'sheet' && !serverHas(ACCESS_API) ? `<p class="notice"><b>ต้องอัปเดต Code.gs</b><span>สิทธิ์ "บันทึกได้" ของตำแหน่งที่ไม่ใช่ MP และการดึงรายชื่อจาก LPCH ใช้ได้เมื่อวาง Code.gs รุ่น 2026-10-18.3 ขึ้นไป (ที่ใช้อยู่: รุ่น ${esc(state.codeVersion || 'เก่า')}) แล้ว Deploy เวอร์ชันใหม่ · ระหว่างนี้ตำแหน่งอื่นที่ตั้ง "บันทึกได้" จะดูได้อย่างเดียว</span></p>` : ''}
-      <div class="table-wrap set-table nav-acc"><table><thead><tr><th></th><th style="text-align:left">แถบ</th><th style="text-align:left">ชื่อที่แสดง</th><th style="text-align:left">อยู่ใต้แถบ</th>${d.roles.map(r => `<th>${esc(r)}</th>`).join('')}<th class="acc-admin" title="แอดมิน (ตั้งค่า → แอดมิน) ใช้คอลัมน์นี้แทนตำแหน่งของตัวเอง · ยังไม่ตั้ง = เท่า MP">Admin</th><th class="acc-admin" title="แอดมินรอง (ตั้งค่า → แอดมิน → แอดมินรอง) ใช้คอลัมน์นี้แทนตำแหน่งของตัวเอง · ตามตำแหน่ง = ใช้คอลัมน์ตำแหน่งของตัวเอง">แอดมินรอง</th><th class="acc-ppl" title="เลือกชื่อคนที่เห็น / บันทึกแถบนี้ได้ เพิ่มจากสิทธิ์ตามตำแหน่งของตัวเอง">รายบุคคล</th><th></th></tr></thead><tbody>${d.nav.map((x, i) => `<tr class="navacc-row" data-navrow="${x.view}">
-        <td class="idx">${i + 1}</td><td class="nav-name">${esc(VIEW_LABEL[x.view] || x.view)}</td>
+      <div class="table-wrap set-table nav-acc"><table><thead><tr><th></th><th style="text-align:left">แถบ</th><th style="text-align:left">ชื่อที่แสดง</th><th style="text-align:left">อยู่ใต้แถบ</th>${d.roles.map(r => `<th>${esc(r)}</th>`).join('')}<th class="acc-admin" title="แอดมิน (ตั้งค่า → แอดมิน) ใช้คอลัมน์นี้แทนตำแหน่งของตัวเอง · ยังไม่ตั้ง = เท่า MP">Admin</th><th class="acc-admin" title="แอดมินรอง (ตั้งค่า → แอดมิน → แอดมินรอง) ใช้คอลัมน์นี้แทนตำแหน่งของตัวเอง · ตามตำแหน่ง = ใช้คอลัมน์ตำแหน่งของตัวเอง">แอดมินรอง</th><th class="acc-ppl" title="เลือกชื่อคนที่เห็น / บันทึกแถบนี้ได้ เพิ่มจากสิทธิ์ตามตำแหน่งของตัวเอง">รายบุคคล</th><th></th></tr></thead><tbody>${navTblRows(d).map(([x, i, kid, n]) => `<tr class="navacc-row${kid ? ' navacc-kid' : ''}" data-navrow="${x.view}">
+        <td class="idx">${kid ? '' : n}</td><td class="nav-name${kid ? ' nav-sub nav-kid' : ''}">${kid ? '└ ' : ''}${esc(VIEW_LABEL[x.view] || x.view)}</td>
         <td><input class="nav-label" data-k="nav.${i}.label" value="${esc(x.label)}" maxlength="30" placeholder="${esc(VIEW_LABEL[x.view] || x.view)}" aria-label="ชื่อแถบ ${esc(VIEW_LABEL[x.view] || x.view)}"></td>
         <td>${x.view === 'settings' ? '<span class="muted">แถบหลัก</span>' : x.view === 'notify' ? '<span class="muted" title="ไม่เห็น = ไม่มีกระดิ่งและแถบตัววิ่ง · รับ = เห็นประกาศถึงตำแหน่งของตัวเองและกดรับทราบ · ส่งได้ = ส่งประกาศได้ด้วย">ไอคอนกระดิ่ง</span>' : x.view === 'pchart' ? '<span class="muted" title="เปิดได้ = มีไอคอน Patient chart ข้าง HN และปุ่มใน RT Workflow · ดูขั้นตอน ผู้ปฏิบัติ ประวัติการบันทึกของผู้ป่วย และพิมพ์ได้">ไอคอนข้าง HN</span>' : `<select data-k="nav.${i}.parent" data-navparent aria-label="${esc(VIEW_LABEL[x.view] || x.view)} อยู่ใต้แถบ">${opt('', '— แถบหลัก —', x.parent || '')}${d.nav.filter(p => p.view !== x.view && p.view !== 'settings' && p.view !== 'notify' && p.view !== 'pchart' && !p.parent).map(p => opt(p.view, `▾ ${str(p.label) || VIEW_LABEL[p.view] || p.view}`, x.parent || '')).join('')}</select>`}</td>
         ${d.roles.map(r => `<td>${accSel(x, i, r)}</td>`).join('')}<td class="acc-admin">${accSel(x, i, ADMIN_ROLE)}</td><td class="acc-admin">${accSel(x, i, SUB_ROLE)}</td><td class="acc-ppl">${navPplCell(x, i)}</td>
-        <td><button type="button" class="icon-btn" data-up="nav.${i}" aria-label="เลื่อน ${esc(VIEW_LABEL[x.view] || x.view)} ขึ้น"${i ? '' : ' disabled'}>↑</button></td>
-      </tr>${x.view === 'dq' ? DQ_DESKS.map(([k]) => `<tr class="navacc-row navacc-sub" data-navsub="${k}">${navDeskCells(d, k)}</tr>`).join('') : ''}${SUB_VIEWS[x.view] ? subOrderOf(x.view, d).map(k => `<tr class="navacc-row navacc-sub" data-navsub2="${x.view}.${k}">${navSubCells(d, x.view, k)}</tr>`).join('') : ''}`).join('')}</tbody></table></div>
+        <td><button type="button" class="icon-btn" data-up="nav.${i}" aria-label="เลื่อน ${esc(VIEW_LABEL[x.view] || x.view)} ขึ้น${kid ? ' (ในกลุ่ม)' : ''}"${navUpAt(d.nav, i) < 0 ? ' disabled' : ''}>↑</button></td>
+      </tr>${x.view === 'dq' ? DQ_DESKS.map(([k]) => `<tr class="navacc-row navacc-sub${kid ? ' navacc-sub2' : ''}" data-navsub="${k}">${navDeskCells(d, k)}</tr>`).join('') : ''}${SUB_VIEWS[x.view] ? subOrderOf(x.view, d).map(k => `<tr class="navacc-row navacc-sub${kid ? ' navacc-sub2' : ''}" data-navsub2="${x.view}.${k}">${navSubCells(d, x.view, k)}</tr>`).join('') : ''}`).join('')}</tbody></table></div>
       <h3 class="sub-h">สมาชิกและตำแหน่งจาก LPCH RO Workspace</h3>
       ${membersHtml(d)}</div>
     <div class="sec"><div class="sec-head"><h2>ลำดับกล่องในแถบ</h2><p>เรียงกล่องในแต่ละแถบ ใช้กับทุกคน · กด ↑ เพื่อเลื่อนขึ้น</p></div>
@@ -40563,7 +40582,7 @@ document.addEventListener('click', e => {
   if (ds.rttdel !== undefined) { draft.jobs.sys.links.splice(+ds.rttdel, 1); return renderSettings(); }
   if (ds.rttup !== undefined) { const a = draft.jobs.sys.links, i = +ds.rttup; if (i > 0) [a[i - 1], a[i]] = [a[i], a[i - 1]]; return renderSettings(); }
   if (ds.boxup) { const [v, n] = ds.boxup.split('.'), i = +n, arr = draft.boxes[v]; [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; renderSettings(); updateSaveBar(); const b = $(`[data-boxup="${v}.${i - 1}"]`); if (b && !b.disabled) b.focus(); return; }
-  if (ds.up) { const [list, n] = ds.up.split('.'), i = +n, arr = draft[list]; [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; return renderSettings(); }
+  if (ds.up) { const [list, n] = ds.up.split('.'), i = +n, arr = draft[list], j = list === 'nav' ? navUpAt(arr, i) : i - 1; if (j < 0) return; [arr[j], arr[i]] = [arr[i], arr[j]]; return renderSettings(); }   // NV1: แถบเมนู เลื่อนในระดับเดียวกัน
   if (ds.subup) {   // 20 พ.ย.: ลำดับแถบย่อย (แถว └ ของตารางแถบเมนู)
     const [v, k] = ds.subup.split('.'), arr = subOrderOf(v, draft).slice(), i = arr.indexOf(k);
     if (i > 0) { [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; draft.subOrder = subOrderNorm({ ...(draft.subOrder || {}), [v]: arr }); if (v === 'dash') draft.boxes = { ...(draft.boxes || {}), dash: arr }; }   // ST2: แถบสถิติ = ลำดับกล่องด้วย
