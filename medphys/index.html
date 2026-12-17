@@ -1983,6 +1983,7 @@ html[data-navsty="icon"] .nav > .nav-caret{display:inline-flex;align-items:flex-
 .navsty-h{margin:4px 0 8px;font-size:14px}
 .notice{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:13px;color:var(--muted);background:var(--sunken);border-radius:8px;padding:8px 12px;margin-bottom:22px}
 .notice b{color:var(--fg);font-weight:500}
+.notice.dqe-req{margin:0;align-items:baseline}.dqe-req>span{flex:1 1 260px;min-width:0;color:var(--fg);white-space:pre-line;overflow-wrap:anywhere}.dqe-req>small{flex:1 0 100%}   /* DR1 (2026-12-17.2): คำขอเอกสารจากห้องตรวจ = ข้อความอ่านอย่างเดียว */
 
 .sec{margin-bottom:28px}
 .sec-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;margin-bottom:10px}
@@ -7630,6 +7631,7 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
     <header class="dlg-head"><h2 id="dqe-title">แก้ไขการแจกงานแพทย์</h2><button type="button" class="icon-btn" data-close aria-label="ปิด">×</button></header>
     <div class="dlg-body">
       <p class="preview" id="dqe-info" style="margin:0"></p>
+      <p class="notice dqe-req" id="dqe-req" hidden></p>
       <p class="dqe-dup" id="dqe-dup" hidden></p>
       <div class="form-grid">
         <label class="field"><span class="lbl">HN</span><input id="dqe-hn" maxlength="40" inputmode="numeric" autocomplete="off"></label>
@@ -12089,7 +12091,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-17.1';
+const PAGE_VERSION = '2026-12-17.2';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -21498,13 +21500,14 @@ $('#dq-dup').addEventListener('click', e => { const b = e.target.closest('[data-
 // 2026-12-12.1: ค้นหาในแถบแจกงานแพทย์ = ทุกแถบย่อย (subQRun เหมือน Nurse / ห้องตรวจ) · รอเอกสาร / ส่งกลับเอกสารแล้ว ค้นทุกช่องทางที่ตำแหน่งนี้เห็น (เหมือนรายการ)
 const dqDeskOk = r => dqDeskList().includes(dqDeskOf(r));
 const dqDeskTag = r => (dqInDesk(r) ? '' : ` <span class="dq-desk-tag${r.desk === 'walk' ? ' walk' : ''}" title="แจกจากแถบย่อย ${esc(dqDeskName(dqDeskOf(r)))}">${esc(r.desk ? dqViaName(r.desk) : dqDeskName(dqDeskOf(r)))}</span>`);
+const dqGotLbl = () => (l => 'ได้เอกสาร ส่งกลับ' + (/^[\u0E00-\u0E7F]/.test(l) ? '' : ' ') + l)(navLabel('consult'));   // DR1 (2026-12-17.2)
 function renderDqDocWait(edit) {
   const box = $('#dq-docw'), words = tabWords('dq'), mine = state.dq.filter(r => r.st === 'doc' && dqInDesk(r));
   const list = (words.length ? state.dq.filter(r => r.st === 'doc' && dqDeskOk(r) && wordsIn(words, dqText(r))) : mine).sort((a, b) => b.stAt.localeCompare(a.stAt));
   if (!list.length) { box.innerHTML = `<h3>รอเอกสารเพิ่มเติม · ${mine.length} คน<small>ผู้ป่วยที่แพทย์ขอเอกสารเพิ่มเติมจากแถบ ${esc(navLabel('consult'))} มารอที่นี่ · ได้เอกสารแล้ว = กลับไปรอลงนัด</small></h3><p class="empty-state">${words.length ? 'ไม่พบรายการที่ตรงกับคำค้น' : 'ไม่มีผู้ป่วยรอเอกสารเพิ่มเติม'}</p>`; return; }   // 2026-12-09.2: แถบย่อยของตัวเอง
   const note = edit && dqdOn();   // 2026-12-08.3 (API 180): โน้ต / คอมเมนต์กลับไปห้องตรวจ → รอเอกสาร
   const row = r => `<li${dqCmNew(r, 'dq') ? ' class="dqd-new"' : ''}><div class="ct-pull-main"><b class="hn">${esc(r.hn)}</b> ${esc(r.name)} · แพทย์ ${esc(dqDocText(r.doc))}${dqDeskTag(r)}${dqEmerTag(r)}<small>ขอ: <b>${esc(r.stNote)}</b>${dqReqNTag(r)}${r.stBy ? ` · โดย ${esc(r.stBy)}` : ''}${r.stAt ? ` ${esc(fmtDay(localDay(r.stAt)))}` : ''}</small>${dqOpLine(r)}${dqCmHtml(r, 'dq')}</div>`
-    + `<span class="ct-pull-acts">${histLink([r.id], 'dq', `${r.hn} ${r.name}`)}${note ? `<button type="button" class="btn sm" data-dqdopen="${esc(r.id)}|dq" title="ข้อความไปแสดงที่แถบ ${esc(navLabel('consult'))} → ${esc(subLabel('consult', 'docw'))}">โน้ตถึง${esc(navLabel('consult'))}</button>` : ''}${edit ? `<button type="button" class="btn primary sm" data-dqback="${esc(r.id)}">ได้เอกสารแล้ว · ส่งกลับ ${esc(navLabel('consult'))}</button>` : ''}</span></li>`;
+    + `<span class="ct-pull-acts">${histLink([r.id], 'dq', `${r.hn} ${r.name}`)}${note ? `<button type="button" class="btn sm" data-dqdopen="${esc(r.id)}|dq" title="ข้อความไปแสดงที่แถบ ${esc(navLabel('consult'))} → ${esc(subLabel('consult', 'docw'))}">โน้ตถึง${esc(navLabel('consult'))}</button>` : ''}${edit ? `<button type="button" class="btn primary sm" data-dqback="${esc(r.id)}">${esc(dqGotLbl())}</button>` : ''}</span></li>`;
   box.innerHTML = `<h3>รอเอกสารเพิ่มเติม · ${mine.length} คน${words.length ? ` · ตรงคำค้น ${list.length}` : ''}<small>ขอจากแถบ ${esc(navLabel('consult'))} · ${note ? `ตอบ / โน้ตกลับไปแถบ ${esc(navLabel('consult'))} → ${esc(subLabel('consult', 'docw'))} ได้ · ` : ''}ได้เอกสารแล้วกดส่งกลับไปรอลงนัด</small></h3><ul class="ct-pull">${list.map(row).join('')}</ul>`;
 }
 // 2026-12-11.5: ส่งกลับเอกสารแล้ว = เคสที่ได้เอกสารแล้วกดส่งกลับไปห้องตรวจ (stOld · Code.gs API 184) · จำนวนครั้งที่ส่งกลับ (บางเคสส่งไปมาหลายรอบ) · ส่งกลับล่าสุดก่อน
@@ -22096,10 +22099,10 @@ function openDqMark(id, st) {
   if (st === 'notx' && !notxOn()) return toast(NOTX_OLD, { err: true });
   if (st === 'hdr' && !hdrOnlyOn()) return toast(DQHO_OLD, { err: true });
   dqmCtx = { id, st };
-  $('#dqm-title').textContent = `${st === 'doc' ? 'ขอเอกสาร+ความเห็นแพทย์' : st === 'notx' ? 'ยืนยัน No Treatment' : st === 'hdr' ? 'ใส่แร่อย่างเดียว ไม่ฉายภายนอก?' : 'นัดพบแพทย์ประเมินอาการ'} · ${r.hn}`;
+  $('#dqm-title').textContent = `${st === 'doc' ? DQ_REQ_LBL : st === 'notx' ? 'ยืนยัน No Treatment' : st === 'hdr' ? 'ใส่แร่อย่างเดียว ไม่ฉายภายนอก?' : 'นัดพบแพทย์ประเมินอาการ'} · ${r.hn}`;
   $('#dqm-cancel').textContent = st === 'hdr' ? 'ไม่ใช่ · รอลงนัด CT+RT ต่อ' : 'ยกเลิก';   // 2026-12-11.15
   const sv = $('#dqm-save');   // 2026-12-09.13: No Treatment = ถามยืนยันหนึ่งรอบ (ปุ่มแดง ยืนยัน No Treatment)
-  sv.textContent = st === 'notx' ? 'ยืนยัน No Treatment' : st === 'hdr' ? 'ใช่ · ใส่แร่อย่างเดียว' : 'บันทึก';
+  sv.textContent = st === 'notx' ? 'ยืนยัน No Treatment' : st === 'hdr' ? 'ใช่ · ใส่แร่อย่างเดียว' : st === 'doc' ? `บันทึก · ส่งไป${navLabel('dq')} (รอเอกสาร)` : 'บันทึก';   // DR2
   sv.classList.toggle('danger', st === 'notx');
   $('#dqm-what').textContent = st === 'notx' ? `${r.hn} ${r.name} (แพทย์ ${dqDocText(r.doc)}) ไม่ทำการรักษา · ออกจากรายการรอลงนัด · แพทย์ยังได้คะแนน P4P รับผู้ป่วยใหม่เหมือนเดิม (นับวันที่บันทึก) · ดูรายการ / กลับไปรอลงนัดได้ที่ปุ่ม No Treatment ข้างประวัติการบันทึก`
     : st === 'hdr' ? (b => `${r.hn} ${r.name} (แพทย์ ${dqDocText(r.doc)})${b ? ` ลงนัดใส่แร่แล้ว (วันแรก ${fmtDay(b.date)})` : ''} · ใส่แร่อย่างเดียว ไม่ฉายภายนอก? · ใช่ = ออกจากรายการรอลงนัด CT+RT (แถบ${navLabel('dq')}แสดงเป็น ใส่แร่อย่างเดียว · กลับไปรอลงนัดได้ที่หน้าแก้ไขการแจก) · ไม่ใช่ = ยังรอลงนัด CT+RT ต่อ`)(dqHdr(r))
@@ -22449,7 +22452,8 @@ const SO_DOC_OLD_DESK = 'ความเห็นแพทย์ของเค�
 const soDocOp = r => str((soParse(r.so) || {}).op);
 const soDocWhere = r => (r.desk ? `พยาบาลเห็นในแถบ ${navLabel('nurse')} → CT Order (หลังลงนัด CT+RT)` : `ไปอยู่ในช่องความเห็นแพทย์ของใบ Standing order`);
 // 2026-12-11.5: ห้องตรวจ → Consult · ปุ่ม ขอเอกสาร + ความเห็นแพทย์ รวมเป็นปุ่มเดียว = ส่งกลับแถบแจกงานแพทย์ (รอเอกสาร) เหมือนขอเอกสารเดิม · ปุ่มความเห็นแพทย์แยก = Code.gs รุ่นเก่า (ก่อน API 73)
-const dqReqBtn = r => { const op = soDocOp(r); return `<button type="button" class="btn ghost sm${op ? ' so-op-on' : ''}" data-dqreq="${esc(r.id)}" title="${esc(`ขอเอกสารเพิ่ม / เขียนความเห็นแพทย์ → ส่งกลับแถบ${navLabel('dq')} (รอเอกสาร)${op ? ` · ความเห็นแพทย์: ${op.length > 160 ? op.slice(0, 160) + '…' : op}` : ''}`)}">ขอเอกสาร+ความเห็นแพทย์${op ? ' ✓' : ''}</button>`; };
+const DQ_REQ_LBL = 'ขอเอกสาร+ความเห็นแพทย์ (ยังไม่ลงนัด CT+RT)';   // DR2 (2026-12-17.2)
+const dqReqBtn = r => { const op = soDocOp(r); return `<button type="button" class="btn ghost sm${op ? ' so-op-on' : ''}" data-dqreq="${esc(r.id)}" title="${esc(`ขอเอกสารเพิ่ม / เขียนความเห็นแพทย์ → ส่งกลับแถบ${navLabel('dq')} (รอเอกสาร) · ยังไม่ลงนัด CT+RT${op ? ` · ความเห็นแพทย์: ${op.length > 160 ? op.slice(0, 160) + '…' : op}` : ''}`)}">${DQ_REQ_LBL}${op ? ' ✓' : ''}</button>`; };
 const dqOpLine = r => { const op = soDocOp(r); return op && !str(r.stNote).startsWith(DQ_OPREQ) ? `<small>ความเห็นแพทย์: ${esc(op.length > 200 ? op.slice(0, 200) + '…' : op)}</small>` : ''; };
 function soDocBtn(r) {
   const op = soDocOp(r);
@@ -22528,7 +22532,8 @@ function openDqEdit(id) {
   // แถบย่อย ภายใน/Walk in: แก้ ภายใน ↔ Walk in (Code.gs API 76)
   setChip($('#dqe-via'), r.desk === 'walk' ? 'walk' : 'in');
   $('#dqe-back').hidden = !(r.st === 'doc' || r.st === 'nort' || r.st === 'notx' || r.st === 'hdr') || !dqMarkOn();
-  $('#dqe-back').textContent = r.st === 'doc' ? `รอเอกสาร (${r.stNote}) · กลับไปรอลงนัด` : r.st === 'notx' ? `No Treatment${r.stNote ? ` (${r.stNote})` : ''} · กลับไปรอลงนัด` : r.st === 'hdr' ? `ใส่แร่อย่างเดียว${r.stNote ? ` (${r.stNote})` : ''} · กลับไปรอลงนัด` : r.st === 'nort' ? `${dqEvalDay(r) ? r.stNote.replace(dqEvalDay(r), fmtDay(dqEvalDay(r))) : `ไม่ RT${r.stNote ? ` (${r.stNote})` : ''}`} · กลับไปรอลงนัด` : '';
+  $('#dqe-back').textContent = r.st === 'doc' ? dqGotLbl() : r.st === 'notx' ? `No Treatment${r.stNote ? ` (${r.stNote})` : ''} · กลับไปรอลงนัด` : r.st === 'hdr' ? `ใส่แร่อย่างเดียว${r.stNote ? ` (${r.stNote})` : ''} · กลับไปรอลงนัด` : r.st === 'nort' ? `${dqEvalDay(r) ? r.stNote.replace(dqEvalDay(r), fmtDay(dqEvalDay(r))) : `ไม่ RT${r.stNote ? ` (${r.stNote})` : ''}`} · กลับไปรอลงนัด` : '';
+  { const q = $('#dqe-req'); q.hidden = r.st !== 'doc'; q.innerHTML = r.st === 'doc' ? `<b>ขอเอกสารจาก${esc(navLabel('consult'))}</b><span>${esc(r.stNote) || '—'}</span>${dqReqNTag(r)}${r.stBy || r.stAt ? `<small>โดย ${esc(r.stBy || '—')}${r.stAt ? ` · ${esc(soNfHm(r.stAt))}` : ''}</small>` : ''}` : ''; }   // DR1 (2026-12-17.2): คำขอจากห้องตรวจ = ข้อความอ่านอย่างเดียว ไม่ใช่ปุ่ม
   undoDlgBtn($('#dqe-undo'), 'dq', r, r.how !== 'import');   // UN1
   $('#dqe-hist').dataset.hist = r.id;
   $('#dqe-hist').dataset.histTitle = `${r.hn} ${r.name}`;
@@ -23179,7 +23184,7 @@ function renderApDq(edit) {
   const mark = dqMarkOn(), sub = r => (me && r.doc !== me ? '(แทน)' : '');
   const row = r => { const h = dqHow(r); return `<li><div class="ct-pull-main"><button type="button" class="hn hn-btn" data-dqopen="${esc(r.id)}" title="${accessOf('dq') === 'edit' ? 'เปิดรายการแจกงานแพทย์ (แก้ได้)' : 'เปิดรายการแจกงานแพทย์ (ดูอย่างเดียว)'}">${esc(r.hn)}</button>${r.name ? ' ' + dnName(r) : ''}${histLink([r.id], 'consult', `${r.hn} ${r.name}`)}${csSrcTag(r)}${dqEmerTag(r)}${dqResendTag(r)}${dqHdrTag(r)}${dqEvalTag(r)}${ncNoShowTag(r.hn)}<small>${[`แจก ${fmtDay(r.date)}`, h.kind === 'own' ? '' : h.label, r.note].filter(Boolean).map(esc).join(' · ')}</small>${dqResendWhy(r)}</div>`
     + `${edit ? `<span class="ct-pull-acts">${mark ? `${dqReqBtn(r)}<button type="button" class="btn ghost sm" data-dqnort="${esc(r.id)}" title="เลือกวันนัดพบแพทย์ · ไปกรอกใน Standing order ข้อ 5">นัดพบแพทย์ประเมินอาการ</button>` : soDocBtn(r)}${dqHdrBtns(r)}<button type="button" class="btn primary sm" data-dqap="${esc(r.id)}">ลงนัด CT+RT${sub(r)}</button>${mark ? `<button type="button" class="btn ghost danger sm dq-notx" data-dqnotx="${esc(r.id)}" title="ไม่ทำการรักษา · ออกจากรายการรอลงนัด · แพทย์ยังได้คะแนน P4P รับผู้ป่วยใหม่ · กดแล้วถามยืนยันอีกครั้ง">No Treatment</button>` : ''}</span>` : ''}</li>`; };   // 2026-12-09.13: No Treatment ท้ายสุด ตัวหนังสือแดง
-  box.innerHTML = `<h3>รอลงนัด · แจกงานแพทย์ ${list.length} คน${cxs.length ? ` <span class="muted" style="font-weight:400;font-size:13px">(ยกเลิก Course ${cxs.length} คน อยู่กลุ่มล่างสุด)</span>` : ''}<small>แจกที่แถบ${esc(navLabel('dq'))} · ลงนัด CT+RT แล้วไปรอ CT Order ในแถบ ${esc(navLabel('appt'))}${me ? ` · เคสของแพทย์คนอื่น = ลงนัด CT+RT(แทน)` : ''}${mark ? ' · ขอเอกสาร+ความเห็นแพทย์ = ส่งกลับแถบ' + esc(navLabel('dq')) + (subVisible('consult').includes('docw') ? ` (ดูที่แถบย่อย ${esc(subLabel('consult', 'docw'))})` : '') : ''}</small></h3>`
+  box.innerHTML = `<h3>รอลงนัด · แจกงานแพทย์ ${list.length} คน${cxs.length ? ` <span class="muted" style="font-weight:400;font-size:13px">(ยกเลิก Course ${cxs.length} คน อยู่กลุ่มล่างสุด)</span>` : ''}<small>แจกที่แถบ${esc(navLabel('dq'))} · ลงนัด CT+RT แล้วไปรอ CT Order ในแถบ ${esc(navLabel('appt'))}${me ? ` · เคสของแพทย์คนอื่น = ลงนัด CT+RT(แทน)` : ''}${mark ? ' · ' + esc(DQ_REQ_LBL) + ' = บันทึกส่งไปแถบ' + esc(navLabel('dq')) + ' รอเอกสาร' + (subVisible('consult').includes('docw') ? ` (ดูที่แถบย่อย ${esc(subLabel('consult', 'docw'))})` : '') : ''}</small></h3>`
     + codes.map(c => { const rs = list.filter(r => r.doc === c); return `<details class="ap-dq-g${c === me ? ' mine' : ''}"${!me || c === me || codes.length === 1 ? ' open' : ''}><summary>${docChip(c)} ${esc(docName(c))} <span class="n">${rs.length} คน</span></summary><ul class="ct-pull">${rs.map(row).join('')}</ul></details>`; }).join('')
     + (cxs.length ? `<details class="ap-dq-g cx"${words.length ? ' open' : ''}><summary>ยกเลิก Course <span class="n">${cxs.length} คน</span> <small class="muted">ไม่อยู่ในรายการรอลงนัด · ไม่นับคิว CT-Sim / Start RT · ส่งกลับงานเดิมได้ที่แถบ ${esc(navLabel('nurse'))} → ยกเลิก Course</small></summary><ul class="ct-pull">${cxs.map(r => { const x = dqCxOf(r) || {}, kept = !!x.a && x.a.took !== 'skip' && cxKept(cxCourse(r.hn, [], x.a.took)); return `<li><div class="ct-pull-main"><button type="button" class="hn hn-btn" data-dqopen="${esc(r.id)}" title="เปิดรายการแจกงานแพทย์">${esc(r.hn)}</button>${r.name ? ' ' + pnmH(r) : ''} ${docChip(r.doc)} ${cxStamp(x.at, x.why)}${kept ? ' ' + cxKeptChip() : ''}${histLink([r.id], 'consult', `${r.hn} ${r.name}`)}<small>${esc([`แจก ${fmtDay(r.date)}`, `แพทย์ ${dqDocText(r.doc)}`, x.why && `สาเหตุ: ${x.why}`].filter(Boolean).join(' · '))}</small></div>${x.a && !kept && cxDelCan() ? `<span class="ct-pull-acts">${cxDelBtn('dq:' + r.id, x.a.took !== 'skip')}</span>` : ''}</li>`; }).join('')}</ul></details>` : '');
 }
