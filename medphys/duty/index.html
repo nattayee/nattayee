@@ -159,16 +159,22 @@ dialog::backdrop{background:rgb(0 0 0/.5)}
 #toast.on{opacity:1}
 .lock{position:relative}
 .lock::after{content:'';position:absolute;inset:0;background:color-mix(in srgb,var(--bg) 55%,transparent);cursor:progress}
-.pv{font-family:Sarabun,'IBM Plex Sans Thai',sans-serif;color:#000;background:#fff;font-size:13px;padding:12px;min-width:900px}
-.pv h2{font-size:16px;text-align:center;margin:0 0 4px;font-weight:700;line-height:1.35}
-.pvm{text-align:center;margin:0 0 8px;font-size:15px}
-.pv table{border-collapse:collapse;width:100%}
-.pv th,.pv td{border:1px solid #000;padding:2px 3px;text-align:center;font-weight:400;color:#000}
-.pv thead th{font-weight:700}
-.pv .l{text-align:left;white-space:nowrap}
-.pv .we{background:#e6e6e6}.pv .hol{background:#f3d6d6}
-.pvn{margin-top:10px;line-height:1.5}
-.pvs{display:flex;justify-content:space-around;gap:24px;margin-top:36px;flex-wrap:wrap}
+.pv{font-family:Sarabun,'IBM Plex Sans Thai',sans-serif;color:#000;background:#fff;font-size:10.5pt;line-height:1.15;padding:6mm;width:297mm;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pv h2{font-size:12pt;text-align:center;margin:0;font-weight:700;line-height:1.3}
+.pvm{text-align:center;margin:0 0 2mm;font-size:12pt;font-weight:700}
+.pv table{border-collapse:collapse;width:100%;table-layout:fixed}
+.pv th,.pv td{border:.6pt solid #000;padding:0 .4mm;text-align:center;font-weight:700;color:#000;height:var(--rh,6mm);overflow:hidden;white-space:nowrap;font-size:9.5pt}
+.pv td.l{font-size:9.5pt;padding-left:1mm}
+.pv thead th{font-weight:700;height:5.4mm;font-size:9pt}
+.pv .l{text-align:left;text-overflow:clip}
+.pv .we,.pv .hol{background:#d9d9d9}
+.pv .dn{font-size:9pt}
+.pvn{display:grid;grid-template-columns:20mm 1fr;gap:0 2mm;margin-top:2mm;font-size:8.5pt;line-height:1.3;font-weight:700}
+.pvn>b{text-align:right}
+.pvs{display:flex;justify-content:space-around;gap:24px;margin-top:6mm;font-size:10.5pt;font-weight:700;break-inside:avoid}
+#printArea{display:none}
+@media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important}#printArea .pv{width:auto;padding:0}}
+@page{size:A4 landscape;margin:7mm}
 @media(max-width:600px){.nm{min-width:150px;max-width:170px}.nmx{max-width:120px}.stat{padding:4px 10px}.stat b{font-size:20px}.key b{font-size:26px}}
 .who{font-size:14px;color:var(--mut);white-space:nowrap}.who b{color:var(--ink);font-weight:600}
 .tbtn{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:14px;white-space:nowrap}
@@ -634,37 +640,57 @@ const closeDlg=()=>{const d=$('#dlg');if(d.open)d.close()};
 
 /* ---------- export ---------- */
 function printDoc(t,ym){
-  const {y,m}=parseYM(ym),days=dayInfo(y,m),M=monthR(t.id,ym),cn=counts(t,M),notes=t.notes.split('\n').map(s=>s.trim()).filter(Boolean);
-  return `<div class="pv"><h2>${esc(t.heading)}</h2><p class="pvm">ประจำเดือน ${MON[m-1]} พ.ศ. ${y+543}</p><table><thead><tr><th rowspan="2">ลำดับ</th><th rowspan="2">ชื่อ - นามสกุล</th><th rowspan="2">ตำแหน่ง</th><th colspan="${days.length}">วันที่</th><th rowspan="2">รวม</th><th rowspan="2">หมายเหตุ</th></tr><tr>${days.map(i=>`<th class="${cls(i)}">${i.d}<br><small>${DOW[i.dow]}</small></th>`).join('')}</tr></thead><tbody>${t.staff.map((s,ix)=>`${false?`<tr class="pvg"><td colspan="${days.length+5}">${esc(grpLabel(t,grpName(t,s)))}</td></tr>`:''}<tr><td>${ix+1}</td><td class="l">${esc(s.name)}</td><td class="l">${esc(s.pos)}</td>${days.map(i=>`<td class="${cls(i)}">${esc((M.c[s.id]||{})[i.d]||'')}</td>`).join('')}<td>${cn[s.id].tot||''}</td><td></td></tr>`).join('')}</tbody></table>${notes.length?`<div class="pvn"><b>หมายเหตุ</b>${notes.map(n=>`<div>${esc(n)}</div>`).join('')}</div>`:''}<div class="pvs"><span>ลงชื่อ……………………………………………ผู้จัดเวร</span><span>ลงชื่อ……………………………………………ผู้ตรวจสอบ</span></div></div>`}
+  const {y,m}=parseYM(ym),days=dayInfo(y,m),M=monthR(t.id,ym),notes=t.notes.split('\n').map(s=>s.trim()).filter(Boolean),nd=days.length;
+  /* A4 แนวนอน 297×210 มม. ขอบ 7 มม. = กว้าง 283 สูง 196 · ความสูงแถวปรับตามจำนวนคนและหมายเหตุ ให้จบในหน้าเดียว */
+  const W=282,wNo=9,wName=50,wPos=16,wNote=15,wDay=(W-wNo-wName-wPos-wNote)/nd;
+  /* ความสูงที่เหลือ = 196 − หัวกระดาษ (1–2 บรรทัด + ประจำเดือน) − หัวตาราง 2 แถว − หมายเหตุ − ช่องลงชื่อ − เผื่อ */
+  const headH=(String(t.heading).length>100?2:1)*5.6+7,noteH=notes.length?notes.length*3.9+3:0;
+  const rh=Math.max(4.3,Math.min(7,(196-headH-11-noteH-13-4)/Math.max(1,t.staff.length)));
+  const col=`<colgroup><col style="width:${wNo}mm"><col style="width:${wName}mm"><col style="width:${wPos}mm">${days.map(()=>`<col style="width:${wDay.toFixed(2)}mm">`).join('')}<col style="width:${wNote}mm"></colgroup>`;
+  return `<div class="pv" style="--rh:${rh.toFixed(2)}mm"><h2>${esc(t.heading)}</h2><p class="pvm">ประจำเดือน ${MON[m-1]} พ.ศ. ${y+543}</p><table>${col}<thead><tr><th rowspan="2">ลำดับ</th><th rowspan="2">ชื่อ - นามสกุล</th><th rowspan="2">ตำแหน่ง</th><th colspan="${nd}">วันที่</th><th rowspan="2">หมายเหตุ</th></tr><tr>${days.map(i=>`<th class="dn ${cls(i)}">${i.d}</th>`).join('')}</tr></thead><tbody>${t.staff.map((s,ix)=>`<tr><td>${ix+1}</td><td class="l">${esc(s.name)}</td><td>${esc(s.pos)}</td>${days.map(i=>{const k=(M.c[s.id]||{})[i.d]||'';return `<td class="${cls(i)}">${esc(k==='Vac'?'vac':k)}</td>`}).join('')}<td></td></tr>`).join('')}</tbody></table>${notes.length?`<div class="pvn"><b>หมายเหตุ</b><div>${notes.map(n=>`<div>${esc(n)}</div>`).join('')}</div></div>`:''}<div class="pvs"><span>ลงชื่อ……………………………………………ผู้จัดเวร</span><span>ลงชื่อ……………………………………………ผู้ตรวจสอบ</span></div></div>`}
+function printNow(){const t=team();if(!t)return;let a=$('#printArea');if(!a){a=document.createElement('div');a.id='printArea';document.body.appendChild(a)}a.innerHTML=printDoc(t,ui.ym);closeDlg();setTimeout(()=>window.print(),60)}
 function printFile(t,ym){const {y,m}=parseYM(ym);const css=[...document.styleSheets].filter(s=>s.ownerNode&&s.ownerNode.tagName==='STYLE').flatMap(s=>{try{return [...s.cssRules]}catch(e){return []}}).map(r=>r.cssText).filter(c=>c.startsWith('.pv')).join('\n');
-  return '<!DOCTYPE html><html lang="th"><'+'head><meta charset="utf-8"><title>'+esc(t.name+' '+MON[m-1]+' '+(y+543))+'</title><link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:8mm}body{margin:0}'+css+'.pv{min-width:0}.np{padding:10px 12px;font-family:sans-serif}@media print{.np{display:none}}</style></'+'head><body><div class="np"><button onclick="print()">พิมพ์</button> ตั้งค่ากระดาษ A4 แนวนอน</div>'+printDoc(t,ym)+'</body></html>'}
+  return '<!DOCTYPE html><html lang="th"><'+'head><meta charset="utf-8"><title>'+esc(t.name+' '+MON[m-1]+' '+(y+543))+'</title><link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:7mm}body{margin:0}'+css+'@media print{.pv{width:auto!important;padding:0!important}}.np{padding:10px 12px;font-family:sans-serif}@media print{.np{display:none}}</style></'+'head><body><div class="np"><button onclick="print()">พิมพ์</button> ตั้งค่ากระดาษ A4 แนวนอน</div>'+printDoc(t,ym)+'</body></html>'}
 function tsv(t,ym){const {y,m}=parseYM(ym),days=dayInfo(y,m),M=monthR(t.id,ym);return [['ลำดับ','ชื่อ - นามสกุล','ตำแหน่ง',...days.map(i=>i.d)].join('\t'),...t.staff.map((s,ix)=>[ix+1,s.name,s.pos,...days.map(i=>(M.c[s.id]||{})[i.d]||'')].join('\t'))].join('\n')}
 async function saveFile(name,data){
   if(DL){try{await DL.save({filename:name,data});toast('บันทึกไฟล์แล้ว')}catch(e){toast(e&&e.code==='declined'?'ยกเลิกการบันทึกไฟล์':'บันทึกไฟล์ไม่ได้ในมุมมองนี้ ใช้ “คัดลอกตาราง” แทน')}return}
   if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;document.body.appendChild(a);a.click();a.remove();return}
   toast('ดาวน์โหลดไม่ได้ในมุมมองนี้ ใช้ “คัดลอกตาราง” แทน')}
 let xlsxP=null;
-const loadXLSX=()=>xlsxP||(xlsxP=new Promise((res,rej)=>{if(window.XLSX)return res(window.XLSX);const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>res(window.XLSX);s.onerror=()=>{xlsxP=null;rej(new Error('load'))};document.head.appendChild(s)}));
+const loadXLSX=()=>xlsxP||(xlsxP=new Promise((res,rej)=>{if(window.ExcelJS)return res(window.ExcelJS);const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';s.onload=()=>res(window.ExcelJS);s.onerror=()=>{xlsxP=null;rej(new Error('load'))};document.head.appendChild(s)}));
+/* Excel แบบฟอร์มตารางเวร: หน้าแรก = แบบฟอร์ม (A4 แนวนอน ย่อให้พอดี 1 หน้า) · สรุปเดือนนี้ · สะสมทั้งปี */
 async function exportXLSX(){
-  const t=team();if(!t)return;toast('กำลังสร้างไฟล์ Excel…');let X;try{X=await loadXLSX()}catch(e){toast('โหลดตัวสร้าง Excel ไม่ได้');return}
-  const {y,m}=parseYM(ui.ym),days=dayInfo(y,m),M=monthR(),cn=counts(t,M),codes=t.shifts.map(s=>s.code),notes=t.notes.split('\n').map(s=>s.trim()).filter(Boolean);
-  const head=['ลำดับ','ชื่อ - นามสกุล','ตำแหน่ง',...days.map(i=>i.d),'รวมเวร',...codes,'ค่าตอบแทน (บาท)','หมายเหตุ'];const W=head.length;
-  const aoa=[[t.heading],[`ประจำเดือน ${MON[m-1]} พ.ศ. ${y+543}`],head,['','','',...days.map(i=>i.hol?'หยุด':DOW[i.dow]),'',...codes.map(()=>''),'','']];
-  t.staff.forEach((s,ix)=>{const r=cn[s.id];const gc=grpCodes(t,grpName(t,s));aoa.push([ix+1,s.name,s.pos,...days.map(i=>(M.c[s.id]||{})[i.d]||''),r.tot,...codes.map(k=>gc.includes(k)?(r.o[k]||0):''),r.pay,''])});
-  aoa.push([]);if(notes.length){aoa.push(['หมายเหตุ']);notes.forEach(n=>aoa.push(['',n]))}
-  aoa.push([],['','ลงชื่อ……………………………………………ผู้จัดเวร','','','','','','','','','','','','','','','','','','','ลงชื่อ……………………………………………ผู้ตรวจสอบ']);
-  const ws=X.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:6},{wch:30},{wch:12},...days.map(()=>({wch:4.5})),{wch:8},...codes.map(()=>({wch:5})),{wch:14},{wch:12}];
-  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:W-1}},{s:{r:1,c:0},e:{r:1,c:W-1}}];
-  const yc=yearCounts(t,y,m);const a2=[[`สรุปเวรสะสม ม.ค.–${MS[m-1]} ${y+543} · ทีม${t.name}`],['ลำดับ','ชื่อ - นามสกุล',...codes,'ลา','รวมเวร','ค่าตอบแทน (บาท)']];
-  t.staff.forEach((s,ix)=>{const r=yc[s.id];const gc=grpCodes(t,grpName(t,s));a2.push([ix+1,s.name,...codes.map(k=>gc.includes(k)?(r.o[k]||0):''),r.off,r.tot,r.pay])});
-  const ws2=X.utils.aoa_to_sheet(a2);ws2['!cols']=[{wch:6},{wch:30},...codes.map(()=>({wch:6})),{wch:6},{wch:8},{wch:14}];
-  const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,`${MS[m-1].replace(/\./g,'')} ${y+543}`);X.utils.book_append_sheet(wb,ws2,'สะสมทั้งปี');
-  const out=X.write(wb,{bookType:'xlsx',type:'array'});
+  const t=team();if(!t)return;toast('กำลังสร้างไฟล์ Excel…');let EJ;try{EJ=await loadXLSX()}catch(e){toast('โหลดตัวสร้าง Excel ไม่ได้');return}
+  const {y,m}=parseYM(ui.ym),days=dayInfo(y,m),M=monthR(),cn=counts(t,M),codes=t.shifts.map(s=>s.code),notes=t.notes.split('\n').map(s=>s.trim()).filter(Boolean),nd=days.length;
+  const FONT='TH SarabunIT๙',thin={style:'thin'},box={top:thin,left:thin,bottom:thin,right:thin},gray={type:'pattern',pattern:'solid',fgColor:{argb:'FFD9D9D9'}};
+  const wb=new EJ.Workbook(),ws=wb.addWorksheet(`${MS[m-1].replace(/\./g,'')} ${y+543}`,{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:1,horizontalCentered:true,margins:{left:.3,right:.3,top:.3,bottom:.3,header:.1,footer:.1}}});
+  const last=4+nd,L=c=>ws.getColumn(c).letter;
+  ws.columns=[{width:6},{width:26},{width:9},...days.map(()=>({width:3.8})),{width:11}];
+  const put=(r,c,v,f)=>{const x=ws.getCell(r,c);if(v!==undefined)x.value=v;x.font=Object.assign({name:FONT,size:15,bold:true},f&&f.font);x.alignment=Object.assign({vertical:'middle',horizontal:'center'},f&&f.al);if(f&&f.border)x.border=box;if(f&&f.fill)x.fill=gray;return x};
+  ws.mergeCells(1,1,1,last);put(1,1,t.heading,{font:{size:17}});ws.getRow(1).height=24;
+  ws.mergeCells(2,1,2,last);put(2,1,`ประจำเดือน ${MON[m-1]} พ.ศ. ${y+543}`,{font:{size:17}});ws.getRow(2).height=24;
+  [['ลำดับ',1],['ชื่อ - นามสกุล',2],['ตำแหน่ง',3],['หมายเหตุ',last]].forEach(([v,c])=>{ws.mergeCells(3,c,4,c);put(3,c,v,{border:1,font:{size:14}});put(4,c,undefined,{border:1})});
+  ws.mergeCells(3,4,3,3+nd);put(3,4,'วันที่',{border:1,font:{size:14}});for(let c=5;c<=3+nd;c++)put(3,c,undefined,{border:1});
+  days.forEach((i,x)=>put(4,4+x,i.d,{border:1,font:{size:14.5},fill:!!cls(i)}));ws.getRow(3).height=ws.getRow(4).height=22.5;
+  t.staff.forEach((s,ix)=>{const r=5+ix;ws.getRow(r).height=22.5;put(r,1,ix+1,{border:1,font:{size:15}});put(r,2,s.name,{border:1,font:{size:14},al:{horizontal:'left'}});put(r,3,s.pos,{border:1,font:{size:14}});
+    days.forEach((i,x)=>{const k=(M.c[s.id]||{})[i.d]||'';put(r,4+x,k==='Vac'?'vac':k||null,{border:1,fill:!!cls(i)})});put(r,last,null,{border:1})});
+  let r=5+t.staff.length;
+  notes.forEach((n,k)=>{ws.mergeCells(r,3,r,last);if(!k)put(r,2,'หมายเหตุ',{font:{size:14},al:{horizontal:'right'}});put(r,3,n,{font:{size:12},al:{horizontal:'left'}});ws.getRow(r).height=21;r++});
+  r++;ws.mergeCells(r,1,r,3+Math.floor(nd/3));put(r,1,'ลงชื่อ……………………………………………..ผู้จัดเวร');ws.mergeCells(r,4+Math.floor(nd/3)+1,r,last);put(r,4+Math.floor(nd/3)+1,'ลงชื่อ…………………………………………ผู้ตรวจสอบ');ws.getRow(r).height=22.5;
+  ws.pageSetup.printArea=`A1:${L(last)}${r}`;
+  const sumSheet=(name,title,data,withOff)=>{const w=wb.addWorksheet(name,{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+    w.columns=[{width:6},{width:28},...codes.map(()=>({width:7})),{width:7},{width:9},{width:14}];
+    const hd=['ลำดับ','ชื่อ - นามสกุล',...codes,'ลา','รวมเวร','ค่าตอบแทน (บาท)'];w.mergeCells(1,1,1,hd.length);const c1=w.getCell(1,1);c1.value=title;c1.font={name:FONT,size:16,bold:true};c1.alignment={horizontal:'center'};
+    w.addRow(hd);t.staff.forEach((s,ix)=>{const q=data[s.id],gc=grpCodes(t,grpName(t,s));w.addRow([ix+1,s.name,...codes.map(k=>gc.includes(k)?(q.o[k]||0):null),q.off||null,q.tot,q.pay])});
+    w.eachRow((row,n)=>{if(n<2)return;row.eachCell({includeEmpty:true},(c,ci)=>{c.font={name:FONT,size:14,bold:n===2};c.border=box;c.alignment={horizontal:ci===2?'left':'center',vertical:'middle'};if(ci===hd.length&&n>2)c.numFmt='#,##0'})})};
+  sumSheet('สรุปเดือนนี้',`สรุปเวรรายคน ${MON[m-1]} พ.ศ. ${y+543} · ทีม${t.name}`,cn);
+  sumSheet('สะสมทั้งปี',`สรุปเวรสะสม ม.ค.–${MS[m-1]} ${y+543} · ทีม${t.name}`,yearCounts(t,y,m));
+  const out=await wb.xlsx.writeBuffer();
   await saveFile(`ตารางเวร ${t.name} ${MON[m-1]} ${y+543}.xlsx`,out)}
 async function copyTSV(){const t=team();if(!t)return;const s=tsv(t,ui.ym);
   try{await navigator.clipboard.writeText(s);toast('คัดลอกแล้ว วางลงใน Excel ได้เลย')}
   catch(e){openDlg('คัดลอกตาราง',`<p class="note" style="margin-top:0">กด Ctrl+C (หรือ ⌘C) เพื่อคัดลอก แล้ววางใน Excel</p><textarea class="f" id="tsvbox" style="min-height:260px;font-family:monospace;font-size:13px" readonly>${esc(s)}</textarea>`,[['ปิด',closeDlg]]);const b=$('#tsvbox');b.focus();b.select()}}
-function preview(){const t=team();if(!t)return;openDlg('ตัวอย่างแบบพิมพ์',`<div class="scroll">${printDoc(t,ui.ym)}</div>`,[['คัดลอกตาราง',copyTSV],['ดาวน์โหลด Excel',exportXLSX],['ดาวน์โหลดแบบพิมพ์ (.html)',()=>{const {y,m}=parseYM(ui.ym);saveFile(`แบบพิมพ์ ${t.name} ${MON[m-1]} ${y+543}.html`,printFile(t,ui.ym))},1]])}
+function preview(){const t=team();if(!t)return;openDlg('ตัวอย่างแบบพิมพ์ (A4 แนวนอน)',`<div class="scroll">${printDoc(t,ui.ym)}</div>`,[['พิมพ์',printNow],['คัดลอกตาราง',copyTSV],['ดาวน์โหลด Excel',exportXLSX],['ดาวน์โหลดแบบพิมพ์ (.html)',()=>{const {y,m}=parseYM(ui.ym);saveFile(`แบบพิมพ์ ${t.name} ${MON[m-1]} ${y+543}.html`,printFile(t,ui.ym))},1]])}
 
 /* ---------- events ---------- */
 $('#teams').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
@@ -674,7 +700,7 @@ const shiftMonth=n=>{let {y,m}=parseYM(ui.ym);m+=n;if(m<1){m=12;y--}if(m>12){m=1
 $('#prev').onclick=()=>shiftMonth(-1);$('#next').onclick=()=>shiftMonth(1);
 $('#gen').onclick=gen;$('#undo').onclick=doUndo;
 $('#clear').onclick=e=>openMenu(e.currentTarget,[['ล้างเวรที่จัดอัตโนมัติ','คงช่องที่ล็อกไว้และวันลา',()=>clearMonth(false)],['ล้างทั้งเดือน','รวมช่องที่ล็อกและวันลา (เลิกทำได้)',()=>clearMonth(true)]]);
-$('#exp').onclick=e=>openMenu(e.currentTarget,[['ดูตัวอย่างแบบพิมพ์','หน้าตาเหมือนตารางเวรที่ใช้อยู่',preview],['ดาวน์โหลด Excel (.xlsx)','ตารางเดือนนี้ + สรุปสะสมทั้งปี',exportXLSX],['ดาวน์โหลดแบบพิมพ์ (.html)','เปิดแล้วกดพิมพ์ A4 แนวนอน',()=>{const t=team(),{y,m}=parseYM(ui.ym);saveFile(`แบบพิมพ์ ${t.name} ${MON[m-1]} ${y+543}.html`,printFile(t,ui.ym))}],['คัดลอกตาราง','วางลงไฟล์ Excel เดิมได้ทันที',copyTSV]]);
+$('#exp').onclick=e=>openMenu(e.currentTarget,[['พิมพ์ (A4 แนวนอน)','แบบฟอร์มตารางเวร พอดี 1 หน้า',printNow],['ดูตัวอย่างแบบพิมพ์','หน้าตาเหมือนตารางเวรที่ใช้อยู่',preview],['ดาวน์โหลด Excel (.xlsx)','แบบฟอร์ม A4 + สรุปเดือนนี้ + สะสมทั้งปี',exportXLSX],['ดาวน์โหลดแบบพิมพ์ (.html)','เปิดแล้วกดพิมพ์ A4 แนวนอน',()=>{const t=team(),{y,m}=parseYM(ui.ym);saveFile(`แบบพิมพ์ ${t.name} ${MON[m-1]} ${y+543}.html`,printFile(t,ui.ym))}],['คัดลอกตาราง','วางลงไฟล์ Excel เดิมได้ทันที',copyTSV]]);
 $('#menu').addEventListener('click',e=>{const b=e.target.closest('[data-mi]');if(!b)return;const f=$('#menu')._items[+b.dataset.mi][2];closeMenu();f()});
 $('#dlgx').onclick=closeDlg;
 $('#dlgf').addEventListener('click',e=>{const b=e.target.closest('[data-di]');if(b)$('#dlgf')._acts[+b.dataset.di][1]()});
