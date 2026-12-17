@@ -8,11 +8,12 @@
  *         แท็บ Users = ผู้ที่เคยเข้าใช้ (ให้แอดมินเลือกเป็นผู้จัดเวร) · แท็บ "<ทีม> <YYYY-MM>" = ตารางเวรแบบอ่านง่าย (เขียนใหม่ทุกครั้งที่บันทึก)
  * สิทธิ์: แอดมินหลัก (บัญชีแอดมินของ LPCH RO Workspace + รายชื่อใน ตั้งค่า → ผู้จัดเวร) แก้ได้ทุกทีมและตั้งผู้จัดเวร
  *         ผู้จัดเวรของทีม (config.teamAdmins[ทีม]) แก้ตารางเวรและตั้งค่าของทีมนั้น · คนอื่นดูอย่างเดียว
+ * ปฏิทินแผนก RT Hub (2026-12-17.2): …/exec?api=cal&ym=YYYY-MM&sso=<บัตร> หรือ &sid=<เซสชันจากครั้งก่อน> = JSON เวรรายวันของทุกทีม (ชื่อ · รหัสเวร · สี · ไม่มีค่าตอบแทน)
  * Deploy: Web app · Execute as: Me · Who has access: Anyone
  */
 const APP_NAME = 'LPCH ตารางเวร';
 const LPCH_URL = 'https://script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
-const CODE_VERSION = '2026-12-17.1';
+const CODE_VERSION = '2026-12-17.2';
 const SESSION_SECONDS = 6 * 3600;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/duty/index.html';
 const PAGE_CACHE_SECONDS = 600;
@@ -22,6 +23,11 @@ const SEED = {};   // ข้อมูลเริ่มต้น (รายช�
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.ping) return ContentService.createTextOutput(JSON.stringify({ app: 'lpch-duty', codeVersion: CODE_VERSION })).setMimeType(ContentService.MimeType.JSON);
+  if (p.api === 'cal') {
+    let out;
+    try { out = calApi_(p); } catch (err) { out = { ok: false, error: String(err && err.message || err) }; }
+    return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+  }
   const vars = { DUTY_TEAM: String(p.team || '').slice(0, 40), DUTY_THEME: /^(light|dark)$/.test(p.theme || '') ? p.theme : '', DUTY_EMBED: p.embed ? 1 : 0 };
   if (p.sso) {
     try {
@@ -188,6 +194,34 @@ function claimOwner(sid) {
     else sh.appendRow(['config/app', JSON.stringify(c), now, p.username]);
   } finally { lock.releaseLock(); }
   return load(sid);
+}
+
+/* ---------- ปฏิทินแผนก RT Hub: เวรรายวัน (อ่านอย่างเดียว) ----------
+ * เข้าสู่ระบบด้วยบัตรผ่านจาก RT Hub (sso) ครั้งแรก แล้วใช้ sid ที่ส่งกลับไปในครั้งถัดไป · ทุกคนที่เข้าสู่ระบบได้ดูได้ (เหมือนหน้าตารางเวร)
+ * ส่งเฉพาะที่ปฏิทินใช้: ทีม (ชื่อ · ชนิด · รหัสเวร · สี) · บุคลากร (ชื่อ · รหัสแพทย์ · บัญชี · กลุ่มงาน) · เวรของเดือนที่ขอ (ไม่เกิน 3 เดือน) · ไม่ส่งค่าตอบแทน ผู้จัดเวร หรือรายชื่อผู้ใช้
+ */
+function calApi_(p) {
+  let sid = String(p.sid || '');
+  try { me_(sid); } catch (e) {
+    if (!p.sso) return { ok: false, error: 'SESSION: กรุณาเข้าสู่ระบบ' };
+    const out = lpchCall_({ action: 'ssoRedeem', ticket: String(p.sso).slice(0, 500) });
+    sid = newSession_(profile_(out.user), out.token);
+  }
+  const yms = String(p.ym || '').split(',').filter(x => /^\d{4}-\d{2}$/.test(x)).slice(0, 3);
+  const docs = readAll_(), c = (docs['config/app'] && docs['config/app'].data) || {};
+  const ids = Object.keys(docs).filter(k => k.indexOf('teams/') === 0 && docs[k].data).map(k => k.slice(6));
+  const order = (Array.isArray(c.order) ? c.order.map(String) : []).filter(id => ids.indexOf(id) >= 0);
+  ids.forEach(id => { if (order.indexOf(id) < 0) order.push(id); });
+  const s_ = v => String(v == null ? '' : v);
+  const teams = order.map(id => {
+    const t = docs['teams/' + id].data || {};
+    return { id: id, name: s_(t.name), kind: s_(t.kind),
+      shifts: (Array.isArray(t.shifts) ? t.shifts : []).filter(z => z && z.code).map(z => ({ code: s_(z.code), name: s_(z.name), time: s_(z.time), color: s_(z.color) })),
+      staff: (Array.isArray(t.staff) ? t.staff : []).filter(z => z && z.id).map(z => ({ id: s_(z.id), name: s_(z.name), hub: s_(z.hub), user: s_(z.user), group: s_(z.group) })) };
+  });
+  const months = {};
+  yms.forEach(ym => order.forEach(id => { const d = docs['months/' + id + '_' + ym]; if (d && d.data && d.data.c) months[id + '_' + ym] = { c: d.data.c }; }));
+  return { ok: true, sid: sid, at: Date.now(), teams: teams, months: months, v: CODE_VERSION };
 }
 
 /* ---------- ผู้ใช้ ---------- */
