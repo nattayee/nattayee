@@ -4476,6 +4476,7 @@ input[data-ptlock]{background:var(--sunken);cursor:not-allowed}
 .set-table input:not([type="checkbox"]){min-width:64px;min-height:32px;padding:4px 8px}
 .set-table input.num{width:78px;text-align:right;font-family:var(--mono)}
 .set-table td{vertical-align:middle}
+.lf-tm td input:not([type="checkbox"]),.lf-tm td select{width:100%;min-width:9em}   /* LF2 */
 .form-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .savebar{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px;margin-top:20px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
 .savebar span{margin-right:auto;font-size:13px;color:var(--muted)}
@@ -11769,6 +11770,8 @@ function mergeConfig(c) {
   const lvo = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), lv = lvo(c.leave), lvg = lvo(lv.group), lva = lvo(lv.acting);
   out.leave = { at: lv.at !== undefined ? lvTxt(lv.at, 120) : 'โรงพยาบาลมะเร็งลำปาง', dear: lv.dear !== undefined ? lvTxt(lv.dear, 120) : 'ผู้อำนวยการโรงพยาบาลมะเร็งลำปาง', unit: lv.unit !== undefined ? lvTxt(lv.unit, 120) : 'กลุ่มงานรังสีรักษา', mission: lvTxt(lv.mission, 120),
     group: { name: lvTxt(lvg.name, 120), pos: lvTxt(lvg.pos, 120) }, acting: { name: lvTxt(lva.name, 120), pos: lvTxt(lva.pos, 120), from: dateStr(lva.from), to: dateStr(lva.to) },
+    // LF2 (2026-12-17.9): ใบลาแยกตามทีม · สังกัด / ภารกิจ / หัวหน้ากลุ่มงาน (name '' = ตามด้านบน · '@head' = หัวหน้างานของทีม) / ตำแหน่ง · ช่องว่าง = ค่าด้านบน
+    tm: Object.fromEntries(Object.entries(lvo(lv.tm)).filter(([k, v]) => ROLE_RE.test(k) && v && typeof v === 'object').map(([k, v]) => [k, { unit: lvTxt(v.unit, 120), mission: lvTxt(v.mission, 120), name: lvTxt(v.name, 120), pos: lvTxt(v.pos, 120) }])),
     heads: Object.fromEntries(Object.entries(lvo(lv.heads)).filter(([k, v]) => ROLE_RE.test(k) && str(v)).map(([k, v]) => [k, lvTxt(v, 120)])),
     // 24 พ.ย.: รักษาการแทนหัวหน้างานของแต่ละทีม (บัญชี · ตั้งแต่ / ถึง ไม่ใส่ = ตลอด)
     hAct: Object.fromEntries(Object.entries(lvo(lv.hAct)).filter(([k, v]) => ROLE_RE.test(k) && str(v)).map(([k, v]) => [k, lvTxt(v, 120)])),
@@ -12177,7 +12180,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-17.8';
+const PAGE_VERSION = '2026-12-17.9';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -35007,6 +35010,17 @@ function lfSetHtml(d) {
       <td style="text-align:left"><select data-k="leave.heads.${esc(t)}" aria-label="หัวหน้างานที่รับทราบใบลาของทีม ${esc(teamName(t))}" style="width:auto;max-width:100%">${opt('', '— ยังไม่ตั้ง (ยังไม่มีใครกดรับทราบได้) —', sel)}${cur && !hit ? opt(cur, cur + ' (ไม่พบในรายชื่อที่เชื่อมบัญชี)', sel) : ''}${mine.length ? `<optgroup label="ในทีมนี้">${mine.map(o).join('')}</optgroup>` : ''}${other.length ? `<optgroup label="ทีมอื่น">${other.map(o).join('')}</optgroup>` : ''}</select></td>${actTd(t, mine, other)}</tr>`;
   }).join('');
   const f = (k, label, v, ph = '', type = 'text') => `<label class="field"><span class="lbl">${label}</span><input${type === 'date' ? ' type="date"' : ''} data-k="leave.${k}" value="${esc(v)}" maxlength="120"${ph ? ` placeholder="${esc(ph)}"` : ''}></label>`;
+  // LF2 (2026-12-17.9): ใบลาแยกตามทีม · หัวหน้ากลุ่มงาน = ตามด้านบน / หัวหน้างานของทีม (บัญชีที่กดรับทราบ) / เลือกจากรายชื่อ
+  const allNm = [...new Set(lfPpl(d).map(x => str(x.name)).filter(Boolean))];
+  const tmRows = teams.map(t => {
+    const r = (L.tm || {})[t] || lfTmDef(t), hp = lfHeadPerson(t, d), tn = esc(t === 'MP' ? 'นักฟิสิกส์ (MP)' : t === '-' ? 'ไม่ระบุตำแหน่ง' : teamName(t));
+    const memb = (t === 'MP' ? d.staff : t === TEAM_RO ? d.doctors : d.crew.filter(x => (x.role || '-') === t)).map(x => str(x.name)).filter(Boolean), oth = allNm.filter(n => !memb.includes(n));
+    const known = !r.name || r.name === '@head' || allNm.includes(r.name), o = n => opt(n, n, r.name);
+    const inp = (k, ph) => `<input data-lftm="${esc(t)}|${k}" value="${esc(r[k])}" maxlength="120" placeholder="${esc(ph || '—')}" aria-label="${k === 'unit' ? 'สังกัดงาน' : k === 'mission' ? 'ภารกิจด้าน' : 'ตำแหน่งหัวหน้ากลุ่มงาน'} ในใบลาของทีม ${tn}">`;
+    return `<tr data-lftmrow="${esc(t)}"><td style="text-align:left"><b>${tn}</b></td><td>${inp('unit', L.unit)}</td><td>${inp('mission', L.mission)}</td>
+      <td><select data-lftm="${esc(t)}|name" aria-label="หัวหน้ากลุ่มงานในใบลาของทีม ${tn}">${opt('', `ตามด้านบน${L.group.name ? ' · ' + L.group.name : ''}`, r.name)}${opt('@head', `หัวหน้างานของทีมนี้ (ตารางด้านล่าง) · ${hp ? str(hp.name) : 'ยังไม่ตั้ง'}`, r.name)}${known ? '' : opt(r.name, r.name + ' (ไม่พบในรายชื่อ)', r.name)}${memb.length ? `<optgroup label="ในทีมนี้">${memb.map(o).join('')}</optgroup>` : ''}${oth.length ? `<optgroup label="ทีมอื่น">${oth.map(o).join('')}</optgroup>` : ''}</select></td>
+      <td>${inp('pos', r.name ? 'ตำแหน่งในรายชื่อ' : L.group.pos)}</td></tr>`;
+  }).join('');
   return `<div class="sec" data-sec="leave"><div class="sec-head"><h2>ใบลา</h2><p>ปุ่ม "ใบลา" ในหน้าต่างวันลา (ปฏิทินวันลา MP / แพทย์ / RTT-RA): ใบลาพักผ่อน (ลาพักผ่อน) · ใบลาป่วย ลาคลอด ลากิจส่วนตัว (ลาป่วย / ลาคลอดบุตร / ลากิจ) ตามแบบของโรงพยาบาล — ดู พิมพ์ หรือ download PDF
       · ระบบใส่ชื่อ ตำแหน่ง เบอร์โทร (บรรทัด "ใบลา:" ใต้แต่ละคนในรายชื่อด้านบน) ช่วงวันลา จำนวนวันทำการ (ไม่นับวันหยุด) และลาครั้งนี้ให้ ช่องอื่นเว้นไว้เขียนเอง · หัวหน้างานกด "รับทราบ" = ตรา "รับทราบแล้ว" ข้างชื่อผู้ลา</p></div>
       <div class="form-grid">${f('at', 'เขียนที่', L.at)}${f('dear', 'เรียน', L.dear)}${f('unit', 'สังกัดงาน/กลุ่มงาน/ฝ่าย', L.unit)}${f('mission', 'ภารกิจด้าน <span class="sub-lbl">ใบลาพักผ่อน</span>', L.mission, 'ไม่บังคับ')}</div>
@@ -35014,6 +35028,8 @@ function lfSetHtml(d) {
       <div class="form-grid">${f('group.name', 'ชื่อ-สกุล', L.group.name)}${f('group.pos', 'ตำแหน่ง', L.group.pos, 'เช่น หัวหน้ากลุ่มงานรังสีรักษา')}</div>
       <h3 class="sub-h" style="margin-top:14px">รักษาการแทนหัวหน้ากลุ่มงาน <small class="muted">ลงนามแทนเมื่อหัวหน้ากลุ่มงานเป็นผู้ลาเอง หรือวันที่เขียนใบลาอยู่ในช่วงวันที่นี้ · ตำแหน่งพิมพ์เป็น "ตำแหน่ง รักษาการแทน(ตำแหน่งหัวหน้ากลุ่มงาน)"</small></h3>
       <div class="form-grid">${f('acting.name', 'ชื่อ-สกุล', L.acting.name)}${f('acting.pos', 'ตำแหน่ง', L.acting.pos)}${f('acting.from', 'ตั้งแต่', L.acting.from, '', 'date')}${f('acting.to', 'ถึง', L.acting.to, '', 'date')}</div>
+      <h3 class="sub-h" style="margin-top:14px">ใบลาแยกตามทีม <small class="muted">ทีมที่สังกัด / หัวหน้ากลุ่มงานต่างจากด้านบน (เช่น Nurse) · ช่องว่าง = ใช้ค่าด้านบน · หัวหน้ากลุ่มงานของทีมลาเอง = เว้นไว้เขียนเอง</small></h3>
+      <div class="table-wrap set-table"><table class="lf-tm"><thead><tr><th style="text-align:left">ทีมของผู้ลา</th><th style="text-align:left">สังกัดงาน/กลุ่มงาน/ฝ่าย</th><th style="text-align:left">ภารกิจด้าน</th><th style="text-align:left">หัวหน้ากลุ่มงาน <small class="muted">(ลงนามความเห็น)</small></th><th style="text-align:left">ตำแหน่ง <small class="muted">(ว่าง = ตามรายชื่อ)</small></th></tr></thead><tbody>${tmRows}</tbody></table></div>
       <h3 class="sub-h" style="margin-top:14px">หัวหน้างาน <small class="muted">กดรับทราบใบลาของคนในทีม (ตราน้ำเงิน รับทราบแล้ว) · เลือกจากคนที่เชื่อมบัญชี LPCH RO Workspace แล้ว · กดได้เฉพาะหัวหน้างานหรือรักษาการแทนที่ตั้งไว้ (แอดมินกดแทนไม่ได้)</small></h3>
       <div class="table-wrap set-table"><table><thead><tr><th style="text-align:left">ทีมของผู้ลา</th><th style="text-align:left">บัญชีหัวหน้างาน</th><th style="text-align:left">รักษาการแทนหัวหน้างาน</th><th style="text-align:left">ช่วงรักษาการ <small class="muted">(ไม่ใส่ = ตลอด)</small></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
@@ -40619,13 +40635,29 @@ function lfPerson(L) {
   const x = state.config.crew.find(y => nameKey(y.name) === nameKey(L.who)) || {};
   return { name: L.who, pos: str(x.title), phone: str(x.phone) };
 }
+// LF2 (2026-12-17.9): ใบลาแยกตามทีม (ตั้งค่า → ใบลา) · ทีม Nurse ที่ยังไม่ตั้ง = สังกัดกลุ่มงานการพยาบาล + หัวหน้างานของทีม (บัญชีที่กดรับทราบ) ลงนามความเห็น
+const LF_NS_RE = /nurse|พยาบาล/i;
+const lfTmDef = team => (LF_NS_RE.test(str(team)) ? { unit: 'กลุ่มงานการพยาบาลผู้ป่วยนอกรังสีรักษา', mission: 'การพยาบาล', name: '@head', pos: 'พยาบาลวิชาชีพชำนาญการพิเศษ' } : { unit: '', mission: '', name: '', pos: '' });
+const lfTm = (team, lv = state.config.leave) => ((lv && lv.tm) || {})[team] || lfTmDef(team);
+const lfPpl = c => [...(c.staff || []), ...(c.doctors || []), ...(c.crew || [])];
+function lfHeadPerson(team, c = state.config) {   // คนในรายชื่อที่เชื่อมบัญชีหัวหน้างานของทีม (ตารางหัวหน้างาน)
+  const u = str(((c.leave || {}).heads || {})[team]).toLowerCase();
+  return u ? lfPpl(c).find(y => str(y.name) && [str(y.user), str(y.email)].some(v => v && v.toLowerCase() === u)) || null : null;
+}
+function lfTmHead(team, c = state.config) {   // หัวหน้ากลุ่มงานของทีม { name, pos } · null = ตามด้านบน
+  const t = lfTm(team, c.leave);
+  if (!t.name) return null;
+  const nm = t.name === '@head' ? str((lfHeadPerson(team, c) || {}).name) : t.name, x = nm ? lfPpl(c).find(y => nameKey(y.name) === nameKey(nm)) : null;
+  return { name: nm, pos: t.pos || str(x && x.title) };
+}
 // ข้อมูลใบลา (f ของ leaveFormHtml) · หัวหน้ากลุ่มงานลาเอง หรือวันที่เขียนอยู่ในช่วงรักษาการ = ผู้รักษาการแทนลงนาม
 function lfData(L) {
-  const cfg = state.config.leave, p = lfPerson(L), k = lfFormOf(L.type), wdate = isDay(L.wd) ? L.wd : isDay(L.from) ? L.from : today(), g = cfg.group, a = cfg.acting, ack = lfAckOf(L);   // 2026-12-01.3: วันที่เขียน = วันที่บันทึกวันลา (ไม่ใช่วันที่เปิดดู / พิมพ์)
-  const acting = !!a.name && ((!!g.name && nameKey(g.name) === nameKey(p.name)) || (isDay(a.from) && wdate >= a.from && wdate <= (a.to || a.from)));
-  return { form: k.form, sub: k.sub, at: cfg.at, wd: wdate, dear: cfg.dear, name: p.name, pos: p.pos, unit: cfg.unit, mission: cfg.mission, from: L.from, to: L.to, days: L.days, phone: p.phone,
+  const cfg = state.config.leave, p = lfPerson(L), k = lfFormOf(L.type), wdate = isDay(L.wd) ? L.wd : isDay(L.from) ? L.from : today(), g = cfg.group, a = cfg.acting, ack = lfAckOf(L);
+  const tm = lfTm(L.team), th = lfTmHead(L.team), self = !!th && !!th.name && nameKey(th.name) === nameKey(p.name);   // LF2: หัวหน้ากลุ่มงานของทีมลาเอง = เว้นเส้นประไว้เขียนเอง   // 2026-12-01.3: วันที่เขียน = วันที่บันทึกวันลา (ไม่ใช่วันที่เปิดดู / พิมพ์)
+  const acting = !th && !!a.name && ((!!g.name && nameKey(g.name) === nameKey(p.name)) || (isDay(a.from) && wdate >= a.from && wdate <= (a.to || a.from)));
+  return { form: k.form, sub: k.sub, at: cfg.at, wd: wdate, dear: cfg.dear, name: p.name, pos: p.pos, unit: tm.unit || cfg.unit, mission: tm.mission || cfg.mission, from: L.from, to: L.to, days: L.days, phone: p.phone,
     reason: k.sub === 'กิจส่วนตัว' ? L.note : '', stamp: ack ? { by: lfAckName(ack), on: thDate(lfAckDay(ack)), user: str(ack.user) } : null, who: L.who,
-    head: acting ? { name: a.name, pos: [a.pos, g.pos ? 'รักษาการแทน' + g.pos : ''].filter(Boolean).join(' ') } : { name: g.name, pos: g.pos } };
+    head: th ? (self ? { name: '', pos: '', self: true } : th) : acting ? { name: a.name, pos: [a.pos, g.pos ? 'รักษาการแทน' + g.pos : ''].filter(Boolean).join(' ') } : { name: g.name, pos: tm.pos || g.pos } };
 }
 const lfAckReady = () => store.mode !== 'sheet' || serverHas(LVACK_API);
 const lfAckMsg = 'รับทราบใบลาต้องใช้ Code.gs รุ่น 2026-11-23.1 ขึ้นไป · วาง Code.gs ใหม่แล้ว Deploy เวอร์ชันใหม่';
@@ -40660,7 +40692,7 @@ function lfOpen(L) {
 function lfRender() {
   const L = lfCur, f = lfData(L), ack = lfAckOf(L), can = lfCanAck(L.team), b = $('#lf-ack');
   $('#lf-title').textContent = `ใบลา · ${f.name} · ${rangeText(L)} (${L.type})`;
-  const miss = [!f.pos && 'ตำแหน่ง', !f.phone && 'เบอร์โทร', !f.head.name && 'หัวหน้ากลุ่มงาน'].filter(Boolean);
+  const miss = [!f.pos && 'ตำแหน่ง', !f.phone && 'เบอร์โทร', !f.head.name && !f.head.self && 'หัวหน้ากลุ่มงาน'].filter(Boolean);   // LF2: หัวหน้ากลุ่มงานของทีมลาเอง = ตั้งใจเว้นไว้
   $('#lf-note').textContent = miss.length ? `ยังไม่ได้ตั้ง ${miss.join(' · ')} (ตั้งค่า → ทีม) · เว้นเส้นประไว้เขียนเอง` : '';
   b.hidden = !can;
   b.className = `btn sm${ack ? ' ghost' : ' primary'}`;
@@ -42231,6 +42263,11 @@ function settingsEdit(el) {
     draft.hdrCat = hdrqParse(el.value);
     const n = $('#hdrcat-n');
     if (n) n.textContent = hdrqCountText(draft.hdrCat);
+    return updateSaveBar();
+  }
+  if (el.dataset.lftm) {   // LF2: ใบลาแยกตามทีม (แถวของทีมสร้างเมื่อแก้ครั้งแรก · ค่าเริ่มต้นของทีมติดไปด้วย)
+    const [k, f] = el.dataset.lftm.split('|'), tm = draft.leave.tm || (draft.leave.tm = {}), t = tm[k] || (tm[k] = { ...lfTmDef(k) });
+    t[f] = el.value;
     return updateSaveBar();
   }
   if (el.dataset.teamk) {   // R9: ตำแหน่งในทีม (แถวของทีมสร้างเมื่อแก้ครั้งแรก · เปิดหน้าเฉย ๆ ไม่นับว่าแก้)
