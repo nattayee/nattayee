@@ -44,7 +44,7 @@ const sheetTo = (page, sel) => page.evaluate(s => { const b = document.querySele
 
 /* ================= A: หน้าจอแบบแอป ================= */
 if (which.includes('A')) {
-  const h = await open(AT, PHONE); const { page } = h;
+  const h = await open(AT, Object.assign({ ntf: true }, PHONE)); const { page } = h;
   await seed(h);
   await h.go('course'); await top(page); await page.waitForTimeout(400);
   console.log('tabs:', await page.$$eval('#app-tabs .app-tab', xs => xs.map(x => x.dataset.appv || 'menu').join(' ')));
@@ -58,7 +58,7 @@ if (which.includes('A')) {
 
 /* ================= B: เมนูรวม ================= */
 if (which.includes('B')) {
-  const h = await open(AT, PHONE); const { page } = h;
+  const h = await open(AT, Object.assign({ ntf: true }, PHONE)); const { page } = h;
   await seed(h);
   await h.go('course'); await top(page);
   await sheet(page);
@@ -72,7 +72,7 @@ if (which.includes('B')) {
 /* ================= C: แถบล่างเลื่อนซ้าย-ขวา · ตามสิทธิ์แถบ ================= */
 if (which.includes('C')) {
   // ซ้าย: แอดมิน (MP) ปัดแถบล่างไปท้ายแถบ = ขอบซ้ายจาง · ปุ่มเมนูท้ายแถบ
-  let h = await open(AT, PHONE); let { page } = h;
+  let h = await open(AT, Object.assign({ ntf: true }, PHONE)); let { page } = h;
   await seed(h);
   await h.go('course'); await top(page); await page.waitForTimeout(300);
   await page.evaluate(() => { const sc = document.querySelector('#app-tabs .app-sc'); sc.scrollLeft = sc.scrollWidth; }); await page.waitForTimeout(350);
@@ -83,7 +83,7 @@ if (which.includes('C')) {
   await h.snap('w03a', { targets: ['[data-manedge]', '#app-tabs [data-appmenu]'] });
   await h.close();
   // ขวา: ผู้ใช้ตำแหน่ง RTT ปัดไปท้ายแถบเหมือนกัน = แถบล่างเฉพาะแถบที่ตำแหน่งนี้เปิดได้ (ไม่มี Chart check · Treatment Summary)
-  h = await open(AT, PHONE); page = h.page;
+  h = await open(AT, Object.assign({ ntf: true }, PHONE)); page = h.page;
   await seed(h, 'viewer');
   await h.go('course'); await top(page); await page.waitForTimeout(400);
   await page.evaluate(() => { const sc = document.querySelector('#app-tabs .app-sc'); sc.scrollLeft = sc.scrollWidth; }); await page.waitForTimeout(350);
@@ -96,7 +96,7 @@ if (which.includes('C')) {
 
 /* ================= D: ปุ่ม + ลอย ================= */
 if (which.includes('D')) {
-  const h = await open(AT, PHONE); const { page } = h;
+  const h = await open(AT, Object.assign({ ntf: true }, PHONE)); const { page } = h;
   await seed(h);
   await h.go('ctsim'); await top(page); await page.waitForTimeout(300);
   console.log('fab:', await page.$eval('#app-fab', e => e.hidden + ' ' + e.textContent.trim()));
@@ -111,7 +111,7 @@ if (which.includes('D')) {
 
 /* ================= E: ตัวอักษร สี หน้าจอ (Aa) ================= */
 if (which.includes('E')) {
-  const h = await open(AT, PHONE); const { page } = h;
+  const h = await open(AT, Object.assign({ ntf: true }, PHONE)); const { page } = h;
   await seed(h);
   await h.go('course'); await top(page);
   await sheet(page);
@@ -128,7 +128,7 @@ if (which.includes('E')) {
 
 /* ================= F: iPad แนวนอน (จอสัมผัส) ================= */
 if (which.includes('F')) {
-  const h = await open(AT, { width: 1180, height: 820, touch: true }); const { page } = h;
+  const h = await open(AT, { width: 1180, height: 820, touch: true, ntf: true }); const { page } = h;
   await seed(h);
   await h.go('pend'); await top(page); await page.waitForTimeout(400);
   console.log('app:', await page.evaluate(() => document.documentElement.classList.contains('app')), 'tabs:', await page.$$eval('#app-tabs .app-tab', xs => xs.map(x => x.dataset.appv || 'menu').join(' ')),
@@ -140,7 +140,7 @@ if (which.includes('F')) {
 
 /* ================= G: ห้องฉายบนโทรศัพท์ ================= */
 if (which.includes('G')) {
-  const h = await open(AT, PHONE); const { page } = h;
+  const h = await open(AT, Object.assign({ ntf: true }, PHONE)); const { page } = h;
   await seed(h);
   await h.go('course'); await top(page); await page.waitForTimeout(300);
   // แถวแรกที่มีชื่อผู้ป่วยและมีช่องวันนี้ให้กด

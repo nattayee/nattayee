@@ -10,7 +10,7 @@ async function fxSee(h, shot) {   // RTT: today's cell → Complete Fraction · 
   await h.go('course');
   const cell = page.locator(`#course-grid button[data-fxc="${CID}"][data-day="${TD}"]`).first();
   await cell.scrollIntoViewIfNeeded();
-  if (shot) await h.snap(shot + '-grid', { targets: ['.nav [data-view="course"]', cell] });
+  if (shot) await h.snap(shot + '-grid', { targets: ['#app-tabs [data-appv=\"course\"]', cell] });
   await cell.click(); await page.waitForTimeout(400);
   await h.pick('#pin-fx-see', 'พบแพทย์');
   if (shot) await h.snap(shot, { targets: ['#pin-fx-type label:has(input:checked)', '#pin-fx-see label:has(input[value="พบแพทย์"])', { t: '#pin-save', side: 'top' }], area: '#pin-dlg', pad: 0 });
@@ -40,7 +40,7 @@ async function doctor(h, rt, shot) {   // ห้องตรวจ → ระห
   await card.locator(`[data-ontxk="rt"][data-ontxv="${rt}"]`).click(); await page.waitForTimeout(120);
   if (rt === 'hold') await card.locator('[data-ontxnote]').fill('ตัวอย่าง: ผิวหนังอักเสบ พักฉาย');
   const save = page.locator(`#cs-ontx [data-ontxsave="${CID}"]`).first();
-  if (shot) await h.snap(shot, { targets: ['.nav [data-view="consult"]', '#cs-tabs [data-cstab="ontx"]', card.locator('[data-ontxk="kind"][data-ontxv="alone"]'), card.locator(`[data-ontxk="rt"][data-ontxv="${rt}"]`)].concat(rt === 'hold' ? [card.locator('[data-ontxnote]')] : []).concat([save]), incl: [card], area: 'targets', pad: 40 });   // ทั้งการ์ด: ไม่ตัดปุ่มท้ายแถว
+  if (shot) await h.snap(shot, { targets: ['#app-tabs [data-appv=\"consult\"]', '#cs-tabs [data-cstab="ontx"]', card.locator('[data-ontxk="kind"][data-ontxv="alone"]'), card.locator(`[data-ontxk="rt"][data-ontxv="${rt}"]`)].concat(rt === 'hold' ? [card.locator('[data-ontxnote]')] : []).concat([save]), incl: [card], area: 'targets', pad: 40 });   // ทั้งการ์ด: ไม่ตัดปุ่มท้ายแถว
   await save.click(); await page.waitForTimeout(500);
   console.log('doctor:', await h.toast());
 }

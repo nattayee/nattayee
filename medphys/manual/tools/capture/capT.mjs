@@ -8,7 +8,7 @@ const LINK = 'https://example.com/agenda', TG = 'https://t.me/+FAKEexampleLinkFo
 const TEXT = `ประชุมแผนกวันศุกร์นี้ 13:00 ห้องประชุม 2 · วาระประชุม ${LINK}`;
 const HN = '999000117';
 
-const h = await open(AT); const { page } = h;
+const h = await open(AT, { ntf: true }); const { page } = h;
 // ผู้ใช้ตัวอย่าง = MP (ไม่ใช่แอดมิน) · ลิงก์กลุ่ม Telegram (ปลอม) ในการตั้งค่า
 await page.evaluate(([k, tg]) => {
   const db = JSON.parse(localStorage.getItem(k)); db.config = { ...db.config, tg: { ...(db.config.tg || {}), link: tg } }; localStorage.setItem(k, JSON.stringify(db));

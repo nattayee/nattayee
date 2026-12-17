@@ -13,10 +13,10 @@ const DSF = 1.5, VW = 1440, VH = 1300, VIEW_H = 940;   // ชุดเดีย�
   p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => d.accept());
   await p.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '.ntf-run{animation:none!important;padding-left:0!important}'; document.head.appendChild(s); }); });   // ตัววิ่งประกาศหยุดนิ่ง (ข้อความเริ่มที่ขอบซ้าย) ให้ภาพทุกภาพเหมือนกัน
   await p.clock.install({ time: new Date('2026-12-07T10:00:00+07:00') });
-  await p.goto(url); await p.waitForSelector('.nav'); await p.waitForTimeout(900);
+  await p.goto(url); await p.waitForFunction(() => window.MEDPHYS_STARTED === true); await p.waitForTimeout(900);
   await p.evaluate(() => document.fonts.ready);
   if (process.argv[4]) console.log('nav:', await applyNav(p, JSON.parse(fs.readFileSync(process.argv[4], 'utf8'))));   // แถบเมนูตามที่แอดมินตั้ง (ชื่อ · ลำดับ · กลุ่ม)
-  await p.addStyleTag({ content: '#bq-link{display:none!important}' });   // ข้อความตั้งค่าสำหรับแอดมิน (ยังไม่ได้ตั้งให้นับคะแนน MP / RC) ไม่เกี่ยวกับขั้นตอนใช้งาน
+  await p.addStyleTag({ content: '#bq-link{display:none!important}#ntf-dock{display:none!important}' });   // ข้อความตั้งค่าสำหรับแอดมิน (ยังไม่ได้ตั้งให้นับคะแนน MP / RC) ไม่เกี่ยวกับขั้นตอนใช้งาน
   console.log('font ok', await p.evaluate(() => document.fonts.check('16px "IBM Plex Sans Thai"')), '| version', await p.evaluate(() => (document.body.innerText.match(/หน้าเว็บรุ่น ([\d.-]+)/) || [])[1]));
   const go = async v => { await p.evaluate(v => (document.querySelector(`.nav [data-view="${v}"]`) || document.querySelector(`[data-view="${v}"]`)).click(), v); await p.waitForTimeout(450); };
   const click = async s => { await p.evaluate(x => { const e = document.querySelector(x); if (!e) throw new Error('no ' + x); e.click(); }, s); await p.waitForTimeout(350); };
@@ -110,12 +110,7 @@ const DSF = 1.5, VW = 1440, VH = 1300, VIEW_H = 940;   // ชุดเดีย�
 
   // ---------- a08: บันทึกแล้ว ไอคอนกลุ่ม Telegram บนแถบเมนู ----------
   await click('#save-settings'); await p.waitForTimeout(700); await hideToasts(); await top();
-  const tgr = await rect('#tg-btn');
-  // ขอบขวาของภาพ = ไอคอนสุดท้ายในแถวเดียวกัน (มีไอคอนเพิ่มขึ้นเรื่อย ๆ · กว้างคงที่ 520 ตัดไอคอนท้ายแถว)
-  const rowR = await p.evaluate(() => { const t = document.querySelector('#tg-btn').getBoundingClientRect(), cy = t.top + t.height / 2; let r = 0;
-    for (const b of document.querySelectorAll('.theme-btn')) { const q = b.getBoundingClientRect(); if (q.width && Math.abs(q.top + q.height / 2 - cy) < 4) r = Math.max(r, q.right); } return r; });
-  const tgx = Math.max(0, tgr.x - 330);
-  await snapU('a08-adm-tg-icon', { x: tgx, y: Math.max(0, tgr.y - 14), w: Math.min(VW - tgx, Math.max(520, rowR + 12 - tgx)), h: tgr.h + 28 }, ['#tg-btn']);
+  // MN2 (2026-12-17): ไอคอน Telegram ย้ายไปแถวบน (กลุ่มปุ่มเครื่องมือ) · คู่มือใช้ภาพ t08-tg-icon (capT.mjs) แทน a08 → ไม่ถ่ายภาพนี้แล้ว
 
   // ---------- a03: หน้าต่างประกาศ: ยกเลิก / ลบ (กดลบครั้งแรก = ขอยืนยัน) ----------
   await click('#ntf-btn'); await p.waitForTimeout(400);

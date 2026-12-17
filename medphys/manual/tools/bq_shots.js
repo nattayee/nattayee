@@ -13,10 +13,10 @@ const DSF = 1.5, VW = 1440, VH = 1300, VIEW_H = 940;   // ชุดเดีย�
   p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => d.accept());
   await p.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '.ntf-run{animation:none!important;padding-left:0!important}'; document.head.appendChild(s); }); });   // ตัววิ่งประกาศหยุดนิ่ง (ข้อความเริ่มที่ขอบซ้าย) ให้ภาพทุกภาพเหมือนกัน
   await p.clock.install({ time: new Date('2026-12-07T10:00:00+07:00') });
-  await p.goto(url); await p.waitForSelector('.nav'); await p.waitForTimeout(900);
+  await p.goto(url); await p.waitForFunction(() => window.MEDPHYS_STARTED === true); await p.waitForTimeout(900);
   await p.evaluate(() => document.fonts.ready);
   if (process.argv[4]) console.log('nav:', await applyNav(p, JSON.parse(fs.readFileSync(process.argv[4], 'utf8'))));   // แถบเมนูตามที่แอดมินตั้ง (ชื่อ · ลำดับ · กลุ่ม)
-  await p.addStyleTag({ content: '#bq-link{display:none!important}' });   // ข้อความตั้งค่าสำหรับแอดมิน (ยังไม่ได้ตั้งให้นับคะแนน MP / RC) ไม่เกี่ยวกับขั้นตอนใช้งาน
+  await p.addStyleTag({ content: '#bq-link{display:none!important}#ntf-dock{display:none!important}' });   // ข้อความตั้งค่าสำหรับแอดมิน (ยังไม่ได้ตั้งให้นับคะแนน MP / RC) ไม่เกี่ยวกับขั้นตอนใช้งาน
   console.log('font ok', await p.evaluate(() => document.fonts.check('16px "IBM Plex Sans Thai"')), '| version', await p.evaluate(() => (document.body.innerText.match(/หน้าเว็บรุ่น ([\d.-]+)/) || [])[1]));
   const go = async v => { await p.evaluate(v => (document.querySelector(`.nav [data-view="${v}"]`) || document.querySelector(`[data-view="${v}"]`)).click(), v); await p.waitForTimeout(450); };
   const click = async s => { await p.evaluate(x => { const e = document.querySelector(x); if (!e) throw new Error('no ' + x); e.click(); }, s); await p.waitForTimeout(350); };
@@ -60,7 +60,7 @@ const DSF = 1.5, VW = 1440, VH = 1300, VIEW_H = 940;   // ชุดเดีย�
 
   // ---------- b01: แถบนัดคิวใส่แร่ + ปุ่มลงนัด ----------
   await go('bq'); await top();
-  await snap('b01-bq-tab', 'view', ['.nav [data-view="bq"]', '#bq-add']);
+  await p.setViewportSize({ width: VW, height: VIEW_H }); await p.waitForTimeout(400); await snap('b01-bq-tab', 'view', ['#app-tabs [data-appv="bq"]', '#bq-add']); await p.setViewportSize({ width: VW, height: VH }); await p.waitForTimeout(400);
 
   // ---------- b02 / b03: ฟอร์มลงนัดใส่แร่ ----------
   await click('#bq-add');
@@ -200,7 +200,7 @@ const DSF = 1.5, VW = 1440, VH = 1300, VIEW_H = 940;   // ชุดเดีย�
   // b15 (Nurse → เลื่อนนัด) → capture/capV.mjs v08–v10 (แจ้งผู้ป่วยแล้ว ▾ นัดวันที่ / ไม่มา · ใบ HIS · หน้าเว็บ 2026-12-04.6)
   // ---------- b18: ห้องตรวจ → Consult ปุ่ม ใส่แร่อย่างเดียว / HDR + ลงนัด CT + ลงนัด RT (หน้าเว็บ 2026-12-14.7) ----------
   await go('consult'); await top();
-  await snap('b18-consult-hdr', await band('.nav', ['#ap-dq .ct-pull li', 1], 8, 16), ['.nav [data-view="consult"]', { u: [['#ap-dq [data-dqhdr]', 0], ['#ap-dq [data-dqhdrct]', 0]] }]);
+  await p.setViewportSize({ width: VW, height: VIEW_H }); await p.waitForTimeout(400); await snap('b18-consult-hdr', 'view', ['#app-tabs [data-appv="consult"]', { u: [['#ap-dq [data-dqhdr]', 0], ['#ap-dq [data-dqhdrct]', 0]] }]); await p.setViewportSize({ width: VW, height: VH }); await p.waitForTimeout(400);
 
   fs.writeFileSync(path.join(out, 'shots.json'), JSON.stringify(META, null, 1));
   console.log('errs', errs.length, errs.slice(0, 3).join(' | '));

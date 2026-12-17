@@ -6,20 +6,20 @@ import { open } from './lib.mjs';
 const KEY = 'medphys-dispatch:v1', AT = '2026-12-04T10:05:00+07:00';
 
 /** ข้อมูลตัวอย่างของชุดนี้: ปิดหิมะ / หมวก / ไอคอนเทศกาล · รูปแบบแถบเมนู */
-async function seed(h, sty) {
-  await h.page.evaluate(([k, sty]) => {
+async function seed(h, sty, pos) {
+  await h.page.evaluate(([k, sty, pos]) => {
     const db = JSON.parse(localStorage.getItem(k));
-    db.config = Object.assign({}, db.config, { navStyle: sty });
+    db.config = Object.assign({}, db.config, { navStyle: sty, navPos: pos || '' });
     db.config.xmas = Object.assign({ festOff: [], festPad: 3, festLunar: {}, from: '', to: '' }, db.config.xmas, { snow: false, hat: false, fest: false });
     localStorage.setItem(k, JSON.stringify(db));
-  }, [KEY, sty]);
+  }, [KEY, sty, pos]);
   await h.day(AT);
 }
 
 const h = await open(AT, { width: 1440, height: 900 }); const { page } = h;
 // a12a–d: แถบเมนูทั้ง 4 แบบ บนแถบห้องฉาย
 for (const [id, sty] of [['a12a', ''], ['a12b', 'line'], ['a12c', 'tile'], ['a12d', 'icon']]) {
-  await seed(h, sty);
+  await seed(h, sty, 'top');
   await h.go('course'); await page.waitForTimeout(300);
   console.log(id, 'navsty =', JSON.stringify(await page.evaluate(() => document.documentElement.dataset.navsty || '')));
   await h.snap(id, { targets: ['header.top .nav'], area: 'header.top .nav', pad: 8, crop: { top: 6 } });   // ขอบบน 6 px: ไม่ติดจุดของปุ่มประกาศแถวบน

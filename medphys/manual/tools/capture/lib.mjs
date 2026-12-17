@@ -16,9 +16,9 @@ async function applyNav(page) {
   // รอให้หน้าเว็บโหลดข้อมูลตัวอย่างเสร็จ (ข้อความ "โหลดข้อมูลตัวอย่างใหม่แล้ว") ก่อนแก้ชื่อแถบ · ไม่งั้นหน้าเว็บอาจบันทึกทับ / ลบทิ้งหลังจากนั้น
   await page.waitForFunction(() => /โหลดข้อมูลตัวอย่างใหม่แล้ว/.test((document.querySelector('#toast') || {}).textContent || ''), null, { timeout: 10000 }).catch(() => {});
   await page.waitForFunction(k => !!localStorage.getItem(k), KEY, { timeout: 8000 });
-  // เครื่องช้า: หน้าเว็บอาจบันทึกข้อมูลตัวอย่างทับชื่อแถบที่เพิ่งใส่ → ตรวจหลังโหลดใหม่ ไม่ติดก็ใส่ซ้ำ (สูงสุด 4 รอบ)
+  // เครื่องช้า: หน้าเว็บอาจบันทึกข้อมูลตัวอย่างทับชื่อแถบที่เพิ่งใส่ → ตรวจหลังโหลดใหม่ ไม่ติดก็ใส่ซ้ำ (สูงสุด 6 รอบ)
   const want = NAV.filter(x => x.label).map(x => x.view + '=' + x.label).join(',');
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     await page.waitForTimeout(300 + 500 * i);
     const put = await page.evaluate(([k, nav]) => { const db = JSON.parse(localStorage.getItem(k) || 'null'); if (!db) return false; db.config = Object.assign({}, db.config, { nav: nav.map(x => Object.assign({ on: true, guest: true }, x)) });
     // แพทย์ในภาพคู่มือ: SC / TA / PM / TC เท่านั้น (ข้อมูลตัวอย่างของหน้าเว็บมีแพทย์ VS ด้วย): ตัดคิว VS · วันลาของ VS เป็นของ TC
@@ -38,7 +38,7 @@ async function applyNav(page) {
     await page.reload();
     await page.waitForFunction(() => window.MEDPHYS_STARTED === true);
     await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(700 + 600 * i);   // เครื่องช้า: รอหน้าเว็บบันทึกข้อมูลตัวอย่างเสร็จก่อนตรวจ
     const got = await page.evaluate(k => ((JSON.parse(localStorage.getItem(k) || '{}').config || {}).nav || []).filter(x => x.label).map(x => x.view + '=' + x.label).join(','), KEY);
     if (got === want) return;
     console.log('  (ชื่อแถบยังไม่ติด ใส่ซ้ำ)');
@@ -69,6 +69,7 @@ export async function open(when, opts = {}) {
   const errs = [];
   page.on('pageerror', e => errs.push(e.message));
   await page.clock.setFixedTime(new Date(when));
+  if (!opts.ntf) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '#ntf-dock{display:none!important}'; document.head.appendChild(s); }); });   // MN2: แถบประกาศลอยเหนือแถบไอคอนทับเนื้อหาส่วนล่าง · ภาพที่ไม่เกี่ยวกับประกาศไม่ต้องมี
   await page.addInitScript(() => {
     if (!localStorage.getItem('medphys-dispatch:pin:admin')) localStorage.setItem('medphys-dispatch:pin:admin', '1c6d3vt');
     localStorage.setItem('medphys-pref:theme', '"light"');

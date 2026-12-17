@@ -145,7 +145,7 @@ if (which.includes('V')) {
   await h.go('nurse');
   await click(page, '#nurse-tabs [data-nursetab="mv"]'); await page.waitForTimeout(350);
   const row = id => `#nurse-body li[data-ncid="${id}"]`;
-  await h.snap('v08-mv-row', { area: 'targets', pad: 12, targets: ['.nav [data-view="nurse"]', '#nurse-tabs [data-nursetab="mv"]', '#nurse-body [data-nctell="VN1"]', '#nurse-body [data-ncmark="VN1"][data-st="fail"]', '#nurse-body [data-ncdoc="VN1"]'], incl: [row('VN1'), row('VN3')] });
+  await h.snap('v08-mv-row', { area: 'targets', pad: 12, targets: ['#app-tabs [data-appv=\"nurse\"]', '#nurse-tabs [data-nursetab="mv"]', '#nurse-body [data-nctell="VN1"]', '#nurse-body [data-ncmark="VN1"][data-st="fail"]', '#nurse-body [data-ncdoc="VN1"]'], incl: [row('VN1'), row('VN3')] });
   await click(page, '#nurse-body [data-nctell="VN1"]'); await page.waitForTimeout(400);
   await noPop(page);
   console.log('panel:', await page.$eval('[data-nctday="VN1"]', e => e.textContent).catch(() => '-'));
@@ -179,7 +179,7 @@ if (which.includes('X')) {
   await click(page, '#nurse-tabs [data-nursetab="exct"]'); await page.waitForTimeout(400);
   await page.evaluate(() => window.scrollTo(0, 0));
   console.log('rows:', await page.$$eval('#nurse-body [data-exrow^="ct|"]', xs => xs.length), '· head:', await page.$eval('#nurse-body h3', e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '-'));
-  await h.snap('v13-nurse-ex', { area: 'targets', pad: 18, targets: ['.nav [data-view="nurse"]', '#nurse-tabs [data-nursetab="exct"]', '#nurse-tabs [data-nursetab="exsim"]', '#nurse-body [data-exmv="ct|VA1|move"]', '#nurse-body [data-exmv="ct|VA1|cancel"]', '#view-nurse .srt-btn'], incl: ['#nurse-body h3', '#nurse-body [data-exrow="ct|VA1"]', '#nurse-body [data-exrow="ct|VA2"]'] });
+  await h.snap('v13-nurse-ex', { area: 'targets', pad: 18, targets: ['#app-tabs [data-appv=\"nurse\"]', '#nurse-tabs [data-nursetab="exct"]', '#nurse-tabs [data-nursetab="exsim"]', '#nurse-body [data-exmv="ct|VA1|move"]', '#nurse-body [data-exmv="ct|VA1|cancel"]', '#view-nurse .srt-btn'], incl: ['#nurse-body h3', '#nurse-body [data-exrow="ct|VA1"]', '#nurse-body [data-exrow="ct|VA2"]'] });
   await h.close();
 }
 

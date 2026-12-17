@@ -31,7 +31,7 @@ module.exports.applyNav = async function applyNav(page, nav) {
     return Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)])); }, mark);
   for (let i = 0; ; i++) {
     await page.reload();
-    await page.waitForSelector('.nav');
+    await page.waitForFunction(() => window.MEDPHYS_STARTED === true);
     await page.waitForTimeout(900);
     if (await page.evaluate(([m, v]) => localStorage.getItem(m) === v, [mark, keep[mark]])) break;
     if (i >= 3) throw new Error('applyNav: ข้อมูลตัวอย่างหายหลังโหลดหน้าใหม่ 4 รอบ');

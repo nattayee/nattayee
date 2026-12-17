@@ -224,6 +224,6 @@ if (which.includes('N')) {
   const nxt = page.locator(`[data-seeappt="${CID}"][data-d]:not([data-pick])`).first();
   await nxt.scrollIntoViewIfNeeded();
   console.log('see buttons', await page.locator(`[data-seeappt="${CID}"]`).evaluateAll(bs => bs.map(b => b.textContent.trim()).join(' | ')));
-  await h.snap('n01-book', { targets: ['.nav [data-view="nurse"]', '#nurse-tabs [data-nursetab="see"]', nxt], area: 'viewport' });
+  await h.snap('n01-book', { targets: ['#app-tabs [data-appv=\"nurse\"]', '#nurse-tabs [data-nursetab="see"]', nxt], area: 'viewport' });
   await h.close();
 }

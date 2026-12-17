@@ -14,7 +14,7 @@ if (which.includes('N')) {
   const tom = page.locator(`[data-seeappt="${CID}"][data-d]:not([data-pick])`).first();
   await tom.scrollIntoViewIfNeeded();
   console.log('see buttons', await page.locator(`[data-seeappt="${CID}"]`).evaluateAll(bs => bs.map(b => b.textContent.trim()).join(' | ')));
-  await h.snap('n01-book', { targets: ['.nav [data-view="nurse"]', '#nurse-tabs [data-nursetab="see"]', tom], area: 'viewport' });
+  await h.snap('n01-book', { targets: ['#app-tabs [data-appv=\"nurse\"]', '#nurse-tabs [data-nursetab="see"]', tom], area: 'viewport' });
   const vd = await tom.getAttribute('data-d');   // ปุ่ม นัดถัดไป = วันทำการที่ 2 (ไม่ใช่พรุ่งนี้แล้ว)
   await tom.click(); await page.waitForTimeout(400);
   console.log('book:', await h.toast(), '| visit day', vd);
@@ -91,7 +91,7 @@ if (which.includes('R') && !which.includes('R2') || which.split(' ').includes('R
   const rr = page.locator(`#ap-co li[data-rect="${CID}"]`).first();
   await rr.scrollIntoViewIfNeeded();
   console.log('ap-co Re-CT row:', (await rr.textContent()).replace(/\s+/g, ' ').trim().slice(0, 140));
-  await h.snap('r03-co-rect', { targets: ['.nav [data-view="appt"]', rr.locator(`[data-aprect="${CID}"]`)] });
+  await h.snap('r03-co-rect', { targets: ['#app-tabs [data-appv=\"appt\"]', rr.locator(`[data-aprect="${CID}"]`)] });
   await rr.locator(`[data-aprect="${CID}"]`).click(); await page.waitForTimeout(400);
   await h.pick('#a-cm', 'Non-CM');
   await page.fill('#a-date', '2026-11-24');

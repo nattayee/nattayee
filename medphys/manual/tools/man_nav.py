@@ -7,9 +7,12 @@ import json, sys, re
 G, N = sys.argv[1], sys.argv[2]
 d = json.load(open(G, encoding='utf-8'))
 nav_cfg = json.load(open(N, encoding='utf-8'))
-DEFAULT = {'txsum': 'Treatment Summary', 'deptcal': 'ปฏิทินแผนก', 'flow': 'RT Workflow', 'tdfcalc': 'TDF Dose Calculator', 'sendbook': 'ทะเบียนหนังสือส่ง', 'mpleave': 'วันลา',
-           'rojobs': 'RO Jobs (แพทย์)', 'reg': 'ลงทะเบียน', 'dq': 'แจกงานแพทย์', 'consult': 'ห้องตรวจ', 'nurse': 'Nurse', 'appt': 'CT Order', 'bq': 'นัดคิวใส่แร่', 'work': 'งาน',
-           'pend': 'งานรอ', 'queue': 'ตารางแจกเคส', 'course': 'Complete', 'ctsim': 'CT-SIM', 'dash': 'แดชบอร์ด', 'logs': 'RC และกิจกรรม', 'p4p': 'สรุป P4P', 'jobs': 'RTT/RA Jobs', 'settings': 'ตั้งค่า'}
+# ชื่อเริ่มต้นของทุกแถบ = VIEW_LABEL ของหน้าเว็บ (2026-12-17.14)
+DEFAULT = {'chartchk': 'Chart check', 'pchart': 'Patient chart', 'evaluate': 'Evaluation', 'contour': 'Contouring', 'notify': 'ประกาศ', 'txsum': 'Treatment Summary',
+           'deptcal': 'ปฏิทินแผนก', 'flow': 'RT Workflow', 'tdfcalc': 'TDF Dose Calculator', 'sendbook': 'ทะเบียนหนังสือส่ง', 'linacqa': 'Linac Monthly QA',
+           'trs398': 'TRS-398 Output Calibration', 'dutysch': 'ตารางเวร', 'mpleave': 'วันลา', 'rojobs': 'RO Jobs (แพทย์)', 'reg': 'ลงทะเบียน', 'dq': 'แจกงานแพทย์',
+           'consult': 'ห้องตรวจ', 'nurse': 'Nurse', 'appt': 'CT Order', 'bq': 'นัดคิวใส่แร่', 'work': 'งาน', 'pend': 'งานรอ', 'queue': 'ตารางแจกเคส', 'course': 'Complete',
+           'ctsim': 'CT-SIM', 'dash': 'แดชบอร์ด', 'logs': 'RC และกิจกรรม', 'p4p': 'สรุป P4P', 'jobs': 'RTT/RA Jobs', 'settings': 'ตั้งค่า'}
 nav = dict(DEFAULT)
 for x in nav_cfg:
     if x.get('view') in nav and str(x.get('label') or '').strip():

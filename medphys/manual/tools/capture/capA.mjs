@@ -12,12 +12,15 @@ const pickByText = async (box, text) => { const l = chipOf(box, text); await l.w
 
 /* ---------- Mon 23 Nov ---------- */
 await h.go('reg');
-await h.snap('a01-reg', { targets: ['.nav [data-view="reg"]', '#rg-add'], area: { x: 0, y: 0, w: 1440, h: 420 } });
+await h.snap('a01-reg', { targets: ['#app-tabs [data-appv="reg"]', '#rg-add'], area: 'viewport' });
 await page.click('#rg-add'); await page.waitForTimeout(300);
 await page.fill('#r-hn', HN);
 await h.pick('#r-title', 'นาง');
 await page.fill('#r-name', 'ตัวอย่าง คู่มือ');
-await h.snap('a02-reg-form', { targets: ['#r-hn', '#r-title label:has(input[value="นาง"])', '#r-name', '#rg-save'], area: '#rg-dlg', pad: 0 });
+// BD1 / PV1: วันเดือนปีเกิด + จังหวัด บังคับกรอก
+await page.fill('#r-birth', '15/03/2510'); await page.press('#r-birth', 'Tab'); await page.waitForTimeout(150);
+await page.fill('#r-prov-q', 'ลำปาง'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+await h.snap('a02-reg-form', { targets: ['#r-hn', '#r-title label:has(input[value="นาง"])', '#r-name', '#r-birth', '#r-prov-q', '#rg-save'], area: '#rg-dlg', pad: 0 });
 await page.click('#rg-save'); await page.waitForTimeout(500);
 console.log('reg:', await h.toast());
 await h.snap('a03-reg-done', { targets: [rowOf(page, '#view-reg tr', HN)], area: { x: 0, y: 0, w: 1440, h: 520 } });
@@ -26,8 +29,8 @@ await h.go('dq');
 await page.fill('#dq-hn', HN); await page.press('#dq-hn', 'Tab'); await page.waitForTimeout(300);
 await h.pick('#dq-type', 'normal');
 const fb = await page.evaluate(() => { const r = document.querySelector('form.dq-form').getBoundingClientRect(); return r.y + r.height; });
-await h.snap('a04-dq', { targets: ['.nav [data-view="dq"]', '#dq-hn', '#dq-type label:has(input[value="normal"])', '#dq-who label:has(input:checked)', '#dq-go'],
-  area: { x: 0, y: 0, w: 1440, h: Math.min(940, fb + 16) } });
+await h.snap('a04-dq', { targets: ['#app-tabs [data-appv="dq"]', '#dq-hn', '#dq-type label:has(input[value="normal"])', '#dq-who label:has(input:checked)', '#dq-go'],
+  area: 'viewport' });
 await page.click('#dq-go'); await page.waitForTimeout(400);
 console.log('dq:', await h.toast());
 await h.snap('a04b-dq-done', { targets: ['#toast'], area: { x: 0, y: 0, w: 1440, h: 940 }, keepToast: true });
@@ -36,7 +39,7 @@ await h.go('consult');
 await page.click('#cs-tabs [data-cstab="cs"]').catch(() => {}); await page.waitForTimeout(250);
 let crow = rowOf(page, '#ap-dq li', HN);
 await crow.scrollIntoViewIfNeeded();
-await h.snap('a05-consult', { targets: ['.nav [data-view="consult"]', '#cs-tabs [data-cstab="cs"]', crow.locator('[data-dqap]')] });
+await h.snap('a05-consult', { targets: ['#app-tabs [data-appv="consult"]', '#cs-tabs [data-cstab="cs"]', crow.locator('[data-dqap]')] });
 await crow.locator('[data-dqap]').click(); await page.waitForTimeout(400);
 await h.pick('#a-cm', 'Non-CM');
 await page.fill('#a-dpf', '200'); await page.fill('#a-fx', '25');
@@ -51,7 +54,7 @@ console.log('ap:', await h.toast());
 await h.go('appt');
 let co = rowOf(page, '#ap-co li', HN);
 await co.scrollIntoViewIfNeeded();
-await h.snap('a07-co-list', { targets: ['.nav [data-view="appt"]', co.locator('[data-apco]')] });
+await h.snap('a07-co-list', { targets: ['#app-tabs [data-appv="appt"]', co.locator('[data-apco]')] });
 await co.locator('[data-apco]').click(); await page.waitForTimeout(400);
 await page.fill('#a-note', 'ตัวอย่าง: Breast Lt · ยกแขนเหนือศีรษะ');
 await h.snap('a08-co-form', { targets: ['#a-note', '#ap-view', '#ap-print', '#ap-save'], area: '#ap-dlg', pad: 0 });
@@ -68,14 +71,14 @@ const nrow = rowOf(page, '#nurse-body li, #nurse-body tr', HN);
 await nrow.scrollIntoViewIfNeeded();
 const conf = nrow.locator('[data-nurse^="appt|"][data-on="1"]');
 console.log('nurse confirm buttons', await conf.count());
-await h.snap('a10-nurse-ct', { targets: ['.nav [data-view="nurse"]', '#nurse-tabs [data-nursetab="ct"]', conf] });
+await h.snap('a10-nurse-ct', { targets: ['#app-tabs [data-appv="nurse"]', '#nurse-tabs [data-nursetab="ct"]', conf] });
 await conf.click(); await page.waitForTimeout(400);
 console.log('nurse ct:', await h.toast());
 
 /* ---------- Wed 25 Nov: CT-SIM and physics ---------- */
 await h.day('2026-11-25T10:10:00+07:00');
 await h.go('ctsim');
-await h.snap('a11-ctsim', { targets: ['.nav [data-view="ctsim"]', '#ct-apull'], area: { x: 0, y: 0, w: 1440, h: 460 } });
+await h.snap('a11-ctsim', { targets: ['#app-tabs [data-appv="ctsim"]', '#ct-apull'], area: 'viewport' });
 await page.click('#ct-apull'); await page.waitForTimeout(400);
 const ar = rowOf(page, '#appull-list tr', HN);
 await h.snap('a12-ctsim-pull', { targets: [ar.locator('[data-apuse]')], area: '#appull-dlg', pad: 0 });
@@ -91,9 +94,7 @@ await page.click('#ct-save'); await page.waitForTimeout(500);
 console.log('ct:', await h.toast());
 
 await h.go('work');
-await page.click('.nav [data-navkids="pend"]'); await page.waitForTimeout(300);
-await h.snap('a14-nav-work', { targets: ['.nav [data-navkids="pend"]', '#nav-drop-pend [data-view="work"]'], area: { x: 0, y: 0, w: 1440, h: 520 } });
-await page.keyboard.press('Escape'); await page.mouse.click(5, 900); await page.waitForTimeout(200);
+await h.snap('a14-nav-work', { targets: ['#app-tabs [data-appv="pend"]', '#app-title .app-kids [data-appv="work"]'], area: 'viewport' });
 await h.go('work');
 await page.locator('#ct-pull').scrollIntoViewIfNeeded();
 await h.snap('a15-ctpull', { targets: ['#ct-pull'], area: { x: 0, y: 0, w: 1440, h: 940 } });
@@ -133,7 +134,7 @@ await card().scrollIntoViewIfNeeded();
 await h.snap('a22-card-done', { targets: [card()], area: { x: 0, y: 0, w: 1440, h: 940 } });
 // งานรอ cards (what is pending across the team)
 await h.go('pend');
-await h.snap('a23-pend', { targets: ['.nav [data-view="pend"]', '#pend-cards [data-dpend="fin"]'], area: { x: 0, y: 0, w: 1440, h: 640 } });
+await h.snap('a23-pend', { targets: ['#app-tabs [data-appv="pend"]', '#pend-cards [data-dpend="fin"]'], area: 'viewport' });
 
 /* ---------- Mon 7 Dec: first fraction ---------- */
 await h.day('2026-12-07T08:40:00+07:00');
@@ -150,7 +151,7 @@ await h.go('course');
 await page.click('#course-tabs [data-ctab="on"]').catch(() => {}); await page.waitForTimeout(300);
 const cell = page.locator(`#course-grid .fxg-row:has(.hn:text-is("${HN}")) button[data-fxc][data-day="2026-12-07"]`).first();
 await cell.scrollIntoViewIfNeeded();
-await h.snap('a25-grid', { targets: ['.nav [data-view="course"]', cell] });
+await h.snap('a25-grid', { targets: ['#app-tabs [data-appv="course"]', cell] });
 await cell.click(); await page.waitForTimeout(400);
 console.log('fx title', await page.textContent('#pin-title'));
 await h.pick('#pin-fx-see', 'ไม่พบแพทย์');
