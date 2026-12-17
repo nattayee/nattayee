@@ -10305,12 +10305,12 @@ const CFORM_DEF = { name: 'req', prio: 'show', cm: 'req', special: 'show', dpf: 
 const FD_NEW = 'a:new';   // .69: ค่าเริ่มต้นเสมอ (เปิดฟอร์มใหม่) · ไม่ใช่ตัวเลือกในฟอร์ม
 const APPT_LISTS = [['cms', 'CT'], ['specials', 'เทคนิคพิเศษ (สีแดง · ปฏิทิน Start RT นับแยก)']];
 // เทคนิคพิเศษ: CBCT ระหว่างฉาย (รูปแบบเดียวกับระบบนัดคิวเทคนิคพิเศษ) · วันทำ CBCT = ผู้ป่วยใหม่ 1 คนในปฏิทิน Start RT ของห้องนั้น (วันเริ่มฉายนับอยู่แล้ว)
-const CBCT_PATS = [['first3_weekly', '3 ครั้งแรก แล้วสัปดาห์ละครั้ง'], ['dibh', 'Fx 1, 2, 3, 6, 11 (Breast DIBH)'], ['weekly', 'สัปดาห์ละครั้ง'], ['daily', 'ทุกครั้ง'],
+const CBCT_PATS = [['first3_weekly', '3 ครั้งแรก แล้วสัปดาห์ละครั้ง'], ['dibh', 'Fx 1, 2, 3, 6, 11 (DIBH / EEBH)'], ['weekly', 'สัปดาห์ละครั้ง'], ['daily', 'ทุกครั้ง'],
   ['first', 'เฉพาะครั้งแรก'], ['none', 'ไม่ทำ CBCT ระหว่างฉาย'], ['custom', 'กำหนดเอง (ระบุ Fx)']];
 const CBCT_RANK = ['daily', 'first3_weekly', 'dibh', 'weekly', 'first', 'none'];   // หลายเทคนิค = ใช้รูปแบบที่ทำ CBCT บ่อยกว่า
 const cbctPatOk = p => CBCT_PATS.some(([k]) => k === p);
-// รูปแบบเริ่มต้นของเทคนิค (ตั้งค่า → ลงนัด แก้ได้): SRS SRT SBRT = ทุกครั้ง · DIBH = Fx 1, 2, 3, 6, 11 · อื่นๆ = 3 ครั้งแรก แล้วสัปดาห์ละครั้ง
-const cbctTechDef = x => { const p = str(x).split('/').map(v => v.trim().toLowerCase()); return p.some(v => ['srs', 'srt', 'sbrt'].includes(v)) ? 'daily' : p.includes('dibh') ? 'dibh' : 'first3_weekly'; };
+// รูปแบบเริ่มต้นของเทคนิค (ตั้งค่า → ลงนัด แก้ได้): SRS SRT SBRT = ทุกครั้ง · DIBH, EEBH (EB1) = Fx 1, 2, 3, 6, 11 · อื่นๆ = 3 ครั้งแรก แล้วสัปดาห์ละครั้ง
+const cbctTechDef = x => { const p = str(x).split('/').map(v => v.trim().toLowerCase()); return p.some(v => ['srs', 'srt', 'sbrt'].includes(v)) ? 'daily' : p.some(v => v === 'dibh' || v === 'eebh') ? 'dibh' : 'first3_weekly'; };
 // นำเข้านัดจากระบบนัดคิวเทคนิคพิเศษ (Code.gs spqCheck, spqPull · แท็บ SpecialQueue · เฉพาะ HN ที่มีในระบบ) · ตั้งค่า → ลงนัด
 const SPQ_API = 59;
 const spqOn = () => serverHas(SPQ_API);
@@ -10684,7 +10684,7 @@ const DEFAULT_CONFIG = {
     form: Object.fromEntries(CT_FORM.map(([k, , v]) => [k, v])),
   },
   // แถบลงนัด: ตัวเลือกของช่อง CT · เทคนิคพิเศษ (สีแดง · ปฏิทิน Start RT นับแยกจากเทคนิคอื่นๆ) · ช่องในฟอร์ม
-  appt: { cms: ['CM', 'Non-CM'], specials: ['SRS', 'SRT', 'SBRT', 'DIBH'], form: Object.fromEntries(APPT_FORM.map(([k, , v]) => [k, v])), limits: { day: 16, doc: 4, dayOn: true, docOn: true },   // limits: CT-Sim สูงสุดต่อวัน / ต่อแพทย์ต่อวัน (On = จำกัด)
+  appt: { cms: ['CM', 'Non-CM'], specials: ['SRS', 'SRT', 'SBRT', 'DIBH', 'EEBH'], form: Object.fromEntries(APPT_FORM.map(([k, , v]) => [k, v])), limits: { day: 16, doc: 4, dayOn: true, docOn: true },   // limits: CT-Sim สูงสุดต่อวัน / ต่อแพทย์ต่อวัน (On = จำกัด)
     simLim: { room: 5, doc: 16, roomOn: true, docOn: true }, emergOver: true, noDup: true, nurseGate: true, nurseRoles: ['Nurse', 'Admin'],   // noDup (20 พ.ย.): ห้ามลงนัดซ้ำ · nurseGate (.95): ลง CT-SIM ได้เมื่อ Nurse ยืนยัน CT Order แล้ว
     cbct: { on: true, def: {} }, spq: { on: false, url: '' },   // cbct: วันทำ CBCT ของเทคนิคพิเศษนับเป็นผู้ป่วยใหม่ · def = รูปแบบเริ่มต้นของแต่ละเทคนิค · spq = นำเข้าจากระบบนัดคิวเทคนิคพิเศษ
     cal: { calV: 2, simNew: true, simBadge: 'lim', simAll: 'pick', simQ: true, simTot: true, simRoom: true, simDoc: 'pick', ctN: true, ctDoc: true } },   // simAll: ยังไม่เลือกห้องในปฏิทิน pick = ต้องเลือกห้องก่อน (ไม่แสดงตัวเลข กดวันที่ไม่ได้) · total = ตัวเลขรวมอย่างเดียว · rooms = แถวรายห้อง (แบบเดิม)   // simBadge: lim = ผู้ป่วยใหม่/ลิมิต · sp = เทคนิคพิเศษ/เทคนิคอื่นๆ (แบบเดิม)   // cal: ข้อมูลในช่องวันของปฏิทิน (simDoc: pick = เมื่อเลือกห้องหรือเต็มจอ · always · off)   // simLim: ผู้ป่วยใหม่เริ่มฉาย (Start RT) ต่อห้องต่อวัน / ต่อแพทย์ต่อห้องต่อวัน · emergOver: Emergency ลงเกินได้
@@ -11908,6 +11908,9 @@ function mergeConfig(c) {
   out.appt.fdApc = true;   // .69: ค่าเริ่มต้นของฟอร์มแยก CT Order / ลงนัด CT+RT แล้ว
   for (const [k] of APPT_LISTS) out.appt[k] = Array.isArray(ap[k]) ? [...new Set(ap[k].map(x => str(x).replace(/,/g, ' ').trim()).filter(Boolean))] : d.appt[k].slice();
   if (out.appt.specials.join() === 'SRS/SRT,SBRT,DIBH') out.appt.specials = d.appt.specials.slice();
+  // EB1 (2026-12-17.10): รายการเทคนิคพิเศษที่บันทึกไว้ก่อนมี EEBH = เพิ่ม EEBH ต่อจาก DIBH ครั้งเดียว · ลบออกใน ตั้งค่า → ลงนัด ได้ (fdEeb = เพิ่มแล้ว ไม่เพิ่มซ้ำ)
+  if (!ap.fdEeb && !out.appt.specials.some(x => /\bEEBH\b/i.test(x))) { const i = out.appt.specials.findIndex(x => /\bDIBH\b/i.test(x)); out.appt.specials.splice(i < 0 ? out.appt.specials.length : i + 1, 0, 'EEBH'); }
+  out.appt.fdEeb = true;
   const al = ap.limits && typeof ap.limits === 'object' ? ap.limits : {}, an = (v, dv) => (v === '' || v == null || !isFinite(+v) || +v < 0 ? dv : Math.min(200, Math.floor(+v)));
   // ลิมิต: ตัวเลข + จำกัด/ไม่จำกัด (xOn) · การตั้งค่าเดิม 0 = ไม่จำกัด (ใช้ตัวเลขเริ่มต้นเมื่อเปิดจำกัดอีกครั้ง)
   const limOf = (src, dflt) => {
@@ -12180,7 +12183,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-17.9';
+const PAGE_VERSION = '2026-12-17.10';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
