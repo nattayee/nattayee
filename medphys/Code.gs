@@ -50,8 +50,8 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-17.1';
-const API_LEVEL = 217;   // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
+const CODE_VERSION = '2026-12-17.2';
+const API_LEVEL = 218;   // 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
 // 209: ย้ายห้องฉาย (แก้ไขเคส · บริเวณเพิ่มเติม · ย้ายห้องในตารางวันฉาย · CT Order · CT-SIM) = ประกาศผู้ป่วย rm.mv (ค่าเริ่มต้น RTT, MP, RO) + Telegram + บรรทัด 🔀 ในกลุ่ม log · ผลติ๊ก QA ข้อที่ไม่ผ่านเก็บค่าที่วัดได้ ([รายการ, 2, ค่า] · ไม่เกิน 80 ตัวอักษร) · Daily QA (qc) มีข้อที่ไม่ผ่านใหม่ = ประกาศถึงอาชีพใน config.machine.qaNtf (ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ) + Telegram · machineSet คืน ntf
 // 208: dqMark เปลี่ยนสถานะ / วันนัดพบแพทย์ประเมินอาการ = ล้างการยืนยัน Standing order ของ Nurse (ใบสั่งเปลี่ยน ต้องยืนยันใหม่) · ncallAtt rec.ev = นัดพบแพทย์ประเมินอาการ (ไม่ประกาศ · ข้อความถึงแพทย์ ไม่มาพบแพทย์ประเมินอาการ)
 // 207: TDF recheck รายการที่บันทึกไว้ (tdfxRecheck / tdfxSave: rec.savedId = เลขที่ของรายการที่เปิดบนหน้าจอ เมื่อหาด้วยลายเซ็นไม่พบ · ผู้คำนวณ = ผู้บันทึก ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · เลข Fx ของคอร์สใส่แร่เรียงตามวันนัด · เลื่อนนัด (bqMove) / แก้วันนัดหรือสถานะ (bqEdit) = นัดที่นับ (นัดแล้ว · มาตามนัด) ของคอร์สสลับเลข Fx ชุดเดิมกันตามวันที่ · คืนนัดที่เปลี่ยนเลขด้วย (bqEdit: _renum) · bqRenum(course) = เรียงเลขของคอร์สเดิม · 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
@@ -555,6 +555,7 @@ function getData(a, b) {
     cfgReqs: user.isAdmin || (user.sub && user.sub.length) ? cfgReqs_(ss, config || {}, user) : [],
     sheetUrl: outer || !cfgFull_(user) ? '' : ss.getUrl(),   // 205 (ข้อ 7): ลิงก์ชีตฐานข้อมูล = แอดมิน / แอดมินรอง (หน้าตั้งค่า)
     inbox: outer ? null : inboxOut_(ss, user, have),   // API 124: ข้อความถึงฉัน / ที่ฉันส่ง
+    nmAlias: outer ? null : nmAliasRead_(),   // API 218 (NM1): ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร
     practice: PRACTICE_ ? { at: String(propRead_(PRACTICE_AT) || '') } : null,
     practiceOn: practiceOn_(),
     prLog: prLogSet_(config),   // API 152: ตั้งกลุ่ม Telegram log ไว้หรือไม่ (ไม่ส่ง id กลุ่ม · หน่วยงานภายนอกก็ได้ค่านี้)
@@ -6454,7 +6455,7 @@ function linkOf_(cfg, list, u) {
   const user = low(u.username), mail = low(u.me);
   const hit = (user && xs.filter(x => low(x.user) === user)[0]) || (mail && xs.filter(x => low(x.email) === mail)[0]);
   if (hit) return hit;
-  const by = u.via === 'lpch' && String(u.name || '').trim() ? xs.filter(x => !x.user && String(x.name || '').trim() && nameKey_(x.name) === nameKey_(u.name)) : [];
+  const by = u.via === 'lpch' && lpName_(u).trim() ? xs.filter(x => !x.user && String(x.name || '').trim() && nameKey_(x.name) === nameKey_(lpName_(u))) : [];
   return by.length === 1 && nameBound_(by[0].name, u) ? by[0] : null;   // 205 (ข้อ 5)
 }
 // 205 (ข้อ 5): จับคู่บัญชีกับแถวที่ยังไม่ได้เลือกบัญชีด้วยชื่อ-สกุล = ผูกชื่อนั้นกับบัญชีแรกที่ใช้ (Script Properties NMB_<แฮชของชื่อ>)
@@ -6471,6 +6472,42 @@ function nameBound_(name, u) {
   try { propSave_(key, acc); } catch (e) { /* บันทึกไม่ได้: ครั้งหน้าผูกใหม่ */ }
   return true;
 }
+// API 218 (NM1): ชื่อของบัญชีในตั้งค่า → รายชื่อบุคลากร (ทีมนักฟิสิกส์ · แพทย์ · RTT, RA และบุคลากรอื่น) แถวที่เลือกบัญชีนี้ไว้
+// (หรืออีเมลตรงในแถวที่ยังไม่เลือกบัญชี) · ไม่พบ = '' (ใช้ชื่อบัญชี LPCH แบบเดิม) · ไม่จับคู่ด้วยชื่อ
+function staffName_(cfg, p) {
+  const low = v => String(v == null ? '' : v).trim().toLowerCase(), user = low(p && p.username), mail = low(p && p.email);
+  const rows = SELF_LISTS_.reduce((a, l) => a.concat((cfg && Array.isArray(cfg[l]) ? cfg[l] : []).filter(x => x && typeof x === 'object' && String(x.name || '').trim())), []);
+  const pick = xs => xs.filter(x => x.active !== false)[0] || xs[0] || null;
+  const hit = (user && pick(rows.filter(x => low(x.user) === user))) || (mail && pick(rows.filter(x => !low(x.user) && low(x.email) === mail)));
+  return hit ? String(hit.name).replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+}
+// ชื่อบัญชี (ตอนบันทึกรายการเก่า) → ชื่อในรายชื่อบุคลากร: Script Properties NMA_<แฮชของชื่อบัญชี> = { f, t } · จำตอนผู้นั้นเข้าใช้ (เขียนเมื่อเปลี่ยนเท่านั้น)
+// เก็บแยกคีย์ต่อชื่อบัญชี = ไม่ทับกันเมื่อเข้าใช้พร้อมกัน · ชื่อบัญชีเดิมหลายชื่อของคนเดียวกันยังแปลงได้
+const NMA_ = 'NMA_';
+function nmaKey_(from) {
+  try { return NMA_ + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'nma|' + from, Utilities.Charset.UTF_8)).slice(0, 24); } catch (e) { return ''; }
+}
+function nmAliasNote_(from, to) {
+  from = String(from || '').replace(/\s+/g, ' ').trim().slice(0, 120); to = String(to || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!from || !to || from === to) return;
+  const k = nmaKey_(from);
+  if (!k) return;
+  let cur = null;
+  try { cur = JSON.parse(propRead_(k) || 'null'); } catch (e) { cur = null; }
+  if (cur && cur.f === from && cur.t === to) return;
+  try { propSave_(k, JSON.stringify({ f: from, t: to })); } catch (e) { /* บันทึกไม่ได้: ครั้งหน้าบันทึกใหม่ */ }
+}
+function nmAliasRead_() {
+  propRead_(NMA_);
+  const out = {};
+  Object.keys(PROPS_ || {}).forEach(k => {
+    if (k.indexOf(NMA_) !== 0) return;
+    try { const v = JSON.parse(PROPS_[k]); if (v && v.f && v.t && v.f !== v.t) out[String(v.f)] = String(v.t); } catch (e) { /* ข้าม */ }
+  });
+  return out;
+}
+// ชื่อบัญชี LPCH (ใช้จับคู่ด้วยชื่อแบบเดิม) · API 218: name อาจเป็นชื่อในรายชื่อบุคลากร
+const lpName_ = u => String((u && (u.lpName || u.name)) || '');
 // ตำแหน่งในทีมของเดือนนั้น: roles = [{ from: 'YYYY-MM', role: 'head' | 'staff' }] (แบบทีมนักฟิสิกส์) · แถวที่เริ่มล่าสุดก่อนหรือในเดือนนั้น · ไม่มี = ลูกน้อง
 function teamRole_(x, ym) {
   const rs = (x && Array.isArray(x.roles) ? x.roles : []).filter(r => r && typeof r === 'object' && String(r.from || '') <= ym)
@@ -7260,7 +7297,7 @@ function jobsFor_(ss, user, cfg) {
 }
 // ชื่อของผู้ใช้ในแถบ RTT/RA Jobs: ชื่อใน LPCH และชื่อใน ตั้งค่า → RTT, RA และบุคลากรอื่น ที่เชื่อมบัญชี LPCH นี้ไว้ (เทียบแบบไม่สนคำนำหน้า)
 function jobNames_(user, cfg) {
-  const out = [nameBound_(user.name, user) ? nameKey_(user.name) : ''], uname = String(user.username || '').toLowerCase();   // 205 (ข้อ 5): ชื่อในบัญชีที่ผูกกับบัญชีอื่นไว้แล้ว = ไม่ใช่ของบัญชีนี้
+  const out = [nameBound_(lpName_(user), user) ? nameKey_(lpName_(user)) : ''], uname = String(user.username || '').toLowerCase();   // 205 (ข้อ 5): ชื่อในบัญชีที่ผูกกับบัญชีอื่นไว้แล้ว = ไม่ใช่ของบัญชีนี้
   (Array.isArray(cfg.crew) ? cfg.crew : []).forEach(x => { if (x && uname && String(x.user || '').toLowerCase() === uname && nameKey_(x.name)) out.push(nameKey_(x.name)); });
   return out.filter(Boolean);
 }
@@ -8606,7 +8643,9 @@ function who0_(token, ss, cfg) {
       const isAdmin = main || subFull, isSub = !!se && !subFull;
       const me = { via: 'lpch', isAdmin: isAdmin, isSub: isSub, role: p.role };
       const anyEdit = Object.keys(EDIT_VIEWS).reduce((a, t) => a.concat(EDIT_VIEWS[t]), []).some(v => userAccess_(cfg, v, me) === 'edit');
-      return (AUDIT_U_ = { via: 'lpch', name: p.name, username: p.username, role: p.role, me: p.email, owner: g.owner,
+      const hubNm = staffName_(cfg, p), name = hubNm || p.name;   // API 218 (NM1): ชื่อในรายชื่อบุคลากรที่เลือกบัญชีนี้ไว้ก่อนชื่อบัญชี LPCH
+      if (hubNm && hubNm !== p.name) nmAliasNote_(p.name, hubNm);
+      return (AUDIT_U_ = { via: 'lpch', name: name, lpName: p.name, username: p.username, role: p.role, me: p.email, owner: g.owner,
         canEdit: anyEdit, isAdmin: isAdmin, isSub: isSub, subFull: subFull, lpchAdmin: p.lpchAdmin, sub: isSub ? subTabs_(cfg, p) : [] });
     }
     why = p.error;
@@ -9034,10 +9073,10 @@ function selfRows_(cfg, u) {
   const each = fn => SELF_LISTS_.forEach(l => (Array.isArray(cfg[l]) ? cfg[l] : []).forEach((x, i) => { if (x && typeof x === 'object') fn(l, i, x); }));
   each((l, i, x) => { if (me.indexOf(String(x.user || '').trim().toLowerCase()) >= 0) out.push({ l: l, i: i }); });
   if (!out.length) each((l, i, x) => { if (!String(x.user || '').trim() && me.indexOf(String(x.email || '').trim().toLowerCase()) >= 0) out.push({ l: l, i: i }); });
-  if (!out.length && String(u.name || '').trim()) {
-    const k = nameKey_(u.name), hit = [];
+  if (!out.length && lpName_(u).trim()) {
+    const k = nameKey_(lpName_(u)), hit = [];
     each((l, i, x) => { if (k && !String(x.user || '').trim() && nameKey_(x.name) === k) hit.push({ l: l, i: i }); });
-    if (hit.length === 1 && nameBound_(u.name, u)) out.push(hit[0]);   // 205 (ข้อ 5)
+    if (hit.length === 1 && nameBound_(lpName_(u), u)) out.push(hit[0]);   // 205 (ข้อ 5)
   }
   return out;
 }
