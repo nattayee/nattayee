@@ -713,6 +713,10 @@ dialog.cday-dlg{width:min(1100px,calc(100vw - 16px))}
 .cday-t .cday-src{color:var(--muted);font-size:12.5px;white-space:nowrap}
 .cday-t button.hn{font-weight:700;font-size:14px}
 .cday-none{margin:6px 0}
+.cday-dlg .dlg-head{gap:10px}
+.cday-nav{flex:none;margin-right:auto}   /* CP2: ‹ › ติดชื่อวัน · ปุ่มพิมพ์ / ปิด อยู่ขวา */
+.cday-dlg .cday-nav button{min-width:36px;height:34px;font-size:18px;font-weight:700;line-height:1}
+@media (max-width:640px){.cday-dlg .dlg-head{flex-wrap:wrap;row-gap:8px}.cday-dlg #cday-title{flex:1 1 100%}}   /* มือถือ: ชื่อวันเต็มแถวบน · ‹ › พิมพ์ ปิด แถวล่าง */
 @media (max-width:759px){.cday-t{min-width:680px}}   /* จอแคบ: ตารางกว้างพออ่าน เลื่อนแนวนอนในกรอบ */
 @media (min-width:760px){.cday-t{table-layout:fixed}.cday-t th:nth-child(1){width:38px}.cday-t th:nth-child(2){width:232px}.cday-t th:nth-child(3){width:210px}.cday-t th:nth-child(4){width:82px}
   .cday-dlg[data-mode="cal"] .cday-t th:nth-child(6){width:190px}
@@ -7393,7 +7397,7 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
 </dialog>
 <dialog id="cday-dlg" class="dlg-wide cday-dlg" aria-labelledby="cday-title">
   <div class="dlg">
-    <header class="dlg-head"><h2 id="cday-title">รายชื่อผู้ป่วยของวัน</h2><span class="ap-acts"><button type="button" class="btn primary sm" id="cday-print">🖨 พิมพ์รายชื่อ</button></span><button type="button" class="icon-btn" data-close aria-label="ปิด">×</button></header>
+    <header class="dlg-head"><h2 id="cday-title">รายชื่อผู้ป่วยของวัน</h2><span class="cal-nav cday-nav"><button type="button" id="cday-prev" aria-label="วันก่อนหน้า" title="วันก่อนหน้า (ปุ่มลูกศรซ้าย)">‹</button><button type="button" id="cday-next" aria-label="วันถัดไป" title="วันถัดไป (ปุ่มลูกศรขวา)">›</button></span><span class="ap-acts"><button type="button" class="btn primary sm" id="cday-print">🖨 พิมพ์รายชื่อ</button></span><button type="button" class="icon-btn" data-close aria-label="ปิด">×</button></header>
     <div class="dlg-body" id="cday-body"></div>
   </div>
 </dialog>
@@ -12156,7 +12160,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-17.6';
+const PAGE_VERSION = '2026-12-17.7';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -19278,6 +19282,27 @@ const apSummary = r => [`<b class="hn">${esc(r.hn)}</b>${r.name ? ' ' + esc(r.na
 const AP_COLS = [['hn', 'HN'], ['name', 'Name'], ['cm', 'CT'], ['special', 'เทคนิคพิเศษ'], ['exam', 'Examination'], ['dose', 'Prescription'], ['sim', 'Start RT'], ['room', 'ห้องฉาย'], ['ct', 'เครื่อง CT'], ['doc', 'แพทย์'], ['dx', 'Diag'], ['note', 'Note']];
 // Examination Part ที่ติ๊กในใบสั่ง (หัวข้อหลัก + อื่นๆ)
 const apExamText = r => { const o = parseOrder(r.order); return (o.exam || []).filter(x => !x.includes(':')).map(x => (x === 'Other' && o.fill && o.fill.Other ? o.fill.Other : x)).join(', '); };
+// EX2: สถิติ Examination Part · ส่วนที่ตรวจ = หัวข้อหลักในตั้งค่าใบสั่ง (ติ๊กข้อย่อยอย่างเดียว = นับหัวข้อนั้นด้วย) · Other = อื่นๆ
+const EX_OTHER = 'อื่นๆ', EX_NONE = 'ไม่ระบุ';
+function exParts() {
+  const out = [];
+  for (const row of csoExamRows(state.config.order.exam || [])) { if (row.part) out.push({ part: row.part, items: [] }); if (out.length) out[out.length - 1].items.push(...row.items); }
+  return out;
+}
+const exOpt = t => str(str(t).split('{}')[0]) || str(t);   // NPO {} hrs. before RT = NPO
+const apExDay = r => (isDay(r.date) ? r.date : localDay(r.created));   // นัด CT · On Call = วันที่ลงนัด
+// Map ส่วน → ตัวเลือกย่อย [{ s: ชื่อสั้น, f: ข้อความเต็ม (ค่าที่เติม) }]
+function apExParts(r) {
+  const o = parseOrder(r.order), fill = o.fill || {}, m = new Map();
+  for (const k of o.exam || []) {
+    if (k === 'Other') { const t = str(fill.Other); m.set(EX_OTHER, [...(m.get(EX_OTHER) || []), ...(t ? [{ s: t, f: t }] : [])]); continue; }
+    const i = k.indexOf(':'), part = i < 0 ? k : k.slice(0, i), t = i < 0 ? '' : k.slice(i + 1);
+    if (!m.has(part)) m.set(part, []);
+    if (t) m.get(part).push({ s: exOpt(t), f: t.includes('{}') ? t.replace('{}', str(fill[k]) || '…') : t });
+  }
+  return m;
+}
+const apExText = m => [...m].map(([p, os]) => (os.length ? `${p} (${os.map(o => o.f).join(', ')})` : p)).join(' · ');
 const apVal = (r, k) => (k === 'dose' ? doseText(r) : k === 'sim' ? apSimText(r) : k === 'doc' ? ctDocText(r.doc) : k === 'ct' ? (r.ct ? ctLabel(r.ct) : '') : k === 'dx' ? dxShort(dxOf(r)) : k === 'exam' ? apExamText(r) : r[k]);
 const apText = r => [r.hn, r.name, r.cm, r.special, apExamText(r), doseText(r), r.doc, ctDocText(r.doc), r.room, ctLabel(r.ct), dxValue(r), r.note].join(' ').toLowerCase();
 // เดือนที่แสดงนัด: วันนัด CT · On Call (ไม่มีวันนัด) = เดือนที่ลงนัด และเดือนนี้ถ้ายังรอลง CT-SIM
@@ -26296,7 +26321,8 @@ function openMst(id) {
 function syncMst() {
   const k = chipValue($('#ms-status')), cur = mstCur(mstUi.id), same = k === cur.status, ev = k === MST_EVENT;
   const m = mstOf(mstUi.id), sk = MST[k] ? mstSt(k, m) : null, sc = mstSt(cur.status, m);   // .10: Daily QA ตามเครื่อง
-  $('#ms-eta-f').hidden = k === 'ready' || ev;
+  const qaBack = !!(sk && sk.qa);   // QS1 (17 ธ.ค.): QA Daily / Weekly / Monthly / Annual = บันทึกค่า · บันทึกแล้วเครื่องกลับเป็นพร้อมใช้ทันที
+  $('#ms-eta-f').hidden = k === 'ready' || ev || qaBack;
   $('#ms-cat-f').hidden = k === 'ready' || !!(sk && sk.qa);   // QA ไม่ถามหมวดอาการ
   $('#ms-energy-f').hidden = !ev || !mstUi.enN;   // เครื่องที่ไม่มีรายการพลังงาน (CT · HDR · TPS) = ไม่ถาม
   // หมวดอาการและหมายเหตุตามชนิด: ช่วงสถานะ = ของสถานะปัจจุบัน · Interrupt = หมวดของ Interrupt เริ่มว่าง (สลับไปมา ค่าที่กรอกของอีกชนิดถูกเก็บไว้)
@@ -26314,11 +26340,11 @@ function syncMst() {
   if (mode !== mstUi.mode) { mstUi.mode = mode; el.value = mode === 'fix' ? mstUi.cur0 : mstUi.from0; }
   el.closest('.field').hidden = mode === 'none';
   el.disabled = mode === 'fix' && old;
-  $('#ms-from-lbl').textContent = ev ? 'เวลาที่เกิด' : 'เริ่มตั้งแต่';
-  $('#ms-from-sub').textContent = ev ? 'ย้อนหลังได้' : mode !== 'fix' ? 'ย้อนหลังได้ เช่น เสียก่อนมากด' : old ? 'แก้เวลาเริ่มได้เมื่อใช้ Code.gs รุ่น 2026-11-20.4 ขึ้นไป' : 'แก้เวลาเริ่มของสถานะนี้ได้';
+  $('#ms-from-lbl').textContent = ev ? 'เวลาที่เกิด' : qaBack ? 'เริ่มทำ QA' : 'เริ่มตั้งแต่';
+  $('#ms-from-sub').textContent = ev ? 'ย้อนหลังได้' : qaBack && mode !== 'fix' ? 'ย้อนหลังได้ เช่น เริ่มทำก่อนมากด' : mode !== 'fix' ? 'ย้อนหลังได้ เช่น เสียก่อนมากด' : old ? 'แก้เวลาเริ่มได้เมื่อใช้ Code.gs รุ่น 2026-11-20.4 ขึ้นไป' : 'แก้เวลาเริ่มของสถานะนี้ได้';
   // 12 ธ.ค. (API 198): เลือก QA = รายการตรวจของรอบนั้น (สถานะเดิม = ผลที่บันทึกไว้) · อยู่ใน QA แล้วเลือกสถานะอื่น = ติ๊กผลของรอบที่กำลังปิดได้ในครั้งเดียว
   mstQaShow(sk && sk.qa ? k : !ev && sc.qa && !same ? cur.status : '');
-  $('#ms-save').textContent = ev ? 'บันทึก Interrupt' : same ? 'บันทึกรายละเอียด' : `ตั้งเป็น ${(sk || MST.ready).label}`;
+  $('#ms-save').textContent = ev ? 'บันทึก Interrupt' : qaBack ? `บันทึก ${sk.label} · กลับเป็นพร้อมใช้` : same ? 'บันทึกรายละเอียด' : `ตั้งเป็น ${(sk || MST.ready).label}`;
 }
 $('#ms-status').addEventListener('change', syncMst);
 // ---- 12 ธ.ค. (API 198): QA ตามรอบ ----
@@ -26351,7 +26377,7 @@ function mstQaShow(qk) {
     mstUi.qa[qk].push(...saved.filter(x => !used.has(x) && (x.s || !off.has(mstQaKey(x.t)))));
   }
   $('#ms-qa-lbl').textContent = closing ? `ผล ${mstSt(qk, m).label} ของรอบที่กำลังปิด` : `รายการตรวจ ${mstSt(qk, m).label}`;
-  $('#ms-qa-sub').textContent = closing ? 'ติ๊กผลแล้วบันทึกพร้อมสถานะใหม่ได้เลย' : 'กด ผ่าน / ไม่ผ่าน / N/A ทีละรายการ (กดซ้ำ = ยกเลิก) · บันทึกระหว่างทำได้';
+  $('#ms-qa-sub').textContent = closing ? 'ติ๊กผลแล้วบันทึกพร้อมสถานะใหม่ได้เลย' : 'กด ผ่าน / ไม่ผ่าน / N/A ทีละรายการ (กดซ้ำ = ยกเลิก) · กดบันทึก = เก็บผล แล้วเครื่องกลับเป็นพร้อมใช้';
   mstQaDraw();
 }
 function mstQaDraw(focus) {
@@ -26435,17 +26461,28 @@ $('#ms-form').addEventListener('submit', async e => {
   }
   const qaBig = [rec.qa, rec.qaEnd].filter(Boolean).map(v => mstQaParse(v).length).find(n => n > mstQaMax());
   if (qaBig) return toast(`รายการ QA ${qaBig} ข้อ (แยกพลังงาน) เกิน ${mstQaMax()} ข้อที่ Code.gs ที่ติดตั้งอยู่เก็บได้ · แอดมินติดตั้ง Code.gs 2026-12-12.2 ก่อนบันทึก`, { err: true });
-  const qaNg = [rec.qa, rec.qaEnd].filter(Boolean).reduce((a, v) => a + mstQaSum(mstQaParse(v)).ng, 0), qaMsg = qaNg ? ` · QA ไม่ผ่าน ${qaNg} รายการ: แจ้งช่าง / ตั้งสถานะเครื่องให้ตรง` : '';
+  // QS1 (17 ธ.ค.): QA Daily / Weekly / Monthly / Annual = บันทึกค่า · บันทึกผลแล้วตั้งเครื่องกลับเป็นพร้อมใช้ทันที (ช่วง QA = เริ่มทำ QA ถึงตอนกดบันทึก)
+  const back = !!mstSt(status, m).qa;
+  if (back) rec.eta = '';
+  const qaNg = [rec.qa, rec.qaEnd].filter(Boolean).reduce((a, v) => a + mstQaSum(mstQaParse(v)).ng, 0), qaMsg = qaNg ? (back ? ` · QA ไม่ผ่าน ${qaNg} รายการ: ถ้าใช้เครื่องไม่ได้ ตั้งสถานะเครื่องให้ตรง (เช่น ใช้ได้บางส่วน / เครื่องเสีย)` : ` · QA ไม่ผ่าน ${qaNg} รายการ: แจ้งช่าง / ตั้งสถานะเครื่องให้ตรง`) : '';
   btn.disabled = true;
   try {
-    const r = await store.machineSet(rec);
-    for (const x of ((r && r.rows) || []).map(normMlog)) { const i = state.mlog.findIndex(y => y.id === x.id); if (i >= 0) state.mlog[i] = x; else state.mlog.push(x); }
-    const nt = (r && r.ntf) || [];   // DQ2 (API 209): Daily QA ไม่ผ่าน = ประกาศถึง MP · QN1 (API 210): ทุกรอบ QA
+    const r = await store.machineSet(rec), rows = ((r && r.rows) || []).slice(), nt = ((r && r.ntf) || []).slice();   // DQ2 (API 209): Daily QA ไม่ผ่าน = ประกาศถึง MP · QN1 (API 210): ทุกรอบ QA
+    let backErr = '';
+    if (back) {
+      try {
+        const r2 = await store.machineSet({ machine: m.id, status: 'ready', from: '', cat: '', note: '', eta: '', wait: mstWait(m) });
+        rows.push(...((r2 && r2.rows) || []));
+        nt.push(...((r2 && r2.ntf) || []));
+      } catch (err) { backErr = errMsg(err); }
+    }
+    for (const x of rows.map(normMlog)) { const i = state.mlog.findIndex(y => y.id === x.id); if (i >= 0) state.mlog[i] = x; else state.mlog.push(x); }
     if (nt.length) { ntfMerge(nt); ntfUi.key = ''; renderNtf(); }
     mstDlg.close();
     render();
     if (mstStatDlg.open) renderMstStats();
-    toast((fix ? `${m.label}: แก้เวลาเริ่มเป็น ${mstWhen(fd.toISOString())} แล้ว` : same ? `${m.label}: บันทึกรายละเอียดแล้ว` : `${m.label}: ${mstSt(status, m).label}${fd && Date.now() - fd.getTime() > 90000 ? ` (เริ่ม ${mstWhen(fd.toISOString())})` : ''}`) + qaMsg + (nt.length ? ` · ประกาศถึง ${nt[0].roles} แล้ว` : ''), qaNg ? { err: true } : undefined);
+    if (backErr) toast(`${m.label}: บันทึกผล ${mstSt(status, m).label} แล้ว แต่ตั้งเครื่องกลับเป็นพร้อมใช้ไม่สำเร็จ: ${backErr} · เปิดสถานะเครื่องแล้วตั้งเป็น พร้อมใช้ อีกครั้ง`, { err: true });
+    else toast((back ? `${m.label}: บันทึก ${mstSt(status, m).label} แล้ว · เครื่องกลับเป็นพร้อมใช้` : fix ? `${m.label}: แก้เวลาเริ่มเป็น ${mstWhen(fd.toISOString())} แล้ว` : same ? `${m.label}: บันทึกรายละเอียดแล้ว` : `${m.label}: ${mstSt(status, m).label}${fd && Date.now() - fd.getTime() > 90000 ? ` (เริ่ม ${mstWhen(fd.toISOString())})` : ''}`) + qaMsg + (nt.length ? ` · ประกาศถึง ${nt[0].roles} แล้ว` : ''), qaNg ? { err: true } : undefined);
   } catch (err) { toast('ตั้งสถานะเครื่องไม่สำเร็จ: ' + errMsg(err), { err: true }); }
   finally { btn.disabled = false; }
 });
@@ -36473,6 +36510,8 @@ const STL_KINDS = {
   case: { cols: () => ['เทคนิค', 'แพทย์', 'ห้อง', 'In', 'Start RT', 'MP', 'Aim / Type'],
     row: c => [`${catOf(c.cat).label}${str(c.tech) ? ` · ${c.tech}` : ''}${unitsOf(c) > 1 ? ` ×${unitsOf(c)}` : ''}`, c.doc, c.room, stlDay(c.in), stlDay(c.sim), c.mp, [c.aim, c.type].filter(Boolean).join(' · ')], key: c => c.in },
   ct: { cols: () => ['วัน CT', 'เครื่อง CT', 'แพทย์', 'CM', 'เทคนิคพิเศษ', 'HDR'], row: r => [stlDay(r.date), r.ct ? ctLabel(r.ct) : '', r.doc, r.cm, r.special, r.hdr], key: r => r.date },
+  ap: { cols: () => ['วันนัด CT', 'แพทย์', 'Examination Part', 'เทคนิคพิเศษ', 'สถานะ'],   // EX2
+    row: x => [isDay(x.r.date) ? fmtDay(x.r.date) : `On Call (ลง ${stlDay(apExDay(x.r))})`, ctDocText(x.r.doc) || x.r.doc, apExText(x.p) || EX_NONE, x.r.special, apState(x.r) === 'took' ? 'ลง CT-SIM แล้ว' : 'รอลง CT-SIM'], key: x => apExDay(x.r), it: x => x.r },
   bq: { cols: () => ['วันนัด', 'Fx', 'แพทย์', 'รูปแบบการใส่', 'สถานะ'], row: a => [stlDay(a.date), [a.fx, a.total].filter(Boolean).join('/'), a.doc, a.tech, a.status], key: a => a.date },
   wait: { cols: s => ['เทคนิค', msLabel(s.a), msLabel(s.b), `ระยะ (${s.unit})`], row: x => [catOf(x.c.cat).label, stlDay(x.c[x.a]) + (str(x.c[x.a]).length > 10 ? ' ' + str(x.c[x.a]).slice(11, 16) : ''), stlDay(x.c[x.b]) + (str(x.c[x.b]).length > 10 ? ' ' + str(x.c[x.b]).slice(11, 16) : ''), num(x.v, 1)], key: x => -x.v, it: x => x.c },
   dq: { cols: () => ['วันที่แจก', 'แพทย์', 'จุดรับเคส', 'ประเภท', 'การแจก', 'สถานะ'],   // 2026-12-04.3: แจกงานแพทย์ → ตารางสรุปการแจก
@@ -36605,6 +36644,37 @@ function dashPopOf(ds, hol, room, groups) {
   return { mode: 'dash', d: ds, title: `ปฏิทินห้องฉาย · ${LONG_DAY_FMT.format(parseISO(ds))}`, sub: room ? `ห้อง ${roomLabel(room)}` : 'ทุกห้อง', sum, groups: out };
 }
 const openDashDay = () => { if (dashPop) { cday = dashPop; showCday(); } };
+// CP2: ‹ › = วันก่อน / วันถัดไปใน popup · ข้ามเสาร์–อาทิตย์ / วันหยุดที่ไม่มีรายการ · ปฏิทินด้านหลังเลื่อนตาม (ข้ามเดือนได้)
+function cdayHas(d) {
+  if (cday.mode === 'cal') { const v = calData && calOf(calData.counts.get(d)); return !!(v && v.list.length); }
+  const { tx, ev } = dashIndex(d, d, pref.get('dashRoom', ''));
+  return pref.get('dashMetrics', ['tx', 'start', 'end']).some(k => (k === 'tx' ? Object.values(tx[d] || {}).some(l => l.length) : ((ev[k] || {})[d] || []).length > 0));
+}
+function cdayStep(step) {
+  if (!cday || !isDay(cday.d)) return;
+  const hol = holidayMap();
+  let nd = plusDays(cday.d, step);
+  for (let i = 0, d = nd; i < 14; i++, d = plusDays(d, step)) if (isWorkday(d, hol) || cdayHas(d)) { nd = d; break; }
+  if (cday.mode === 'cal') {
+    if (!calData || calData.need) return;
+    if (calBox && CAL_VIEW_BOX[calBox.id]) { calMonth = nd.slice(0, 7); pickCal(nd); } else openCalDay(nd);
+    return;
+  }
+  const v = calView(), r = calRange(v);
+  if (v === 'day') return;
+  dash.day = nd;
+  if (nd < r.from || nd > r.to) { dash.at = v === '3m' && step < 0 ? shiftMonth(nd.slice(0, 7), -2) + '-01' : nd; state.month = dash.at.slice(0, 7); render(); }
+  else renderDash();
+  if (cdayDlg.open && cday && cday.d !== nd && dashPop) { cday = dashPop; renderCday(); }
+  $('#cday-body').scrollTop = 0;
+}
+$('#cday-prev').addEventListener('click', () => cdayStep(-1));
+$('#cday-next').addEventListener('click', () => cdayStep(1));
+cdayDlg.addEventListener('keydown', e => {
+  if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest('input, select, textarea, [contenteditable]')) return;
+  e.preventDefault();
+  cdayStep(e.key === 'ArrowLeft' ? -1 : 1);
+});
 $('#cday-print').addEventListener('click', e => { if (cday && cday.groups.length) stlPrint(stlSheet(cday.title, cday.sub, cday.groups.map(g => ({ h: g.h, cols: g.cols, rows: g.rows.map(r => ({ hn: r.hn, name: r.name, vals: r.vals })) })), navLabel(cday.mode === 'dash' ? 'dash' : state.view)), e.currentTarget, cday.title); });
 cdayDlg.addEventListener('click', e => { if (e.target === cdayDlg && outsideDlg(cdayDlg, e)) cdayDlg.close(); });
 cdayDlg.addEventListener('close', () => {   // ปฏิทินห้องฉาย: ปิด popup = ไม่มีวันที่เลือกค้าง
@@ -37016,7 +37086,7 @@ function renderDashCharts() {
   $('#chart-period').innerHTML = DASH_PERIODS.map(([v, l]) => `<button type="button" data-dperiod="${v}" aria-pressed="${b.p === v}">${l}</button>`).join('');
   rangeBoxes('chart', b.p);
   $('#chart-count').innerHTML = [['case', 'เคส'], ['pt', 'ผู้ป่วย']].map(([v, l]) => `<button type="button" data-vcount="${v}" aria-pressed="${by === v}">${l}</button>`).join('');
-  $('#dash-chart-note').textContent = `${b.label} · เคสตามวัน In · CT-SIM ตามวันทำ CT · Brachytherapy ตามวันนัดในแถบนัดคิวใส่แร่ · กดแท่ง / แถว / ตัวเลขเพื่อดูรายชื่อ (HN) และพิมพ์`;
+  $('#dash-chart-note').textContent = `${b.label} · เคสตามวัน In · CT-SIM ตามวันทำ CT · Examination Part ตามวันนัด CT ของ CT Order · Brachytherapy ตามวันนัดในแถบนัดคิวใส่แร่ · กดแท่ง / แถว / ตัวเลขเพื่อดูรายชื่อ (HN) และพิมพ์`;
   const cases = planCases().filter(c => inBounds(c.in, b) && catOf(c.cat).kind !== 'simple');
   const count = cs => (by === 'pt' ? uniq(cs).length : cs.length), unit = by === 'pt' ? 'คน' : 'เคส', series = [{ name: by === 'pt' ? 'ผู้ป่วย' : 'เคส', unit }];
   // ห้องฉาย (ห้องของบริเวณที่ 1) · แพทย์ (ลำดับตามตั้งค่า) · ไม่ระบุไว้ท้าย
@@ -37083,6 +37153,24 @@ function renderDashCharts() {
       sub: [dbBy === 'doc' && k !== NODOC ? docName(k) : '', `เคสวางแผน ${xs.filter(x => x.src === 'case').length}`].filter(Boolean).join(' · '), tsub: dbBy === 'doc' && k !== NODOC ? docName(k) : '', stl: dst(label, xs) }; });
   const dbTop = `<div class="viz-kpis"><div class="viz-kpi"><small>ผู้ป่วย (ราย)</small><b>${stlBtn(pts(dbAll.map(x => x.r)), dst('ทั้งหมด', dbAll))}</b></div><div class="viz-kpi"><small>CT-Sim DIBH</small><b>${stlBtn(dbCt.length, dst('CT-Sim', dbCt.map(r => ({ src: 'ct', r }))))}</b></div><div class="viz-kpi"><small>เคสวางแผน DIBH</small><b>${stlBtn(dbCs.length, dst('เคสวางแผน', dbCs.map(r => ({ src: 'case', r }))))}</b></div></div>
     <div class="viz-legend" style="margin-top:-4px">แยกตาม <span class="seg-mini" role="group" aria-label="แยกตาม">${[['doc', 'แพทย์'], ['room', 'ห้องฉาย'], ['month', 'เดือน']].map(([v, l]) => `<button type="button" data-vdbby="${v}" aria-pressed="${dbBy === v}">${l}</button>`).join('')}</span></div>`;
+  // EX2: Examination Part จาก CT Order ตามวันนัด CT (On Call = วันที่ลงนัด) · ไม่นับไม่มาทำ CT / ยกเลิก Course / ไม่ทำ CT-Sim / ลงซ้ำ · ใบสั่งเลือกได้หลายส่วน (นับทุกส่วนที่เลือก)
+  const exAll = state.appt.filter(r => ['took', 'wait'].includes(apState(r)) && inBounds(apExDay(r), b)).map(r => ({ r, p: apExParts(r), k: new Set(parseOrder(r.order).exam || []) }));
+  const exBy = ['opt', 'doc', 'month'].includes(pref.get('vizExBy', 'part')) ? pref.get('vizExBy', 'part') : 'part', exCfg = exParts();
+  const exSeen = new Set(exAll.flatMap(x => [...x.p.keys()])), exBase = exCfg.map(e => e.part);
+  const exNames = [...exBase, ...[...exSeen].filter(p => !exBase.includes(p) && p !== EX_OTHER).sort(), ...(exSeen.has(EX_OTHER) ? [EX_OTHER] : []), ...(exAll.some(x => !x.p.size) ? [EX_NONE] : [])];
+  const exHas = (x, p) => (p === EX_NONE ? !x.p.size : x.p.has(p)), exXs = xs => xs.map(x => x.r);
+  const exst = (title, xs) => ({ title: `Examination Part · ${title}`, sub: `นัด CT ${b.label}`, kind: 'ap', rows: xs });
+  const exSub = (p, xs) => { const ord = ((exCfg.find(e => e.part === p) || {}).items || []).map(i => exOpt(i.t)), m = new Map(); for (const x of xs) for (const o of x.p.get(p) || []) m.set(o.s, (m.get(o.s) || 0) + 1); return [...ord.filter(k => m.has(k)), ...[...m.keys()].filter(k => !ord.includes(k))].map(k => `${k} ${m.get(k)}`).join(' · '); };
+  const exBrief = xs => exNames.map(p => [p, xs.filter(x => exHas(x, p)).length]).filter(x => x[1]).map(([p, n]) => `${p} ${n}`).join(' · ');
+  const exRow = (label, xs, o = {}) => ({ label, short: o.short, two: true, vals: [pts(exXs(xs)), xs.length], stl: exst(label, xs), sub: o.sub || '', tsub: o.tsub, extra: o.extra });
+  const exSplit = xs => exNames.map(p => xs.filter(x => exHas(x, p)).length);
+  const exRows = exBy === 'opt' ? exCfg.flatMap(e => e.items.map(i => ({ p: e.part, k: i.key, s: exOpt(i.t) }))).map(o => exRow(`${o.p} · ${o.s}`, exAll.filter(x => x.k.has(o.k)), { short: o.s })).filter(r => r.vals[1])
+    : exBy === 'doc' ? ordered(docCodes(), exAll.map(x => docK(x.r)), NODOC).map(d => { const xs = exAll.filter(x => docK(x.r) === d); return exRow(d, xs, { sub: [d === NODOC ? '' : docName(d), exBrief(xs)].filter(Boolean).join(' · '), tsub: d === NODOC ? '' : docName(d), extra: exSplit(xs) }); })
+      : exBy === 'month' ? [...new Set(exAll.map(x => apExDay(x.r).slice(0, 7)))].sort().map(ym => { const xs = exAll.filter(x => apExDay(x.r).startsWith(ym)); return exRow(fmtMonth(ym), xs, { short: fmtMonth(ym).split(' ')[0], sub: exBrief(xs), tsub: '', extra: exSplit(xs) }); })
+        : exNames.map(p => { const xs = exAll.filter(x => exHas(x, p)); return exRow(p, xs, { sub: p === EX_NONE ? 'ไม่ได้เลือกส่วนที่ตรวจในใบสั่ง' : exSub(p, xs) }); }).filter(r => r.vals[1] || exBase.includes(r.label));
+  const exTopPart = exNames.filter(p => p !== EX_NONE).map(p => [p, exAll.filter(x => exHas(x, p))]).sort((x, y) => y[1].length - x[1].length)[0];
+  const exTop = `<div class="viz-kpis"><div class="viz-kpi"><small>ผู้ป่วย (ราย)</small><b>${stlBtn(pts(exXs(exAll)), exst('ทั้งหมด', exAll))}</b></div><div class="viz-kpi"><small>ใบสั่ง (ครั้ง)</small><b>${stlBtn(exAll.length, exst('ทั้งหมด', exAll))}</b></div>${exTopPart && exTopPart[1].length ? `<div class="viz-kpi"><small>มากสุด · ${esc(exTopPart[0])}</small><b>${stlBtn(exTopPart[1].length, exst(exTopPart[0], exTopPart[1]))}</b></div>` : ''}</div>
+    <div class="viz-legend" style="margin-top:-4px">แยกตาม <span class="seg-mini" role="group" aria-label="แยกตาม">${[['part', 'ส่วนที่ตรวจ'], ['opt', 'ตัวเลือกย่อย'], ['doc', 'แพทย์'], ['month', 'เดือน']].map(([v, l]) => `<button type="button" data-vexby="${v}" aria-pressed="${exBy === v}">${l}</button>`).join('')}</span></div>`;
   box.innerHTML = [
     vizCard('room', `${by === 'pt' ? 'ผู้ป่วย' : 'เคส'}รวมแต่ละห้อง`, 'ห้องของบริเวณที่ 1 · เคสวางแผน (ไม่นับกิจกรรมแบบง่าย)', roomRows, series),
     vizCard('doc', `${by === 'pt' ? 'ผู้ป่วย' : 'เคส'}รวมแต่ละแพทย์`, '', docRows, series),
@@ -37091,6 +37179,8 @@ function renderDashCharts() {
     vizCard('icd', 'ICD-10 10 อันดับ', `นับเป็น${by === 'pt' ? 'ผู้ป่วย' : 'เคส'} · เฉพาะเคสที่มีรหัส ICD-10`, icdRows, series, { empty: 'ไม่มีเคสที่มีรหัส ICD-10 ในช่วงนี้' }),
     vizCard('ctsim', 'CT-SIM', `จากแถบ${navLabel('ctsim')} ตามวันทำ CT · ราย = ผู้ป่วย HN ไม่ซ้ำ · ครั้ง = จำนวนครั้งที่ทำ CT`, ctRows, [{ name: 'ราย', unit: 'ราย' }, { name: 'ครั้ง', unit: 'ครั้ง' }],
       { types: ['bar', 'col', 'table'], top: ctTop, extra: ['CM', 'ไม่ใช้ CM', hdr0], empty: ctOn() ? `ไม่มีการทำ CT ในช่วงนี้ (แถบ${navLabel('ctsim')})` : 'ยังไม่ได้ใช้แถบ CT-SIM' }),
+    vizCard('exam', 'Examination Part', `จากใบสั่งในแถบ ${navLabel('appt')} ตามวันนัด CT (On Call = วันที่ลงนัด) · ไม่นับไม่มาทำ CT / ยกเลิก Course / ไม่ทำ CT-Sim / ลงซ้ำ · ใบสั่งเลือกได้หลายส่วน (นับทุกส่วนที่เลือก) · ราย = ผู้ป่วย HN ไม่ซ้ำ · ครั้ง = จำนวนใบสั่ง`, exRows, [{ name: 'ราย', unit: 'ราย' }, { name: 'ครั้ง', unit: 'ครั้ง' }],
+      { types: ['bar', 'col', 'table'], top: exTop, extra: exBy === 'doc' || exBy === 'month' ? exNames : [], empty: !apptOn() ? `ยังไม่ได้ใช้แถบ ${navLabel('appt')}` : exBy === 'opt' && exAll.length ? 'ไม่มีการเลือกตัวเลือกย่อยในช่วงนี้' : `ไม่มีใบสั่ง CT ในช่วงนี้ (แถบ ${navLabel('appt')})` }),
     vizCard('dibh', 'DIBH', 'Deep Inspiration Breath Hold · CT-SIM ที่เลือกเทคนิคพิเศษ DIBH ตามวันทำ CT + เคสวางแผนที่ระบุ DIBH ตามวัน In · ราย = ผู้ป่วย HN ไม่ซ้ำ · ครั้ง = CT-Sim DIBH', dbRows, [{ name: 'ราย', unit: 'ราย' }, { name: 'CT-Sim', unit: 'ครั้ง' }],
       { types: ['bar', 'col', 'table'], top: dbTop, extra: ['เคสวางแผน'], empty: 'ไม่มี DIBH ในช่วงนี้ (เลือก DIBH ในเทคนิคพิเศษของ CT Order / CT-SIM หรือระบุในเคส)' }),
     vizCard('brachy', 'Brachytherapy', `จากแถบนัดคิวใส่แร่ ตามวันนัด · ${brDone ? 'นับเฉพาะมาตามนัด' : 'ไม่นับนัดที่ยกเลิก'} · เคส (ราย) = ผู้ป่วย HN ไม่ซ้ำ · ครั้ง = จำนวนนัด (Fx)`, brRows, [{ name: 'เคส (ราย)', unit: 'ราย' }, { name: 'ครั้ง', unit: 'ครั้ง' }],
@@ -40999,6 +41089,7 @@ document.addEventListener('click', e => {
   if (ds.vcount) { pref.set('vizCount', ds.vcount); return renderDashCharts(); }
   if (ds.vbrby) { pref.set('vizBrBy', ds.vbrby); return renderDashCharts(); }
   if (ds.vctby) { pref.set('vizCtBy', ds.vctby); return renderDashCharts(); }
+  if (ds.vexby) { pref.set('vizExBy', ds.vexby); return renderDashCharts(); }   // EX2
   if (ds.regwf) { pref.set('regWaitFrom', ds.regwf); return renderRegStats(); }   // SA2
   if (ds.dperiod) {
     // กำหนดเองครั้งแรก: เริ่มที่เดือนที่เลือก
