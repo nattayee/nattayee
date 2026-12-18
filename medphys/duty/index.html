@@ -87,6 +87,12 @@ td.c span{--c:#7b8794;position:absolute;inset:4px 3px;display:grid;place-items:c
 td.we{background:var(--we)}td.hol{background:var(--hol)}
 td.off span{background:repeating-linear-gradient(135deg,var(--soft) 0 4px,transparent 4px 8px);color:var(--mut);box-shadow:inset 0 0 0 1px var(--line)}
 td.lk span::after{content:'';position:absolute;top:3px;right:3px;width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.75}
+td.c.lv{background-image:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,#d97706 16%,transparent) 6px 9px)}
+td.c em.lvm{position:absolute;left:3px;top:1px;z-index:1;font:700 9.5px/1 inherit;font-style:normal;color:light-dark(#b45309,#fbbf24);pointer-events:none}
+td.c.lv:not(:has(span)) em.lvm{inset:0;display:grid;place-items:center;font-size:12px;font-weight:600}
+td.c.lvx span{box-shadow:inset 0 0 0 2px var(--bad,#d92d20)}
+.chip.lvchip{--c:#d97706;background-image:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,#d97706 22%,transparent) 6px 9px)}
+.lvn{margin:0 0 8px;font-size:12.5px;line-height:1.45;color:light-dark(#b45309,#fbbf24)}
 td.c:hover,td.c:focus-visible{outline:0;box-shadow:inset 0 0 0 2px var(--ink)}
 .brushing td.c{touch-action:none}
 .tt{min-width:52px;font-weight:600;padding:0 6px!important}
@@ -329,6 +335,7 @@ function normTeam(t,id){
   /* ทีมนักรังสีฯ ที่บันทึกก่อนมีช่อง “กลุ่มงาน”: คนหมุนเวียน P/QC/I/H = ปฏิบัติงานฟิสิกส์การแพทย์ */
   if(t.staff.length&&t.staff.every(s=>s.group===null)){const PQ=['P','QC','I','H'];const isPh=s=>(t.kind==='rt'||t.name.includes('รังสี'))&&!s.fixed&&s.codes.length&&s.codes.every(k=>PQ.includes(k));for(const s of t.staff)s.group=isPh(s)?PHYS:''}
   for(const s of t.staff)if(s.group===null)s.group='';
+  {const v=t.lvSeq,has=k=>t.shifts.some(z=>z.code===k);t.lvSeq=v&&typeof v==='object'?{group:String(v.group||''),codes:[...new Set((Array.isArray(v.codes)?v.codes:[]).map(String))].filter(has).slice(0,8)}:t.staff.some(z=>z.group===PHYS)?{group:PHYS,codes:['QC','I','P'].filter(has)}:{group:'',codes:[]}}
   return t;
 }
 const normMonth=M=>{M=M&&typeof M==='object'?M:{};M.c=M.c&&typeof M.c==='object'?M.c:{};M.l=M.l&&typeof M.l==='object'?M.l:{};return M};
@@ -349,15 +356,16 @@ function dayInfo(y,m){const H=holMap(),out=[];for(let d=1;d<=dim(y,m);d++){const
 const cls=i=>i.hol?'hol':(i.dow===0||i.dow===6)?'we':'';
 const needMap=(t,days)=>days.map(i=>{const o={};for(const q of t.reqs)if(q.on.includes(i.key)&&q.n>0)o[q.code]=(o[q.code]||0)+q.n;return o});
 const rateOf=(t,s,k)=>{if(isOff(k))return 0;if(s.rate!==''&&s.rate!=null&&!isNaN(+s.rate))return +s.rate;const x=t.shifts.find(z=>z.code===k);return x?+x.rate||0:0};
-function counts(t,M){const r={};for(const s of t.staff){const o={},c=M.c[s.id]||{};let tot=0,pay=0,off=0;for(const d in c){const k=c[d];if(!k)continue;o[k]=(o[k]||0)+1;if(isOff(k))off++;else{tot++;pay+=rateOf(t,s,k)}}r[s.id]={o,tot,pay,off}}return r}
+function counts(t,M){const r={},LV=lvMap(t,M.ym);for(const s of t.staff){const o={},c=M.c[s.id]||{},L=LV[s.id]||{};let tot=0,pay=0,off=0;for(const d in c){const k=c[d];if(!k)continue;if(L[d]&&!isOff(k)){off++;continue}o[k]=(o[k]||0)+1;if(isOff(k))off++;else{tot++;pay+=rateOf(t,s,k)}}
+    for(const d in L)if(!c[d]&&L[d].wd)off++;r[s.id]={o,tot,pay,off}}return r}
 function yearCounts(t,y,m){const r={};for(const s of t.staff)r[s.id]={o:{},tot:0,pay:0,off:0};for(let mm=1;mm<=m;mm++){const M=S.months[mkey(t.id,ymOf(y,mm))];if(!M)continue;const c=counts(t,M);for(const id in c){const a=r[id],b=c[id];for(const k in b.o)a.o[k]=(a.o[k]||0)+b.o[k];a.tot+=b.tot;a.pay+=b.pay;a.off+=b.off}}return r}
-function coverage(t,days,M){const need=needMap(t,days),rows={},short={};let total=0,filled=0;
-  days.forEach((i,ix)=>{for(const k in need[ix]){const n=need[ix][k];let h=0;for(const s of t.staff)if(s.fixed!==k&&(M.c[s.id]||{})[i.d]===k)h++;(rows[k]||(rows[k]={}))[i.d]={n,h};total+=n;filled+=Math.min(n,h);if(h<n)short[i.d]=1}});
+function coverage(t,days,M){const need=needMap(t,days),rows={},short={},LV=lvMap(t,M.ym);let total=0,filled=0;
+  days.forEach((i,ix)=>{for(const k in need[ix]){const n=need[ix][k];let h=0;for(const s of t.staff)if(s.fixed!==k&&(M.c[s.id]||{})[i.d]===k&&!((LV[s.id]||{})[i.d]&&!lvOk(t,s,k)))h++;(rows[k]||(rows[k]={}))[i.d]={n,h};total+=n;filled+=Math.min(n,h);if(h<n)short[i.d]=1}});
   return {rows,short,total,filled,miss:total-filled}}
 
 /* ---------- auto scheduler ---------- */
 const sd=v=>{const a=v.reduce((x,y)=>x+y,0)/v.length;return Math.sqrt(v.reduce((x,y)=>x+(y-a)**2,0)/v.length)};
-function priorCounts(t,y,m){const r={};for(let mm=1;mm<m;mm++){const M=S.months[mkey(t.id,ymOf(y,mm))];if(!M)continue;for(const id in M.c){const o=r[id]||(r[id]={});for(const d in M.c[id]){const k=M.c[id][d];if(k&&!isOff(k))o[k]=(o[k]||0)+1}}}return r}
+function priorCounts(t,y,m){const r={};for(let mm=1;mm<m;mm++){const M=S.months[mkey(t.id,ymOf(y,mm))];if(!M)continue;const LV=lvMap(t,M.ym);for(const id in M.c){const o=r[id]||(r[id]={}),L=LV[id]||{};for(const d in M.c[id]){const k=M.c[id][d];if(k&&!isOff(k)&&!L[d])o[k]=(o[k]||0)+1}}}return r}
 function generate(t,ym,carry){
   const {y,m}=parseYM(ym),days=dayInfo(y,m),M=monthR(t.id,ym),need=needMap(t,days);
   const kept={};for(const s of t.staff){kept[s.id]={};const c=M.c[s.id]||{},l=M.l[s.id]||{};for(const d in c)if(c[d]&&(l[d]||isOff(c[d])))kept[s.id][d]=c[d]}
@@ -366,21 +374,30 @@ function generate(t,ym,carry){
   const cont={};const pym=m===1?ymOf(y-1,12):ymOf(y,m-1),PM=S.months[mkey(t.id,pym)];
   if(PM&&days.length){const {y:py,m:pm}=parseYM(pym),pl=dim(py,pm);for(let d=pl;d>pl-7;d--){if(wkKey(new Date(py,pm-1,d))!==days[0].wk)break;for(const s of t.staff){const k=(PM.c[s.id]||{})[d];if(k&&wk.has(k)&&!cont[k])cont[k]=s.id}}}
   let best=null;const t0=performance.now();
-  for(let a=0;a<600;a++){const r=attempt(t,days,need,kept,prior,wk,cont);if(!best||r.score<best.score)best=r;if(a>=40&&performance.now()-t0>450)break}
+  const LV=lvMap(t,ym);
+  for(let a=0;a<600;a++){const r=attempt(t,days,need,kept,prior,wk,cont,LV);if(!best||r.score<best.score)best=r;if(a>=40&&performance.now()-t0>450)break}
   return best;
 }
-function attempt(t,days,need,kept,prior,wk,cont){
+function attempt(t,days,need,kept,prior,wk,cont,LV={}){
   /* ภาระงานถ่วงด้วยอัตราค่าตอบแทน: เวรที่ได้เงินมากนับหนักกว่า เวรไม่มีค่าตอบแทนนับ 0.2 */
   const maxR=Math.max(0,...t.shifts.map(s=>+s.rate||0)),W={};for(const s of t.shifts)W[s.code]=maxR>0?((+s.rate||0)>0?(+s.rate)/maxR:.2):1;
   const w=k=>W[k]??1;
   const c={},cnt={},tot={},rot=t.staff.filter(s=>!s.fixed),R=Math.random;
   for(const s of t.staff){c[s.id]={...kept[s.id]};cnt[s.id]={...(prior[s.id]||{})};tot[s.id]=0;for(const k in cnt[s.id])tot[s.id]+=cnt[s.id][k]*w(k);
     for(const d in c[s.id]){const k=c[s.id][d];if(!isOff(k)){cnt[s.id][k]=(cnt[s.id][k]||0)+1;tot[s.id]+=w(k)}}}
-  for(const s of t.staff)if(s.fixed)for(const i of days)if(t.fixedOn.includes(i.key)&&!c[s.id][i.d])c[s.id][i.d]=s.fixed;
+  const onLv=(s,d)=>!!(LV[s.id]&&LV[s.id][d]);
+  for(const s of t.staff)if(s.fixed)for(const i of days)if(t.fixedOn.includes(i.key)&&!c[s.id][i.d]&&!onLv(s,i.d))c[s.id][i.d]=s.fixed;
   const E={};const elig=k=>E[k]||(E[k]=rot.filter(s=>s.codes.includes(k)));
-  const free=(s,d)=>!c[s.id][d];
+  const free=(s,d)=>!c[s.id][d]&&!onLv(s,d);
   const have=(k,d)=>{let n=0;for(const s of t.staff)if(s.fixed!==k&&c[s.id][d]===k)n++;return n};
   const put=(s,d,k)=>{c[s.id][d]=k;cnt[s.id][k]=(cnt[s.id][k]||0)+1;tot[s.id]+=w(k)};
+  /* คนที่ลา (วันลาจาก RT Hub) ในกลุ่ม lvSeq ถือรหัสตามลำดับคนที่ลา (ลงวันลาก่อน = รหัสแรก) เฉพาะวันทำการ
+     ไม่นับเป็นภาระงาน (ไม่ได้ทำจริง) · คนที่อยู่จัดรหัสที่เหลือ · ยกเลิกวันลาแล้วยังมีเวรตามรหัสนั้น */
+  if(t.lvSeq.codes.length){const ix=new Map(t.staff.map((s,j)=>[s.id,j])),G=rot.filter(s=>grpName(t,s)===t.lvSeq.group);
+    for(const i of days){if(!/^[1-5]$/.test(i.key))continue;const nd=need[i.d-1];
+      const ls=G.filter(s=>onLv(s,i.d)&&!c[s.id][i.d]).sort((a,b)=>{const x=LV[a.id][i.d].at,y=LV[b.id][i.d].at;return x&&y&&x!==y?(x<y?-1:1):x&&!y?-1:!x&&y?1:ix.get(a.id)-ix.get(b.id)});
+      let q=0;for(const s of ls){while(q<t.lvSeq.codes.length){const k=t.lvSeq.codes[q];if((nd[k]||0)>have(k,i.d)&&s.codes.includes(k))break;q++}
+        if(q>=t.lvSeq.codes.length)break;c[s.id][i.d]=t.lvSeq.codes[q];q++}}}
   for(const k of wk){
     const groups=new Map();
     for(const i of days)if((need[i.d-1][k]||0)>0){if(!groups.has(i.wk))groups.set(i.wk,[]);groups.get(i.wk).push(i)}
@@ -499,18 +516,19 @@ const grpLabel=(t,g)=>g||t.name;
 /* รหัสเวรของแต่ละกลุ่ม = รหัสที่สมาชิกในกลุ่มหมุนเวียนหรือลงประจำ (กลุ่มฟิสิกส์ไม่ปนกับกลุ่มนักรังสี) */
 const grpCodes=(t,g)=>{if(!hasGroups(t))return t.shifts.map(z=>z.code);const set=new Set();for(const z of t.staff)if(grpName(t,z)===g){z.codes.forEach(k=>set.add(k));if(z.fixed)set.add(z.fixed)}const out=t.shifts.map(z=>z.code).filter(k=>set.has(k));return out.length?out:t.shifts.map(z=>z.code)};
 const grpList=t=>{const a=[];for(const z of t.staff){const g=grpName(t,z);if(!a.includes(g))a.push(g)}return a};
-function cellHTML(t,s,i,M,cmap){
-  const row=M.c[s.id]||{},k=row[i.d]||'',lk=(M.l[s.id]||{})[i.d],sc=cmap.get(k);
+function cellHTML(t,s,i,M,cmap,LV={}){
+  const row=M.c[s.id]||{},k=row[i.d]||'',lk=(M.l[s.id]||{})[i.d],sc=cmap.get(k),lv=(LV[s.id]||{})[i.d];
   const j=k&&!isOff(k)?(row[i.d-1]===k?' jl':'')+(row[i.d+1]===k?' jr':''):'';
-  return `<td class="c ${cls(i)}${lk?' lk':''}${isOff(k)?' off':''}" data-s="${esc(s.id)}" data-d="${i.d}" tabindex="-1">${k?`<span class="${j.trim()}"${sc?` style="--c:${okColor(sc.color)}"`:''}>${esc(k)}</span>`:''}</td>`}
+  const lx=lv&&k&&!isOff(k)&&!lvOk(t,s,k),lt=lv?`${lvTxt(lv)}${k&&!isOff(k)?(lx?' · ลาแต่มีเวร '+k+' ต้องหาคนแทน':' · ถือ '+k+' ไว้ ยกเลิกวันลาแล้วยังมีเวรนี้'):''}`:'';
+  return `<td class="c ${cls(i)}${lk?' lk':''}${isOff(k)?' off':''}${lv?' lv':''}${lx?' lvx':''}" data-s="${esc(s.id)}" data-d="${i.d}" tabindex="-1"${lv?` title="${esc(lt)}"`:''}>${k?`<span class="${j.trim()}"${sc?` style="--c:${okColor(sc.color)}"`:''}>${esc(k)}</span>`:''}${lv?`<em class="lvm">${k?'ลา':'ลา'+(lv.half?'½':'')}</em>`:''}</td>`}
 function renderGrid(){
   const t=team(),gw=$('#gw');if(!t){gw.innerHTML='<p class="empty">ยังไม่มีทีม กด + ทีม เพื่อเริ่ม</p>';return}
-  const {y,m}=parseYM(ui.ym),days=dayInfo(y,m),M=monthR(),cov=coverage(t,days,M),cn=counts(t,M),cmap=new Map(t.shifts.map(s=>[s.code,s]));
+  const {y,m}=parseYM(ui.ym),days=dayInfo(y,m),M=monthR(),cov=coverage(t,days,M),cn=counts(t,M),cmap=new Map(t.shifts.map(s=>[s.code,s])),LV=lvMap(t,ui.ym);
   $('#sample').hidden=!t.sample;
   if(!t.staff.length){gw.innerHTML='<p class="empty">ยังไม่มีบุคลากรในทีมนี้ เพิ่มได้ที่ ตั้งค่า › บุคลากร ด้านล่าง</p>';renderLegend(t);return}
   const head=`<thead><tr><th class="nm" scope="col">บุคลากร</th>${days.map(i=>`<th scope="col" class="dh ${cls(i)}${cov.short[i.d]?' miss':''}"${i.hn?` title="${esc(i.hn)}"`:''}><b>${i.d}</b><i>${i.hol?'หยุด':DOW[i.dow]}</i></th>`).join('')}<th class="tt" scope="col">รวม</th></tr></thead>`;
   const G=false,gh=(s,ix)=>{if(!G)return '';const g=grpName(t,s);if(ix&&grpName(t,t.staff[ix-1])===g)return '';const n=t.staff.filter((z,j)=>j>=ix).findIndex((z,j)=>grpName(t,z)!==g);const cnt=n<0?t.staff.length-ix:n;return `<tr class="grp"><th class="nm" scope="rowgroup"><span class="gdot" style="background:${g?'#7a4fd0':'var(--mut)'}"></span>${esc(grpLabel(t,g))} <span style="font-weight:400;color:var(--mut)">· ${cnt} คน</span></th><td colspan="${days.length+1}"></td></tr>`};
-  const body=`<tbody>${t.staff.map((s,ix)=>`${gh(s,ix)}<tr${G&&s.group?' class="gph"':''}${isMe(s)?' data-me="1"':''}><th class="nm" scope="row"><span class="no">${ix+1}</span><span class="nmx"><b>${esc(s.name||'(ไม่มีชื่อ)')}${isMe(s)?' <i class="metag">ฉัน</i>':''}</b><small>${esc(s.pos)}${s.fixed?' · ประจำ '+esc(s.fixed):''}</small></span></th>${days.map(i=>cellHTML(t,s,i,M,cmap)).join('')}<td class="tt">${cn[s.id].tot||''}</td></tr>`).join('')}</tbody>`;
+  const body=`<tbody>${t.staff.map((s,ix)=>`${gh(s,ix)}<tr${G&&s.group?' class="gph"':''}${isMe(s)?' data-me="1"':''}><th class="nm" scope="row"><span class="no">${ix+1}</span><span class="nmx"><b>${esc(s.name||'(ไม่มีชื่อ)')}${isMe(s)?' <i class="metag">ฉัน</i>':''}</b><small>${esc(s.pos)}${s.fixed?' · ประจำ '+esc(s.fixed):''}</small></span></th>${days.map(i=>cellHTML(t,s,i,M,cmap,LV)).join('')}<td class="tt">${cn[s.id].tot||''}</td></tr>`).join('')}</tbody>`;
   const codes=Object.keys(cov.rows);
   const foot=codes.length?`<tfoot>${codes.map(k=>`<tr><th class="nm" scope="row">ต้องการ <b>${esc(k)}</b></th>${days.map(i=>{const r=cov.rows[k][i.d];if(!r)return '<td></td>';return r.h<r.n?`<td class="bad">${r.h}/${r.n}</td>`:r.h>r.n?`<td class="over">+${r.h-r.n}</td>`:`<td class="ok">✓</td>`}).join('')}<td></td></tr>`).join('')}</tfoot>`:'';
   const sl=gw.scrollLeft;
@@ -519,7 +537,7 @@ function renderGrid(){
   const f=gw.querySelector('td.c');if(f)f.tabIndex=0;
   renderLegend(t);
 }
-function renderLegend(t){$('#legend').innerHTML=[...t.shifts.map(s=>`<div><span class="chip" style="--c:${okColor(s.color)}">${esc(s.code)}</span><p style="margin:0">${esc(s.name)}<br><span>${esc(s.time)}${s.rate?' · '+nf(s.rate)+' บาท/เวร':''}</span></p></div>`),...OFF.map(o=>`<div><span class="chip off">${esc(o.code)}</span><p style="margin:0">${esc(o.name)}</p></div>`)].join('')}
+function renderLegend(t){$('#legend').innerHTML=[...t.shifts.map(s=>`<div><span class="chip" style="--c:${okColor(s.color)}">${esc(s.code)}</span><p style="margin:0">${esc(s.name)}<br><span>${esc(s.time)}${s.rate?' · '+nf(s.rate)+' บาท/เวร':''}</span></p></div>`),...OFF.map(o=>`<div><span class="chip off">${esc(o.code)}</span><p style="margin:0">${esc(o.name)}</p></div>`),...(HUB_LV?[`<div><span class="chip lvchip">ลา</span><p style="margin:0">วันลาจาก RT Hub<br><span>ยกเลิกวันลาที่ RT Hub แล้วเวรที่ลงไว้ยังอยู่${t.lvSeq.codes.length?' · '+esc(grpLabel(t,t.lvSeq.group))+' คนที่ลาถือ '+esc(t.lvSeq.codes.join(' → ')):''}</span></p></div>`]:[])].join('')}
 function renderSummary(){
   const t=team();if(!t){$('#sumt').innerHTML='';return}
   const {y,m}=parseYM(ui.ym),yr=ui.sum==='year';
@@ -581,6 +599,9 @@ function setReqs(t){
   <td><select class="w-m" id="rq-m-${i}" data-f="mode" aria-label="รูปแบบ"><option value="day"${q.mode==='day'?' selected':''}>รายวัน</option><option value="week"${q.mode==='week'?' selected':''}>ยกสัปดาห์ (คนเดิมทั้งสัปดาห์)</option></select></td>
   <td><button class="mini del" data-act="del" aria-label="ลบ">ลบ</button></td></tr>`).join('')}</tbody></table></div>
   <div class="row"><button class="btn" data-act="add-req">+ เพิ่มความต้องการ</button></div>
+  ${(()=>{const L=t.lvSeq,on=L.codes.length>0;return `<div class="card" style="margin-top:16px" data-scope="lvseq"><div class="fld" style="margin-bottom:8px"><span>คนที่ลา (วันลาจาก RT Hub) ถือรหัสเวรไว้</span>
+  <div class="row" style="margin:0;gap:8px;align-items:center"><select class="w-m" id="lv-g" data-f="group" aria-label="กลุ่มงาน" style="width:auto"><option value="__off"${on?'':' selected'}>ไม่ใช้</option>${grpList(t).map(g=>`<option value="${esc(g)}"${on&&L.group===g?' selected':''}>${esc(grpLabel(t,g))}</option>`).join('')}</select>${on?`<span class="note" style="margin:0">ถือรหัส</span><input class="w-m" id="lv-c" data-f="codes" value="${esc(L.codes.join(' '))}" placeholder="เช่น QC I P" aria-label="รหัสเวรตามลำดับ" style="width:140px"><span class="note" style="margin:0">ตามลำดับคนที่ลา</span>`:''}</div></div>
+  <p class="note" style="margin:0">จัดเวรอัตโนมัติ (วันทำการ): คนที่ลงวันลาใน RT Hub ก่อนได้รหัสแรก คนถัดไปได้รหัสถัดไป คนที่อยู่จัดรหัสที่เหลือ · ถ้ายกเลิกวันลาก็ยังมีเวรตามรหัสนั้น · รหัสที่คนลาถือไม่นับเป็นภาระงาน/ค่าตอบแทน · คนลาที่ถือรหัสอื่นขึ้นกรอบแดงและไม่นับว่าครบ</p></div>`})()}
   <div class="card" style="margin-top:16px" data-scope="team"><div class="fld"><span>วันลงเวรของบุคลากรประเภท “ประจำ”</span>${togs(t.fixedOn,'fixedOn')}</div><p class="note" style="margin:0">นับเฉพาะคนที่ “หมุนเวียน” ในช่อง “ต้องการ” ใต้ตาราง คนที่ลงเวรประจำรหัสเดียวกันไม่นับรวม (เช่น H ประจำของนักรังสีฯ)</p></div>`}
 function setTeam(t){
   return `<div class="card" data-scope="team">
@@ -591,13 +612,14 @@ function setTeam(t){
   ${isSup()?`<div class="card" style="margin-top:16px" data-scope="app"><div class="fld" style="margin:0"><label for="ap-title">ชื่อหน่วยงาน (มุมซ้ายบน)</label><input class="f" id="ap-title" data-f="title" value="${esc(S.title)}"></div></div>`:''}
   <div class="row">${isSup()?'<button class="btn" data-act="dup-team">ทำสำเนาทีมนี้</button>':''}${t.kind&&t.kind!=='blank'?'<button class="btn" data-act="reset-team">คืนค่ารหัสเวรตามแบบตั้งต้น</button>':''}${isSup()?'<button class="btn" data-act="del-team" style="color:var(--bad)">ลบทีมนี้</button>':''}</div>`}
 function setHol(){
+  const hub=!!HUB_HOL;
   const ys=[...new Set([...S.holidays.map(h=>+h.d.slice(0,4)),parseYM(ui.ym).y])].sort();
   const Y=ui.holYear||parseYM(ui.ym).y;
   const list=S.holidays.map((h,i)=>({...h,i})).filter(h=>+h.d.slice(0,4)===Y).sort((a,b)=>a.d<b.d?-1:1);
   return `<div class="row" style="margin:0 0 12px"><span class="note" style="margin:0">ปี</span><div class="seg">${ys.map(y=>`<button data-act="holy" data-y="${y}" aria-pressed="${y===Y}">${y+543}</button>`).join('')}</div></div>
-  ${Y===2027?'<p class="warn">ปี 2570 ใส่ไว้เฉพาะวันหยุดที่วันที่ตายตัว ยังต้องเพิ่มวันมาฆบูชา วิสาขบูชา อาสาฬหบูชา เข้าพรรษา และวันหยุดพิเศษเมื่อ ครม. ประกาศ</p>':''}
-  <div class="card scroll" data-scope="hol"><table class="ed"><thead><tr><th>วันที่</th><th>ชื่อวันหยุด</th><th></th></tr></thead><tbody>${list.map(h=>`<tr data-i="${h.i}"><td><input type="date" class="w-m" id="hd-${h.i}" data-f="d" value="${esc(h.d)}" aria-label="วันที่" style="width:170px"></td><td style="min-width:240px"><input id="hn-${h.i}" data-f="n" value="${esc(h.n)}" aria-label="ชื่อวันหยุด"></td><td><button class="mini del" data-act="del-hol" aria-label="ลบ">ลบ</button></td></tr>`).join('')||'<tr><td colspan="3" class="note">ยังไม่มีวันหยุดในปีนี้</td></tr>'}</tbody></table></div>
-  <div class="row"><button class="btn" data-act="add-hol">+ เพิ่มวันหยุด</button></div>
+  ${Y===2027&&!hub?'<p class="warn">ปี 2570 ใส่ไว้เฉพาะวันหยุดที่วันที่ตายตัว ยังต้องเพิ่มวันมาฆบูชา วิสาขบูชา อาสาฬหบูชา เข้าพรรษา และวันหยุดพิเศษเมื่อ ครม. ประกาศ</p>':''}
+  ${hub?`<p class="note" style="margin:0 0 10px"><b>วันหยุดดึงจาก RT Hub</b> (ตั้งค่า → วันหยุด ใน RT Hub) · แก้ที่ RT Hub แล้วตารางเวรจะตามให้</p><div class="card scroll"><table class="ed"><thead><tr><th>วันที่</th><th>ชื่อวันหยุด</th></tr></thead><tbody>${list.map(h=>`<tr><td>${esc(fmtD(h.d))}</td><td>${esc(h.n)}</td></tr>`).join('')||'<tr><td colspan="2" class="note">ไม่มีวันหยุดในปีนี้</td></tr>'}</tbody></table></div>`:`<div class="card scroll" data-scope="hol"><table class="ed"><thead><tr><th>วันที่</th><th>ชื่อวันหยุด</th><th></th></tr></thead><tbody>${list.map(h=>`<tr data-i="${h.i}"><td><input type="date" class="w-m" id="hd-${h.i}" data-f="d" value="${esc(h.d)}" aria-label="วันที่" style="width:170px"></td><td style="min-width:240px"><input id="hn-${h.i}" data-f="n" value="${esc(h.n)}" aria-label="ชื่อวันหยุด"></td><td><button class="mini del" data-act="del-hol" aria-label="ลบ">ลบ</button></td></tr>`).join('')||'<tr><td colspan="3" class="note">ยังไม่มีวันหยุดในปีนี้</td></tr>'}</tbody></table></div>
+  <div class="row"><button class="btn" data-act="add-hol">+ เพิ่มวันหยุด</button></div>`}
   <p class="note">วันหยุดใช้ร่วมกันทุกทีม วันที่เป็นวันหยุดจะไม่มีเวรวันทำการ เว้นแต่กำหนด “นักขัตฤกษ์” ไว้ในแท็บจำนวนที่ต้องการต่อวัน</p>`}
 
 /* ---------- edits ---------- */
@@ -629,7 +651,8 @@ function openPop(td){
   popCell={sid,d};const pop=$('#pop');
   const last=dim(y,m),sp=ui.span==='15'&&d<15?15:ui.span==='end'&&d<last?last:0;
   const spanSel=d<last?`<label class="span">ลงยาว <select id="popspan" aria-label="ลงรหัสต่อเนื่องถึงวันที่"><option value="0">เฉพาะวันนี้</option>${Array.from({length:last-d},(_,x)=>d+1+x).map(e=>`<option value="${e}"${e===sp?' selected':''}>ถึงวันที่ ${e}${e===15?' (ครึ่งเดือน)':''}${e===last?' (สิ้นเดือน)':''}</option>`).join('')}</select></label>`:'';
-  pop.innerHTML=`<div class="ph"><b>${esc(s.name)}</b> · ${DOW[new Date(y,m-1,d).getDay()]} ${d} ${MS[m-1]}</div>${spanSel}<div class="chips">${(()=>{const ok=new Set(grpCodes(t,grpName(t,s)));return t.shifts.filter(z=>ok.has(z.code)||z.code===cur)})().map((z,i)=>`<button class="chip" style="--c:${okColor(z.color)}" data-k="${esc(z.code)}" aria-pressed="${cur===z.code}" title="${esc(z.name)}${i<9?' (กด '+(i+1)+')':''}">${esc(z.code)}</button>`).join('')}${OFF.map(o=>`<button class="chip off" data-k="${esc(o.code)}" aria-pressed="${cur===o.code}" title="${esc(o.name)}">${esc(o.code)}</button>`).join('')}</div><div class="pf"><button class="btn" data-k="">ว่าง</button>${cur&&!isOff(cur)?`<button class="btn" data-lock="1">${lk?'ปลดล็อก':'ล็อกช่องนี้'}</button>`:''}</div>`;
+  const lv=(lvMap(t,ui.ym)[sid]||{})[d];
+  pop.innerHTML=`<div class="ph"><b>${esc(s.name)}</b> · ${DOW[new Date(y,m-1,d).getDay()]} ${d} ${MS[m-1]}</div>${lv?`<p class="lvn">${esc(lvTxt(lv))} · ยกเลิกวันลาที่ RT Hub แล้วเวรที่ลงไว้ยังอยู่</p>`:''}${spanSel}<div class="chips">${(()=>{const ok=new Set(grpCodes(t,grpName(t,s)));return t.shifts.filter(z=>ok.has(z.code)||z.code===cur)})().map((z,i)=>`<button class="chip" style="--c:${okColor(z.color)}" data-k="${esc(z.code)}" aria-pressed="${cur===z.code}" title="${esc(z.name)}${i<9?' (กด '+(i+1)+')':''}">${esc(z.code)}</button>`).join('')}${OFF.map(o=>`<button class="chip off" data-k="${esc(o.code)}" aria-pressed="${cur===o.code}" title="${esc(o.name)}">${esc(o.code)}</button>`).join('')}</div><div class="pf"><button class="btn" data-k="">ว่าง</button>${cur&&!isOff(cur)?`<button class="btn" data-lock="1">${lk?'ปลดล็อก':'ล็อกช่องนี้'}</button>`:''}</div>`;
   place(pop,td);(pop.querySelector('[aria-pressed=true]')||pop.querySelector('button')).focus();
 }
 function closePop(refocus){const p=$('#pop');if(!p.hidden){p.hidden=true;const c=refocus&&popCell&&document.querySelector(`#gw td.c[data-s="${CSS.escape(popCell.sid)}"][data-d="${popCell.d}"]`);popCell=null;if(c)c.focus()}}
@@ -727,7 +750,7 @@ $('#pop').addEventListener('click',e=>{const b=e.target.closest('button');if(!b|
     if(se){const {y,m}=parseYM(ui.ym);ui.span=!to?'':to===15?'15':to===dim(y,m)?'end':''}
     setCell(sid,d,k,true);
     if(to>d){const t=team(),{y,m}=parseYM(ui.ym),days=dayInfo(y,m),M=monthR(),row=M.c[sid]||{};let n=1;
-      for(const i of days){if(i.d<=d||i.d>to)continue;if(isOff(row[i.d]))continue;if(k&&!t.fixedOn.includes(i.key))continue;if(!k&&!row[i.d])continue;setCell(sid,i.d,k,true);n++}
+      const LV=lvMap(t,ui.ym)[sid]||{};for(const i of days){if(i.d<=d||i.d>to)continue;if(isOff(row[i.d]))continue;if(k&&LV[i.d])continue;if(k&&!t.fixedOn.includes(i.key))continue;if(!k&&!row[i.d])continue;setCell(sid,i.d,k,true);n++}
       toast(k?`ลง ${k} ${n} วัน (${d}–${to} ${MS[m-1]}) ข้ามวันหยุดและวันลา`:`ล้างช่อง ${d}–${to} ${MS[m-1]} แล้ว`)}}
   else return;
   touch('months/'+mkey(ui.team,ui.ym));closePop();renderMain();const c=document.querySelector(`#gw td.c[data-s="${CSS.escape(sid)}"][data-d="${d}"]`);if(c){c.tabIndex=0;c.focus()}});
@@ -749,9 +772,13 @@ function editField(el,committed){
     if(f==='rate')z.rate=+v||0;else if(f==='color')z.color=okColor(v);else z[f]=v;tTouch();renderMain();return}
   if(scope==='req'){const q=t.reqs[i];if(!q)return;if(f==='n')q.n=Math.max(0,Math.min(30,parseInt(v)||0));else q[f]=v;tTouch();renderMain();return}
   if(scope==='team'){t[f]=v;tTouch();if(f==='name')renderTop();renderMain();return}
+  if(scope==='lvseq'){if(!committed)return;const has=k=>t.shifts.some(z=>z.code===k);
+    if(f==='group'){if(v==='__off')t.lvSeq={group:'',codes:[]};else t.lvSeq={group:v,codes:t.lvSeq.codes.length?t.lvSeq.codes:['QC','I','P'].filter(has)}}
+    else t.lvSeq.codes=[...new Set(v.toUpperCase().split(/[\s,>→]+/).map(k=>t.shifts.find(z=>z.code.toUpperCase()===k)?.code).filter(Boolean))].slice(0,8);
+    tTouch();renderMain();renderSettings();return}
   if(scope==='app'){S.title=v;touch('config/app');$('#dept').textContent=v;return}
   if(scope==='hol'){const h=S.holidays[i];if(!h)return;if(f==='d'){if(!committed||!/^\d{4}-\d{2}-\d{2}$/.test(v))return;h.d=v;touch('config/app');renderMain();renderSettings();return}h[f]=v;touch('config/app');renderMain()}}
-function renameCode(t,o,n){for(const q of t.reqs)if(q.code===o)q.code=n;for(const s of t.staff){s.codes=s.codes.map(k=>k===o?n:k);if(s.fixed===o)s.fixed=n}
+function renameCode(t,o,n){for(const q of t.reqs)if(q.code===o)q.code=n;t.lvSeq.codes=t.lvSeq.codes.map(k=>k===o?n:k);for(const s of t.staff){s.codes=s.codes.map(k=>k===o?n:k);if(s.fixed===o)s.fixed=n}
   for(const key in S.months){if(!key.startsWith(t.id+'_'))continue;const M=S.months[key];let ch=0;for(const sid in M.c)for(const d in M.c[sid])if(M.c[sid][d]===o){M.c[sid][d]=n;ch=1}if(ch)touch('months/'+key)}}
 set.addEventListener('input',e=>{if(e.target.dataset.f)editField(e.target,false)});
 set.addEventListener('change',e=>{if(e.target.dataset.f)editField(e.target,true)});
@@ -843,7 +870,7 @@ function applyLoad(r){
 function fromDocs(docs){
   const s=defaults();s.teams={};s.months={};s.order=[];s.superAdmins=[];s.teamAdmins={};
   const c=docs['config/app']&&docs['config/app'].data;
-  if(c){if(typeof c.title==='string')s.title=c.title;if(Array.isArray(c.order))s.order=c.order.map(String);if(Array.isArray(c.holidays))s.holidays=c.holidays.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)).map(h=>({d:h.d,n:String(h.n||'')}));
+  if(c){if(typeof c.title==='string')s.title=c.title;if(Array.isArray(c.order))s.order=c.order.map(String);if(Array.isArray(c.holidays))s.holidays=c.holidays.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)).map(h=>({d:h.d,n:String(h.n||'')}));if(HUB_HOL)s.holidays=HUB_HOL;
     s.superAdmins=Array.isArray(c.superAdmins)?c.superAdmins.map(String):[];s.teamAdmins=c.teamAdmins&&typeof c.teamAdmins==='object'?c.teamAdmins:{}}
   for(const p in docs){const d=docs[p].data;if(!d)continue;
     if(p.startsWith('teams/')){const id=p.slice(6);s.teams[id]=normTeam(clone(d),id)}
@@ -853,7 +880,7 @@ function fromDocs(docs){
 }
 function mergeDocs(docs){
   for(const p in docs){if(busy(p))continue;const d=docs[p].data;
-    if(p==='config/app'){if(!d)continue;if(typeof d.title==='string')S.title=d.title;if(Array.isArray(d.order))S.order=d.order.map(String);if(Array.isArray(d.holidays))S.holidays=d.holidays.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)).map(h=>({d:h.d,n:String(h.n||'')}));S.superAdmins=Array.isArray(d.superAdmins)?d.superAdmins.map(String):[];S.teamAdmins=d.teamAdmins&&typeof d.teamAdmins==='object'?d.teamAdmins:{}}
+    if(p==='config/app'){if(!d)continue;if(typeof d.title==='string')S.title=d.title;if(Array.isArray(d.order))S.order=d.order.map(String);if(Array.isArray(d.holidays))S.holidays=d.holidays.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)).map(h=>({d:h.d,n:String(h.n||'')}));if(HUB_HOL)S.holidays=HUB_HOL;S.superAdmins=Array.isArray(d.superAdmins)?d.superAdmins.map(String):[];S.teamAdmins=d.teamAdmins&&typeof d.teamAdmins==='object'?d.teamAdmins:{}}
     else if(p.startsWith('teams/')){const id=p.slice(6);if(d)S.teams[id]=normTeam(clone(d),id);else delete S.teams[id]}
     else if(p.startsWith('months/')){const k=p.slice(7);if(d)S.months[k]=normMonth(clone(d));else delete S.months[k]}}
 }
@@ -914,6 +941,7 @@ $('#set').addEventListener('click',delTeamGuard,true);
  * ทีมแพทย์ (รหัสเวร S1): วันที่ตั้งเวร S1 ไว้ในแจกงานแพทย์ = ใช้ตามนั้น (ล็อกช่อง) · แก้ S1 ในตารางนี้ = ส่งให้ RT Hub บันทึกด้วยสิทธิ์ของผู้ใช้ใน RT Hub (dqDutySave)
  * M.hub = เวร S1 ที่ตั้งไว้ในแจกงานแพทย์ครั้งล่าสุดที่ซิงก์ (แยกว่า RT Hub ลบเวรวันนั้น หรือยังไม่เคยตั้ง)
  */
+var HUB_HOL=null,HUB_LV=null;   // HUB_LV = วันลาจาก RT Hub   // วันหยุดจาก RT Hub (มี = ใช้แทนของตารางเวร)
 let HUB=null,hubApplying=false;const hubPending=new Map(),hubWait=new Map();let hubWarned=false,hubSeq=0;
 const hubTeam=t=>!!t&&t.kind==='doctor'&&t.shifts.some(z=>z.code==='S1')&&(LOCK_TEAM?t.id===LOCK_TEAM:t.id==='doctor');
 function up(msg){let w=window;for(let i=0;i<7;i++){let p;try{p=w.parent}catch(e){break}if(!p||p===w)break;w=p;try{w.postMessage(msg,'*')}catch(e){}}}
@@ -923,6 +951,8 @@ addEventListener('message',e=>{const d=e.data;if(!d||typeof d!=='object')return;
   if(d.type==='duty-s1'){HUB={on:!!d.on,canSave:!!d.canSave,why:String(d.why||''),duty:{},wd:{},docs:Array.isArray(d.docs)?d.docs.map(x=>({code:String(x.code||'').toUpperCase(),name:String(x.name||'')})):[]};
     (Array.isArray(d.duty)?d.duty:[]).forEach(x=>{if(x&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.doc)HUB.duty[x.date]=String(x.doc).toUpperCase()});
     if(d.wd&&typeof d.wd==='object')for(const k in d.wd)if(/^[0-6]$/.test(k)&&d.wd[k])HUB.wd[k]=String(d.wd[k]).toUpperCase();
+    if(Array.isArray(d.holidays))hubHolidays(d.holidays);
+    if(Array.isArray(d.leaves))hubLeaves(d.leaves);
     if(ui.mode==='gas'||ui.mode==='local')render();return}
   if(d.type==='duty-s1-saved'){const w=hubWait.get(d.id);if(w){hubWait.delete(d.id);w(d)}}
 });
@@ -1022,6 +1052,44 @@ $('#set').addEventListener('click',e=>{if(!e.target.closest('[data-hubadd]')||!c
      pick.forEach(u=>t.staff.push({id:uid(),name:u.n,pos:u.r,user:u.u,hub:'',codes:t.shifts.map(z=>z.code),fixed:'',rate:'',group:''}));t.sample=false;touch('teams/'+t.id);closeDlg();renderMain();renderSettings();toast(`เพิ่ม ${pick.length} คนแล้ว`)},1]]);
   const q=$('#hubq');q.addEventListener('input',()=>{const v=q.value.trim().toLowerCase();document.querySelectorAll('#hublist label').forEach(l=>{l.hidden=!!v&&!l.dataset.n.includes(v)})});q.focus();
 });
+
+/* ---------- วันหยุดจาก RT Hub (ตั้งค่า → วันหยุด ของ RT Hub) ----------
+ * มากับข้อความ duty-s1 (holidays = [{date, name}]) · ใช้แทนวันหยุดของตารางเวร · ผู้จัดเวรเปิดหน้า = บันทึกลง config/app ด้วย
+ * (เปิดหน้าตารางเวรแยก / ปฏิทินแผนก ใช้ชุดเดียวกัน) · แท็บวันหยุดในตั้งค่าทีมเป็นแบบอ่านอย่างเดียว */
+function hubHolidays(list){
+  const seen=new Set(),hol=list.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(String(h.date))&&!seen.has(h.date)&&seen.add(h.date)).map(h=>({d:String(h.date),n:String(h.name||'วันหยุด')})).sort((a,b)=>a.d<b.d?-1:1);
+  HUB_HOL=hol;
+  if(JSON.stringify(hol)===JSON.stringify(S.holidays))return;
+  S.holidays=hol;
+  if(ui.mode==='gas'&&ME&&(ME.sup||ME.teams.length)){hubApplying=true;touch('config/app');hubApplying=false}
+}
+function fmtD(d){const [y,m,dd]=String(d).split('-').map(Number);return `${DOW[new Date(y,m-1,dd).getDay()]} ${dd} ${MS[m-1]} ${y+543}`}
+
+/* ---------- วันลาจาก RT Hub (ลา MP · ลาแพทย์ · ลา RTT/RA · ลา Nurse) ----------
+ * มากับข้อความ duty-s1 (leaves = [{src, code, name, user, from, to, type, half, at}]) · ไม่บันทึกลงชีตตารางเวร
+ * จับคู่กับบุคลากร: รหัสแพทย์ (ทีมแพทย์) · บัญชี LPCH · ชื่อ-สกุล (ไม่สนคำนำหน้า)
+ * แสดงเป็นป้าย "ลา" บนช่อง (รหัสเวรยังอยู่ ยกเลิกวันลาแล้วเวรยังอยู่) · จัดเวรอัตโนมัติไม่ลงเวรวันลา ยกเว้นรหัสตาม lvSeq */
+const okDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''));
+function hubLeaves(list){
+  HUB_LV=list.filter(l=>l&&okDay(l.from)).slice(0,5000).map(l=>{const from=String(l.from),to=okDay(l.to)&&String(l.to)>=from?String(l.to):from;
+    return {src:String(l.src||''),code:String(l.code||'').trim().toUpperCase(),user:String(l.user||'').trim().toLowerCase(),nk:nameKey(l.name),from,to,type:String(l.type||'ลา').slice(0,60),half:!!l.half,at:String(l.at||'')}});
+  lvMemo.clear();
+}
+const lvMemo=new Map();
+function lvMap(t,ym){
+  if(!HUB_LV||!HUB_LV.length||!t||!/^\d{4}-\d{2}$/.test(ym||''))return {};
+  const key=t.id+'|'+ym+'|'+t.staff.map(s=>s.id+':'+s.user+':'+s.hub+':'+s.name).join(',')+'|'+S.holidays.length;
+  if(lvMemo.has(key))return lvMemo.get(key);
+  const {y,m}=parseYM(ym),n=dim(y,m),a=ym+'-01',b=ym+'-'+pad(n),H=holMap(),out={};
+  for(const s of t.staff){const u=String(s.user||'').toLowerCase(),k=nameKey(s.name),h=s.hub;
+    for(const l of HUB_LV){if(l.to<a||l.from>b)continue;
+      if(!((l.src==='ro'&&h&&l.code===h)||(u&&l.user===u)||(k&&l.nk===k)))continue;
+      const L=out[s.id]||(out[s.id]={}),d0=l.from<a?1:+l.from.slice(8),d1=l.to>b?n:+l.to.slice(8);
+      for(let d=d0;d<=d1;d++){const p=L[d];if(p&&!(l.at&&(!p.at||l.at<p.at)))continue;const w=new Date(y,m-1,d).getDay();
+        L[d]={type:l.type,half:l.half,at:l.at,src:l.src,wd:w!==0&&w!==6&&!H.has(iso(y,m,d))}}}}
+  if(lvMemo.size>200)lvMemo.clear();lvMemo.set(key,out);return out}
+const lvOk=(t,s,k)=>t.lvSeq.codes.includes(k)&&grpName(t,s)===t.lvSeq.group;
+const lvTxt=lv=>`${lv.type&&lv.type!=='ลา'?lv.type:'ลา'}${lv.half?' (ครึ่งวัน)':''} · จาก RT Hub`;
 
 function start(d){d=d||{};try{const u=JSON.parse(localStorage.getItem(LSU)||'{}');Object.assign(ui,{team:u.team||ui.team,ym:u.ym||ui.ym,tab:u.tab||ui.tab,sum:u.sum||ui.sum})}catch(e){}
   if(d.team)ui.team=d.team;if(d.ym)ui.ym=d.ym;if(d.tab)ui.tab=d.tab;if(d.sum)ui.sum=d.sum;
