@@ -8,16 +8,17 @@
  *         แท็บ Users = ผู้ที่เคยเข้าใช้ (ให้แอดมินเลือกเป็นผู้จัดเวร) · แท็บ "<ทีม> <YYYY-MM>" = ตารางเวรแบบอ่านง่าย (เขียนใหม่ทุกครั้งที่บันทึก)
  * สิทธิ์: แอดมินหลัก (บัญชีแอดมินของ LPCH RO Workspace + รายชื่อใน ตั้งค่า → ผู้จัดเวร) แก้ได้ทุกทีมและตั้งผู้จัดเวร
  *         ผู้จัดเวรของทีม (config.teamAdmins[ทีม]) แก้ตารางเวรและตั้งค่าของทีมนั้น · คนอื่นดูอย่างเดียว
- * ปฏิทินแผนก RT Hub (2026-12-17.2): …/exec?api=cal&ym=YYYY-MM&sso=<บัตร> หรือ &sid=<เซสชันจากครั้งก่อน> = JSON เวรรายวันของทุกทีม (ชื่อ · รหัสเวร · สี · ไม่มีค่าตอบแทน)
+ * ปฏิทินแผนก RT Hub (2026-12-17.2): …/exec?api=cal&ym=YYYY-MM&sso=<บัตร> หรือ &ses=<เซสชันจากครั้งก่อน> (รุ่นก่อน 2026-12-18.4: &sid=) = JSON เวรรายวันของทุกทีม (ชื่อ · รหัสเวร · สี · ไม่มีค่าตอบแทน)
  * เวร S1 (2026-12-18.2): …/exec?api=s1right&sso=<บัตร> = บัญชีนี้เป็นผู้จัดเวรทีมแพทย์ไหม (RT Hub ใช้ให้ผู้จัดเวรแก้เวร S1 ในแจกงานแพทย์ได้)
  * นำเข้าปฏิทิน (2026-12-18.3): …/exec?api=icslink&g=<อาชีพ>&sid|sso = ลิงก์ปฏิทินส่วนตัว (ผูกบัญชี + อีเมลที่ลงทะเบียนไว้ใน RT Hub / LPCH RO Workspace)
  *   …/exec?api=icsmail&g=… = ส่งลิงก์ไปที่อีเมลที่ลงทะเบียนเท่านั้น (Apple Calendar) · …/exec?ics=<ลิงก์> = ปฏิทิน .ics ที่ Google / Apple ดึงเอง
  *   Deploy ครั้งแรกหลังรุ่นนี้ต้องกดอนุญาตสิทธิ์ส่งอีเมล (MailApp) เพิ่ม
+ * 2026-12-18.4: เซสชันส่งเป็น &ses=<sid> (Google ตอบ 400 "Page Not Found" ไม่มี CORS เมื่อ URL มี &sid= ค่ายาว · ยังรับ &sid= สั้น ๆ แบบเดิม)
  * Deploy: Web app · Execute as: Me · Who has access: Anyone
  */
 const APP_NAME = 'LPCH ตารางเวร';
 const LPCH_URL = 'https://script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
-const CODE_VERSION = '2026-12-18.3';
+const CODE_VERSION = '2026-12-18.4';
 const SESSION_SECONDS = 6 * 3600;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/duty/index.html';
 const PAGE_CACHE_SECONDS = 600;
@@ -240,7 +241,7 @@ function claimOwner(sid) {
  * ส่งเฉพาะที่ปฏิทินใช้: ทีม (ชื่อ · ชนิด · รหัสเวร · สี) · บุคลากร (ชื่อ · รหัสแพทย์ · บัญชี · กลุ่มงาน) · เวรของเดือนที่ขอ (ไม่เกิน 3 เดือน) · ไม่ส่งค่าตอบแทน ผู้จัดเวร หรือรายชื่อผู้ใช้
  */
 function calApi_(p) {
-  let sid = String(p.sid || '');
+  let sid = String(p.ses || p.sid || '');   // 2026-12-18.4: ส่งเป็น &ses= (Google ปฏิเสธลิงก์ที่มี &sid= ยาว ๆ ด้วยหน้า Page Not Found)
   try { me_(sid); } catch (e) {
     if (!p.sso) return { ok: false, error: 'SESSION: กรุณาเข้าสู่ระบบ' };
     const out = lpchCall_({ action: 'ssoRedeem', ticket: String(p.sso).slice(0, 500) });
@@ -323,7 +324,7 @@ function icsGroupName_(g, teams) {
 }
 /** api=icslink (ลิงก์) · api=icsmail (ส่งลิงก์ไปที่อีเมลที่ลงทะเบียน) · &reset=1 = ยกเลิกลิงก์เดิมทั้งหมดของบัญชีนี้ก่อน */
 function icsLinkApi_(p, mail) {
-  let sid = String(p.sid || ''), me = null;
+  let sid = String(p.ses || p.sid || ''), me = null;
   try { me = me_(sid); } catch (e) { me = null; }
   if (me && me.email === undefined) me = null;   // เซสชันจากรุ่นก่อน (ยังไม่รู้อีเมล) = ขอบัตรผ่านใหม่
   if (!me) {

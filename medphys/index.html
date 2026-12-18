@@ -12284,7 +12284,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-18.13';
+const PAGE_VERSION = '2026-12-18.14';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -40333,7 +40333,7 @@ addEventListener('message', async e => {
 });
 
 /* ---------- DV1 + DV2 (2026-12-17.14): อ่านเวรจากตารางเวร → ปฏิทินแผนก (ชั้น เวร) + ป้ายเวรวันนี้หน้าชื่อผู้ใช้ ----------
- * อ่านอย่างเดียว: GET <ลิงก์ตารางเวร>?api=cal&ym=<เดือน,เดือน>&sso=<บัตรผ่าน LPCH> ครั้งแรก · ครั้งต่อไป &sid=<session ของตารางเวร>
+ * อ่านอย่างเดียว: GET <ลิงก์ตารางเวร>?api=cal&ym=<เดือน,เดือน>&sso=<บัตรผ่าน LPCH> ครั้งแรก · ครั้งต่อไป &ses=<session ของตารางเวร> (ตารางเวรรุ่น 2026-12-18.4 ขึ้นไป)
  *   ต้องใช้ Code.gs ของตารางเวรรุ่น 2026-12-17.2 ขึ้นไป · ตรวจรุ่นด้วย ?ping=1 ครั้งเดียว · รุ่นเก่า = แจ้งให้ Deploy ใหม่ (ไม่ถามซ้ำจนกด ลองอีกครั้ง)
  * เก็บในหน่วยความจำเท่านั้น (ไม่ลง localStorage) · อ่านใหม่เมื่อเก่ากว่า 15 นาที · อ่านไม่สำเร็จ รอ 5 นาทีก่อนลองเอง
  * อาชีพ: ทีมแพทย์ = แพทย์ · ทีม rt กลุ่มงานฟิสิกส์ = MP · ทีม rt อื่น = RTT/RA · ทีมพยาบาล = Nurse · ทีมอื่น = ชื่อทีม · ไม่นับ X / Vac (ลา)
@@ -40360,6 +40360,10 @@ function dutyGroups() {
   }
   return [...DUTY_G.filter(([g]) => set.has(g)), ...extra];
 }
+// 2026-12-18.14: Google ตอบ 400 (หน้า Page Not Found ของ Drive · ไม่มี CORS = เชื่อมต่อไม่ได้) เมื่อ URL มี &sid=<ค่ายาว>
+// → ตารางเวรรุ่น 2026-12-18.4 ขึ้นไปส่งเซสชันเป็น &ses= · รุ่นก่อนหน้าไม่ส่งเซสชัน (ใช้บัตรผ่านใหม่ทุกครั้ง)
+const DUTY_SES = '2026-12-18.4';
+const dutySesQ = () => (/^[0-9a-f]{64}$/.test(duty.sid) && str(duty.cv).localeCompare(DUTY_SES, undefined, { numeric: true }) >= 0 ? `&ses=${duty.sid}` : '');
 async function dutyGet(q) {
   const ctl = window.AbortController ? new AbortController() : null, tm = ctl ? setTimeout(() => ctl.abort(), 25000) : 0;
   try {
@@ -40389,7 +40393,7 @@ async function dutyLoad(yms) {
         duty.ver = 'ok'; duty.cv = str(p.codeVersion);
       }
       const q = 'api=cal&ym=' + yms.join(',');
-      let j = duty.sid ? await dutyGet(`${q}&sid=${duty.sid}`) : null;
+      let j = dutySesQ() ? await dutyGet(`${q}${dutySesQ()}`) : null;
       if (j && !j.ok && /^SESSION/.test(str(j.error))) { duty.sid = ''; j = null; }
       if (!j) {
         const t = await schTicket();
@@ -40462,7 +40466,7 @@ async function icsCall(api, extra) {
   }
   if (duty.cv.localeCompare(ICS_CODE, undefined, { numeric: true }) < 0) throw new Error(`นำเข้าปฏิทินต้องใช้ Code.gs ของตารางเวรรุ่น ${ICS_CODE} ขึ้นไป (ตอนนี้ ${duty.cv || 'รุ่นเก่า'}) · วาง medphys/duty/Code.gs ใหม่ แล้ว Deploy เวอร์ชันใหม่`);
   const q = `api=${api}&g=${encodeURIComponent(ics.g)}${extra || ''}`;
-  let j = duty.sid ? await dutyGet(`${q}&sid=${duty.sid}`) : null;
+  let j = dutySesQ() ? await dutyGet(`${q}${dutySesQ()}`) : null;
   if (j && !j.ok && /^SESSION/.test(str(j.error))) { duty.sid = ''; j = null; }
   if (!j) {
     const t = await schTicket();
