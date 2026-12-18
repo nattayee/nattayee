@@ -72,6 +72,7 @@ await h.snap('y25-tdf', { area: 'viewport', targets: ['#app-tabs [data-appv="pen
 
 // ---------- y30–y32 ปฏิทินแผนก ชั้นเวร · เวรของฉัน ----------
 await h.go('deptcal'); await page.waitForTimeout(600);
+if (await page.getAttribute('#dc-show [data-dcshow="duty"]', 'aria-pressed') !== 'true') { await page.click('#dc-show [data-dcshow="duty"]'); await page.waitForTimeout(800); }   // DV3: ชั้น เวร ปิดไว้เป็นค่าเริ่มต้น
 const dcTop = (await page.locator('#dc-show').boundingBox()).y - 14;
 await h.snap('y30-dc-duty', { area: { x: 0, y: dcTop, w: 1440, h: 700 }, targets: ['#dc-show [data-dcshow="duty"]', '#dc-duty [data-dcduty="mp"]', '.dc-cal .lv-d.today'] });
 const dayLi = '#deptcal-body .dc-days > li.today';
