@@ -1736,7 +1736,7 @@ tr.ct-row.cx-row td{color:var(--muted)}
 .ap-cbct-row input{flex:1 1 180px;min-width:0}
 .ap-cbct-days{margin:6px 0 0;color:var(--muted);font-size:12.5px;line-height:1.6}
 .cb-day{white-space:nowrap}
-.cb-day.over{color:var(--late);font-weight:700}
+.cb-day.over{color:var(--warn);font-weight:700}   /* OV1: แจ้งเฉยๆ ลงนัดได้ */
 .ct-skipped summary{cursor:pointer;color:var(--muted);font-size:13px}
 .ct-rooms-set{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .ct-room-set{display:inline-flex;align-items:center;gap:4px}
@@ -3677,6 +3677,7 @@ tr.col-head > th[draggable="true"]{cursor:grab}
 .dpk-who{overflow:hidden;color:var(--faint);text-overflow:ellipsis;white-space:nowrap}
 .dpk-load{color:var(--muted)}
 .dpk-load b.over{color:var(--late)}
+.dpk-load .dpk-ov{color:var(--warn);font-weight:600}   /* OV1: วันฉายถัดไป / วันทำ CBCT เกินลิมิต (ลงได้ ล้นได้) */
 .fx-prog.fx-done.fx-short{color:var(--warn)}   /* CC2: Complete course ไม่ครบตามแผน */
 .fx-prog.fx-done{color:var(--ok);font-weight:600}   /* Complete course วันนี้ (ย้ายไปแถบ Complete course วันถัดไป) */
 .dpk-foot{display:flex;align-items:center;gap:4px;margin-top:2px;color:var(--faint);font-size:11.5px}
@@ -12249,7 +12250,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-18.8';
+const PAGE_VERSION = '2026-12-18.9';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -20055,12 +20056,12 @@ function syncApCbct(init) {
   const days = apCbctDays(rec, holidayMap(), null);
   out.innerHTML = `CBCT ${days.length} วัน${str(rec.fx) ? '' : ' (ยังไม่ใส่ Fx: เฉพาะวันเริ่มฉาย)'}: ${cbctDayList(days, rec)}${room ? '' : ' · เลือกห้องฉายเพื่อตรวจลิมิตของห้อง'}`;
 }
-// วันทำ CBCT (วันในสัปดาห์ + วันที่) · ห้องในฟอร์มรับผู้ป่วยใหม่ครบแล้ว (ลิมิตต่อห้อง) = สีแดง "เต็ม"
+// วันทำ CBCT (วันในสัปดาห์ + วันที่) · ห้องในฟอร์มรับผู้ป่วยใหม่ครบแล้ว (ลิมิตต่อห้อง) = สีส้ม "ครบ · ล้นได้" (OV1: ไม่กันการลงนัด)
 function cbctDayList(days, rec) {
   const room = str(rec.room), l = simLimR(room).room, k = str(rec.hn), counts = l && room && room !== NO_ROOM && days.length ? calCounts('sim', { c: '', r: '', a: rec.id, hn: rec.hn }) : null;
   return days.map(d => {
     const v = counts && d !== rec.sim ? counts.get(d) : null, n = v && !(k && v.keys.has(k)) ? v.by.get(room) || 0 : 0, full = !!counts && d !== rec.sim && n >= l && !limOpen('sim', d);
-    return `<span class="cb-day${full ? ' over' : ''}"${full ? ` title="ห้อง ${esc(roomLabel(room))} ผู้ป่วยใหม่ ${n}/${l} คนแล้ว"` : ''}>${esc(WD_FMT.format(parseISO(d)))} ${esc(fmtDay(d))}${full ? ' เต็ม' : ''}</span>`;
+    return `<span class="cb-day${full ? ' over' : ''}"${full ? ` title="ห้อง ${esc(roomLabel(room))} ผู้ป่วยใหม่ ${n}/${l} คนแล้ว · ลงนัดได้ (ตรวจเฉพาะวัน Start RT)"` : ''}>${esc(WD_FMT.format(parseISO(d)))} ${esc(fmtDay(d))}${full ? ' ครบ · ล้นได้' : ''}</span>`;
   }).join(' · ');
 }
 // ข้อมูลนัดจากฟอร์ม (ยังไม่ตรวจ) · นัด CT แบบ on call = Start RT on call ด้วย
@@ -20158,19 +20159,16 @@ function apFullErr(rec) {
   return ct ? { msg: ct, ct: true } : rt ? { msg: rt, ct: false } : null;
 }
 // Start RT เต็ม: ผู้ป่วยใหม่ของห้องนั้น (ลิมิตต่อห้อง) หรือของแพทย์คนนั้นในห้องนั้น (ลิมิตต่อแพทย์ต่อห้อง) · นับเหมือนปฏิทิน · นัดเดิมที่ไม่ได้เปลี่ยนวัน ห้อง แพทย์ บันทึกได้เสมอ
-// เทคนิคพิเศษ: วันทำ CBCT (นับเป็นผู้ป่วยใหม่) ห้องนั้นต้องยังไม่ครบลิมิตด้วย
+// OV1 (2026-12-18.9): ตรวจเฉพาะวัน Start RT (วันที่ลงคิว) · วันฉายถัดไป (รวมวันทำ CBCT ของเทคนิคพิเศษ) เกินลิมิตได้ ไม่กันการลงนัด
 function simFullErr(rec) {
   if (apReCt(rec)) return '';   // .68: Re-CT ของผู้ป่วยระหว่างฉาย ไม่จำกัดจำนวน (วัน Start RT)
-  const room = str(rec.room), l = simLimR(room), old = state.appt.find(x => x.id === rec.id), doc = str(rec.doc).toUpperCase(), hol = holidayMap();
+  const room = str(rec.room), l = simLimR(room), old = state.appt.find(x => x.id === rec.id), doc = str(rec.doc).toUpperCase();
   if (!isDay(rec.sim) || !room || (!l.room && !l.doc)) return '';
-  const open = limOpen('sim', rec.sim);   // UL2: วันเริ่มฉายปลดล็อกแล้ว = ไม่นับลิมิตห้อง / แพทย์ (วันทำ CBCT ที่เป็นวันอื่นยังนับตามวันนั้น)
-  const cbs = l.room ? simCbDays(rec, hol).filter(d => d !== rec.sim) : [];
-  if (old && old.sim === rec.sim && old.room === room && str(old.doc).toUpperCase() === doc && apQd(old, 'sim') === apQd(rec, 'sim') && (!l.room || simCbDays(old, hol).filter(d => d !== old.sim).join() === cbs.join())) return '';
-  const counts = calCounts('sim', { c: '', r: '', a: rec.id, hn: rec.hn }), k = str(rec.hn);
-  const rnOf = d => { const v = counts.get(d); return v && !(k && v.keys.has(k)) ? v.by.get(room) || 0 : 0; }, rn = rnOf(rec.sim);
+  const open = limOpen('sim', rec.sim);   // UL2: วันเริ่มฉายปลดล็อกแล้ว = ไม่นับลิมิตห้อง / แพทย์
+  if (old && old.sim === rec.sim && old.room === room && str(old.doc).toUpperCase() === doc && apQd(old, 'sim') === apQd(rec, 'sim')) return '';
+  const counts = calCounts('sim', { c: '', r: '', a: rec.id, hn: rec.hn }), k = str(rec.hn), v = counts.get(rec.sim);
+  const rn = v && !(k && v.keys.has(k)) ? v.by.get(room) || 0 : 0;
   if (!open && l.room && rn >= l.room) return `Start RT ${fmtDay(rec.sim)} ห้อง ${roomLabel(room)} เต็มแล้ว (ผู้ป่วยใหม่ ${rn}/${l.room} คน) · เลือกวันหรือห้องอื่น (ลิมิตตั้งที่ ตั้งค่า → ลงนัด)`;
-  const cbFull = cbs.find(d => !limOpen('sim', d) && rnOf(d) >= l.room);
-  if (cbFull) return `วันทำ CBCT ${fmtDay(cbFull)} ห้อง ${roomLabel(room)} เต็มแล้ว (ผู้ป่วยใหม่ ${rnOf(cbFull)}/${l.room} คน · วันทำ CBCT นับเป็นผู้ป่วยใหม่) · เลือกวัน Start RT หรือห้องอื่น หรือเปลี่ยนรูปแบบ CBCT`;
   const o = !open && l.doc && doc ? simDocOver({ ...rec, room, doc }, roomLoad(rec.id)) : null;
   if (o && o.q) return `แพทย์ ${doc} เต็มในห้อง ${roomLabel(room)} และแพทย์ ${o.q} (โควตาที่ยืม) จะมีผู้ป่วย ${o.n + 1} คน วันที่ ${fmtDay(o.d)} (สูงสุด ${l.doc}) · เลือกแพทย์อื่นที่ยังว่าง หรือวัน / ห้องอื่น`;   // QL2
   if (o) return `แพทย์ ${doc} จะมีผู้ป่วยในห้อง ${roomLabel(room)} ${o.n + 1} คน วันที่ ${fmtDay(o.d)} (สูงสุด ${l.doc}) · เลือกวันหรือห้องอื่น หรือใช้โควตาของแพทย์อื่น (ลิมิตตั้งที่ ตั้งค่า → ลงนัด)`;
@@ -22039,7 +22037,7 @@ function renderDq() {
 /* ---------- 2026-12-05.1: ผู้ป่วยต่อแพทย์ต่อห้อง เทียบลิมิต (เฉพาะแอดมิน) · ใช้ประกอบการหักคิวรายเดือน ---------- */
 // นับเหมือนลิมิตต่อแพทย์ต่อห้องตอนลงนัด Start RT (roomLoad: ฉายอยู่ + นัดที่จะฉาย รวมนัดที่รอ CT-Sim) · วันทำการแรกของแต่ละสัปดาห์ 6 สัปดาห์
 // ช่วงตัดสิน = 8-21 วันข้างหน้า (ช่วงที่เคสที่แจกตอนนี้เริ่มฉาย) · แพทย์ที่มีผู้ป่วยเกินลิมิตรวมทุกห้อง (ส่วนที่เกิน) ตั้งแต่ DQR_OVER คน = แนะนำหักคิวเพิ่ม DQR_ADD ครั้งในเดือนนั้น
-const DQR_OVER = 10, DQR_ADD = 5, DQR_FX = 25, DQR_WEEKS = 6, DQR_WIN = [8, 21];
+const DQR_OVER = 10, DQR_ADD = 5, DQR_WEEKS = 6, DQR_WIN = [8, 21];
 const dqRoomCan = () => { const u = state.user || {}; return !state.viewAs && (u.via === 'google' || !!u.isAdmin || !!u.isSub); };
 const dqRoomRooms = () => state.config.rooms.filter(r => r !== NO_ROOM && simLimR(r).doc > 0).slice().sort(roomCmp);
 // จำผลไว้จนข้อมูล การตั้งค่า หรือวันเปลี่ยน (และไม่เกิน 1 นาที เผื่อแก้รายการในที่)
@@ -22065,8 +22063,8 @@ function dqRoomCalc() {
   const days = [];
   for (let d = plusDays(td, 1); days.length < 120 && d <= plusDays(td, 200); d = plusDays(d, 1)) if (work(d)) days.push(d);
   const n = (r, doc, d) => L.at(r, d).doc.get(doc) || 0;
-  // วันแรกที่เริ่มคอร์สใหม่ DQR_FX ครั้งได้ (ไม่เกินลิมิตทุกวันที่ฉาย) · ไม่พบใน 120 วันทำการ = ''
-  const first = (r, doc, l) => { let run = 0; for (let i = 0; i < days.length; i++) { run = n(r, doc, days[i]) < l ? run + 1 : 0; if (run >= DQR_FX) return days[i - DQR_FX + 1]; } return ''; };
+  // วันแรกที่ลง Start RT ในห้องนั้นได้ (แพทย์ยังไม่ครบลิมิตวันนั้น · OV1: วันฉายถัดไปล้นได้) · ไม่พบใน 120 วันทำการ = ''
+  const first = (r, doc, l) => days.find(d => n(r, doc, d) < l) || '';
   const docs = dqDocs().map(doc => {
     const rs = rooms.map(r => { const lim = simLimR(r).doc; return { r, lim, v: cols.map(d => n(r, doc, d)), first: first(r, doc, lim) }; });
     const over = cols.map((d, j) => rs.reduce((a, x) => a + Math.max(0, x.v[j] - x.lim), 0));
@@ -22097,7 +22095,7 @@ function renderDqRoom() {
   }).join('');
   const setTxt = o => (sk[o.doc] ? ` · ${esc(o.doc)} ตั้งหักคิว ${esc(fmtMonth(ym))} ไว้แล้ว ${esc(String(sk[o.doc]))} ครั้ง` : '');
   $('#dq-room-body').innerHTML = `<p>ผู้ป่วยของแพทย์แต่ละคนที่ฉายอยู่และนัดไว้ในห้องนั้น (รวมนัดที่รอ CT-Sim) นับเหมือนลิมิตตอนลงนัด Start RT · ลิมิต ${esc(lims.join(' / '))} คนต่อแพทย์ต่อห้องต่อวัน · แสดงวันทำการแรกของแต่ละสัปดาห์ · <b>ตัวแดง</b> = เกินลิมิต · ตัวหนา = เต็มพอดี (ลงเคสใหม่ในห้องนั้นไม่ได้)</p>
-    <div class="table-wrap"><table><thead><tr><th class="l">แพทย์</th><th class="l">ห้อง /ลิมิต</th>${x.cols.map((d, j) => `<th class="${winCls(j)}">${esc(fmtDay(d))}</th>`).join('')}<th title="วันแรกที่เริ่มคอร์สใหม่ ${DQR_FX} ครั้งได้ โดยไม่เกินลิมิตทุกวันที่ฉาย">เริ่มคอร์สใหม่ (${DQR_FX} fx) ได้</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th class="l">แพทย์</th><th class="l">ห้อง /ลิมิต</th>${x.cols.map((d, j) => `<th class="${winCls(j)}">${esc(fmtDay(d))}</th>`).join('')}<th title="วันแรกที่แพทย์ยังไม่ครบลิมิตในห้องนั้น (ลงนัด Start RT ได้ · วันฉายถัดไปล้นได้)">ลง Start RT ได้</th></tr></thead><tbody>${body}</tbody></table></div>
     <p>กติกาหักคิว: ช่วงที่เคสที่แจกตอนนี้จะเริ่มฉาย (คอลัมน์พื้นสี · ${DQR_WIN[0]}–${DQR_WIN[1]} วันข้างหน้า) แพทย์ที่มีผู้ป่วยเกินลิมิตรวมทุกห้องตั้งแต่ <b>${DQR_OVER} คน</b> → หักคิวเพิ่ม <b>${DQR_ADD} ครั้ง</b> ในเดือนนั้น · หักทีละเดือน แล้วดูใหม่ต้นเดือนถัดไป · ตั้งหักคิวที่ ตั้งค่า → แจกงานแพทย์</p>
     <p class="sug">${sug ? `<b>${sug}</b>${adds.map(setTxt).join('')}` : 'ตอนนี้ไม่มีแพทย์ที่ต้องหักคิวเพิ่มจากห้องฉายเต็ม'}</p>`;
 }
@@ -42252,9 +42250,9 @@ const qlNo = (rec, kind) => { const o = parseOrder(rec.order); delete o[qlKey(ki
 const qlWith = (rec, kind, code) => { const o = parseOrder(rec.order); if (code) o[qlKey(kind)] = code; else delete o[qlKey(kind)]; return { ...rec, order: Object.keys(o).length ? JSON.stringify(o) : '' }; };
 const qlErr = (kind, rec) => (kind === 'ct' ? ctFullErr(rec) : simFullErr(rec));
 const qlWhat = kind => (kind === 'ct' ? 'CT-Sim' : 'Start RT');
-// แพทย์เจ้าของไข้เต็มเพราะลิมิตต่อแพทย์อย่างเดียว (วัน / เครื่อง / ห้อง / วันทำ CBCT ยังว่าง) = ยืมโควตาของแพทย์อื่นได้
+// แพทย์เจ้าของไข้เต็มเพราะลิมิตต่อแพทย์อย่างเดียว (วัน / เครื่อง / ห้องยังว่าง) = ยืมโควตาของแพทย์อื่นได้
 const qlDocFull = (kind, rec) => !!str(rec.doc) && !!qlErr(kind, qlNo(rec, kind)) && !qlErr(kind, qlNo({ ...rec, doc: '' }, kind));
-// แพทย์ที่ยังว่างพอให้ยืม [{ code, left }] · Start RT: ว่างทุกวันที่แพทย์เจ้าของไข้เต็ม
+// แพทย์ที่ยังว่างพอให้ยืม [{ code, left }] · Start RT: ว่างในวัน Start RT ในห้องนั้น (OV1: วันฉายถัดไปไม่นับ)
 function qlCands(kind, rec) {
   const doc = str(rec.doc).toUpperCase(), cs = docCodes().filter(c => c !== doc);
   if (kind === 'ct') {
@@ -42263,9 +42261,9 @@ function qlCands(kind, rec) {
   }
   const room = str(rec.room), l = simLimR(room).doc;
   if (!l || !room || room === NO_ROOM || !isDay(rec.sim)) return [];
-  const L = roomLoad(rec.id), days = apFxDays({ ...rec, room }, L.hol).filter(d => (L.at(room, d).doc.get(doc) || 0) >= l);
-  if (!days.length) return [];
-  return cs.map(c => ({ code: c, left: Math.min(...days.map(d => l - (L.at(room, d).doc.get(c) || 0))) })).filter(x => x.left > 0);
+  const st = roomLoad(rec.id).at(room, rec.sim);
+  if ((st.doc.get(doc) || 0) < l) return [];
+  return cs.map(c => ({ code: c, left: l - (st.doc.get(c) || 0) })).filter(x => x.left > 0);
 }
 // ปุ่มเลือกแพทย์ที่ให้ยืม (attr = data-qlpick ในฟอร์ม · data-qlcal บนปฏิทิน)
 function qlPickHtml(kind, rec, attr, d) {
@@ -42370,13 +42368,12 @@ function calRoomRows(raw, d, mineRoom, mineDoc) {
   }).filter(Boolean);
   return rows.length ? `<span class="dpk-rms">${rows.join('')}</span>` : '';
 }
-// วันที่ลง Start RT ไม่ได้ (ลายขีดแดง): ห้องในฟอร์มรับผู้ป่วยใหม่ครบ หรือแพทย์ในฟอร์มจะมีผู้ป่วยฉายอยู่ในห้องเกินลิมิต (ฟอร์มลงนัด: ทุกวันที่จะฉาย · ฟอร์มอื่น: วันเริ่ม)
+// วันที่ลง Start RT ไม่ได้ (ลายขีดแดง): ห้องในฟอร์มรับผู้ป่วยใหม่ครบ หรือแพทย์ในฟอร์มมีผู้ป่วยฉายอยู่ในห้องครบลิมิตแล้ว · OV1: ดูเฉพาะวันนั้น (วันฉายถัดไป / วันทำ CBCT ล้นได้)
 function simFullDay(raw, d, room, doc) {
   const l = simLimR(room);
   if (!room) return false;
   const open = limOpen('sim', d);   // UL2
   if (!open && l.room && room !== NO_ROOM && raw && (raw.by.get(room) || 0) >= l.room) return true;
-  if (l.room && room !== NO_ROOM && calData.apRec && simCbFull(calData.apRec, d, room)) return true;   // วันทำ CBCT ของนัดนี้เต็ม
   if (open || !doc || !l.doc || room === NO_ROOM) return false;
   return calData.apRec ? !!simDocOver({ ...calData.apRec, sim: d, room, doc }, calData.L) : (calData.L.at(room, d).doc.get(doc) || 0) >= l.doc;
 }
@@ -42403,14 +42400,15 @@ function calSimLoad(raw, d, mineRoom, mineDoc) {
   let me = '';
   if (mineRoom && mineRoom !== NO_ROOM && (l.room || l.doc)) {
     const n = raw ? raw.by.get(mineRoom) || 0 : 0, dn = mineDoc ? L.at(mineRoom, d).doc.get(mineDoc) || 0 : 0;
-    const o = mineDoc && l.doc && calData.apRec && !limOpen('sim', d) ? simDocOver({ ...calData.apRec, sim: d, room: mineRoom, doc: mineDoc }, L) : null;
+    const ar0 = mineDoc && l.doc && calData.apRec ? { ...calData.apRec, sim: d, room: mineRoom, doc: mineDoc } : null;
+    const o = ar0 && !limOpen('sim', d) ? simDocOver(ar0, L) : null, lt = ar0 && !o && dn < l.doc ? simDocLater(ar0, L) : [];   // OV1: วันฉายถัดไปที่จะล้น (แจ้งเฉยๆ)
     me = `ห้อง ${esc(roomLabel(mineRoom))} (ในฟอร์ม)${l.room ? ` ใหม่ <b${n >= l.room ? ' class="over"' : ''}>${n}/${l.room}</b>${n >= l.room ? ' เต็ม' : ` ว่าง ${l.room - n}`}` : ''}`
-      + (mineDoc && l.doc ? ` · แพทย์ ${esc(mineDoc)} ในห้องนี้ <b${dn >= l.doc || o ? ' class="over"' : ''}>${dn}/${l.doc}</b>${o ? ` · เริ่มวันนี้จะเกินวันที่ ${esc(fmtDay(o.d))} (${o.n + 1} คน)` : dn >= l.doc ? ' เต็ม' : ''}` : '');
+      + (mineDoc && l.doc ? ` · แพทย์ ${esc(mineDoc)} ในห้องนี้ <b${dn >= l.doc || o ? ' class="over"' : ''}>${dn}/${l.doc}</b>${dn >= l.doc || o ? ' เต็ม' : ''}${lt.length ? ` · <span class="dpk-ov">ลงวันนี้ได้ · วันฉายถัดไปเกินลิมิต ${lt.length} วัน (${esc(lt.slice(0, 4).map(fmtDay).join(', '))}${lt.length > 4 ? ' …' : ''}) ล้นได้</span>` : ''}` : '');
   }
-  // ฟอร์มลงนัด (เทคนิคพิเศษ): เริ่มวันนี้แล้วทำ CBCT วันไหน · วันที่ห้องในฟอร์มเต็มแล้ว
+  // ฟอร์มลงนัด (เทคนิคพิเศษ): เริ่มวันนี้แล้วทำ CBCT วันไหน · วันที่ห้องในฟอร์มรับผู้ป่วยใหม่ครบแล้ว (OV1: แจ้งเฉยๆ ลงได้)
   const ar = calData.apRec, cbs = ar ? simCbDays({ ...ar, sim: d, room: mineRoom || ar.room }, calData.hol).filter(x => x !== d) : [];
   const cf = cbs.length && mineRoom ? simCbFull(ar, d, mineRoom) : null;
-  const cbLine = cbs.length ? `<div class="dpk-load">เริ่มวันนี้ ทำ CBCT อีก ${cbs.length} วัน: ${esc(cbs.slice(0, 8).map(fmtDay).join(', '))}${cbs.length > 8 ? ' …' : ''}${cf ? ` · <b class="over">${esc(fmtDay(cf.d))} ห้อง ${esc(roomLabel(mineRoom))} เต็ม (${cf.n}/${simLimR(mineRoom).room})</b>` : ''}</div>` : '';
+  const cbLine = cbs.length ? `<div class="dpk-load">เริ่มวันนี้ ทำ CBCT อีก ${cbs.length} วัน: ${esc(cbs.slice(0, 8).map(fmtDay).join(', '))}${cbs.length > 8 ? ' …' : ''}${cf ? ` · <span class="dpk-ov">${esc(fmtDay(cf.d))} ห้อง ${esc(roomLabel(mineRoom))} ครบแล้ว (${cf.n}/${simLimR(mineRoom).room}) ล้นได้</span>` : ''}</div>` : '';
   return (parts.length ? `<div class="dpk-load">${parts.join(' · ')}</div>` : '') + (me ? `<div class="dpk-load">${me}</div>` : '') + cbLine;
 }
 // ผู้ป่วยที่ฉายอยู่ในห้องแต่ละวัน (นับเหมือนผู้ป่วยทั้งหมดในตารางวันฉาย: ใหม่ + ฉายต่อเนื่อง · แต่ละบริเวณ / รอบ BID = 1 · รวมนัดที่รอ CT-Sim และรายการ CT-SIM ที่รอแจก)
@@ -42429,14 +42427,25 @@ function apFxDays(rec, hol) {
     return days.length ? days : [rec.sim];
   } catch (e) { return [rec.sim]; }
 }
-// เพิ่มผู้ป่วยนี้แล้ว แพทย์คนนั้นมีผู้ป่วยฉายอยู่ในห้องเกินลิมิตวันไหน (วันแรก) · ผู้ป่วยที่มีแถวในห้องนั้นอยู่แล้ว (HN เดียวกัน) ไม่เพิ่ม
+// เพิ่มผู้ป่วยนี้แล้ว แพทย์คนนั้นมีผู้ป่วยฉายอยู่ในห้องเกินลิมิตในวัน Start RT ไหม { d, n } · ผู้ป่วยที่มีแถวในห้องนั้นอยู่แล้ว (HN เดียวกัน) ไม่เพิ่ม
+// OV1 (2026-12-18.9): ตรวจเฉพาะวัน Start RT (วันที่ลงคิว) · วันฉายถัดไปล้นได้ (ดู simDocLater)
 function simDocOver(rec, L) {
-  const room = str(rec.room), l = simLimR(room).doc, doc = str(rec.doc).toUpperCase(), k = hnKey(rec.hn);
-  if (!l || !doc || !room || room === NO_ROOM || !isDay(rec.sim)) return null;
+  const room = str(rec.room), l = simLimR(room).doc, doc = str(rec.doc).toUpperCase(), k = hnKey(rec.hn), d = rec.sim;
+  if (!l || !doc || !room || room === NO_ROOM || !isDay(d)) return null;
   if (k && L.groups(room).some(g => hnKey(g.main.c.hn) === k)) return null;
-  const q = apQd(rec, 'sim');   // QL2: วันที่แพทย์เจ้าของไข้เต็ม = ใช้โควตาของแพทย์ที่ให้ยืม (ต้องยังว่าง)
-  for (const d of apFxDays({ ...rec, room }, L.hol)) { const st = L.at(room, d), n = st.doc.get(doc) || 0; if (n < l) continue; if (!q) return { d, n }; const qn = st.doc.get(q) || 0; if (qn >= l) return { d, n: qn, q }; }
-  return null;
+  const st = L.at(room, d), n = st.doc.get(doc) || 0;
+  if (n < l) return null;
+  const q = apQd(rec, 'sim');   // QL2: แพทย์เจ้าของไข้เต็ม = ใช้โควตาของแพทย์ที่ให้ยืม (ต้องยังว่าง)
+  if (!q) return { d, n };
+  const qn = st.doc.get(q) || 0;
+  return qn >= l ? { d, n: qn, q } : null;
+}
+// OV1: วันฉายถัดไป (หลังวัน Start RT) ที่แพทย์คนนั้นจะมีผู้ป่วยในห้องเกินลิมิต · แจ้งให้รู้เฉยๆ ไม่กันการลงนัด
+function simDocLater(rec, L) {
+  const room = str(rec.room), l = simLimR(room).doc, doc = str(rec.doc).toUpperCase(), k = hnKey(rec.hn);
+  if (!l || !doc || !room || room === NO_ROOM || !isDay(rec.sim)) return [];
+  if (k && L.groups(room).some(g => hnKey(g.main.c.hn) === k)) return [];
+  return apFxDays({ ...rec, room }, L.hol).filter(d => d > rec.sim && (L.at(room, d).doc.get(doc) || 0) >= l);
 }
 // ชิปห้องฉายของฟอร์ม (ช่อง Start RT ที่มีห้องฉายให้เลือกและแสดงอยู่)
 const calRoomBox = el => { const b = CAL_ROOM_BOX[el.id] && $('#' + CAL_ROOM_BOX[el.id]); return b && b.getClientRects().length ? b : null; };
