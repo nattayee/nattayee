@@ -257,6 +257,28 @@
   .scan-list .row { padding: 8px 0; }
   .scan-cnt { display: flex; gap: 8px; align-items: center; margin: 6px 0 2px; }
   .filebtn.in { background: var(--in); box-shadow: 0 6px 14px rgba(29,78,216,.25); }
+
+  /* ผู้ดูแล → เชื่อมต่อ (ห้องจาก RT Hub · Telegram · ไฟล์ QR) */
+  .lk h3 { display: flex; align-items: center; gap: 8px; }
+  .lk .okchip { font-size: 12px; font-weight: 700; border-radius: 99px; padding: 1px 9px; background: var(--pri-soft); color: var(--pri); }
+  .lk .okchip.off { background: var(--bg); color: var(--muted); }
+  .lk .okchip.bad { background: var(--bad-soft); color: var(--bad); }
+  .lk .rlist { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+  .lk .rlist span { border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px; font-size: 13px; background: #fff; }
+  .lk .rlist span.hub { border-color: var(--pri); color: var(--pri); font-weight: 600; }
+  .lk .inrow { display: flex; gap: 8px; margin-top: 10px; }
+  .lk .inrow .text { flex: 1; min-width: 0; }
+  .lk .inrow .ghost, .lk .inrow .primary { width: auto; flex: 0 0 auto; padding: 0 16px; height: 46px; font-size: 15px; }
+  .lk ol { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
+  .lk ol li { margin: 3px 0; }
+  .lk .err { color: var(--bad); font-size: 13px; margin-top: 8px; }
+  .lk .linkbox { border: 1px dashed var(--pri); border-radius: 12px; padding: 12px; margin-top: 10px; background: var(--pri-soft); }
+  .lk .linkbox code { font-size: 18px; font-weight: 700; letter-spacing: 2px; }
+  .lk .bar { height: 8px; border-radius: 99px; background: var(--bg); overflow: hidden; margin: 10px 0 6px; }
+  .lk .bar i { display: block; height: 100%; background: var(--pri); border-radius: 99px; transition: width .3s; }
+  .lk .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .lk .btns > * { width: auto; flex: 1 1 auto; }
+  .lk .pill.ok { background: var(--pri-soft); color: var(--pri); }
 </style>
 </head>
 <body>
@@ -471,7 +493,8 @@
       var cached = store.get('boot', null), shown = false;
       if (cached && cached.items && cached.items.length) { applyBoot(cached); S.syncing = true; enter(p); shown = true; }
       call('getBoot').then(function (b) {
-        applyBoot(b); saveBootLocal();
+        applyBoot(b); saveBootLocal(); S.fresh = true;
+        setTimeout(qrSync, 1500);
         if (!shown) enter(p); else { var had = S.admin; syncAdmin(); setSyncing(false); if (had !== S.admin) render(); else refreshAfterSync(); }
       }).catch(function (e) {
         if (shown) { setSyncing(false); toast('อัปเดตยอดล่าสุดไม่สำเร็จ กำลังแสดงข้อมูลที่จำไว้', true); return; }
@@ -585,7 +608,15 @@
     b.hidden = false;
   }
 
+  /* ห้องที่มือถือจำไว้เปลี่ยนชื่อแล้ว (เช่น Linac 1 → ชื่อเครื่องใน RT Hub) หรือถูกเอาออก */
+  function fixRoom() {
+    if (!S.room || !S.boot || S.boot.rooms.indexOf(S.room) >= 0) return;
+    var al = (S.boot.roomAlias || {})[S.room];
+    S.room = al && S.boot.rooms.indexOf(al) >= 0 ? al : '';
+    store.set('room', S.room);
+  }
   function renderCart() {
+    fixRoom();
     var isIn = S.mode === 'in', c = cart(), html = '';
     if (S.admin) html += '<div class="seg"><button data-mode="out" class="' + (!isIn ? 'on' : '') + '">เบิกของ</button><button data-mode="in" class="' + (isIn ? 'on' : '') + '">รับของเข้า</button></div>';
     if (!c.length) {
@@ -695,9 +726,12 @@
     }
     var tabs = [['overview', 'ภาพรวม'], ['count', 'ตรวจนับ'], ['items', 'รายการ']];
     if (lpchMode()) tabs.push(['perm', 'สิทธิ์']);
+    tabs.push(['link', 'เชื่อมต่อ']);
+    qrSync();
     var html = '<div class="seg many">' + tabs.map(function (t) { return '<button data-atab="' + t[0] + '" class="' + (S.adminTab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '<button data-mode="in">รับเข้า</button></div><div id="atab"></div>';
     $('view').innerHTML = html;
-    ({ count: renderCount, items: renderItems, perm: renderPerm })[S.adminTab] ? ({ count: renderCount, items: renderItems, perm: renderPerm })[S.adminTab]() : renderOverview();
+    var tabFn = { count: renderCount, items: renderItems, perm: renderPerm, link: renderLink }[S.adminTab];
+    if (tabFn) tabFn(); else renderOverview();
   }
 
   /* ---------- แก้ไข / เพิ่มรายการ ---------- */
@@ -804,6 +838,7 @@
       saveBootLocal(); $('modal').hidden = true;
       toast(r.oldCode ? 'ย้าย ' + r.oldCode + ' → ' + r.code + ' แล้ว · พิมพ์ป้าย QR ใหม่ได้ที่ปุ่ม QR' : (isNew ? 'เพิ่ม ' : 'บันทึก ') + r.code + ' แล้ว');
       render();
+      setTimeout(qrSync, 300);
     }).catch(function (e) { b.disabled = false; b.removeAttribute('data-sure'); b.textContent = isNew ? 'เพิ่มรายการ' : 'บันทึก'; toast(errMsg(e), true); });
   }
 
@@ -873,6 +908,8 @@
       }).join('') : '<div class="row"><span class="stock">ยังไม่มีรายการ</span></div>') + '</div>';
       var withImg = S.boot.items.filter(function (it) { return it.img; }).length;
       html += '<div class="sec"><h2>รูปสินค้า</h2><span>มีรูปแล้ว ' + withImg + ' / ' + S.boot.items.length + '</span></div><div class="panel pad"><p class="stock" style="margin:0 0 10px">ถ่ายรูปของจริงบนชั้นวาง ผู้เบิกจะหยิบถูกชิ้นง่ายขึ้น กดปุ่ม 📷 ที่มุมการ์ดในหน้าร้าน</p><button class="ghost" id="gophotos">' + ic('camera').replace('class="i"', 'class="i" style="vertical-align:-5px;margin-right:6px"') + 'เพิ่มรูปสินค้าที่ยังไม่มีรูป</button></div>';
+      if (o.qrFolder) qrq.folder = o.qrFolder;
+      html += '<div class="sec"><h2>ไฟล์ QR ใน Drive</h2><span id="qrCount">' + qrDoneCount() + ' / ' + S.boot.items.length + '</span></div><div class="panel pad"><p class="stock" style="margin:0 0 10px">ไฟล์ PNG ของทุกชิ้นในโฟลเดอร์ "RT-STORE QR" และภาพ QR ในคอลัมน์ QR ของชีต วัสดุ · ของใหม่ / ย้ายหมวด / แก้ชื่อ ระบบสร้างให้เองเมื่อผู้ดูแลเปิดหน้านี้</p><button class="ghost" data-atab="link">ดูไฟล์ QR และการเชื่อมต่อ</button></div>';
       html += '<div class="after"><a class="ghost" target="_blank" href="' + esc((S.boot.url || '') + '?p=labels') + '">พิมพ์ป้าย QR</a>' + (lpchMode() && S.auth ? accountCard() : '<button class="ghost" id="logout">ออกจากโหมดผู้ดูแล</button>') + '</div>';
       $('ov').innerHTML = html;
     }).catch(function (e) { toast(errMsg(e), true); });
@@ -940,6 +977,7 @@
         res.lines.forEach(function (l) { var it = S.items[l.code]; if (it) { it.bal = l.bal; it.status = l.status; if (!isIn) it.pop = (it.pop || 0) + 1; } });
         S.done = { kind: isIn ? 'in' : 'out', res: res, undoUntil: Date.now() + (res.undoMin || 0) * 60000 - 15000 };
         S.view = 'done'; render(); window.scrollTo(0, 0); saveBootLocal();
+        if (!isIn) hubFlushLater();
       }).catch(function (e) {
         busy(false);
         if (errMsg(e) === 'LOGIN_REQUIRED') { if (S.auth) setAuth(null); S.afterLogin = 'cart'; go('admin'); toast('กรุณาเข้าสู่ระบบก่อนเบิก', true); return; }
@@ -973,6 +1011,7 @@
         d.res.lines.forEach(function (l) { var it = S.items[l.code]; if (it) it.bal = l.bal + l.qty; });
         setMode('out'); S.carts.out = d.res.lines.map(function (l) { return { code: l.code, qty: l.qty }; }); saveCart('out');
         go('cart'); toast('ยกเลิกใบเบิกแล้ว แก้ไขแล้วกดยืนยันใหม่ได้');
+        hubFlushLater();
       }).catch(function (e) { toast(errMsg(e), true); });
     });
   }
@@ -1100,28 +1139,138 @@
     loadLib('qrcode', QR_SRCS).then(function () { var b = $('qrBox'); if (b) b.innerHTML = qrSvg(qrUrl(code)); })
       .catch(function (e) { var b = $('qrBox'); if (b) b.innerHTML = '<p class="stock">' + esc(errMsg(e)) + '</p>'; });
   }
-  /* รูป QR พร้อมรหัสและชื่อ สำหรับส่งต่อหรือพิมพ์เอง */
+  /* ภาพ QR พร้อมรหัสและชื่อ (ใช้ทั้งปุ่ม บันทึกรูป QR และไฟล์ QR ใน Drive) */
+  function qrCanvas(it) {
+    var code = it.code;
+    var qr = window.qrcode(0, 'M'); qr.addData(qrUrl(code)); qr.make();
+    var n = qr.getModuleCount(), cell = Math.max(4, Math.floor(520 / (n + 8))), W = cell * (n + 8), H = W + 150;
+    var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var g = cv.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000';
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (qr.isDark(r, c)) g.fillRect((c + 4) * cell, (r + 4) * cell, cell, cell);
+    g.textAlign = 'center';
+    g.fillStyle = it.color || '#111'; g.font = '600 46px Prompt, sans-serif'; g.fillText(code, W / 2, W + 34);
+    g.fillStyle = '#111'; g.font = '500 26px "Noto Sans Thai", Tahoma, sans-serif';
+    var words = it.name.split(' '), line = '', lines = [];
+    words.forEach(function (wd) { var t = line ? line + ' ' + wd : wd; if (g.measureText(t).width > W - 40 && line) { lines.push(line); line = wd; } else line = t; });
+    if (line) lines.push(line);
+    lines.slice(0, 2).forEach(function (l, i) { g.fillText(l, W / 2, W + 80 + i * 34); });
+    return cv;
+  }
+  function fontsReady() {
+    try { return Promise.all([document.fonts.load('600 46px Prompt'), document.fonts.load('500 26px "Noto Sans Thai"')]).catch(function () {}); } catch (e) { return Promise.resolve(); }
+  }
   function qrPng(code) {
     var it = S.items[code]; if (!it) return;
-    loadLib('qrcode', QR_SRCS).then(function () {
-      var qr = window.qrcode(0, 'M'); qr.addData(qrUrl(code)); qr.make();
-      var n = qr.getModuleCount(), cell = Math.max(4, Math.floor(520 / (n + 8))), W = cell * (n + 8), H = W + 150;
-      var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-      var g = cv.getContext('2d');
-      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000';
-      for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (qr.isDark(r, c)) g.fillRect((c + 4) * cell, (r + 4) * cell, cell, cell);
-      g.textAlign = 'center';
-      g.fillStyle = it.color || '#111'; g.font = '600 46px Prompt, sans-serif'; g.fillText(code, W / 2, W + 34);
-      g.fillStyle = '#111'; g.font = '500 26px "Noto Sans Thai", Tahoma, sans-serif';
-      var words = it.name.split(' '), line = '', lines = [];
-      words.forEach(function (wd) { var t = line ? line + ' ' + wd : wd; if (g.measureText(t).width > W - 40 && line) { lines.push(line); line = wd; } else line = t; });
-      if (line) lines.push(line);
-      lines.slice(0, 2).forEach(function (l, i) { g.fillText(l, W / 2, W + 80 + i * 34); });
+    loadLib('qrcode', QR_SRCS).then(fontsReady).then(function () {
+      var cv = qrCanvas(it);
       var a = document.createElement('a');
       a.href = cv.toDataURL('image/png'); a.download = 'QR ' + code + '.png';
       document.body.appendChild(a); a.click(); a.remove();
     }).catch(function (e) { toast(errMsg(e), true); });
   }
+
+  /* ไฟล์ QR ใน Drive: รุ่นของไฟล์ = รหัส + ชื่อ + ลิงก์ ถ้าไม่ตรง (ของใหม่ ย้ายหมวด แก้ชื่อ) หน้าเว็บของผู้ดูแลสร้างใหม่ให้ทีละ 5 ไฟล์ */
+  var qrq = { busy: false, done: 0, total: 0, err: '', folder: '' };
+  function fnv(t) { var h = 2166136261; for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); }
+  function qrSig(it) { return 'q1' + fnv(it.code + '|' + it.name + '|' + qrUrl(it.code)); }
+  function qrDoneCount() { return S.boot ? S.boot.items.filter(function (it) { return it.qr === qrSig(it); }).length : 0; }
+  function qrSync() {
+    if (qrq.busy || !S.admin || !S.fresh || !S.boot || !webBase()) return;
+    var todo = S.boot.items.filter(function (it) { return it.qr !== qrSig(it); });
+    if (!todo.length) return;
+    qrq.busy = true; qrq.err = ''; qrq.total = todo.length; qrq.done = 0; qrDraw();
+    function step() {
+      if (!S.admin) throw new Error('ออกจากโหมดผู้ดูแลแล้ว');
+      var batch = todo.splice(0, 5);
+      if (!batch.length) return null;
+      var list = batch.map(function (it) { return { code: it.code, name: it.name, sig: qrSig(it), png: qrCanvas(it).toDataURL('image/png') }; });
+      return adminCall('setItemQrs', list).then(function (r) {
+        r.done.forEach(function (d) { var it = S.items[d.code]; if (it) it.qr = d.sig; });
+        if (r.folder) qrq.folder = r.folder;
+        qrq.done += batch.length; saveBootLocal(); qrDraw();
+        return step();
+      });
+    }
+    loadLib('qrcode', QR_SRCS).then(fontsReady).then(step)
+      .then(function () { if (qrq.total > 1) toast('สร้างไฟล์ QR ใน Drive ครบแล้ว (' + qrq.total + ' ไฟล์)'); })
+      .catch(function (e) { qrq.err = errMsg(e); })
+      .then(function () { qrq.busy = false; qrDraw(); });
+  }
+  function qrDraw() {
+    var c = $('qrCount'); if (c) c.textContent = qrDoneCount() + ' / ' + S.boot.items.length;
+    var box = $('qrBoxLk'); if (!box) return;
+    var n = S.boot.items.length, ok = qrDoneCount();
+    box.innerHTML = '<div class="bar"><i style="width:' + (n ? Math.round(ok / n * 100) : 0) + '%"></i></div>' +
+      '<p class="stock" style="margin:0">' + (qrq.busy ? 'กำลังสร้างไฟล์ QR… ' + qrq.done + ' / ' + qrq.total + ' (เปิดหน้านี้ค้างไว้จนเสร็จ)' : 'มีไฟล์ QR แล้ว ' + ok + ' / ' + n + ' ชิ้น' + (ok < n ? ' · ที่เหลือสร้างให้อัตโนมัติ' : ' ครบทุกชิ้น')) + '</p>' +
+      (qrq.err ? '<p class="err">สร้างไม่สำเร็จ: ' + esc(qrq.err) + '</p>' : '') +
+      '<div class="btns">' + (qrq.folder ? '<a class="ghost" target="_blank" href="' + esc(qrq.folder) + '">เปิดโฟลเดอร์ใน Drive</a>' : '') +
+      (!qrq.busy && ok < n ? '<button class="primary" id="qrRun">สร้างไฟล์ที่ยังไม่มี</button>' : '') + '</div>';
+  }
+
+  /* ผู้ดูแล → เชื่อมต่อ: RT Hub (ชื่อห้อง · แจ้งเตือนการเบิก) · ไฟล์ QR */
+  var lk = { hub: null };
+  function renderLink() {
+    $('atab').innerHTML = '<div class="lk"><div id="lkHub" class="panel pad"><div class="loading"><div class="spin"></div>กำลังโหลด…</div></div><div id="lkNtf" class="panel pad" hidden></div>' +
+      '<div class="panel pad"><h3>ไฟล์ QR ใน Drive</h3><p class="stock" style="margin:0">ไฟล์ PNG (QR + รหัส + ชื่อ) ของทุกชิ้นในโฟลเดอร์ "RT-STORE QR" ข้างไฟล์ชีต และภาพ QR ในคอลัมน์ QR ของชีต วัสดุ · ของใหม่ / ย้ายหมวด / แก้ชื่อ ได้ไฟล์ใหม่อัตโนมัติ ลบรายการแล้วไฟล์ไปถังขยะ</p><div id="qrBoxLk"></div></div></div>';
+    qrDraw();
+    adminCall('hubStatus', false).then(function (h) {
+      lk.hub = h;
+      if (S.view === 'admin' && S.adminTab === 'link') { drawHub(); drawNtf(); }
+    }).catch(function (e) { var b = $('lkHub'); if (b) b.innerHTML = '<p class="err">' + esc(errMsg(e)) + '</p>'; });
+  }
+  function drawHub() {
+    var box = $('lkHub'), h = lk.hub; if (!box || !h) return;
+    var hub = h.hub, chip = !hub ? '<span class="okchip off">ยังไม่เชื่อม</span>' : hub.ok ? '<span class="okchip">เชื่อมแล้ว</span>' : '<span class="okchip bad">อ่านไม่ได้</span>';
+    var fromHub = hub && hub.ok ? hub.tx.concat(hub.ct) : [];
+    box.innerHTML = '<h3>เชื่อม RT Hub ' + chip + '</h3><p class="stock" style="margin:0">ห้องตอนเบิก = ห้องฉายและห้อง CT ตามตั้งค่าของ RT Hub + ห้องอื่นของคลัง · ในชีต ตั้งค่า Linac 1/2/3 = ห้องฉายลำดับที่ 1/2/3 และ CT-Sim = ห้อง CT ของ RT Hub · เปลี่ยนชื่อใน RT Hub แล้วคลังตามภายใน 30 นาที</p>' +
+      '<div class="rlist">' + h.rooms.map(function (r) { return '<span class="' + (fromHub.indexOf(r) >= 0 ? 'hub' : '') + '">' + esc(r) + '</span>'; }).join('') + '</div>' +
+      (hub && !hub.ok ? '<p class="err">' + esc(hub.err || '') + '</p>' : '') +
+      '<div class="field" style="margin-top:10px"><label class="lbl" for="hubLink">ลิงก์ Google Sheet ข้อมูลของ RT Hub (ชื่อห้อง)</label><input class="text" id="hubLink" value="' + esc(h.link) + '" placeholder="https:\/\/docs.google.com/spreadsheets/d/…" autocomplete="off" spellcheck="false"></div>' +
+      '<div class="field"><label class="lbl" for="hubUrl">ลิงก์หน้าเว็บ RT Hub (แจ้งเตือนการเบิก)</label><input class="text" id="hubUrl" value="' + esc(h.url || '') + '" placeholder="https:\/\/script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"></div>' +
+      '<div class="btns"><button class="primary" id="hubSave">บันทึก</button>' + (hub ? '<button class="ghost" id="hubRefresh">ดึงชื่อห้องใหม่ตอนนี้</button>' : '') + '</div>';
+  }
+  function drawNtf() {
+    var box = $('lkNtf'), h = lk.hub; if (!box || !h) return;
+    var n = h.notify; box.hidden = false;
+    var html = '<h3>แจ้งเตือนการเบิก ' + (n.ready ? '<span class="okchip">ส่งผ่าน RT Hub</span>' : '<span class="okchip off">ยังไม่พร้อม</span>') + '</h3>' +
+      '<p class="stock" style="margin:0">ทุกการเบิกและยกเลิกใบเบิก ส่งเข้ากล่องข้อความส่วนตัวใน RT Hub และ Telegram ส่วนตัวที่แต่ละคนเชื่อมไว้กับ RT Hub แล้ว (ใบเบิก ผู้เบิก ห้อง รายการ ยอดคงเหลือ)</p>';
+    if (!n.lpch) { box.innerHTML = html + '<p class="err">ใช้ได้เมื่อเชื่อมบัญชี LPCH RO Workspace (ชื่อผู้ใช้เดียวกับ RT Hub)</p>'; return; }
+    if (!n.ready) { box.innerHTML = html + '<p class="stock" style="margin-top:8px">ใส่ลิงก์ชีตข้อมูลและลิงก์หน้าเว็บของ RT Hub ด้านบนแล้วกดบันทึก</p>'; return; }
+    if (n.me) {
+      html += '<div class="row" style="padding-left:0;padding-right:0"><div class="info"><b>คุณ' + (n.me.on ? 'รับแจ้งเตือนอยู่' : 'ไม่ได้รับแจ้งเตือน') + '</b><small>' + esc(n.me.name) + ' · ' + esc(n.me.username) + '</small></div>' +
+        '<button class="ghost" id="ntfMe" data-on="' + (n.me.on ? '0' : '1') + '" style="width:auto;padding:0 14px">' + (n.me.on ? 'ไม่รับ' : 'รับแจ้งเตือน') + '</button></div>';
+    }
+    html += '<div class="sec" style="margin:8px 0 4px"><h2 style="font-size:15px">ผู้รับ</h2><span>' + n.people.length + ' คน</span></div>' + (n.people.length ? n.people.map(function (p) {
+      return '<div class="row" style="padding-left:0;padding-right:0"><div class="avatar">' + esc(initials(p.name)) + '</div><div class="info"><b>' + esc(p.name) + '</b><small>' + esc(p.username) + '</small></div></div>';
+    }).join('') : '<p class="stock">ยังไม่มีผู้รับ · เพิ่มแอดมินที่ ผู้ดูแล → สิทธิ์ หรือกด รับแจ้งเตือน</p>') +
+      '<p class="stock" style="margin:8px 0 0">ผู้รับ = แอดมินของคลัง (ผู้ดูแล → สิทธิ์) · Telegram: แต่ละคนเชื่อมเองใน RT Hub ที่ ไอคอนบัญชี → บัญชีของฉัน → Telegram ส่วนตัว</p>' +
+      '<div class="btns"><button class="ghost" id="ntfTest">ส่งข้อความทดสอบถึงฉัน</button></div>';
+    if (n.last.length) {
+      html += '<div class="sec" style="margin:12px 0 4px"><h2 style="font-size:15px">ส่งล่าสุด</h2></div>' + n.last.map(function (x) {
+        var ok = /^ส่งแล้ว/.test(x.result), wait = !x.result || /^กำลังส่ง/.test(x.result);
+        return '<div class="row" style="padding-left:0;padding-right:0"><div class="info"><b>' + esc(x.title) + '</b><small>' + esc(wait ? 'รอ RT Hub ส่ง' : x.result.replace(/^ส่งแล้ว \S+ · /, 'ส่งแล้ว · ')) + '</small></div>' +
+          '<span class="pill ' + (ok ? 'ok' : wait ? 'low' : 'out') + '">' + (ok ? 'ส่งแล้ว' : wait ? 'รอ' : 'ไม่สำเร็จ') + '</span></div>';
+      }).join('');
+    }
+    box.innerHTML = html;
+  }
+  /* ปุ่มที่กดแสดงว่ากำลังทำงาน · คืนฟังก์ชันคืนสภาพปุ่ม */
+  function spin(btn, label) {
+    if (!btn || btn.tagName !== 'BUTTON') return function () {};
+    var t = btn.textContent; btn.disabled = true; btn.textContent = label || 'กำลังทำงาน…';
+    return function () { btn.disabled = false; btn.textContent = t; };
+  }
+  function hubSave(btn) {
+    var done = spin(btn, 'กำลังเชื่อม…');
+    adminCall('hubSave', $('hubLink').value, $('hubUrl').value).then(function (h) {
+      done(); lk.hub = h; drawHub(); drawNtf(); refreshRooms(h.rooms);
+      toast(!h.hub ? 'เลิกเชื่อม RT Hub แล้ว' : !h.hub.ok ? 'อ่านไฟล์ไม่ได้: ' + h.hub.err : h.notify.ready ? 'เชื่อม RT Hub แล้ว · ชื่อห้องและแจ้งเตือนการเบิกพร้อมใช้' : 'ดึงชื่อห้องจาก RT Hub แล้ว', !!(h.hub && !h.hub.ok));
+    }).catch(function (e) { done(); toast(errMsg(e), true); });
+  }
+  function refreshRooms(rooms) { if (rooms && S.boot) { S.boot.rooms = rooms; saveBootLocal(); call('getBoot').then(function (b) { applyBoot(b); saveBootLocal(); S.fresh = true; }).catch(function () {}); } }
+  /* หลังเบิก / ยกเลิกใบเบิก: ส่งข้อความแจ้งผู้ดูแลผ่าน RT Hub ต่อเบื้องหลัง (ไม่ต้องรอ) */
+  function hubFlushLater() { if (S.boot && S.boot.notify) setTimeout(function () { call('hubFlush').catch(function () {}); }, 400); }
 
   /* สแกน: หน้าเว็บนี้อยู่ใน iframe ของ Google ที่ไม่อนุญาตกล้องแบบวิดีโอ จึงถ่ายรูป QR ด้วยกล้องมือถือแล้วอ่านจากรูป */
   var scan = { ctx: 'cart', log: [], code: '' };
@@ -1265,6 +1414,11 @@
     else if (t.hasAttribute('data-scan')) { readForm(); openScan(); }
     else if (t.id === 'scGo') { var sc = $('scCode'); onScan(sc.value); sc.value = ''; }
     else if (t.id === 'scCntOk') scanCountSave();
+    else if (t.id === 'qrRun') { qrq.err = ''; qrSync(); }
+    else if (t.id === 'hubSave') hubSave(t);
+    else if (t.id === 'hubRefresh') { var back = spin(t, 'กำลังดึงชื่อห้อง…'); adminCall('hubStatus', true).then(function (h) { back(); lk.hub = h; drawHub(); drawNtf(); refreshRooms(h.rooms); toast(h.hub && h.hub.ok ? 'อัปเดตชื่อห้องแล้ว' : 'อ่านไม่ได้: ' + ((h.hub && h.hub.err) || ''), !(h.hub && h.hub.ok)); }).catch(function (e) { back(); toast(errMsg(e), true); }); }
+    else if (t.id === 'ntfMe') { var bk = spin(t, 'กำลังบันทึก…'); adminCall('notifyMe', t.getAttribute('data-on') === '1').then(function (h) { lk.hub = h; drawNtf(); toast(h.notify.me && h.notify.me.on ? 'รับแจ้งเตือนการเบิกแล้ว' : 'หยุดรับแจ้งเตือนการเบิกแล้ว'); }).catch(function (e) { bk(); toast(errMsg(e), true); }); }
+    else if (t.id === 'ntfTest') { var bt = spin(t, 'กำลังส่งผ่าน RT Hub…'); adminCall('notifyTest').then(function (r) { lk.hub = r.status; drawNtf(); var hb = r.flush && r.flush.hub; toast(hb === 'ok' ? 'ส่งแล้ว ดูที่กล่องข้อความใน RT Hub และ Telegram' : (hb || 'ส่งไม่สำเร็จ'), hb !== 'ok'); }).catch(function (e) { bt(); toast(errMsg(e), true); }); }
     else if (t.id === 'scCart') scanDone(true);
     else if (t.id === 'scDone') scanDone(false);
     else if (t.id === 'phRemove') removePhoto();

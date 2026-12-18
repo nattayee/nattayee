@@ -28,6 +28,7 @@ var SHEET = {
 var TYPE = { OPEN: 'ยกมา', IN: 'รับเข้า', OUT: 'เบิก', ADJ: 'ปรับยอด' };
 
 var ITEM_HEADERS = ['รหัส', 'ชื่อวัสดุ', 'หมวด', 'หน่วย', 'ที่เก็บ', 'จุดสั่งซื้อ', 'คงเหลือ', 'สถานะ', 'หมายเหตุ', 'รูป'];
+var QR_COL = 11;                // คอลัมน์ K ของชีต วัสดุ: ภาพ QR (ไฟล์ PNG ในโฟลเดอร์ "RT-STORE QR") · โน้ตของช่อง = รุ่นของไฟล์
 var IMG_COL = 10;               // คอลัมน์ J ของชีต วัสดุ: รหัสไฟล์ Google Drive หรือลิงก์รูป
 var LOG_HEADERS = ['วันเวลา', 'เลขที่', 'ประเภท', 'รหัส', 'ชื่อวัสดุ', 'จำนวน', 'หน่วย', 'ห้อง', 'ผู้เบิก/ผู้บันทึก', 'หมายเหตุ'];
 
@@ -46,7 +47,9 @@ var SETTING = {
   EMAIL: 'อีเมลแจ้งเตือนของใกล้หมด',
   UNDO_MIN: 'ยกเลิกใบเบิกได้ภายใน (นาที)',
   URL: 'ลิงก์หน้าเว็บ (เว้นว่างได้)',
-  REQUIRE_LOGIN: 'บังคับเข้าสู่ระบบก่อนเบิก (ใช่/ไม่)'
+  REQUIRE_LOGIN: 'บังคับเข้าสู่ระบบก่อนเบิก (ใช่/ไม่)',
+  HUB: 'ลิงก์ชีตข้อมูล RT Hub (ชื่อห้อง)',
+  HUB_URL: 'ลิงก์หน้าเว็บ RT Hub (แจ้งเตือนการเบิก)'
 };
 
 /** บัญชี LPCH RO Workspace (ระบบบัญชีกลาง ใช้ร่วมกับ LPCH RT Hub, Linac QA) */
@@ -97,11 +100,14 @@ function getBoot() {
 
 function buildBoot_() {
   var st = settingsSheet_();
+  var rm = roomsFor_(st);
   return {
     store: st.settings.store,
     items: itemsWithBalance_(),
     staff: st.staff,
-    rooms: st.rooms,
+    rooms: rm.rooms,
+    roomAlias: rm.alias,
+    notify: hubReady_(st.settings),
     undoMin: st.settings.undoMin,
     cats: CATS.map(function (c) { return { name: c.name, short: c.short, color: c.color, letters: c.letters }; }),
     url: webUrl_(st.settings),
@@ -114,7 +120,7 @@ function buildBoot_() {
 }
 
 /* ข้อมูลหน้าร้านเก็บใน cache 10 นาที ล้างทุกครั้งที่มีการเบิก/รับ/ตรวจนับ/แก้ชีต */
-var BOOT_KEY = 'boot2';          // เปลี่ยนชื่อเมื่อรูปแบบข้อมูลเปลี่ยน (boot2 = ลิงก์รูปแบบ lh3)
+var BOOT_KEY = 'boot3';          // เปลี่ยนชื่อเมื่อรูปแบบข้อมูลเปลี่ยน (boot3 = ห้องจาก RT Hub + รุ่นไฟล์ QR)
 function bootChanged_() { try { CacheService.getScriptCache().remove(BOOT_KEY); } catch (e) {} }
 
 /** แก้ชีตด้วยมือ (เพิ่มวัสดุ แก้ชื่อ แก้ตั้งค่า) → ล้าง cache ให้หน้าเว็บเห็นข้อมูลใหม่ */
@@ -216,6 +222,7 @@ function withdraw(req) {
   }
   var crossed = result.lines.filter(function (l) { return l.crossed; });
   if (crossed.length) notifyLow_(crossed, 'เบิกโดย ' + person + ' (' + room + ') ใบเบิก ' + result.bill);
+  hubWithdraw_(result, note);
   return result;
 }
 
@@ -231,6 +238,7 @@ function undoBill(bill, token) {
     var n = voidBill_(bill);
     cache.remove('undo:' + bill);
     bootChanged_();
+    hubQueue_('UNDO-' + bill, '↩️ ยกเลิกใบเบิก ' + bill, 'ผู้เบิกกดยกเลิกเอง · ' + n + ' รายการ (ยอดคืนเข้าคลังแล้ว)');
     return { bill: bill, removed: n };
   } finally {
     lock.releaseLock();
@@ -349,7 +357,7 @@ function adminOverview(adminToken) {
       qty: Number(r[5]) || 0, unit: String(r[6]), room: String(r[7]), person: String(r[8]), note: String(r[9])
     };
   }) : [];
-  return { low: low, recent: recent };
+  return { low: low, recent: recent, qrFolder: qrFolderUrl_() };
 }
 
 /** ประวัติการเบิกของผู้เบิกคนหนึ่ง (ใบล่าสุดก่อน สูงสุด 20 ใบ) */
@@ -622,10 +630,17 @@ function itemDelete(code, token) {
       bill = nextBill_('C', now);
       appendRows_(sheet_(SHEET.LOG), [[now, bill, TYPE.ADJ, code, name, -bal, unit, '', me ? me.name : 'ผู้ดูแลคลัง', 'ลบรายการ (ยอดในระบบ ' + bal + ')']]);
     }
-    var img = String(sh.getRange(row, IMG_COL).getValue()).trim();
+    var img = String(sh.getRange(row, IMG_COL).getValue()).trim(), qrOld = '';
     sh.getRange(row, 1, 1, 6).setValues([['', '', '', '', '', '']]);
     sh.getRange(row, 9, 1, 2).setValues([['', '']]);
+    if (sh.getMaxColumns() >= QR_COL) {
+      var qc = sh.getRange(row, QR_COL);
+      qrOld = qrFileId_(qc.getFormula());
+      qc.setValue('');
+      qc.setNote('');
+    }
     trashImage_(img);
+    trashImage_(qrOld);
     dropAlias_(code);
     bootChanged_();
     return { code: code, name: name, adjusted: -bal, bill: bill };
@@ -838,7 +853,8 @@ function setup() {
     ]);
     st.setFrozenRows(1);
   }
-  addMissingSettings_(st, [[SETTING.REQUIRE_LOGIN, 'ไม่']]);
+  addMissingSettings_(st, [[SETTING.REQUIRE_LOGIN, 'ไม่'], [SETTING.HUB, ''], [SETTING.HUB_URL, '']]);
+  ensureQrColumn_(items);
 
   ensureImageColumn_(items);
   imageFolder_();
@@ -1010,6 +1026,7 @@ function readItems_() {
   // อ่าน A:F และ รูป (J) แยกกัน ไม่แตะคอลัมน์สูตร G:H จะได้ไม่ต้องรอชีตคำนวณ
   var a = sh.getRange(2, 1, n, 6).getValues();
   var extra = sh.getMaxColumns() >= 9 ? sh.getRange(2, 9, n, Math.min(2, sh.getMaxColumns() - 8)).getValues() : null;   // I = หมายเหตุ, J = รูป
+  var qr = sh.getMaxColumns() >= QR_COL ? sh.getRange(2, QR_COL, n, 1).getNotes() : null;   // K = QR (โน้ต = รุ่นของไฟล์ QR)
   var out = [];
   a.forEach(function (r, i) {
     if (String(r[0]).trim() === '') return;
@@ -1022,7 +1039,8 @@ function readItems_() {
       loc: String(r[4]).trim(),
       min: isNaN(min) ? null : min,
       note: extra ? String(extra[i][0]).trim() : '',
-      img: extra && extra[i].length > 1 ? imageUrl_(extra[i][1]) : ''
+      img: extra && extra[i].length > 1 ? imageUrl_(extra[i][1]) : '',
+      qr: qr ? String(qr[i][0] || '').trim() : ''
     });
   });
   return out;
@@ -1062,7 +1080,7 @@ function itemsWithBalance_() {
     return {
       code: it.code, name: it.name, cat: it.cat, unit: it.unit, loc: it.loc, min: it.min,
       bal: b, status: status_(b, it.min), color: catColor_(it.cat), short: catShort_(it.cat),
-      pop: pop[it.code] || 0, img: it.img, note: it.note
+      pop: pop[it.code] || 0, img: it.img, note: it.note, qr: it.qr
     };
   });
 }
@@ -1117,6 +1135,8 @@ function parseSettings_(rows) {
     email: String(map[SETTING.EMAIL] || '').trim(),
     undoMin: undo > 0 ? undo : 15,
     url: String(map[SETTING.URL] || '').trim(),
+    hub: String(map[SETTING.HUB] || '').trim(),
+    hubUrl: String(map[SETTING.HUB_URL] || '').trim(),
     requireLogin: /^(ใช่|yes|true|1)$/i.test(String(map[SETTING.REQUIRE_LOGIN] || '').trim())
   };
 }
@@ -1249,3 +1269,333 @@ function thaiDateTime_(d) {
 function pad_(n, w) { var s = String(n); while (s.length < w) s = '0' + s; return s; }
 function clean_(v) { return String(v === undefined || v === null ? '' : v).trim().slice(0, 200); }
 function joinNote_(a, b) { return [a, b].filter(function (x) { return x; }).join(' · '); }
+
+/* ------------------------------------------------------------------ */
+/* ชื่อห้องจาก RT Hub (อ่านชีต Config ของ RT Hub โดยตรง ไม่ต้องแก้ RT Hub)  */
+/* ------------------------------------------------------------------ */
+
+var HUB_CACHE_SECONDS = 1800;   // เปลี่ยนชื่อห้องใน RT Hub แล้วคลังตามภายในประมาณ 30 นาที (หรือกด ดึงชื่อห้องใหม่)
+
+/** รหัสไฟล์จากลิงก์ Google Sheet หรือรหัสไฟล์ตรงๆ */
+function sheetIdOf_(v) {
+  v = String(v || '').trim();
+  var m = /\/d\/([\w-]{20,})/.exec(v) || /^([\w-]{20,})$/.exec(v);
+  return m ? m[1] : '';
+}
+
+/**
+ * ห้องจากตั้งค่าของ RT Hub: { ok, tx: ห้องฉาย (ลำดับเดียวกับ Linac 1/2/3), ct: ห้อง CT, err }
+ * RT Hub เก็บตั้งค่าในชีต Config (คอลัมน์ A = ชื่อ, B = JSON) · rooms = ["Infinity-6023", …] · ct.rooms = [{ id, label }]
+ */
+function hubRooms_(force, link) {
+  var id = sheetIdOf_(link === undefined ? settings_().hub : link);
+  if (!id) return null;
+  var cache = CacheService.getScriptCache(), key = 'hubRooms:' + id;
+  if (!force) { var hit = cache.get(key); if (hit) { try { return JSON.parse(hit); } catch (e) {} } }
+  var out;
+  try {
+    var sh = SpreadsheetApp.openById(id).getSheetByName('Config');
+    if (!sh) throw new Error('ไม่พบชีต Config ในไฟล์นี้ (ต้องเป็นไฟล์ข้อมูลของ RT Hub)');
+    var rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues() : [], cfg = {};
+    rows.forEach(function (r) { var k = String(r[0]).trim(); if (k === 'rooms' || k === 'ct') { try { cfg[k] = JSON.parse(r[1]); } catch (e) {} } });
+    var str = function (v) { return String(v === null || v === undefined ? '' : v).trim().slice(0, 40); };
+    var tx = (Array.isArray(cfg.rooms) ? cfg.rooms : []).map(str).filter(Boolean);
+    var ct = (cfg.ct && Array.isArray(cfg.ct.rooms) ? cfg.ct.rooms : []).map(function (r) { return str(r && typeof r === 'object' ? (r.label || r.id) : r); }).filter(Boolean);
+    if (!tx.length && !ct.length) throw new Error('ไม่พบรายชื่อห้องในตั้งค่าของ RT Hub');
+    out = { ok: true, tx: tx, ct: ct, at: new Date().getTime() };
+  } catch (e) {
+    out = { ok: false, tx: [], ct: [], err: String(e && e.message || e).slice(0, 200) };
+  }
+  try { cache.put(key, JSON.stringify(out), out.ok ? HUB_CACHE_SECONDS : 300); } catch (e) {}
+  return out;
+}
+
+/**
+ * ห้องให้เลือกตอนเบิก = ห้องฉาย + ห้อง CT จาก RT Hub + ห้องอื่นของคลัง (คอลัมน์ ห้อง ในชีต ตั้งค่า)
+ * ในชีต ตั้งค่า: Linac 1/2/3 = ห้องฉายลำดับที่ 1/2/3 ของ RT Hub · CT-Sim = ห้อง CT ของ RT Hub (ไม่แสดงซ้ำ)
+ * alias = ชื่อเดิม → ชื่อจาก RT Hub (มือถือที่จำห้องเดิมไว้เปลี่ยนให้เอง)
+ */
+function roomsFor_(st) {
+  var store = st.rooms, hub = st.settings.hub ? hubRooms_(false, st.settings.hub) : null;
+  if (!hub || !hub.ok) return { rooms: store, alias: {} };
+  var out = [], alias = {}, rest = [], other = [];
+  var add = function (r) { if (r && out.indexOf(r) < 0) out.push(r); };
+  hub.tx.forEach(add);
+  hub.ct.forEach(add);
+  store.forEach(function (r) {
+    var m = /^linac\s*(\d+)$/i.exec(r);
+    if (m && hub.tx[Number(m[1]) - 1]) { alias[r] = hub.tx[Number(m[1]) - 1]; return; }
+    if (/^ct[\s-]*sim$/i.test(r) && hub.ct.length) { alias[r] = hub.ct[0]; return; }
+    (/อื่น/.test(r) ? other : rest).push(r);
+  });
+  rest.forEach(add);
+  other.forEach(add);
+  return { rooms: out, alias: alias };
+}
+
+/** สถานะการเชื่อม RT Hub (หน้า ผู้ดูแล → เชื่อมต่อ) · force = อ่านชีต RT Hub ใหม่ ไม่ใช้ค่าที่จำไว้ */
+function hubStatus(force, token) {
+  var me = requireAdmin_(token);
+  var st = settingsSheet_(), s = st.settings, hub = s.hub ? hubRooms_(!!force, s.hub) : null;
+  if (force) bootChanged_();
+  var people = notifyTo_(), k = me ? String(me.username || '').toLowerCase() : '';
+  var out = {
+    link: s.hub, url: s.hubUrl, hub: hub, rooms: roomsFor_(st).rooms, store: st.rooms,
+    notify: { lpch: !!lpchUrl_(), ready: hubReady_(s) && !!(hub && hub.ok), people: people, last: [],
+      me: me ? { username: k, name: me.name || k, on: people.some(function (p) { return p.username === k; }) } : null }
+  };
+  if (out.notify.ready) {
+    try {
+      var sh = SpreadsheetApp.openById(sheetIdOf_(s.hub)).getSheetByName(HUB_QSHEET);
+      if (sh && sh.getLastRow() > 1) {
+        var n = Math.min(6, sh.getLastRow() - 1);
+        out.notify.last = sh.getRange(sh.getLastRow() - n + 1, 1, n, 6).getValues().reverse().map(function (r) {
+          return { id: String(r[0]), at: r[1] instanceof Date ? r[1].toISOString() : String(r[1]), title: String(r[3]), result: String(r[5]) };
+        });
+      }
+    } catch (e) { /* อ่านไม่ได้: ไม่แสดงรายการล่าสุด */ }
+  }
+  return out;
+}
+
+/** เขียนค่าหนึ่งช่องในชีต ตั้งค่า (คอลัมน์ E = ชื่อ, F = ค่า) */
+function setSetting_(key, value) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheet_(SHEET.SETTINGS);
+    addMissingSettings_(sh, [[key, '']]);
+    var n = Math.max(sh.getLastRow() - 1, 1), keys = sh.getRange(2, 5, n, 1).getValues();
+    for (var i = 0; i < keys.length; i++) {
+      if (String(keys[i][0]).trim() === key) { sh.getRange(i + 2, 6).setValue(value); break; }
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** บันทึกลิงก์ RT Hub: ชีตข้อมูล (ชื่อห้อง) + หน้าเว็บ …/exec (แจ้งเตือนการเบิก) · ว่าง = เลิกเชื่อม */
+function hubSave(link, url, token) {
+  requireAdmin_(token);
+  link = clean_(link);
+  url = clean_(url).replace(/\/(dev|exec)(\?.*)?$/, '/exec').replace(/\?.*$/, '');
+  if (link && !sheetIdOf_(link)) throw new Error('วางลิงก์ Google Sheet ข้อมูลของ RT Hub (https://docs.google.com/spreadsheets/d/…)');
+  if (url && !HUB_EXEC_RE.test(url)) throw new Error('ลิงก์หน้าเว็บ RT Hub ต้องเป็นลิงก์ https://script.google.com/macros/s/…/exec');
+  setSetting_(SETTING.HUB, link ? 'https://docs.google.com/spreadsheets/d/' + sheetIdOf_(link) + '/edit' : '');
+  setSetting_(SETTING.HUB_URL, url);
+  bootChanged_();
+  return hubStatus(true, token);
+}
+
+/* ------------------------------------------------------------------ */
+/* แจ้งเตือนการเบิกผ่าน RT Hub                                         */
+/* (ข้อความส่วนตัวใน RT Hub + Telegram ส่วนตัวที่เชื่อมไว้ใน RT Hub)     */
+/* ------------------------------------------------------------------ */
+/*
+ * ทุกการเบิก / ยกเลิกใบเบิก: เก็บข้อความไว้ใน Script property (เร็ว การเบิกไม่ช้าลง) แล้วหน้าเว็บเรียก hubFlush() ต่อเบื้องหลัง
+ * hubFlush เขียนแถวลงชีต RTStoreQueue ในไฟล์ข้อมูลของ RT Hub แล้วเรียก …/exec ของ RT Hub (POST a=store)
+ * RT Hub ส่งเข้ากล่องข้อความส่วนตัว + สำเนาเข้า Telegram ส่วนตัวที่ผู้รับเชื่อมไว้ใน RT Hub แล้วเขียนผลกลับในแถวเดียวกัน
+ * (RT Hub เชื่อถือเฉพาะแถวในไฟล์ข้อมูลของตัวเอง ไม่ต้องมีรหัสลับ) · ส่งไม่สำเร็จ = แถวรออยู่ RT Hub ส่งครั้งถัดไปที่ถูกเรียก
+ * ผู้รับ = แอดมินของคลัง (ผู้ดูแล → สิทธิ์) ที่ไม่ได้ปิดรับ + ผู้ดูแลระบบ LPCH ที่กดรับเอง · ต้องเชื่อม LPCH (ใช้ชื่อผู้ใช้เดียวกับ RT Hub)
+ */
+var HUBQ_PREFIX = 'HUBQ:', NOTIFY_PREF = 'NOTIFY_PREF', HUB_QSHEET = 'RTStoreQueue';
+var HUB_QHEAD = ['id', 'เวลา', 'ถึง (ชื่อผู้ใช้ LPCH=ชื่อ)', 'หัวข้อ', 'ข้อความ', 'ผล (RT Hub เขียน)'];
+var HUB_EXEC_RE = /^https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/[\w-]{20,}\/exec$/;
+
+function hubReady_(s) { s = s || settings_(); return !!(lpchUrl_() && sheetIdOf_(s.hub) && HUB_EXEC_RE.test(s.hubUrl || '')); }
+function notifyPrefs_() {
+  try { var o = JSON.parse(PropertiesService.getScriptProperties().getProperty(NOTIFY_PREF) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
+}
+
+/** ผู้รับแจ้งเตือน [{ username, name }] */
+function notifyTo_() {
+  if (!lpchUrl_()) return [];
+  var pref = notifyPrefs_(), out = [], seen = {};
+  storeAdmins_().forEach(function (a) {
+    var k = String(a.username || '').trim().toLowerCase();
+    if (!k || seen[k] || (pref[k] && pref[k].on === false)) return;
+    seen[k] = 1; out.push({ username: k, name: a.name || a.username });
+  });
+  Object.keys(pref).forEach(function (k) {
+    if (!seen[k] && pref[k] && pref[k].on === true) { seen[k] = 1; out.push({ username: k, name: pref[k].name || k }); }
+  });
+  return out;
+}
+
+/** เก็บข้อความไว้ส่ง (ไม่เปิดไฟล์อื่น ใช้เวลาน้อย) · คืน true เมื่อเก็บแล้ว */
+function hubQueue_(id, title, text, to) {
+  try {
+    if (!hubReady_()) return false;
+    to = to || notifyTo_();
+    if (!to.length) return false;
+    var props = PropertiesService.getScriptProperties();
+    var waiting = Object.keys(props.getProperties()).filter(function (k) { return k.indexOf(HUBQ_PREFIX) === 0; }).sort();
+    waiting.slice(0, Math.max(0, waiting.length - 49)).forEach(function (k) { props.deleteProperty(k); });   // ค้างเกิน 50 = ทิ้งข้อความเก่าสุด
+    var at = new Date();
+    props.setProperty(HUBQ_PREFIX + at.getTime().toString(36) + Utilities.getUuid().slice(0, 4), JSON.stringify({
+      id: String(id).slice(0, 60), at: at.toISOString(),
+      to: to.map(function (t) { return t.username + '=' + String(t.name || t.username).replace(/[,=\n]/g, ' ').slice(0, 60); }).join(', '),
+      title: String(title).slice(0, 120), text: String(text).slice(0, 1000)
+    }));
+    return true;
+  } catch (e) { console.warn('hubQueue_: ' + (e && e.message)); return false; }
+}
+
+/** ข้อความแจ้งการเบิก: ใบเบิก ผู้เบิก ห้อง รายการ ยอดคงเหลือ ของใกล้หมด */
+function hubWithdraw_(r, note) {
+  var lines = r.lines.map(function (l) {
+    return '• ' + l.name + ' (' + l.code + ') ' + l.qty + ' ' + l.unit + ' · เหลือ ' + l.bal + (l.status === 'หมด' ? ' 🔴 หมด' : l.status === 'ใกล้หมด' ? ' 🟠 ใกล้หมด' : '');
+  });
+  var text = 'ผู้เบิก ' + r.person + ' · ห้อง ' + r.room + '\n', more = 0;
+  while (lines.length && (text + lines.join('\n')).length > 850) { lines.pop(); more++; }
+  text += lines.join('\n') + (more ? '\n… และอีก ' + more + ' รายการ' : '') + (note ? '\nหมายเหตุ: ' + String(note).slice(0, 100) : '') + '\n' + r.time;
+  return hubQueue_(r.bill, '🧾 เบิกวัสดุ ' + r.bill, text);
+}
+
+function hubQueueSheet_(link) {
+  var ss = SpreadsheetApp.openById(sheetIdOf_(link)), sh = ss.getSheetByName(HUB_QSHEET);
+  if (!sh) {
+    sh = ss.insertSheet(HUB_QSHEET);
+    sh.getRange(1, 1, 1, HUB_QHEAD.length).setValues([HUB_QHEAD]);
+    try { sh.setFrozenRows(1); sh.getRange(1, 1, 1, HUB_QHEAD.length).setFontWeight('bold'); } catch (e) {}
+  }
+  return sh;
+}
+
+/**
+ * ส่งข้อความที่ค้างให้ RT Hub (หน้าเว็บเรียกต่อเบื้องหลังหลังเบิก / ยกเลิกใบเบิก · ใครเรียกก็ได้: ส่งเฉพาะที่ระบบเก็บไว้เอง)
+ * คืน { sent: จำนวนแถวที่เขียน, hub: 'ok' | ข้อความผิดพลาด }
+ */
+function hubFlush() {
+  var props = PropertiesService.getScriptProperties();
+  var keys = Object.keys(props.getProperties()).filter(function (k) { return k.indexOf(HUBQ_PREFIX) === 0; }).sort();
+  if (!keys.length) return { sent: 0 };
+  var s = settings_();
+  if (!hubReady_(s)) { keys.forEach(function (k) { props.deleteProperty(k); }); return { sent: 0 }; }
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return { sent: 0, busy: true };   // อีกคำขอกำลังส่ง
+  var rows = [];
+  try {
+    keys.forEach(function (k) {
+      var v = props.getProperty(k);   // อ่านใหม่ภายใต้ล็อก
+      if (!v) return;
+      try { var x = JSON.parse(v); rows.push({ k: k, r: [x.id, x.at, x.to, x.title, x.text, ''] }); } catch (e) { props.deleteProperty(k); }
+    });
+    if (rows.length) {
+      var sh = hubQueueSheet_(s.hub);
+      sh.getRange(sh.getLastRow() + 1, 1, rows.length, 6).setNumberFormat('@').setValues(rows.map(function (x) { return x.r; }));
+      rows.forEach(function (x) { props.deleteProperty(x.k); });
+    }
+  } catch (e) {
+    return { sent: 0, hub: 'เขียนชีต RT Hub ไม่ได้: ' + String(e && e.message || e).slice(0, 150) };
+  } finally {
+    lock.releaseLock();
+  }
+  return { sent: rows.length, hub: hubPing_(s.hubUrl) };
+}
+
+/** เรียก RT Hub ให้ส่งแถวที่รออยู่ทันที */
+function hubPing_(url) {
+  try {
+    var res = UrlFetchApp.fetch(url, { method: 'post', payload: { a: 'store' }, muteHttpExceptions: true, followRedirects: true });
+    var j = null;
+    try { j = JSON.parse(res.getContentText()); } catch (e) { return 'RT Hub ยังไม่รองรับ (Deploy Code.gs ของ RT Hub รุ่นที่มี doPost) · HTTP ' + res.getResponseCode(); }
+    return j && j.ok ? 'ok' : 'RT Hub: ' + ((j && j.err) || 'ส่งไม่สำเร็จ');
+  } catch (e) { return 'เรียก RT Hub ไม่ได้: ' + String(e && e.message || e).slice(0, 150); }
+}
+
+/** รับ / ไม่รับแจ้งเตือนการเบิก (ของตัวเอง) */
+function notifyMe(on, token) {
+  var me = requireAdmin_(token);
+  if (!me) throw new Error('ใช้ได้เมื่อเข้าสู่ระบบด้วยบัญชี LPCH (RT Hub)');
+  var pref = notifyPrefs_(), k = String(me.username).toLowerCase();
+  pref[k] = { on: !!on, name: me.name || me.username };
+  PropertiesService.getScriptProperties().setProperty(NOTIFY_PREF, JSON.stringify(pref));
+  return hubStatus(false, token);
+}
+
+/** ส่งข้อความทดสอบถึงตัวเอง (กล่องข้อความ RT Hub + Telegram ที่เชื่อมไว้ใน RT Hub) · คืน { flush, status } */
+function notifyTest(token) {
+  var me = requireAdmin_(token);
+  if (!me) throw new Error('ใช้ได้เมื่อเข้าสู่ระบบด้วยบัญชี LPCH (RT Hub)');
+  if (!hubReady_()) throw new Error('ใส่ลิงก์ชีตข้อมูลและลิงก์หน้าเว็บของ RT Hub ก่อน');
+  var k = String(me.username).toLowerCase(), store = settings_().store;
+  hubQueue_('TEST-' + new Date().getTime().toString(36), '🔔 ทดสอบแจ้งเตือนจาก ' + store,
+    'ข้อความแจ้งการเบิกวัสดุจะมาที่กล่องข้อความนี้ และ Telegram ส่วนตัวที่เชื่อมไว้ใน RT Hub', [{ username: k, name: me.name || k }]);
+  var f = hubFlush();
+  return { flush: f, status: hubStatus(false, token) };
+}
+
+/* ------------------------------------------------------------------ */
+/* ไฟล์ QR ของวัสดุทุกชิ้น (โฟลเดอร์ "RT-STORE QR" + ภาพในคอลัมน์ QR)      */
+/* ------------------------------------------------------------------ */
+/*
+ * หน้าเว็บของผู้ดูแลวาดภาพ QR (QR + รหัส + ชื่อ) แล้วส่งมาเก็บเป็น PNG ในโฟลเดอร์ Drive "RT-STORE QR" ข้างไฟล์ชีต
+ * ช่อง QR (คอลัมน์ K) = =IMAGE(ลิงก์ไฟล์) · โน้ตของช่อง = รุ่นของ QR (รหัส ชื่อ ลิงก์หน้าเว็บ) ถ้าไม่ตรงหน้าเว็บของผู้ดูแลสร้างใหม่ให้เอง
+ * รายการใหม่ / ย้ายหมวด / แก้ชื่อ = ได้ไฟล์ใหม่ (ไฟล์เดิมไปถังขยะ) · ลบรายการ = ไฟล์ไปถังขยะ
+ */
+function qrFolder_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('QR_FOLDER');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  var parent = null;
+  try { parent = DriveApp.getFileById(ss_().getId()).getParents().next(); } catch (e) {}
+  var folder = (parent || DriveApp).createFolder('RT-STORE QR');
+  props.setProperty('QR_FOLDER', folder.getId());
+  return folder;
+}
+function qrFolderUrl_() {
+  var id = PropertiesService.getScriptProperties().getProperty('QR_FOLDER');
+  if (!id) return '';
+  try { return DriveApp.getFolderById(id).getUrl(); } catch (e) { return ''; }
+}
+function ensureQrColumn_(sh) {
+  if (sh.getMaxColumns() < QR_COL) sh.insertColumnsAfter(sh.getMaxColumns(), QR_COL - sh.getMaxColumns());
+  if (String(sh.getRange(1, QR_COL).getValue()).trim() === '') sh.getRange(1, QR_COL).setValue('QR');
+}
+function qrFileId_(formula) { var m = /\/d\/([\w-]{20,})/.exec(String(formula || '')); return m ? m[1] : ''; }
+
+/**
+ * บันทึกไฟล์ QR หลายรายการ · list = [{ code, name, sig, png: 'data:image/png;base64,…' }] (ไม่เกิน 8 ต่อครั้ง)
+ * สร้างไฟล์นอกล็อก (Drive ช้า) แล้วค่อยเขียนชีตในล็อก · คืน { done: [{ code, sig }], folder }
+ */
+function setItemQrs(list, token) {
+  requireAdmin_(token);
+  list = (Array.isArray(list) ? list : []).slice(0, 8);
+  var made = [];
+  list.forEach(function (l) {
+    var code = clean_(l && l.code).toUpperCase(), sig = clean_(l && l.sig).slice(0, 40);
+    var m = /^data:image\/png;base64,([A-Za-z0-9+\/=]+)$/.exec(String((l && l.png) || ''));
+    if (!code || !sig || !m) throw new Error('ไฟล์ QR ของ ' + (code || '?') + ' ไม่ถูกต้อง');
+    if (m[1].length > 1024 * 1024) throw new Error('ไฟล์ QR ของ ' + code + ' ใหญ่เกินไป');
+    made.push({ code: code, sig: sig, b64: m[1], name: clean_(l.name).slice(0, 80) });
+  });
+  if (!made.length) return { done: [], folder: qrFolderUrl_() };
+  var folder = qrFolder_();
+  made.forEach(function (x) {
+    var file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(x.b64), 'image/png', 'QR ' + x.code + (x.name ? ' ' + x.name : '') + '.png'));
+    try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { /* ภาพในชีตอาจไม่ขึ้น แต่ไฟล์ยังใช้ได้ */ }
+    x.id = file.getId();
+  });
+  var done = [], trash = [];
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheet_(SHEET.ITEMS);
+    ensureQrColumn_(sh);
+    made.forEach(function (x) {
+      var row = itemRow_(sh, x.code);
+      if (!row) { trash.push(x.id); return; }   // รายการถูกลบ / ย้ายรหัสระหว่างสร้าง
+      var cell = sh.getRange(row, QR_COL), old = qrFileId_(cell.getFormula());
+      cell.setFormula('=IMAGE("https://lh3.googleusercontent.com/d/' + x.id + '")');
+      cell.setNote(x.sig);
+      if (old && old !== x.id) trash.push(old);
+      done.push({ code: x.code, sig: x.sig });
+    });
+  } finally {
+    lock.releaseLock();
+  }
+  trash.forEach(trashImage_);
+  if (done.length) bootChanged_();
+  return { done: done, folder: qrFolderUrl_() };
+}
