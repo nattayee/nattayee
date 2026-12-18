@@ -13,7 +13,7 @@
  */
 const APP_NAME = 'LPCH ตารางเวร';
 const LPCH_URL = 'https://script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
-const CODE_VERSION = '2026-12-17.2';
+const CODE_VERSION = '2026-12-18.1';
 const SESSION_SECONDS = 6 * 3600;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/duty/index.html';
 const PAGE_CACHE_SECONDS = 600;
@@ -131,6 +131,12 @@ function cfgOf_(docs) {
   return { superAdmins: Array.isArray(c.superAdmins) ? c.superAdmins.map(lc_) : [], teamAdmins: c.teamAdmins && typeof c.teamAdmins === 'object' ? c.teamAdmins : {} };
 }
 const lc_ = s => String(s || '').trim().toLowerCase();
+function grpOf_(docs, team, user) {
+  const c = (docs['config/app'] && docs['config/app'].data) || {}, g = c.grpAdmins && c.grpAdmins[team], u = lc_(user);
+  if (!g || typeof g !== 'object') return null;
+  const k = Object.keys(g).find(x => lc_(x) === u);
+  return k != null && typeof g[k] === 'string' ? g[k] : null;
+}
 function rights_(p, docs) {
   const c = cfgOf_(docs), u = lc_(p.username);
   const sup = !!p.lpchAdmin || c.superAdmins.indexOf(u) >= 0;
@@ -170,6 +176,22 @@ function save(sid, path, data) {
       if (!r.sup && r.teams.indexOf(team) < 0) throw new Error('ดูอย่างเดียว: คุณไม่ได้เป็นผู้จัดเวรของทีมนี้');
       if (path.startsWith('teams/') && !cur && !r.sup) throw new Error('เพิ่มทีมได้เฉพาะแอดมินหลัก');
       if (path.startsWith('teams/') && data == null && !r.sup) throw new Error('ลบทีมได้เฉพาะแอดมินหลัก');
+      // 2026-12-18.1: ผู้จัดเวรที่ตั้งกลุ่มงานไว้ (config/app grpAdmins[ทีม][บัญชี] = กลุ่ม) แก้ได้เฉพาะแถวของกลุ่มนั้น · แถวอื่นใช้ของเดิมในชีต
+      const g = r.sup ? null : grpOf_(docs, team, p.username);
+      if (g != null && path.startsWith('months/') && data && typeof data === 'object') {
+        const td = (docs['teams/' + team] || {}).data || {}, staff = Array.isArray(td.staff) ? td.staff : [], old = (cur && cur.data) || {};
+        const mine = id => staff.some(s => s && s.id === id && String(s.group || '') === g);
+        ['c', 'l'].forEach(k => {
+          const o = old[k] && typeof old[k] === 'object' ? old[k] : {}, n = data[k] && typeof data[k] === 'object' ? data[k] : {}, out = {};
+          Object.keys(n).forEach(id => { if (mine(id)) out[id] = n[id]; });
+          Object.keys(o).forEach(id => { if (!mine(id)) out[id] = o[id]; });
+          data[k] = out;
+        });
+      }
+      if (g != null && path.startsWith('teams/') && data && cur && cur.data) {   // ลบ/ย้ายกลุ่มคนของกลุ่มอื่นไม่ได้
+        const keep = (cur.data.staff || []).filter(s => s && String(s.group || '') !== g), ids = new Set(keep.map(s => s.id));
+        data.staff = keep.concat((Array.isArray(data.staff) ? data.staff : []).filter(s => s && !ids.has(s.id) && String(s.group || '') === g));
+      }
     }
     const json = data == null ? '' : JSON.stringify(data);
     if (json.length > 49000) throw new Error('ข้อมูลใหญ่เกินไป');
