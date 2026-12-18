@@ -12239,7 +12239,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-18.6';
+const PAGE_VERSION = '2026-12-18.7';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -22453,7 +22453,7 @@ $('#trash-btn').addEventListener('click', () => openTrash(''));
 /* ---------- แถบ Consult: ขอเอกสารเพิ่ม (กลับไปแถบแจกงานแพทย์) · ไม่ RT · แจกงานแพทย์: ได้เอกสารแล้ว (กลับไปรอลงนัด) ---------- */
 const dqmDlg = $('#dqm-dlg');
 let dqmCtx = null;
-function openDqMark(id, st) {
+function openDqMark(id, st, pre = '') {   // BQ1: pre = ข้อความนำ (ถามหลังลงนัดใส่แร่จากที่อื่น)
   const r = state.dq.find(x => x.id === id);
   if (!r) return;
   if (!dqMarkOn()) return toast('ต้องใช้ Code.gs รุ่น 2026-11-11.9 ขึ้นไป · วาง Code.gs ใหม่แล้ว Deploy เวอร์ชันใหม่', { err: true });
@@ -22466,7 +22466,7 @@ function openDqMark(id, st) {
   sv.textContent = st === 'notx' ? 'ยืนยัน No Treatment' : st === 'hdr' ? 'ใช่ · ใส่แร่อย่างเดียว' : st === 'doc' ? `บันทึก · ส่งไป${navLabel('dq')} (รอเอกสาร)` : 'บันทึก';   // DR2
   sv.classList.toggle('danger', st === 'notx');
   $('#dqm-what').textContent = st === 'notx' ? `${r.hn} ${r.name} (แพทย์ ${dqDocText(r.doc)}) ไม่ทำการรักษา · ออกจากรายการรอลงนัด · แพทย์ยังได้คะแนน P4P รับผู้ป่วยใหม่เหมือนเดิม (นับวันที่บันทึก) · ดูรายการ / กลับไปรอลงนัดได้ที่ปุ่ม No Treatment ข้างประวัติการบันทึก`
-    : st === 'hdr' ? (b => `${r.hn} ${r.name} (แพทย์ ${dqDocText(r.doc)})${b ? ` ลงนัดใส่แร่แล้ว (วันแรก ${fmtDay(b.date)})` : ''} · ใส่แร่อย่างเดียว ไม่ฉายภายนอก? · ใช่ = ออกจากรายการรอลงนัด CT+RT (แถบ${navLabel('dq')}แสดงเป็น ใส่แร่อย่างเดียว · กลับไปรอลงนัดได้ที่หน้าแก้ไขการแจก) · ไม่ใช่ = ยังรอลงนัด CT+RT ต่อ`)(dqHdr(r))
+    : st === 'hdr' ? (b => `${pre}${r.hn} ${r.name} (แพทย์ ${dqDocText(r.doc)})${b ? ` ลงนัดใส่แร่แล้ว (วันแรก ${fmtDay(b.date)})` : ''} · ใส่แร่อย่างเดียว ไม่ฉายภายนอก? · ใช่ = ออกจากรายการรอลงนัด CT+RT (แถบ${navLabel('dq')}แสดงเป็น ใส่แร่อย่างเดียว · กลับไปรอลงนัดได้ที่หน้าแก้ไขการแจก) · ไม่ใช่ = ยังรอลงนัด CT+RT ต่อ`)(dqHdr(r))
     : st === 'doc' ? `${r.hn} ${r.name} (แพทย์ ${dqDocText(r.doc)}) กลับไปแถบ${navLabel('dq')} สถานะรอเอกสาร · ติดตาม แก้ไข ลบคำขอ และโน้ตได้ที่แถบย่อย ${subLabel('consult', 'docw')} · ได้เอกสารแล้วกดส่งกลับมารอลงนัดในแถบนี้`
     : `${r.hn} ${r.name} (แพทย์ ${dqDocText(r.doc)}) ออกจากรายการรอลงนัด · วันที่นัดไปกรอกใน Standing order ข้อ 5 · แถบ${navLabel('dq')}แสดงเป็น นัดพบแพทย์ประเมินอาการ (กลับไปรอลงนัดได้ที่หน้าแก้ไขการแจก)`;
   $('#dqm-date-f').hidden = st !== 'nort';
@@ -22548,10 +22548,18 @@ let dqHdrPend = null;
 function dqHdrAsk(hn) {
   const p = dqHdrPend;
   dqHdrPend = null;
-  if (!p || p.hn !== hnKey(hn) || Date.now() - p.at > 1800000) return;
-  const r = state.dq.find(x => x.id === p.id);
-  if (!r || !dqWaiting().some(x => x.id === r.id)) return;
-  setTimeout(() => (p.how === 'ct' ? dqApGo(r.id) : dqHdrOnly(r, true)), 0);   // 2026-12-14.7 (HB1): ไม่ถามแล้ว
+  if (p && p.hn === hnKey(hn) && Date.now() - p.at <= 1800000) {   // ลงนัดจากปุ่มของแถบ Consult
+    const r = state.dq.find(x => x.id === p.id);
+    if (r && dqWaiting().some(x => x.id === r.id)) setTimeout(() => (p.how === 'ct' ? dqApGo(r.id) : dqHdrOnly(r, true)), 0);   // 2026-12-14.7 (HB1): ไม่ถามแล้ว
+    return;
+  }
+  // BQ1 (2026-12-18.7): ลงนัดใส่แร่จากที่อื่น (แถบใส่แร่ · ห้องตรวจ → ระหว่างฉาย) แต่ HN นี้ยังรอลงนัดในแถบ Consult = ถาม ใส่แร่อย่างเดียว ไหม
+  // (เดิมเงียบ: การแจกค้าง รอลงนัด ไม่ไปแถบยืนยัน Standing order จนกว่าจะมีคนกด ใส่แร่อย่างเดียว เอง)
+  const w = dqWaiting().filter(x => hnKey(x.hn) === hnKey(hn) && !!dqHdr(x));
+  if (!w.length || !dqHdrOnlyOk()) return;
+  const r = w[w.length - 1], where = `แถบ${navLabel('consult')} → Consult`;
+  if (accessOf('consult') !== 'edit' && accessOf('dq') !== 'edit') return toast(`${r.hn} ยังรอลงนัดใน${where} (แจก ${fmtDay(r.date)}) · ใส่แร่อย่างเดียว ให้แพทย์กดปุ่ม ใส่แร่อย่างเดียว ที่แถวนั้น`);
+  setTimeout(() => openDqMark(r.id, 'hdr', `ยังรอลงนัดใน${where} (แจก ${fmtDay(r.date)}) · `), 0);
 }
 // 2026-12-14.4 (EV1): ลงนัด CT+RT หลังนัดพบแพทย์ประเมินอาการ = ล้างสถานะ (เป็นการแจกที่ลงนัดแล้ว · Code.gs 2026-12-14.2 ล้างการยืนยัน Standing order เดิม ให้ Nurse ยืนยันใบใหม่)
 async function dqEvalClear(id) {
