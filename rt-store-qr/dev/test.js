@@ -493,6 +493,71 @@ t('QR files: one PNG per item in Drive, shown in column K, replaced and trashed'
   assert(run('adminOverview', tSom).qrFolder);
 });
 
+t('Excel export: one fiscal year from the log, and a valid .xlsx built by the page', () => {
+  assert.throws(() => run('exportData', 2570, 'nottherealtoken-xxxxxxxxxxxx'), /ADMIN_EXPIRED/);
+  const cur = ctx.currentFiscalYear_(new Date());
+  assert.throws(() => run('exportData', cur + 5, tSom), /ปีงบประมาณ/);
+  const ov = run('adminOverview', tSom);
+  assert(ov.years.includes(cur) && ov.years.includes(2569) && ov.years.includes(2570), 'years ' + ov.years);
+  assert.deepStrictEqual(ov.years, ov.years.slice().sort((a, b) => b - a));
+  const d = run('exportData', 2570, tSom);
+  assert.strictEqual(d.fy, 2570);
+  assert.strictEqual(d.months.length, 12);
+  assert.strictEqual(d.months[0], 'ต.ค. 69');
+  assert.strictEqual(d.months[11], 'ก.ย. 70');
+  assert.strictEqual(d.range, '1 ต.ค. 69 – 30 ก.ย. 70');
+  const rows = ctx.logRows_(), lt = (r, y, m) => ctx.isDate_(r[0]) && r[0].getTime() < new Date(y, m, 1).getTime();
+  const t0 = (r) => lt(r, 2026, 9), t1 = (r) => lt(r, 2027, 9), sign = r => (String(r[2]) === 'เบิก' ? -1 : 1) * Number(r[5]);
+  const total = (code, f) => rows.filter(r => String(r[3]).toUpperCase() === code && f(r)).reduce((a, r) => a + sign(r), 0);
+  assert.strictEqual(d.items.length, run('getBoot').items.length);
+  d.sum.forEach(s => {
+    assert.strictEqual(s.end, s.open + s.tin - s.tout + s.adj, s.code);
+    assert.strictEqual(s.m.reduce((a, x) => a + x[0], 0), s.tin, s.code);
+    assert.strictEqual(s.m.reduce((a, x) => a + x[1], 0), s.tout, s.code);
+    assert.strictEqual(s.rooms.reduce((a, x) => a + x, 0), s.tout, s.code + ' rooms');
+    assert.strictEqual(s.open, total(s.code, t0), s.code + ' open');
+    assert.strictEqual(s.end, total(s.code, t1), s.code + ' end');
+  });
+  assert(d.sum.some(s => s.open) && d.sum.some(s => s.tout), 'demo has openings and withdrawals');
+  const inFy = rows.filter(r => !t0(r) && t1(r) && String(r[3]).trim());
+  assert.strictEqual(d.log.length, inFy.length);
+  const s0 = ctx.excelDate_(new Date(2026, 9, 1)), s1 = ctx.excelDate_(new Date(2027, 9, 1));
+  assert(d.log.every(r => r[0] >= s0 && r[0] < s1 && typeof r[1] === 'string'));
+  assert.strictEqual(ctx.excelDate_(new Date(2026, 9, 1, 12, 0)), 46296.5);
+  const alias = run('getBoot').roomAlias;
+  Object.keys(alias).forEach(k => assert(!d.rooms.includes(k), 'old room name ' + k + ' counted under ' + alias[k]));
+  const bills = new Set(inFy.filter(r => String(r[2]) === 'เบิก').map(r => String(r[1])));
+  assert.strictEqual(d.bills.reduce((a, b) => a + b, 0), bills.size);
+  const d69 = run('exportData', 2569, tSom);
+  assert(d69.sum.every(s => s.open === 0 && s.tout === 0 && s.end === s.adj));
+  assert(d69.log.length > 0 && d69.log.every(r => r[2] === 'ยกมา'));
+
+  // the page's own .xlsx writer (Index.html between XLSX-BEGIN/END), checked with Python's zipfile + XML parser
+  const page = fs.readFileSync(path.join(__dirname, '../apps-script/Index.html'), 'utf8');
+  const blk = page.slice(page.indexOf('/* XLSX-BEGIN */'), page.indexOf('/* XLSX-END */'));
+  const px = vm.createContext({ TextEncoder, D: d });
+  vm.runInContext(blk + '\nthis.out = xlsxBook(xlsxSheets(D));', px);
+  const file = process.env.XLSX_OUT || path.join(require('os').tmpdir(), 'rt-store-export-test.xlsx');
+  fs.writeFileSync(file, Buffer.from(px.out));
+  const py = [
+    'import sys, zipfile, xml.dom.minidom as m',
+    'z = zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None',
+    'n = z.namelist()',
+    '[m.parseString(z.read(x)) for x in n if x.endswith(".xml") or x.endswith(".rels")]',
+    'w = z.read("xl/workbook.xml").decode()',
+    'print(len([x for x in n if x.startswith("xl/worksheets/")]), w.count("<sheet "), w.count("_FilterDatabase"))',
+    'print("|".join(z.read("xl/worksheets/sheet%d.xml" % i).decode().count("<row ") .__str__() for i in range(1, 5)))'
+  ].join('\n');
+  const res = require('child_process').spawnSync('python3', ['-I', '-c', py, file], { encoding: 'utf8' });
+  if (res.error) { console.log('      (python3 not found: skipped the .xlsx file check)'); return; }
+  assert.strictEqual(res.status, 0, res.stderr);
+  const [counts, rowsPer] = res.stdout.trim().split('\n');
+  assert.strictEqual(counts, '4 4 2');
+  const used = d.sum.filter(s => s.tout).length;
+  assert.strictEqual(rowsPer, [3 + d.items.length, 4 + d.sum.length, 3 + used + 1, 3 + d.log.length].join('|'));
+  assert.match(page, /id="xlsxGo"|'xlsxGo'/);
+});
+
 t('one-click sign-in from LPCH (?sso=) and sign out', () => {
   const tk = mock.lpchApi({ action: 'ssoTicket', token: tAdmin }).ticket;
   const html = ctx.doGet({ parameter: { sso: tk } }).getContent();
