@@ -4351,6 +4351,16 @@ dialog.dlg-full .dlg-body{flex:1 1 auto}
 .tg-menu #tg-menu-text{flex:0 1 170px;min-width:0}
 .tg-menu #tg-menu-url{flex:1 1 300px;min-width:0;max-width:560px}
 .tg-bad{color:var(--late)}
+.tg-dmp{display:grid;gap:6px;margin-top:6px;padding:8px 10px;border:1px dashed var(--line-strong);border-radius:10px}   /* TD1: เวร MP ประจำวัน */
+.tg-dmp .nl-h3{margin:0}
+.tg-dmp .dmp-at{display:inline-flex;flex-direction:row;align-items:center;gap:6px;margin:0;font-size:13.5px}
+.tg-dmp input[type=time],.tg-dmp #dmp-sheet{min-height:34px;padding:5px 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--fg);font:inherit}
+.tg-dmp input[aria-invalid="true"]{border-color:var(--late)}
+.tg-dmp #dmp-sheet{flex:1 1 300px;min-width:0;max-width:560px}
+.dmp-st{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:3px 10px;font-size:13.5px}
+.dmp-st>span:nth-child(odd){color:var(--muted)}
+.dmp-pv{display:grid;gap:3px}
+.dmp-msg{max-width:360px;padding:8px 12px;border-radius:12px;background:var(--surface-2,var(--accent-soft));font-size:13.5px;line-height:1.55;overflow-wrap:anywhere}
 .tg-bot{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--surface-2,var(--accent-soft));font-size:13px}
 .ro-wrap{min-width:0;margin:0;padding:0;border:0}
 /* ตั้งค่า: แถบย่อยตามหมวด + ค้นหา (ติดใต้แถบเมนูตอนเลื่อน) */
@@ -10713,7 +10723,7 @@ const DEFAULT_CONFIG = {
   brachySync: { on: false, src: '', url: '', sheet: '', map: {}, count: 'all', from: '' },   // src internal = นัดในแถบนัดคิวใส่แร่
   // ดึง RC จาก TDF Dose Calculator: นับ approved = Recheck ผ่าน | reviewed = รวมไม่ผ่าน
   tdfSync: { on: false, url: '', sheet: '', map: {}, count: 'approved', from: '' },
-  tg: { on: false, chats: {}, all: '', kinds: ['patient', 'brachy', 'general'], pt: 'hn', hn: true, link: '' },   // 22 พ.ย. (API 113): ประกาศ → Telegram (กลุ่มของแต่ละอาชีพ · token อยู่ใน Script Properties ไม่อยู่ใน Config)
+  tg: { on: false, chats: {}, all: '', kinds: ['patient', 'brachy', 'general'], pt: 'hn', hn: true, link: '', dmp: { on: true, at: '07:30' } },   // 22 พ.ย. (API 113): ประกาศ → Telegram (กลุ่มของแต่ละอาชีพ · token อยู่ใน Script Properties ไม่อยู่ใน Config)
   sendBookRtt: { url: '' },   // .87: ทะเบียนหนังสือส่ง (RTT) แถบย่อยของ RTT/RA Jobs · ลิงก์ชีตเดิมของเว็บทะเบียนหนังสือส่ง (RTT)
   sendBook: { url: '' },   // 20 พ.ย.: ทะเบียนหนังสือส่ง (แถบย่อยของ Planning) · ลิงก์ชีตเดิมของเว็บทะเบียนหนังสือส่ง
   // แถบ CT-SIM: เครื่อง CT (รหัสคงที่ ชื่อแก้ได้) · ตัวเลือกของช่องห้อง CT · ช่องในฟอร์ม
@@ -11027,6 +11037,7 @@ function tgAbbr(name) {
   return [title, cut(p[0]), p.length > 1 ? cut(p.slice(1).join('')) : ''].filter(Boolean).join(' ');
 }
 const TG_ID_RE = /^-?\d{3,20}(#\d{1,10})?$/;   // .47 (API 137): กลุ่ม#Topic = Topic ย่อยของกลุ่มที่เปิด Topics
+const DMP_AT_RE = /^([01]\d|2[0-3]):[0-5]\d$/;   // TD1 (API 219): เวลาส่งเวร MP ประจำวัน (HH:MM)
 const TG_TOKEN_RE = /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/;
 const CFG_TABS = {
   team: ['staff', 'doctors', 'crew', 'teams', 'leave'],   // teams (R9): ตำแหน่งหัวหน้า/ลูกน้องของแต่ละทีม · leave (23 พ.ย.): ใบลา
@@ -11337,7 +11348,7 @@ const SV_API = 138;
 const SV_RE = /^sv\.[a-zA-Z]{2,60}$/;
 // คำสั่งที่ไม่ใช่จุดบันทึกของงาน (อ่านข้อมูล · ตั้งค่า · บัญชี · ประกาศ / ข้อความเอง · นำเข้า · ผู้ดูแล)
 const SV_SKIP = new Set(['mode', 'load', 'getData', 'printLog', 'saveConfig', 'cfgPropose', 'cfgDecide', 'cfgHist', 'cfgRestore', 'msgSend', 'msgRead', 'acctMe', 'acctSave', 'selfProfile', 'acctPassword', 'acctSessions', 'acctSignOut', 'acctMembers', 'acctMemberSave', 'acctMemberDelete',
-  'tgMe', 'tgLinkStart', 'tgLinkCheck', 'tgMeTest', 'tgUnlink', 'tgPeople', 'tgState', 'tgSetup', 'tgChats', 'tgTest', 'tgMenu', 'sigMine', 'sigSave', 'sigDelete', 'sigForm', 'sbkState', 'ntfLink', 'notifyAdd', 'notifyAck', 'notifyCancel', 'notifyDelete',
+  'tgMe', 'tgLinkStart', 'tgLinkCheck', 'tgMeTest', 'tgUnlink', 'tgPeople', 'tgState', 'tgSetup', 'tgChats', 'tgTest', 'tgMenu', 'dmpState', 'dmpSend', 'dmpSheet', 'sigMine', 'sigSave', 'sigDelete', 'sigForm', 'sbkState', 'ntfLink', 'notifyAdd', 'notifyAck', 'notifyCancel', 'notifyDelete',
   'machineLogEdit', 'machineQaOld', 'txsLog', 'txsLogRead', 'txsSetup', 'txsPdf', 'txsRefer', 'bqCheck', 'bqImport', 'bqImportCheck', 'vacImport', 'vacImportCheck', 'dutyMembers', 'members', 'lpchMembers', 'setPin', 'holidays', 'thaiHolidays',
   'brachyCheck', 'brachyPull', 'tdfCheck', 'tdfPull', 'hdrGet', 'regDriveCheck', 'regDrivePull', 'regFind', 'regRestore', 'regArchiveNow', 'spqCheck', 'spqPull', 'backupStatus', 'backupSave', 'backupNow',
   'auditRecent', 'auditRange', 'auditFor', 'auditHn', 'pcSeen', 'trashList', 'trashRestore', 'trashPurge', 'dqImport', 'practiceCall', 'practiceReset', 'practiceSeed', 'login', 'logout', 'visitPing']);
@@ -12076,6 +12087,8 @@ function mergeConfig(c) {
   out.tg.hn = out.tg.pt !== 'none';
   out.tg.logAll = tg.logAll !== false;   // .03.4 (Code.gs API 170): กลุ่ม log ได้ทุกการบันทึก / แก้ไข / ลบ · ยังไม่ตั้ง = เปิด
   out.tg.link = TG_LINK_RE.test(str(tg.link).trim()) ? str(tg.link).trim() : '';   // 22 พ.ย. (API 115): ลิงก์เชิญเข้ากลุ่ม (ไอคอนบนแถบเมนู)   // Code.gs 2026-11-22.5 อ่าน hn (HN อย่างเดียว)
+  const tdm = tg.dmp && typeof tg.dmp === 'object' ? tg.dmp : {};   // TD1 (Code.gs API 219): เวร MP ประจำวัน → กลุ่ม Telegram ของ MP · ยังไม่ตั้ง = เปิด 07:30
+  out.tg.dmp = { on: tdm.on !== false, at: DMP_AT_RE.test(str(tdm.at)) ? str(tdm.at) : '07:30' };
   const jb = c.jobs && typeof c.jobs === 'object' ? c.jobs : {}, jnum = (v, dv) => (v === '' || v == null || !isFinite(+v) ? dv : +v);
   const jprof = k => { const x = jb[k] && typeof jb[k] === 'object' ? jb[k] : {}, dv = d.jobs[k]; return { title: str(x.title).slice(0, 80) || dv.title, guar: jnum(x.guar, dv.guar), rate: jnum(x.rate, dv.rate), group: str(x.group).slice(0, 20) || dv.group }; };
   const jmap = (v, dv) => Object.fromEntries(Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : dv).filter(([, t]) => ['2D', '3D', 'IMRT', 'SBRT', 'VMAT', '-', ''].includes(t)));
@@ -12226,7 +12239,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-18.1';
+const PAGE_VERSION = '2026-12-18.2';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -12384,7 +12397,7 @@ const sheetStore = {
   hdrOrder: req => call('hdrOrder', req),   // .65 (API 146): Treatment Order
   ntfLink: (k, ctx) => call('ntfLink', k, ctx),   // .40 (API 132): ลิงก์ประกาศของปุ่ม
   printLog: rec => call('printLog', rec),   // .79 (API 152)
-  notifyAdd: rec => call('notifyAdd', rec), notifyAck: id => call('notifyAck', id), notifyCancel: id => call('notifyCancel', id), notifyDelete: id => call('notifyDelete', id), tgState: () => call('tgState'), tgMenu: r => call('tgMenu', r), tgSetup: t => call('tgSetup', t), tgChats: () => call('tgChats'), tgTest: id => call('tgTest', id),   // 22 พ.ย. (API 112): แอดมินลบประกาศ · 21 พ.ย. (API 109): ประกาศ
+  notifyAdd: rec => call('notifyAdd', rec), notifyAck: id => call('notifyAck', id), notifyCancel: id => call('notifyCancel', id), notifyDelete: id => call('notifyDelete', id), tgState: () => call('tgState'), tgMenu: r => call('tgMenu', r), tgSetup: t => call('tgSetup', t), tgChats: () => call('tgChats'), tgTest: id => call('tgTest', id), dmpState: () => call('dmpState'), dmpSend: () => call('dmpSend'), dmpSheet: u => call('dmpSheet', u),   // 22 พ.ย. (API 112): แอดมินลบประกาศ · 21 พ.ย. (API 109): ประกาศ
   machineLogEdit: rec => call('machineLogEdit', rec),   // 20 พ.ย. (API 102): แอดมินแก้ไข / ลบประวัติสถานะเครื่อง
   machineQaOld: () => call('machineQaOld', {}),   // 12 ธ.ค. (API 201): รอบ QA ที่เก่ากว่า 400 วัน
   txsLog: (act, info) => call('txsLog', act, info || {}),   // 20 พ.ย. (API 98): Treatment Summary
@@ -12572,6 +12585,14 @@ function localStore() {
   };
   // 22 พ.ย.: Telegram ตัวอย่าง (ไม่ส่งจริง · ไม่เก็บ token · กลุ่มสมมติ)
   const TG_DEMO_CHATS = [['-1001000000001', 'RT Hub · แพทย์ (ตัวอย่าง)'], ['-1001000000002', 'RT Hub · ฟิสิกส์ (ตัวอย่าง)'], ['-1001000000003', 'RT Hub · RTT (ตัวอย่าง)'], ['-1001000000004', 'RT Hub · พยาบาล (ตัวอย่าง)'], ['-1001000000009', 'RT Hub · ทุกประกาศ (ตัวอย่าง)']].map(([id, title]) => ({ id, title, type: 'supergroup' }));
+  const demoDmp = () => {   // TD1: สถานะเวร MP ประจำวันในโหมดตัวอย่าง (ตารางเวรปลอม · ส่งครั้งถัดไปคำนวณจากเวลาที่ตั้ง)
+    const m = dmpOf(state.config.tg), chat = !!dmpMpChat(state.config.tg), bot = db.tgDemo ? db.tgDemo.bot : '', day = today();
+    let preview = null;
+    for (let i = 0; i <= 14 && !preview; i++) { const d = plusDays(day, i), rows = dmpDemoRows(d); if (rows.length) preview = { day: d, rows }; }
+    const last = (db.dmpDemo && db.dmpDemo.last) || {}, due = new Date(`${day}T${m.at}:00`), ready = m.on && chat && !!bot;
+    const next = !ready ? '' : (last.day === day || due.getTime() <= Date.now() ? new Date(`${plusDays(day, 1)}T${m.at}:00`) : due).toISOString();
+    return { on: m.on, at: m.at, chat, bot, today: day, next, last, sheet: { ok: true, name: 'LPCH ตารางเวร (ตัวอย่าง)', err: '' }, preview, demo: true };
+  };
   const demoTg = () => ({ set: !!db.tgDemo, bot: db.tgDemo ? db.tgDemo.bot : '', chats: db.tgDemo ? db.tgDemo.chats || [] : [], last: db.tgDemo ? db.tgDemo.last || null : null, url: '', mig: db.tgDemo ? db.tgDemo.mig || {} : {}, menu: db.tgDemo ? db.tgDemo.menu || null : null });
   // DQ2: Daily QA ข้อที่ไม่ผ่านใหม่ = ประกาศถึง config.machine.qaNtf (เหมือน mstQaNtf_ ใน Code.gs API 209) · ไม่ persist (ผู้เรียก persist) · QN1 (API 210): ทุกรอบ QA
   const demoQaNtf = (id, prev, cur, who, status = 'qc') => {
@@ -12933,6 +12954,23 @@ function localStore() {
     },
     // 22 พ.ย.: Telegram (เหมือน tgState / tgSetup / tgChats / tgTest ใน Code.gs · ตัวอย่างไม่ส่งจริง)
     tgState: async () => clone(demoTg()),
+    // TD1: เวร MP ประจำวัน (เหมือน dmpState / dmpSend / dmpSheet ใน Code.gs · ตารางเวรปลอม · ไม่ส่งจริง)
+    dmpState: async () => clone(demoDmp()),
+    dmpSend: async () => {
+      if (!state.user.isAdmin && !ntfBoss()) throw new Error('ตั้งค่า Telegram ได้เฉพาะแอดมิน');
+      if (!db.tgDemo) throw new Error('ยังไม่ได้ตั้ง bot (วาง token ก่อน)');
+      if (!dmpMpChat(state.config.tg)) throw new Error('ยังไม่ได้เลือกกลุ่ม Telegram ของ MP (เลือกแล้วกดบันทึกการตั้งค่าก่อน)');
+      const day = today(), rows = dmpDemoRows(day);
+      if (!rows.length) return { ok: false, n: 0, err: 'วันนี้ไม่มีเวร MP ในตารางเวร' };
+      db.dmpDemo = { last: { day, at: new Date().toISOString(), st: 'ok', n: rows.length, why: 'manual' } };
+      persist();
+      return { ok: true, n: rows.length, err: '', demo: true };
+    },
+    dmpSheet: async u => {
+      if (!state.user.isAdmin) throw new Error('ตั้งลิงก์ชีตตารางเวรได้เฉพาะแอดมิน');
+      if (str(u).trim() && !DMP_SHEET_RE.test(str(u).trim())) throw new Error('ลิงก์ชีตไม่ถูกต้อง (คัดลอกจากแถบที่อยู่ของ Google Sheets)');
+      return clone(demoDmp());
+    },
     tgSetup: async t => {
       if (!state.user.isAdmin) throw new Error('ตั้ง bot ของ Telegram ได้เฉพาะแอดมินหลัก');
       t = str(t).trim();
@@ -36100,6 +36138,7 @@ async function saveSettings() {
 // บันทึกการตั้งค่าแล้ว (แอดมินหลัก · บันทึกตรงกับ Code.gs รุ่นเก่า หรือผ่านหน้าต่างรหัส PIN)
 function cfgSaved(next) {
   state.config = next; draft = null;
+  dmpUi.at = 0;   // TD1: สถานะเวร MP (ตั้งเวลาใหม่หลังบันทึก) อ่านใหม่
   idleRemember();
   renameAll();
   render();
@@ -41682,6 +41721,9 @@ document.addEventListener('click', e => {
   if (ds.tgfind !== undefined) return tgFind();
   if (ds.tgmenu !== undefined) return tgMenuSet(ds.tgmenu);   // .6: ปุ่มเปิด RT Hub ในเมนูของ bot
   if (ds.tgtest !== undefined) return tgTestRole(ds.tgtest);
+  if (ds.dmpsend !== undefined) return dmpSendNow();   // TD1: เวร MP ประจำวัน
+  if (ds.dmpsheet !== undefined) return dmpSheetSet(ds.dmpsheet);
+  if (ds.dmpload !== undefined) return dmpLoad();
   if (ds.logopick !== undefined) return $('#logo-file').click();
   if (ds.logoclear !== undefined) { draft.logo = ''; renderSettings(); updateSaveBar(); return; }
   if (ds.vacbagadd) { draft.vac.bags.push({ no: '', type: '' }); renderSettings(); $$('[data-k^="vac.bags."][data-k$=".no"]').pop().focus(); return; }
@@ -42866,6 +42908,10 @@ function settingsEdit(el) {
     draft.bq.btn = { ...(draft.bq.btn || {}), [el.dataset.bqbtn]: $$(`[data-bqbtn="${el.dataset.bqbtn}"]:checked`, settingsEl).map(x => x.value) };
   } else if (el.dataset.tg) {   // 22 พ.ย.: Telegram · on
     draft.tg = { ...draft.tg, [el.dataset.tg]: el.checked };
+  } else if (el.dataset.tgdmp) {   // TD1: เวร MP ประจำวัน (เปิด / เวลา)
+    const m = dmpOf(draft.tg);
+    if (el.dataset.tgdmp === 'on') draft.tg = { ...draft.tg, dmp: { ...m, on: el.checked } };
+    else { const v = str(el.value).trim(), ok = DMP_AT_RE.test(v); el.setAttribute('aria-invalid', String(!ok)); if (ok) draft.tg = { ...draft.tg, dmp: { ...m, at: v } }; }
   } else if (el.dataset.iconon) {   // 22 พ.ย.: เปิด / ปิดไอคอนบนแถบเมนู
     const k = el.dataset.iconon, off = (draft.iconsOff || []).filter(x => x !== k);
     draft.iconsOff = el.checked ? off : [...off, k];
@@ -45592,7 +45638,7 @@ function tgSetHtml(d) {
       <div class="tg-box" id="tg-set">${tgSetInner(d)}</div></div>`;
 }
 // เปิด / วาดหน้าตั้งค่าใหม่: อ่านสถานะจาก Code.gs (ไม่บ่อยกว่า 20 วินาที · ส่งประกาศแล้ว = อ่านใหม่ เพื่อเห็นผลส่งล่าสุด)
-const tgKick = () => { if (!tgOld() && !tgUi.loading && Date.now() - tgUi.at > 20000) setTimeout(tgLoad, 0); };
+const tgKick = () => { if (!tgOld() && !tgUi.loading && Date.now() - tgUi.at > 20000) setTimeout(tgLoad, 0); dmpKick(); };
 function tgSetInner(d) {
   if (tgOld()) return '<p class="notice"><b>ต้องอัปเดต Code.gs</b><span>ส่งประกาศเข้า Telegram ใช้ได้เมื่อวาง Code.gs รุ่น 2026-11-22.5 ขึ้นไป</span></p>';
   const t = d.tg, st = tgUi.st || { set: false, bot: '', chats: [] }, chats = st.chats || [], main = tgMain(), busy = tgUi.busy;
@@ -45621,7 +45667,8 @@ function tgSetInner(d) {
       ${row('#login', `<b>กลุ่ม login</b> (เช่น RT Hub login) แจ้งเมื่อมีคนเข้าสู่ระบบ · ชื่อ · ตำแหน่ง · อุปกรณ์ (ไม่บังคับ)${store.mode === 'sheet' && !serverHas(154) ? ' · ต้องใช้ Code.gs 2026-11-27.7' : ''}`, t.login || '')}</tbody></table></div>
     <div class="tg-row tg-logall"><label class="check"><input type="checkbox" data-tg="logAll"${t.logAll !== false ? ' checked' : ''}> <b>กลุ่ม log: ส่งทุกการบันทึก / แก้ไข / ลบ</b></label><span class="muted def-note" style="margin:0">1 ข้อความต่อการกดบันทึก · ➕ เพิ่ม / ✏️ แก้ไข / 🗑️ ลบ + แถบ + HN (ตามตั้งค่าข้อมูลผู้ป่วยด้านบน) + ชื่อช่องที่แก้ · ไม่ส่งค่าที่กรอกและชื่อผู้ป่วย · ทั้งกลุ่มไม่เกิน 18 ข้อความ / นาที (เกิน = บอกจำนวนที่ข้าม ดูครบที่ประวัติการแก้ไข)${store.mode === 'sheet' && !serverHas(LOGALL_API) ? ' · <b>ต้องใช้ Code.gs 2026-12-03.3</b>' : ''}</span></div>
     <div class="tg-row"><button type="button" class="btn ghost" data-tgfind${st.set && !busy ? '' : ' disabled'}>${busy === 'find' ? 'กำลังค้นหา…' : 'ค้นหากลุ่มที่เพิ่ม bot แล้ว'}</button><span class="muted def-note" style="margin:0">พบ ${chats.length} กลุ่ม · Telegram เก็บไว้ 24 ชั่วโมง · ไม่พบ = พิมพ์ /start ในกลุ่มแล้วกดอีกครั้ง · หลายอาชีพใช้กลุ่มเดียวกันได้ (ส่งครั้งเดียว)</span></div>
-    ${lastTxt}`;
+    ${lastTxt}
+    ${dmpHtml(d, st)}`;
 }
 function renderTgSet() { const b = $('#tg-set'); if (b && typeof draft === 'object' && draft && draft.tg) b.innerHTML = tgSetInner(draft); }
 // .6 (Code.gs API 206): ปุ่ม "เปิด RT Hub" ในเมนูของ bot · แชทส่วนตัวกับ bot มีปุ่มข้างช่องพิมพ์ กดแล้วเปิดหน้าเว็บนี้ใน Telegram · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม
@@ -45715,6 +45762,88 @@ async function tgTestRole(k) {
   }
   catch (e) { tgUi.test[k] = 'ส่งไม่สำเร็จ: ' + errMsg(e); }
   renderTgSet();
+}
+/* ---------- TD1 (2026-12-18.2 · Code.gs 2026-12-18.1 · API 219): เวร MP ประจำวัน → กลุ่ม Telegram ของ MP ----------
+ * Code.gs อ่านชีต LPCH ตารางเวร ตรง (บัญชี Google ที่ Deploy RT Hub) ทุกวันเวลาที่ตั้ง (ค่าเริ่มต้น 07:30) · วันที่ไม่มีเวร MP = ไม่ส่ง
+ * ข้อความ: วันที่ (ตัวหนา) + บรรทัดละคน รหัส เวร · รหัส + ลำดับ = ตั้งค่า → ทีม → นักฟิสิกส์ (ไม่อยู่ในรายชื่อ = ชื่อต้น) · ไม่นับ X / Vac
+ * ส่งเข้ากลุ่มที่เลือกในแถว MP ของตาราง Telegram · ต้องตั้ง bot + เลือกกลุ่ม MP + บันทึกการตั้งค่า
+ */
+const DMP_API = 219, DMP_SHEET_RE = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]{20,100}(?:[\/?#].*)?$/;
+const dmpUi = { st: null, loading: false, err: '', busy: '', at: 0, msg: '' };
+const dmpOf = tg => { const m = (tg && tg.dmp) || {}; return { on: m.on !== false, at: DMP_AT_RE.test(str(m.at)) ? str(m.at) : '07:30' }; };
+const dmpMpChat = tg => { const c = (tg && tg.chats) || {}, k = Object.keys(c).find(x => x.toLowerCase() === 'mp'); return k ? str(c[k]) : ''; };
+const dmpOld = () => store.mode === 'sheet' && !serverHas(DMP_API);
+const dmpDayTxt = day => `วัน${WD_TH[parseISO(day).getDay()]}ที่ ${thDate(day)}`;
+const dmpKick = () => { if (!dmpOld() && !tgOld() && !dmpUi.loading && Date.now() - dmpUi.at > 20000) setTimeout(dmpLoad, 0); };
+// โหมดตัวอย่าง: เวร MP จากตารางเวรปลอม (ตรรกะเดียวกับ dmpRows_ ใน Code.gs)
+function dmpDemoRows(day) {
+  const ym = day.slice(0, 7), dd = String(+day.slice(8, 10)), teams = dutyDemoTeams(), months = dutyDemoMonth(ym, teams), low = v => str(v).trim().toLowerCase();
+  const mps = (state.config.staff || []).filter(x => x && str(x.code).trim()), out = [];
+  const short = n => { let x = str(n).replace(/\s+/g, ' ').trim(); for (let i = 0; i < 4; i++) { const y = x.replace(NM_TITLE, '').trim(); if (y === x) break; x = y; } return (x.split(' ')[0] || '').slice(0, 30) || '?'; };
+  teams.forEach((t, ti) => {
+    const c = months[t.id];
+    if (!c || t.kind === 'doctor' || t.kind === 'nurse') return;
+    const phys = /ฟิสิกส์/.test(t.name);
+    if (!phys && t.kind !== 'rt') return;
+    t.staff.forEach((s, si) => {
+      if (!phys && !/ฟิสิกส์/.test(s.group)) return;
+      const k = str((c[s.id] || {})[dd]).trim();
+      if (!k || DUTY_OFF.includes(k)) return;
+      const mi = mps.findIndex(x => (low(s.user) && low(x.user) === low(s.user)) || (nameKey(s.name) && nameKey(x.name) === nameKey(s.name)) || (str(s.name).trim() && str(x.code).trim() === str(s.name).trim()));
+      out.push({ who: mi >= 0 ? str(mps[mi].code).trim() : short(s.name), shift: k.slice(0, 12), o: mi >= 0 ? mi : 1000 + ti * 500 + si });
+    });
+  });
+  return out.sort((a, b) => a.o - b.o).map(r => ({ who: r.who, shift: r.shift }));
+}
+async function dmpLoad() {
+  if (dmpUi.loading || dmpOld()) return;
+  dmpUi.loading = true; dmpUi.err = '';
+  try { dmpUi.st = await store.dmpState(); } catch (e) { dmpUi.err = errMsg(e); }
+  dmpUi.loading = false; dmpUi.at = Date.now();
+  renderTgSet();
+}
+async function dmpSendNow() {
+  if (!confirm('ส่งเวร MP ของวันนี้เข้ากลุ่ม Telegram ของ MP ตอนนี้?')) return;
+  dmpUi.busy = 'send'; dmpUi.msg = ''; renderTgSet();
+  try {
+    const r = await store.dmpSend();
+    dmpUi.msg = r && r.ok ? `ok:ส่งแล้ว ${r.n} คน${r.demo ? ' (ตัวอย่าง ไม่ส่งจริง)' : ' ดูในกลุ่ม MP'}` : 'err:' + ((r && r.err) || 'ส่งไม่สำเร็จ');
+  } catch (e) { dmpUi.msg = 'err:' + errMsg(e); }
+  dmpUi.busy = ''; dmpUi.at = 0;
+  await dmpLoad();
+}
+async function dmpSheetSet(act) {
+  const el = $('#dmp-sheet'), v = act === 'clear' ? '' : str(el && el.value).trim();
+  if (act !== 'clear' && !DMP_SHEET_RE.test(v)) return toast('วางลิงก์ชีตตารางเวร (https:\/\/docs.google.com/spreadsheets/d/…)', { err: true });
+  dmpUi.busy = 'sheet'; renderTgSet();
+  try { dmpUi.st = await store.dmpSheet(v); toast(act === 'clear' ? 'กลับไปหาชีตจากชื่อไฟล์ LPCH ตารางเวร' : 'ใช้ชีตนี้แล้ว'); }
+  catch (e) { toast('ตั้งลิงก์ชีตไม่สำเร็จ: ' + errMsg(e), { err: true }); }
+  dmpUi.busy = ''; renderTgSet();
+}
+function dmpLastTxt(l) {
+  if (!l || !isDay(l.day)) return 'ยังไม่เคยส่ง';
+  const when = `${thDate(l.day)}${l.at ? ' · ' + esc(thStamp(l.at).split(' ').pop()) + ' น.' : ''}${l.why === 'manual' ? ' · กดส่งเอง' : ''}`;
+  return l.st === 'ok' ? `<span class="tg-ok">✓ ส่งแล้ว ${+l.n || 0} คน</span> · ${when}` : l.st === 'none' ? `ไม่มีเวร MP · ไม่ส่ง · ${when}` : l.st === 'busy' ? `กำลังส่ง · ${when}`
+    : `<span class="tg-bad">ส่งไม่สำเร็จ${l.err ? ': ' + esc(l.err) : ''}</span> · ${when}${+l.tries < 3 ? ' · จะลองใหม่' : ''}`;
+}
+function dmpHtml(d, tst) {
+  const m = dmpOf(d.tg), s = dmpUi.st, busy = dmpUi.busy, chat = dmpMpChat(d.tg), main = tgMain(), old = dmpOld();
+  const head = `<h3 class="nl-h3">เวร MP ประจำวัน → กลุ่ม Telegram ของ MP</h3>
+    <div class="tg-row"><label class="check"><input type="checkbox" data-tgdmp="on"${m.on ? ' checked' : ''}> <b>ส่งเวร MP ของวันนั้นทุกวันที่มีเวร</b></label>
+      <label class="dmp-at">เวลา <input type="time" data-tgdmp="at" value="${esc(m.at)}" step="60" required aria-label="เวลาส่งเวร MP"></label></div>
+    <p class="muted def-note" style="margin:2px 0 0">ดึงจากตารางเวร (ทีมนักฟิสิกส์ / กลุ่มงานฟิสิกส์) · ไม่นับ X และ Vac · วันที่ไม่มีเวรไม่ส่ง · รหัสและลำดับตาม ตั้งค่า → ทีม → นักฟิสิกส์ · ส่งเข้ากลุ่มที่เลือกในแถว <b>MP</b> ด้านบน · แก้แล้วกดบันทึกการตั้งค่า</p>`;
+  if (old) return `<div class="tg-dmp">${head}<p class="muted def-note" style="margin:0"><b>ต้องใช้ Code.gs 2026-12-18.1 ขึ้นไป</b> · เปิด / ปิดและเวลาบันทึกไว้ก่อนได้</p></div>`;
+  const chatTxt = !tst.set ? '<span class="tg-bad">ยังไม่ได้ตั้ง bot</span>' : chat ? `<span class="tg-ok">✓ แถว MP</span>${s && !s.chat ? ' <span class="muted">(กดบันทึกการตั้งค่าก่อน)</span>' : ''}` : '<span class="tg-bad">ยังไม่ได้เลือกกลุ่มในแถว MP ด้านบน</span>';
+  const sh = !s ? (dmpUi.loading ? '<span class="muted">กำลังตรวจ…</span>' : dmpUi.err ? `<span class="tg-bad">${esc(dmpUi.err)}</span>` : '—') : s.practice ? '<span class="muted">โหมดฝึกใช้ไม่ส่ง</span>' : s.sheet && s.sheet.ok ? `<span class="tg-ok">✓ ${esc(s.sheet.name)}</span>` : `<span class="tg-bad">${esc((s.sheet && s.sheet.err) || 'ไม่พบชีตตารางเวร')}</span>`;
+  const next = !s || s.practice ? '' : s.next ? esc(`${thDate(iso(new Date(s.next)))} ${thStamp(s.next).split(' ').pop()} น.`) : m.on ? '<span class="muted">ยังไม่ได้ตั้งเวลา (ต้องมี bot + กลุ่ม MP + บันทึกการตั้งค่า)</span>' : '<span class="muted">ปิดอยู่</span>';
+  const pv = s && s.preview ? `<div class="dmp-pv"><span class="muted def-note" style="margin:0">ตัวอย่างข้อความ${s.preview.day === s.today ? ' (วันนี้)' : ''}</span><div class="dmp-msg"><b>${esc(dmpDayTxt(s.preview.day))}</b>${(s.preview.rows || []).map(r => `<br>${esc(r.who)} ${esc(r.shift)}`).join('')}</div></div>`
+    : s && s.sheet && s.sheet.ok ? '<p class="muted def-note" style="margin:0">ไม่พบเวร MP ใน 14 วันข้างหน้า</p>' : '';
+  const msg = dmpUi.msg ? `<span class="tg-res ${dmpUi.msg.startsWith('ok:') ? 'tg-ok' : 'tg-bad'}">${esc(dmpUi.msg.slice(dmpUi.msg.indexOf(':') + 1))}</span>` : '';
+  const link = main && s && !s.practice ? `<div class="tg-row"><input type="url" id="dmp-sheet" placeholder="${s.sheet && s.sheet.ok ? 'ใช้ชีตอื่น: วางลิงก์ชีตตารางเวร' : 'วางลิงก์ชีตตารางเวร (ไม่เจอเอง)'}" autocomplete="off" spellcheck="false" aria-label="ลิงก์ชีตตารางเวร"><button type="button" class="btn ghost" data-dmpsheet="set"${busy ? ' disabled' : ''}>${busy === 'sheet' ? 'กำลังตรวจ…' : 'ใช้ชีตนี้'}</button></div>` : '';
+  return `<div class="tg-dmp">${head}
+    <div class="dmp-st"><span>กลุ่ม MP:</span><span>${chatTxt}</span><span>ตารางเวร:</span><span>${sh}</span><span>ส่งครั้งถัดไป:</span><span>${next || '—'}</span><span>ส่งล่าสุด:</span><span>${s && !s.practice ? dmpLastTxt(s.last) : '—'}</span></div>
+    ${link}${pv}
+    <div class="tg-row"><button type="button" class="btn" data-dmpsend${tst.set && chat && s && !s.practice && !busy ? '' : ' disabled'}>${busy === 'send' ? 'กำลังส่ง…' : 'ส่งเวรวันนี้ตอนนี้'}</button><button type="button" class="btn ghost" data-dmpload${dmpUi.loading || busy ? ' disabled' : ''}>ตรวจอีกครั้ง</button>${msg}</div></div>`;
 }
 // .79 (Code.gs API 152): กลุ่ม Telegram log · แจ้งเมื่อมีคนกดพิมพ์ฟอร์ม (ปุ่มพิมพ์ทุกจุด + Ctrl+P / เมนูพิมพ์ของเบราว์เซอร์) · ดาวน์โหลดไฟล์ (PDF / Excel) · เปิดดูตัวอย่างฟอร์ม
 // ไม่ได้ตั้งกลุ่ม log / ส่งไม่สำเร็จ = เงียบ (ไม่กระทบการพิมพ์) · รายการเดิมซ้ำภายใน 3 วินาที = ครั้งเดียว · ไม่ส่งชื่อผู้ป่วย (HN ตามตั้งค่าข้อมูลผู้ป่วยของ Telegram)

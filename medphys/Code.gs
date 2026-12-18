@@ -50,8 +50,8 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-17.2';
-const API_LEVEL = 218;   // 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
+const CODE_VERSION = '2026-12-18.1';
+const API_LEVEL = 219;   // 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
 // 209: ย้ายห้องฉาย (แก้ไขเคส · บริเวณเพิ่มเติม · ย้ายห้องในตารางวันฉาย · CT Order · CT-SIM) = ประกาศผู้ป่วย rm.mv (ค่าเริ่มต้น RTT, MP, RO) + Telegram + บรรทัด 🔀 ในกลุ่ม log · ผลติ๊ก QA ข้อที่ไม่ผ่านเก็บค่าที่วัดได้ ([รายการ, 2, ค่า] · ไม่เกิน 80 ตัวอักษร) · Daily QA (qc) มีข้อที่ไม่ผ่านใหม่ = ประกาศถึงอาชีพใน config.machine.qaNtf (ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ) + Telegram · machineSet คืน ntf
 // 208: dqMark เปลี่ยนสถานะ / วันนัดพบแพทย์ประเมินอาการ = ล้างการยืนยัน Standing order ของ Nurse (ใบสั่งเปลี่ยน ต้องยืนยันใหม่) · ncallAtt rec.ev = นัดพบแพทย์ประเมินอาการ (ไม่ประกาศ · ข้อความถึงแพทย์ ไม่มาพบแพทย์ประเมินอาการ)
 // 207: TDF recheck รายการที่บันทึกไว้ (tdfxRecheck / tdfxSave: rec.savedId = เลขที่ของรายการที่เปิดบนหน้าจอ เมื่อหาด้วยลายเซ็นไม่พบ · ผู้คำนวณ = ผู้บันทึก ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · เลข Fx ของคอร์สใส่แร่เรียงตามวันนัด · เลื่อนนัด (bqMove) / แก้วันนัดหรือสถานะ (bqEdit) = นัดที่นับ (นัดแล้ว · มาตามนัด) ของคอร์สสลับเลข Fx ชุดเดิมกันตามวันที่ · คืนนัดที่เปลี่ยนเลขด้วย (bqEdit: _renum) · bqRenum(course) = เรียงเลขของคอร์สเดิม · 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
@@ -1484,15 +1484,19 @@ function saveConfig(config, pin, base, token) {
   const u = who_(token);
   if (!u.isAdmin) throw new Error('แก้การตั้งค่าได้เฉพาะแอดมิน' + (u.name ? ' (' + u.name + ' ไม่ใช่แอดมิน)' : ''));
   if (pin != null) pinChange_(u, pin, true);
-  return withLock_(() => {
+  let tgCh = false;
+  const out = withLock_(() => {
     const cur = readConfig_(ss_()), old = cur || {}, nw = cur ? cfgApply_(old, config || {}, base) : config || {};
     const keys = Object.keys(Object.assign({}, old, nw)).filter(k => JSON.stringify(old[k]) !== JSON.stringify(nw[k]));
     if (u.subFull && keys.indexOf('admins') >= 0) throw new Error(ADMINS_MAIN_MSG_);   // API 214 (SF1)
     writeConfig_(ss_(), nw);
     if (keys.length) audit_('config', '', '', 'edit', { 'หัวข้อที่แก้': keys.join(', ') });   // API 73: ประวัติการแก้ตั้งค่า (เฉพาะชื่อหัวข้อ)
     try { CacheService.getScriptCache().remove('appName'); } catch (e) { /* แคชใช้ไม่ได้: ชื่อแท็บเปลี่ยนภายใน 6 ชั่วโมง */ }
+    tgCh = keys.indexOf('tg') >= 0;
     return true;
   });
+  if (tgCh) { try { const ss = ss_(); dmpEnsure_(ss, readConfig_(ss) || {}, 'config'); } catch (e) { console.log('dmpEnsure_ ' + e); } }   // API 219: เปิด / ปิด / เปลี่ยนเวลา เวร MP → ตั้งตัวตั้งเวลาใหม่ทันที
+  return out;
 }
 
 // 204: รวมแบบ 3 ทาง · ค่าของหน้านี้เท่ากับค่าเดิม (ไม่ได้แก้) = ค่าล่าสุดในชีต · object = รวมรายช่องแบบเดียวกัน · อื่น ๆ (รายการ / ข้อความ) = ค่าของหน้านี้
@@ -5416,7 +5420,8 @@ function tgChatsSaved_() { try { const a = JSON.parse(propRead_(TG_CHATS) || '[]
 /** สถานะ: ตั้ง bot แล้วหรือยัง (ไม่ส่ง token) · ชื่อ bot · กลุ่มที่เคยพบ · ผลการส่งล่าสุด */
 function tgState(token) {
   if (PRACTICE_) return { set: false, bot: '', chats: [], last: null, url: '', practice: true, menu: null };
-  tgAdmin_(token, false);
+  const a = tgAdmin_(token, false);
+  try { dmpEnsure_(ss_(), a.cfg, 'state'); } catch (e) { console.log('dmpEnsure_ ' + e); }   // API 219: ตัวตั้งเวลาเวร MP หาย = ตั้งใหม่
   let last = null;
   try { last = JSON.parse(propRead_(TG_LAST) || 'null'); } catch (e) { last = null; }
   return { set: !!propRead_(TG_PROP), bot: String(propRead_(TG_BOT) || ''), chats: tgChatsSaved_(), last: last, url: tgUrl_(), mig: tgMig_(), menu: tgMenuSaved_() };   // API 206: menu = ปุ่มเปิด RT Hub ที่ตั้งไว้   // API 141: mig = กลุ่มที่อัปเกรด (id เก่า → ใหม่)
@@ -5590,6 +5595,245 @@ function tgTest(chatId, token) {
     j = tgFetch_(tok, r.url, { method: r.method, contentType: r.contentType, payload: JSON.stringify(b) });
   }
   return { ok: !!j.ok, err: j.ok ? '' : tgClean_(j.description || 'ส่งไม่สำเร็จ', tok), mig: nid ? tgMigId_(chatId, tgMig_()) : '' };
+}
+
+/* ---------- API 219 (TD1 · 18 ธ.ค.): ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30) ----------
+ * อ่านเวรตรงจากชีต "LPCH ตารางเวร" ของแอปตารางเวร (แท็บ Data: path · json) ด้วยบัญชี Google ที่ Deploy ระบบนี้ · ไม่ต้องแก้ / Deploy ตารางเวรใหม่
+ *   หาชีตเอง: ไฟล์ชื่อ LPCH ตารางเวร ที่มีแท็บ Data (บัญชีนี้เป็นเจ้าของก่อน · แก้ล่าสุดก่อน) · จำ id ใน Script property DUTY_SS
+ *   ชื่อไฟล์อื่น / หาไม่เจอ = แอดมินวางลิงก์ชีตใน ตั้งค่า → ประกาศ → Telegram (dmpSheet)
+ * MP = ทีมที่ชื่อมีคำว่า ฟิสิกส์ หรือทีมนักรังสีการแพทย์ (kind rt) กลุ่มงานฟิสิกส์ (เหมือนชั้น เวร ในปฏิทินแผนก) · ไม่นับ X / Vac (ลา)
+ * ข้อความ (HTML): วันที่ตัวหนา แล้วบรรทัดละคน "รหัส MP รหัสเวร" เรียงตาม ตั้งค่า → ทีม → นักฟิสิกส์
+ *   รหัส MP = แถวในรายชื่อที่บัญชี / ชื่อ ตรงกับบุคลากรในตารางเวร (หรือชื่อในตารางเวร = รหัส) · ไม่ตรง = ชื่อต้น
+ * ปลายทาง = กลุ่มของอาชีพ MP (ตั้งค่า → ประกาศ → Telegram) · วันที่ไม่มีเวร MP ไม่ส่ง · ส่งวันละครั้ง (Script property DMP_LAST)
+ * config.tg.dmp = { on, at: 'HH:mm' } · ยังไม่ตั้ง = เปิด 07:30 · ต้องมี bot และกลุ่มของ MP จึงส่ง · โหมดฝึกใช้ไม่ส่ง
+ * ตัวตั้งเวลา dmpTick แบบครั้งเดียว (.at) ที่เวลาส่งครั้งถัดไป (Script property DMP_ARM) · ทำงานแล้วตั้งของวันถัดไปเอง
+ *   ตรวจซ้ำ (ไม่มีตัวตั้งเวลา = ตั้งใหม่): snapWarm ทุกชั่วโมง · บันทึกการตั้งค่า · เปิดหน้าตั้งค่า Telegram
+ *   รอบของวันนี้ที่ตั้งไว้แล้วพลาด (ภายใน 4 ชั่วโมงหลังเวลาส่ง) = ส่งตามหลัง · ส่งไม่สำเร็จลองใหม่ได้อีก 2 ครั้ง
+ *   ยังไม่เคยตั้งเวลา (เพิ่ง Deploy / เพิ่งเปิด) = เริ่มรอบถัดไป ไม่ส่งย้อนหลังของวันนี้
+ */
+const DMP_SS = 'DUTY_SS', DMP_LAST = 'DMP_LAST', DMP_ARM = 'DMP_ARM', DMP_FN = 'dmpTick', DMP_NAME = 'LPCH ตารางเวร';
+const DMP_AT = '07:30', DMP_AT_RE = /^([01]\d|2[0-3]):[0-5]\d$/, DMP_LATE = 4 * 3600e3, DMP_EARLY = 5 * 60e3, DMP_OFF = ['X', 'Vac'], DMP_TRIES = 3;
+const DMP_DAYS = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
+const DMP_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+// ตั้งค่า: เปิด · เวลา · กลุ่มของ MP · มี bot
+function dmpCfg_(cfg) {
+  const t = cfg && cfg.tg && typeof cfg.tg === 'object' ? cfg.tg : {}, d = t.dmp && typeof t.dmp === 'object' ? t.dmp : {};
+  const c = tgCfg_(cfg), k = Object.keys(c.chats).filter(r => r.toLowerCase() === 'mp')[0], at = String(d.at == null ? '' : d.at).trim();
+  return { on: d.on !== false, at: DMP_AT_RE.test(at) ? at : DMP_AT, chat: k ? c.chats[k] : '', bot: !!propRead_(TG_PROP) };
+}
+const dmpReady_ = d => !PRACTICE_ && d.on && !!d.chat && d.bot;
+// วัน (yyyy-MM-dd) + เวลา HH:mm ในเขตเวลาของระบบ → Date
+function dmpDue_(tz, day, at) {
+  let off = '';
+  try { off = String(Utilities.formatDate(new Date(day + 'T12:00:00Z'), tz, 'XXX')); } catch (e) { off = ''; }
+  if (off === 'Z') off = '+00:00';
+  if (!/^[+-]\d\d:\d\d$/.test(off)) off = '+07:00';
+  return new Date(day + 'T' + at + ':00' + off);
+}
+const dmpAddDay_ = (day, n) => Utilities.formatDate(new Date(Date.parse(day + 'T12:00:00Z') + n * 864e5), 'UTC', 'yyyy-MM-dd');
+function dmpDate_(day) {
+  const d = new Date(day + 'T12:00:00Z');
+  return 'วัน' + DMP_DAYS[d.getUTCDay()] + 'ที่ ' + d.getUTCDate() + ' ' + DMP_MONTHS[d.getUTCMonth()] + ' ' + (d.getUTCFullYear() + 543);
+}
+function dmpShort_(n) {
+  let x = String(n == null ? '' : n).replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 4; i++) { const y = x.replace(NM_TITLE_, '').trim(); if (y === x) break; x = y; }
+  return (x.split(' ')[0] || '').slice(0, 30) || '?';
+}
+function dmpLastRead_() { try { const o = JSON.parse(propRead_(DMP_LAST) || 'null'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+// ชีตตารางเวร: แท็บ Data หัวคอลัมน์ path · json
+function dmpData_(b) {
+  const sh = b && b.getSheetByName ? b.getSheetByName('Data') : null;
+  if (!sh || sh.getLastRow() < 1) return null;
+  const h = sh.getRange(1, 1, 1, 2).getValues()[0].map(v => String(v).trim().toLowerCase());
+  return h[0] === 'path' && h[1] === 'json' ? sh : null;
+}
+function dmpOpen_(id) { try { const b = SpreadsheetApp.openById(id); return dmpData_(b) ? b : null; } catch (e) { return null; } }
+// id ที่จำไว้ → หาจากชื่อไฟล์ (บัญชีนี้เป็นเจ้าของก่อน · แก้ล่าสุดก่อน · ไม่เกิน 10 ไฟล์)
+function dmpBook_() {
+  const id = String(propRead_(DMP_SS) || '');
+  if (id) { const b = dmpOpen_(id); if (b) return b; }
+  let me = '';
+  try { me = String(Session.getEffectiveUser().getEmail() || '').toLowerCase(); } catch (e) { me = ''; }
+  const files = [];
+  try {
+    const it = DriveApp.searchFiles('title = "' + DMP_NAME + '" and mimeType = "application/vnd.google-apps.spreadsheet" and trashed = false');
+    while (it.hasNext() && files.length < 10) {
+      const f = it.next();
+      let own = 0;
+      try { own = me && String(f.getOwner().getEmail() || '').toLowerCase() === me ? 1 : 0; } catch (e) { own = 0; }
+      files.push({ id: String(f.getId()), own: own, at: +f.getLastUpdated() || 0 });
+    }
+  } catch (e) { console.log('dmpBook_ ' + e); }
+  files.sort((a, b) => (b.own - a.own) || (b.at - a.at));
+  for (let i = 0; i < files.length; i++) {
+    const b = dmpOpen_(files[i].id);
+    if (b) { if (files[i].id !== id) { try { propSave_(DMP_SS, files[i].id); } catch (e) { /* ครั้งหน้าหาใหม่ */ } } return b; }
+  }
+  return null;
+}
+// เอกสารที่ใช้: config/app · teams/* · months/*_<เดือนที่ขอ>
+function dmpDocs_(b, yms) {
+  const sh = dmpData_(b), docs = {}, n = sh ? sh.getLastRow() : 0;
+  if (n < 2) return docs;
+  sh.getRange(2, 1, n - 1, 2).getValues().forEach(r => {
+    const p = String(r[0] || '');
+    if (p !== 'config/app' && p.indexOf('teams/') !== 0 && !(p.indexOf('months/') === 0 && yms.indexOf(p.slice(-7)) >= 0)) return;
+    try { const v = JSON.parse(String(r[1] || 'null')); if (v && typeof v === 'object') docs[p] = v; } catch (e) { /* แถวเสีย */ }
+  });
+  return docs;
+}
+// เวร MP ของวัน: [{ who, shift }] เรียงตามรายชื่อนักฟิสิกส์ในตั้งค่า (ไม่อยู่ในรายชื่อ = ต่อท้ายตามลำดับในตารางเวร)
+function dmpRows_(docs, cfg, day) {
+  const ym = day.slice(0, 7), dd = String(+day.slice(8, 10)), low = v => String(v == null ? '' : v).trim().toLowerCase();
+  const app = docs['config/app'] || {}, ids = Object.keys(docs).filter(k => k.indexOf('teams/') === 0).map(k => k.slice(6));
+  const order = (Array.isArray(app.order) ? app.order.map(String) : []).filter((id, i, a) => ids.indexOf(id) >= 0 && a.indexOf(id) === i);
+  ids.forEach(id => { if (order.indexOf(id) < 0) order.push(id); });
+  const mps = (cfg && Array.isArray(cfg.staff) ? cfg.staff : []).filter(x => x && typeof x === 'object' && String(x.code || '').trim());
+  const out = [];
+  order.forEach((id, ti) => {
+    const t = docs['teams/' + id], m = docs['months/' + id + '_' + ym], c = m && m.c && typeof m.c === 'object' ? m.c : null;
+    if (!c || t.kind === 'doctor' || t.kind === 'nurse') return;
+    const phys = /ฟิสิกส์/.test(String(t.name || ''));
+    if (!phys && t.kind !== 'rt') return;
+    (Array.isArray(t.staff) ? t.staff : []).forEach((s, si) => {
+      if (!s || typeof s !== 'object' || !s.id || (!phys && !/ฟิสิกส์/.test(String(s.group || '')))) return;
+      const row = c[s.id], k = String(row && typeof row === 'object' && row[dd] != null ? row[dd] : '').trim();
+      if (!k || DMP_OFF.indexOf(k) >= 0) return;
+      const nk = nameKey_(s.name), su = low(s.user), nm = String(s.name == null ? '' : s.name).trim();
+      let mi = -1;
+      mps.forEach((x, i) => { if (mi < 0 && ((su && low(x.user) === su) || (nk && nameKey_(x.name) === nk) || (nm && String(x.code).trim() === nm))) mi = i; });
+      out.push({ who: mi >= 0 ? String(mps[mi].code).trim() : dmpShort_(s.name), shift: k.slice(0, 12), o: mi >= 0 ? mi : 1000 + ti * 500 + si });
+    });
+  });
+  out.sort((a, b) => a.o - b.o);
+  return out.map(r => ({ who: r.who, shift: r.shift }));
+}
+const dmpText_ = (day, rows) => '<b>' + tgEsc_(dmpDate_(day)) + '</b>\n' + rows.map(r => tgEsc_(r.who) + ' ' + tgEsc_(r.shift)).join('\n');
+// เวร MP ของวัน + ข้อความ (ไม่พบชีต = แจ้งข้อผิดพลาด)
+function dmpDay_(cfg, day) {
+  const b = dmpBook_();
+  if (!b) throw new Error('ไม่พบชีต ' + DMP_NAME + ' (วางลิงก์ชีตใน ตั้งค่า → ประกาศ → Telegram)');
+  const rows = dmpRows_(dmpDocs_(b, [day.slice(0, 7)]), cfg, day);
+  return { rows: rows, text: rows.length ? dmpText_(day, rows) : '' };
+}
+// ส่งเข้ากลุ่ม (กลุ่มที่อัปเกรดเป็น supergroup = จำ id ใหม่แล้วส่งซ้ำ) · คืนข้อความผิดพลาด ('' = สำเร็จ)
+function dmpPost_(tok, chat, text) {
+  if (!tok) return 'ยังไม่ได้ตั้ง bot';
+  const r = tgReq_(tok, 'sendMessage', Object.assign(tgDest_(chat), { text: text, parse_mode: 'HTML', disable_web_page_preview: true }));
+  let j = tgFetch_(tok, r.url, { method: r.method, contentType: r.contentType, payload: r.payload });
+  const nid = tgMigTo_(j);
+  if (nid) {
+    const b = JSON.parse(r.payload);
+    tgMigSave_(b.chat_id, nid);
+    b.chat_id = nid;
+    j = tgFetch_(tok, r.url, { method: r.method, contentType: r.contentType, payload: JSON.stringify(b) });
+  }
+  return j.ok ? '' : tgClean_(j.description || 'ส่งไม่สำเร็จ', tok);
+}
+// ส่งของวันนั้นครั้งเดียว (จองวันในล็อกก่อนส่ง กันส่งซ้ำเมื่อทำงานพร้อมกัน) · คืนผล หรือ null = ส่งไปแล้ว / กำลังส่ง
+function dmpFire_(cfg, d, day, why) {
+  const now = Date.now();
+  const l0 = withLock_(() => {
+    const l = dmpLastRead_();
+    if (l.day === day && (l.st === 'ok' || l.st === 'none' || (l.st === 'busy' && now - (Date.parse(l.at) || 0) < 10 * 60e3))) return null;
+    const tries = l.day === day ? (+l.tries || 1) + 1 : 1;
+    propSave_(DMP_LAST, JSON.stringify({ day: day, at: new Date(now).toISOString(), st: 'busy', why: why, tries: tries }));
+    return { tries: tries };
+  });
+  if (!l0) return null;
+  const tok = String(propRead_(TG_PROP) || '');
+  let res;
+  try {
+    const x = dmpDay_(cfg, day);
+    if (!x.rows.length) res = { st: 'none', n: 0 };
+    else { const err = dmpPost_(tok, d.chat, x.text); res = err ? { st: 'err', n: x.rows.length, err: err } : { st: 'ok', n: x.rows.length }; }
+  } catch (e) { res = { st: 'err', n: 0, err: tgClean_(String((e && e.message) || e), tok) }; }
+  const o = Object.assign({ day: day, at: new Date().toISOString(), why: why, tries: l0.tries }, res);
+  try { propSave_(DMP_LAST, JSON.stringify(o)); } catch (e) { /* จำผลไม่ได้ */ }
+  return o;
+}
+// ตัวตั้งเวลาครั้งถัดไป (ไม่พร้อมส่ง = ลบตัวตั้งเวลา) · ตั้งไว้ตรงแล้ว = ไม่สร้างใหม่ · เรียกภายใต้ล็อก
+function dmpArm_(ss, cfg) {
+  const d = dmpCfg_(cfg), ts = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === DMP_FN);
+  if (!dmpReady_(d)) {
+    ts.forEach(t => ScriptApp.deleteTrigger(t));
+    if (propRead_(DMP_ARM)) { PropertiesService.getScriptProperties().deleteProperty(DMP_ARM); if (PROPS_) delete PROPS_[DMP_ARM]; }
+    return '';
+  }
+  const tz = tz_(ss), now = Date.now(), today = Utilities.formatDate(new Date(now), tz, 'yyyy-MM-dd'), l = dmpLastRead_();
+  let next = dmpDue_(tz, today, d.at);
+  if ((l.day === today && l.st !== 'err') || next.getTime() <= now + 60e3) next = dmpDue_(tz, dmpAddDay_(today, 1), d.at);
+  const iso = next.toISOString();
+  if (ts.length === 1 && String(propRead_(DMP_ARM) || '') === iso) return iso;
+  ts.forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger(DMP_FN).timeBased().at(next).create();
+  propSave_(DMP_ARM, iso);
+  return iso;
+}
+// ส่งของวันนี้เมื่อถึงเวลาและมีรอบที่ตั้งไว้ (หรือส่งไม่สำเร็จ ลองใหม่) แล้วตั้งรอบถัดไป · คืน { fired, next }
+function dmpEnsure_(ss, cfg, why) {
+  if (PRACTICE_) return null;
+  const d = dmpCfg_(cfg);
+  let fired = null;
+  if (dmpReady_(d)) {
+    const tz = tz_(ss), t = Date.now(), today = Utilities.formatDate(new Date(t), tz, 'yyyy-MM-dd'), due = dmpDue_(tz, today, d.at).getTime();
+    const l = dmpLastRead_(), armed = Date.parse(String(propRead_(DMP_ARM) || '')) || 0;
+    const inWin = t >= due - DMP_EARLY && t < due + DMP_LATE;
+    const retry = l.day === today && ((l.st === 'err' && (+l.tries || 1) < DMP_TRIES) || (l.st === 'busy' && t - (Date.parse(l.at) || 0) >= 10 * 60e3));
+    if (inWin && (l.day !== today ? armed > 0 && armed < due + DMP_LATE : retry)) fired = dmpFire_(cfg, d, today, why);
+  }
+  let next = '';
+  try { next = withLock_(() => dmpArm_(ss, cfg)); } catch (e) { console.log('dmpArm_ ' + e); }
+  return { fired: fired, next: next };
+}
+/** ตัวตั้งเวลา (ระบบตั้งเอง) */
+function dmpTick(e) {
+  ownerRun_(e);
+  const ss = ss_();
+  return JSON.stringify(dmpEnsure_(ss, readConfig_(ss) || {}, 'tick'));
+}
+/** สถานะ + ตัวอย่างข้อความ (วันนี้ หรือวันถัดไปที่มีเวร MP ภายใน 14 วัน) · แอดมิน */
+function dmpState(token) {
+  if (PRACTICE_) return { practice: true };
+  const a = tgAdmin_(token, false), ss = ss_(), d = dmpCfg_(a.cfg), today = today_(ss);
+  try { dmpEnsure_(ss, a.cfg, 'state'); } catch (e) { console.log('dmpEnsure_ ' + e); }
+  const out = { on: d.on, at: d.at, chat: !!d.chat, bot: d.bot, today: today, next: String(propRead_(DMP_ARM) || ''), last: dmpLastRead_(), sheet: { ok: false, name: '', err: '' }, preview: null };
+  try {
+    const b = dmpBook_();
+    if (!b) out.sheet.err = 'ไม่พบชีต ' + DMP_NAME + ' ในบัญชี Google ที่ Deploy ระบบนี้';
+    else {
+      out.sheet = { ok: true, name: String(b.getName() || ''), err: '' };
+      const yms = [today.slice(0, 7), dmpAddDay_(today, 14).slice(0, 7)].filter((v, i, x) => x.indexOf(v) === i), docs = dmpDocs_(b, yms);
+      for (let i = 0; i <= 14 && !out.preview; i++) { const day = dmpAddDay_(today, i), rows = dmpRows_(docs, a.cfg, day); if (rows.length) out.preview = { day: day, rows: rows, text: dmpText_(day, rows) }; }
+    }
+  } catch (e) { out.sheet = { ok: false, name: '', err: String((e && e.message) || e).slice(0, 200) }; }
+  return out;
+}
+/** ส่งเวร MP ของวันนี้เข้ากลุ่ม MP ตอนนี้ · แอดมิน · ส่งสำเร็จ = นับเป็นการส่งของวันนี้ (ตัวตั้งเวลาไม่ส่งซ้ำ) */
+function dmpSend(token) {
+  if (PRACTICE_) throw new Error('โหมดฝึกใช้: ส่งเวร MP เข้า Telegram ได้ในระบบจริง');
+  const a = tgAdmin_(token, false), ss = ss_(), d = dmpCfg_(a.cfg), day = today_(ss);
+  if (!d.bot) throw new Error('ยังไม่ได้ตั้ง bot (วาง token ก่อน)');
+  if (!d.chat) throw new Error('ยังไม่ได้เลือกกลุ่ม Telegram ของ MP (เลือกแล้วกดบันทึกการตั้งค่าก่อน)');
+  const x = dmpDay_(a.cfg, day);
+  if (!x.rows.length) return { ok: false, n: 0, err: 'วันนี้ไม่มีเวร MP ในตารางเวร' };
+  const err = dmpPost_(String(propRead_(TG_PROP) || ''), d.chat, x.text);
+  if (!err) { try { propSave_(DMP_LAST, JSON.stringify({ day: day, at: new Date().toISOString(), st: 'ok', n: x.rows.length, why: 'manual' })); } catch (e) { /* จำผลไม่ได้ */ } }
+  return { ok: !err, n: x.rows.length, err: err };
+}
+/** ลิงก์ชีตตารางเวร (ชื่อไฟล์อื่น / หาเองไม่เจอ) · ว่าง = หาเองจากชื่อไฟล์ · แอดมิน · ไม่ส่ง id ของชีตกลับหน้าเว็บ */
+function dmpSheet(url, token) {
+  if (PRACTICE_) throw new Error('โหมดฝึกใช้: ตั้งค่า Telegram ในระบบจริง');
+  const a = tgAdmin_(token, false);
+  if (!a.u.isAdmin && a.u.via !== 'google') throw new Error('ตั้งลิงก์ชีตตารางเวรได้เฉพาะแอดมิน');
+  const v = String(url == null ? '' : url).trim(), m = /\/spreadsheets\/d\/([A-Za-z0-9_-]{20,100})/.exec(v), id = m ? m[1] : /^[A-Za-z0-9_-]{20,100}$/.test(v) ? v : '';
+  if (v && !id) throw new Error('ลิงก์ชีตไม่ถูกต้อง (คัดลอกจากแถบที่อยู่ของ Google Sheets)');
+  if (id) {
+    if (!dmpOpen_(id)) throw new Error('เปิดชีตนี้ไม่ได้ หรือไม่ใช่ชีตตารางเวร (ต้องมีแท็บ Data · บัญชี Google ที่ Deploy ระบบนี้ต้องเปิดชีตนี้ได้)');
+    propSave_(DMP_SS, id);
+  } else { PropertiesService.getScriptProperties().deleteProperty(DMP_SS); if (PROPS_) delete PROPS_[DMP_SS]; }
+  return dmpState(token);
 }
 
 /* ---------- API 206 (13 ธ.ค.): ปุ่ม "เปิด RT Hub" ในเมนูของ bot (Telegram Mini App) ----------
@@ -11044,6 +11288,7 @@ function snapTrigger_() {
 function snapWarm(e) {
   ownerRun_(e);   // API 140
   try { ntfDueRun_(); } catch (x) { console.log('snapWarm ntfDueRun_ ' + x); }   // API 150: สำรองของตัวตั้งเวลา ntfDue
+  try { const s0 = ss_(); dmpEnsure_(s0, readConfig_(s0) || {}, 'warm'); } catch (x) { console.log('snapWarm dmpEnsure_ ' + x); }   // API 219: สำรองของตัวตั้งเวลาเวร MP
   const ss = ss_(), h = +Utilities.formatDate(new Date(), tz_(ss), 'H');
   if (h < 6 || h > 20) return 'night';
   const config = readConfig_(ss), user = { via: 'google', isAdmin: true, name: 'snapWarm', username: '', role: '' };
