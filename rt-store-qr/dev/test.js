@@ -23,7 +23,7 @@ mock.props.LPCH_URL = '-';   // ชุดทดสอบแรก: โหมด 
 let passed = 0;
 function t(name, fn) {
   try { fn(); passed++; console.log('  ok  ' + name); }
-  catch (e) { console.log('FAIL  ' + name + '\n      ' + (e.stack || e).toString().split('\n').slice(0, 3).join('\n      ')); process.exitCode = 1; }
+  catch (e) { console.log('FAIL  ' + name + '\n      ' + (e.stack || e).toString().split('\n').slice(0, process.env.FULL ? 30 : 3).join('\n      ')); process.exitCode = 1; }
 }
 function hasDate(v) { return v instanceof Date || (v && typeof v === 'object' && Object.keys(v).some(k => hasDate(v[k]))); }
 const run = (fn, ...a) => { const r = ctx[fn](...a); assert(!hasDate(r), fn + ' returned a Date'); return JSON.parse(JSON.stringify(r === undefined ? null : r)); };
@@ -362,6 +362,135 @@ t('admins delete an item: stock adjusted to 0, row reused', () => {
   let row = 0; for (let r = 2; r <= items.getLastRow(); r++) if (items.cell(r, 1) === 'P78') row = r;
   assert.strictEqual(row, empty, 'new item fills the cleared row');
   run('itemDelete', 'P78', tSom);
+});
+
+t('rooms come from RT Hub settings plus the store\'s other rooms', () => {
+  const store = run('getBoot').rooms;
+  assert.deepStrictEqual(run('hubStatus', false, tSom).hub, null, 'not linked yet');
+  assert.throws(() => run('hubSave', 'not a link', '', tSom), /ลิงก์ Google Sheet/);
+  assert.throws(() => run('hubSave', 'https://docs.google.com/spreadsheets/d/' + mock.hub.id + '/edit', '', 'nottherealtoken-xxxxxxxxxxxx'), /ADMIN_EXPIRED/);
+  const st = run('hubSave', 'https://docs.google.com/spreadsheets/d/' + mock.hub.id + '/edit#gid=0', '', tSom);
+  assert.strictEqual(st.hub.ok, true);
+  assert.deepStrictEqual(st.hub.tx, ['Infinity-6023', 'Precise-3461', 'VersaHD-4406']);
+  assert.deepStrictEqual(st.hub.ct, ['CT-1 (30)', 'CT-2 (32)']);
+  const b = run('getBoot');
+  assert.deepStrictEqual(b.rooms.slice(0, 5), ['Infinity-6023', 'Precise-3461', 'VersaHD-4406', 'CT-1 (30)', 'CT-2 (32)']);
+  assert(!b.rooms.some(r => /^linac\s*\d$/i.test(r) || /^ct-sim$/i.test(r)), 'placeholders replaced');
+  store.filter(r => !/^linac\s*\d$/i.test(r) && !/^ct-sim$/i.test(r)).forEach(r => assert(b.rooms.includes(r), 'keeps ' + r));
+  if (b.rooms.some(r => /อื่น/.test(r))) assert(/อื่น/.test(b.rooms[b.rooms.length - 1]), '"other" stays last');
+  if (store.includes('Linac 1')) assert.strictEqual(b.roomAlias['Linac 1'], 'Infinity-6023');
+  // RT Hub renames a room → store follows after the cache (or "fetch again")
+  const cfg = mock.hub.ss.getSheetByName('Config');
+  cfg.put(2, 2, JSON.stringify(['Infinity-6023', 'Precise-NEW', 'VersaHD-4406']));
+  assert(run('hubStatus', true, tSom).rooms.includes('Precise-NEW'));
+  assert(run('getBoot').rooms.includes('Precise-NEW'));
+  cfg.put(2, 2, JSON.stringify(['Infinity-6023', 'Precise-3461', 'VersaHD-4406']));
+  run('hubStatus', true, tSom);
+  // no access / wrong file → store rooms, with the reason for admins
+  const bad = run('hubSave', '1MissingSheetIdxxxxxxxxxxxxxx', '', tSom);
+  assert.strictEqual(bad.hub.ok, false); assert.match(bad.hub.err, /ไม่มีสิทธิ์/);
+  assert.deepStrictEqual(run('getBoot').rooms, store);
+  run('hubSave', '', '', tSom);
+  assert.deepStrictEqual(run('getBoot').rooms, store);
+  run('hubSave', mock.hub.id, '', tSom);
+});
+
+t('withdrawal alerts go to store admins through RT Hub (inbox + Telegram linked there)', () => {
+  const hub = mock.hub, q = () => hub.ss.getSheetByName('RTStoreQueue');
+  const wd = who => run('withdraw', { lines: [{ code: A, qty: 1 }], person: who || 'x', room: 'Plan' });
+  wd(); assert.strictEqual(run('hubFlush').sent, 0, 'sheet link only: no alerts');
+  assert.strictEqual(run('getBoot').notify, false);
+  assert.throws(() => run('hubSave', hub.id, 'https://evil.example.com/macros/s/x/exec', tSom), /script\.google\.com/);
+  const st = run('hubSave', hub.id, hub.url.replace('/exec', '/exec?ping=1'), tSom);
+  assert.strictEqual(st.url, hub.url);
+  assert.strictEqual(st.notify.ready, true);
+  assert.deepStrictEqual(st.notify.people.map(p => p.username), ['somchai'], 'store admins by default');
+  assert.strictEqual(st.notify.me.on, true);
+  assert.strictEqual(run('getBoot').notify, true);
+  const w = run('withdraw', { lines: [{ code: A, qty: 1 }], person: 'มานี', room: 'Infinity-6023', note: 'ใช้ด่วน' });
+  assert(!q(), 'withdraw itself does not open RT Hub (stays fast)');
+  assert.deepStrictEqual(run('hubFlush'), { sent: 1, hub: 'ok' });
+  const m = hub.inbox.pop();
+  assert.strictEqual(m.to, 'somchai'); assert.strictEqual(m.title, '🧾 เบิกวัสดุ ' + w.bill);
+  assert(m.text.includes('มานี') && m.text.includes('Infinity-6023') && m.text.includes(A) && m.text.includes('ใช้ด่วน'), m.text);
+  assert.strictEqual(q().cell(1, 1), 'id');
+  assert.match(q().cell(q().getLastRow(), 6), /ส่งแล้ว .* ข้อความส่วนตัว 1 คน · Telegram 0 คน · ยังไม่เชื่อม Telegram: สมชาย ใจดี/);
+  assert.strictEqual(run('hubFlush').sent, 0, 'nothing sent twice');
+  run('undoBill', w.bill, w.token); run('hubFlush');
+  assert.match(hub.inbox.pop().title, new RegExp('ยกเลิกใบเบิก ' + w.bill));
+  // LPCH system admin opts in, store admin opts out
+  run('notifyMe', true, tAdmin);
+  run('notifyMe', false, tSom);
+  assert.deepStrictEqual(run('hubStatus', false, tAdmin).notify.people.map(p => p.username), ['admin']);
+  wd(); run('hubFlush');
+  assert.deepStrictEqual(hub.inbox.splice(0).map(x => [x.to, x.tg]), [['admin', true]]);
+  run('notifyMe', true, tSom);
+  assert.throws(() => run('notifyMe', true, 'nottherealtoken-xxxxxxxxxxxx'), /ADMIN_EXPIRED/);
+  // RT Hub not updated yet (no doPost): rows wait in its sheet and go out with the next successful call
+  hub.down = true;
+  wd();
+  const f2 = run('hubFlush'); assert.strictEqual(f2.sent, 1); assert.match(f2.hub, /ยังไม่รองรับ/);
+  assert.strictEqual(q().cell(q().getLastRow(), 6), '');
+  hub.down = false;
+  wd(); run('hubFlush');
+  assert.strictEqual(hub.inbox.splice(0).length, 4, 'two bills × two admins');
+  // test message to myself only, result readable in the status
+  const tr = run('notifyTest', tSom);
+  assert.strictEqual(tr.flush.hub, 'ok');
+  assert.deepStrictEqual(hub.inbox.splice(0).map(x => x.to), ['somchai']);
+  assert.match(tr.status.notify.last[0].title, /ทดสอบ/); assert.match(tr.status.notify.last[0].result, /^ส่งแล้ว/);
+  // long bills are cut to fit
+  const many = run('getBoot').items.filter(i => i.bal > 0).slice(0, 25).map(i => ({ code: i.code, qty: 1 }));
+  run('withdraw', { lines: many, person: 'x', room: 'Plan' }); run('hubFlush');
+  const big = hub.inbox.splice(0)[0];
+  assert(big.text.length <= 1000 && /และอีก \d+ รายการ/.test(big.text), big.text.length);
+  // RT Hub file unreadable → withdraw unaffected, alert kept and sent once fixed
+  const realOpen = ctx.SpreadsheetApp.openById;
+  ctx.SpreadsheetApp.openById = id => { if (id === hub.id) throw new Error('no access'); return realOpen(id); };
+  try { wd(); assert.match(run('hubFlush').hub, /เขียนชีต RT Hub ไม่ได้/); }
+  finally { ctx.SpreadsheetApp.openById = realOpen; }
+  assert.strictEqual(run('hubFlush').sent, 1); hub.inbox.length = 0;
+  // no web link → nothing queued
+  run('hubSave', hub.id, '', tSom);
+  wd(); assert.strictEqual(run('hubFlush').sent, 0);
+  run('hubSave', hub.id, hub.url, tSom);
+});
+
+t('QR files: one PNG per item in Drive, shown in column K, replaced and trashed', () => {
+  const B = run('getBoot').items.find(i => i.code !== A).code;
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  assert.throws(() => run('setItemQrs', [{ code: A, sig: 's1', png: png }], 'nottherealtoken-xxxxxxxxxxxx'), /ADMIN_EXPIRED/);
+  assert.throws(() => run('setItemQrs', [{ code: A, sig: 's1', png: 'data:image/jpeg;base64,AAAA' }], tSom), /ไม่ถูกต้อง/);
+  assert.strictEqual(run('getBoot').items.find(i => i.code === A).qr, '');
+  const r = run('setItemQrs', [{ code: A, name: 'ชิ้นเอ', sig: 's1', png: png }, { code: B, name: 'ชิ้นบี', sig: 's1b', png: png }, { code: 'ZZ99', sig: 'x', png: png }], tSom);
+  assert.deepStrictEqual(r.done.map(d => d.code), [A, B], 'unknown code skipped');
+  assert(r.folder, 'folder link for admins');
+  const items = mock.ss.getSheetByName('วัสดุ');
+  let row = 0; for (let i = 2; i <= items.getLastRow(); i++) if (items.cell(i, 1) === A) row = i;
+  const f1 = items.cell(row, 11);
+  assert.match(f1, /^=IMAGE\("https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]{20,}"\)$/);
+  assert.strictEqual(items.getRange(row, 11).getNote(), 's1');
+  assert.strictEqual(items.cell(1, 11), 'QR');
+  const made = mock.globals.DriveApp.created.filter(c => /QR/.test(c.folder));
+  assert(made.some(c => c.name === 'QR ' + A + ' ชิ้นเอ.png'));
+  assert(mock.globals.DriveApp.trashed.length >= 0);
+  const stray = made.find(c => /ZZ99/.test(c.name));
+  assert(mock.globals.DriveApp.trashed.includes(stray.id), 'file for unknown code trashed');
+  assert.strictEqual(run('getBoot').items.find(i => i.code === A).qr, 's1', 'version visible to the page');
+  // regenerate (name / code changed) → old file trashed
+  const old = ctx.qrFileId_(f1);
+  run('setItemQrs', [{ code: A, name: 'ชิ้นเอ ใหม่', sig: 's2', png: png }], tSom);
+  assert(mock.globals.DriveApp.trashed.includes(old));
+  assert.strictEqual(run('getBoot').items.find(i => i.code === A).qr, 's2');
+  // delete the item → QR file trashed and cell cleared
+  const nw = run('itemSave', { isNew: true, code: 'P90', name: 'ทดสอบ QR', cat: 'วัสดุการแพทย์', unit: 'ชิ้น' }, tSom);
+  run('setItemQrs', [{ code: nw.code, sig: 'p', png: png }], tSom);
+  let prow = 0; for (let i = 2; i <= items.getLastRow(); i++) if (items.cell(i, 1) === 'P90') prow = i;
+  const pid = ctx.qrFileId_(items.cell(prow, 11));
+  run('itemDelete', 'P90', tSom);
+  assert(mock.globals.DriveApp.trashed.includes(pid));
+  assert.strictEqual(items.cell(prow, 11), ''); assert.strictEqual(items.getRange(prow, 11).getNote(), '');
+  assert(run('adminOverview', tSom).qrFolder);
 });
 
 t('one-click sign-in from LPCH (?sso=) and sign out', () => {

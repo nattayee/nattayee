@@ -13,7 +13,7 @@
     return n;
   }
 
-  function Sheet(name) { this.name = name; this.data = []; this.formats = {}; this.maxCols = 26; }
+  function Sheet(name) { this.name = name; this.data = []; this.formats = {}; this.notes = {}; this.maxCols = 26; }
   Sheet.prototype.getMaxColumns = function () { return this.maxCols; };
   Sheet.prototype.insertColumnsAfter = function (after, n) { this.maxCols += n; };
   Sheet.prototype.getMaxRows = function () { return Math.max(1000, this.data.length); };
@@ -45,7 +45,12 @@
     }
     return new Range(this, a, b, c || 1, d || 1);
   };
-  Sheet.prototype.deleteRow = function (r) { this.data.splice(r - 1, 1); };
+  Sheet.prototype.deleteRow = function (r) {
+    this.data.splice(r - 1, 1);
+    var moved = {}, notes = this.notes;
+    Object.keys(notes).forEach(function (k) { var p = k.split(','), rr = Number(p[0]); if (rr === r) return; moved[(rr > r ? rr - 1 : rr) + ',' + p[1]] = notes[k]; });
+    this.notes = moved;
+  };
   Sheet.prototype.setFrozenRows = function () {};
   Sheet.prototype.setFrozenColumns = function () {};
   Sheet.prototype.clear = function () { this.data = []; };
@@ -82,6 +87,15 @@
     return this;
   };
   Range.prototype.setFormulas = Range.prototype.setValues;
+  Range.prototype.setFormula = Range.prototype.setValue;
+  Range.prototype.getFormula = function () { var v = this.getValue(); return typeof v === 'string' && v.charAt(0) === '=' ? v : ''; };
+  Range.prototype.getNotes = function () {
+    var out = [];
+    for (var i = 0; i < this.nr; i++) { var row = []; for (var j = 0; j < this.nc; j++) row.push(this.sh.notes[(this.r + i) + ',' + (this.c + j)] || ''); out.push(row); }
+    return out;
+  };
+  Range.prototype.getNote = function () { return this.sh.notes[this.r + ',' + this.c] || ''; };
+  Range.prototype.setNote = function (v) { if (v) this.sh.notes[this.r + ',' + this.c] = String(v); else delete this.sh.notes[this.r + ',' + this.c]; return this; };
   Range.prototype.setNumberFormat = function () { return this; };
   Range.prototype.merge = function () { return this; };
 
@@ -91,6 +105,33 @@
   Spreadsheet.prototype.insertSheet = function (n) { var s = new Sheet(n); this.sheets.push(s); return s; };
 
   var ss = new Spreadsheet();
+  /* ไฟล์ข้อมูลของ RT Hub จำลอง (ชีต Config: rooms, ct) · openById(hub.id) */
+  var hub = { id: '1HubDemoSheetIdForRTHubConfig000', ss: new Spreadsheet() };
+  (function () {
+    var c = hub.ss.insertSheet('Config');
+    c.getRange(1, 1, 3, 2).setValues([['key', 'value'], ['rooms', JSON.stringify(['Infinity-6023', 'Precise-3461', 'VersaHD-4406'])],
+      ['ct', JSON.stringify({ rooms: [{ id: 'ct1', label: 'CT-1 (30)' }, { id: 'ct2', label: 'CT-2 (32)' }], masks: ['S'] })]]);
+  })();
+  /* หน้าเว็บ RT Hub จำลอง (…/exec POST a=store): ส่งแถวในชีต RTStoreQueue ของไฟล์ข้อมูล RT Hub เข้ากล่องข้อความ + Telegram ที่เชื่อมไว้
+   * เหมือน storeDrain_ ใน Code.gs ของ RT Hub · hub.down = RT Hub รุ่นที่ยังไม่มี doPost */
+  hub.url = 'https://script.google.com/macros/s/AKfycbDemoRTHubWebAppForRTStore0000/exec';
+  hub.inbox = []; hub.tgLinked = { admin: 1 }; hub.down = false;
+  function hubExec(url, payload) {
+    if (String(url) !== hub.url) return null;
+    if (hub.down) return { code: 200, text: '<!DOCTYPE html><html><body>Script function not found: doPost</body></html>' };
+    var a = payload && typeof payload === 'object' ? payload.a : '';
+    if (a !== 'store') return { code: 200, text: JSON.stringify({ ok: false }) };
+    var sh = hub.ss.getSheetByName('RTStoreQueue'), sent = 0, now = new Date().toISOString();
+    for (var r = 2; sh && r <= sh.getLastRow(); r++) {
+      if (!sh.cell(r, 1) || sh.cell(r, 6)) continue;
+      var to = String(sh.cell(r, 3)).split(',').map(function (x) { var i = x.indexOf('='); return { acc: x.slice(0, i).trim(), name: x.slice(i + 1).trim() }; }).filter(function (x) { return x.acc; });
+      to.forEach(function (x) { hub.inbox.push({ to: x.acc, title: sh.cell(r, 4), text: sh.cell(r, 5), tg: !!hub.tgLinked[x.acc] }); });
+      var linked = to.filter(function (x) { return hub.tgLinked[x.acc]; }), none = to.filter(function (x) { return !hub.tgLinked[x.acc]; }).map(function (x) { return x.name; });
+      sh.put(r, 6, 'ส่งแล้ว ' + now + ' · ข้อความส่วนตัว ' + to.length + ' คน · Telegram ' + linked.length + ' คน' + (none.length ? ' · ยังไม่เชื่อม Telegram: ' + none.join(', ') : ''));
+      sent++;
+    }
+    return { code: 200, text: JSON.stringify({ ok: true, sent: sent }) };
+  }
   var cache = {};
   var props = {};
   var sentMail = [];
@@ -147,13 +188,13 @@
   var G = {
     SpreadsheetApp: {
       getActiveSpreadsheet: function () { return ss; },
-      openById: function () { return ss; },
+      openById: function (id) { if (id === hub.id) return hub.ss; if (/^1Missing/.test(id)) throw new Error('ไม่มีสิทธิ์เข้าถึงไฟล์ ' + id); return ss; },
       getUi: function () {
         var menu = { addItem: function () { return menu; }, addSeparator: function () { return menu; }, addToUi: function () {} };
         return { createMenu: function () { return menu; }, alert: function () {}, showModalDialog: function () {} };
       }
     },
-    LockService: { getScriptLock: function () { return { waitLock: function () {}, releaseLock: function () {} }; } },
+    LockService: { getScriptLock: function () { return { waitLock: function () {}, tryLock: function () { return true; }, releaseLock: function () {} }; } },
     CacheService: {
       getScriptCache: function () {
         return {
@@ -167,7 +208,8 @@
     },
     PropertiesService: {
       getScriptProperties: function () {
-        return { getProperty: function (k) { return props[k] || null; }, setProperty: function (k, v) { props[k] = String(v); } };
+        return { getProperty: function (k) { return props[k] || null; }, setProperty: function (k, v) { props[k] = String(v); },
+          deleteProperty: function (k) { delete props[k]; }, getProperties: function () { return Object.assign({}, props); } };
       }
     },
     Utilities: {
@@ -180,11 +222,14 @@
       }
     },
     DriveApp: (function () {
-      var trashed = [];
-      function folder(id) { return { getId: function () { return id; }, createFolder: function (n) { return folder('folder-' + n); }, createFile: function (blob) { return file(blob.dataUrl); } }; }
+      var trashed = [], created = [];
+      var seq = 0;
+      function driveId() { seq++; return ('1QrFile' + seq + 'xxxxxxxxxxxxxxxxxxxxxxxx').slice(0, 28); }
+      function folder(id) { return { getId: function () { return id; }, getUrl: function () { return 'https://drive.google.com/drive/folders/' + encodeURIComponent(id); }, createFolder: function (n) { return folder('folder-' + n); },
+        createFile: function (blob) { var f = file(/QR/.test(id) ? driveId() : blob.dataUrl); created.push({ id: f.getId(), name: blob.name, folder: id }); return f; } }; }
       function file(id) { return { getId: function () { return id; }, setSharing: function () {}, setTrashed: function () { trashed.push(id); }, getParents: function () { return { next: function () { return folder('parent'); } }; } }; }
       return {
-        Access: { ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, Permission: { VIEW: 'VIEW' }, trashed: trashed,
+        Access: { ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, Permission: { VIEW: 'VIEW' }, trashed: trashed, created: created,
         getFolderById: function (id) { return folder(id); }, createFolder: function (n) { return folder('folder-' + n); },
         getFileById: function (id) { return file(id); }
       };
@@ -196,7 +241,10 @@
       createHtmlOutput: function (html) { return htmlOut(String(html)); }
     },
     UrlFetchApp: {
+      fetchAll: function (reqs) { var self = this; return reqs.map(function (r) { return self.fetch(r.url, r); }); },
       fetch: function (url, opts) {
+        var h = hubExec(url, opts && opts.payload);
+        if (h) return { getContentText: function () { return h.text; }, getResponseCode: function () { return h.code; } };
         var req = {}, out;
         try { req = JSON.parse((opts && opts.payload) || '{}'); } catch (e) {}
         try { out = Object.assign({ ok: true }, lpchApi(req)); } catch (e) { out = { ok: false, error: e.message }; }
@@ -297,9 +345,10 @@
     try {
       var dump = {
         sheets: ss.sheets.map(function (s) {
-          return { name: s.name, data: s.data.map(function (r) { return (r || []).map(function (v) { return v instanceof Date ? { $d: v.toISOString() } : v; }); }) };
+          return { name: s.name, notes: s.notes, maxCols: s.maxCols, data: s.data.map(function (r) { return (r || []).map(function (v) { return v instanceof Date ? { $d: v.toISOString() } : v; }); }) };
         }),
-        cache: cache, props: props, lpch: { sessions: lpch.sessions, tickets: lpch.tickets }
+        cache: cache, props: props, lpch: { sessions: lpch.sessions, tickets: lpch.tickets },
+        hub: { inbox: hub.inbox, q: (function (q) { return q ? q.data : null; })(hub.ss.getSheetByName('RTStoreQueue')) }
       };
       sessionStorage.setItem(key, JSON.stringify(dump));
     } catch (e) {}
@@ -312,18 +361,23 @@
       ss.sheets = dump.sheets.map(function (x) {
         var s = new Sheet(x.name);
         s.data = x.data.map(function (r) { return r.map(function (v) { return v && v.$d ? new Date(v.$d) : v; }); });
+        s.notes = x.notes || {}; if (x.maxCols) s.maxCols = x.maxCols;
         return s;
       });
       Object.keys(dump.cache || {}).forEach(function (k) { cache[k] = dump.cache[k]; });
       Object.keys(dump.props || {}).forEach(function (k) { props[k] = dump.props[k]; });
       if (dump.lpch) { Object.assign(lpch.sessions, dump.lpch.sessions || {}); Object.assign(lpch.tickets, dump.lpch.tickets || {}); }
+      if (dump.hub) {
+        hub.inbox = dump.hub.inbox || [];
+        if (dump.hub.q) { var q = hub.ss.getSheetByName('RTStoreQueue') || hub.ss.insertSheet('RTStoreQueue'); q.data = dump.hub.q; }
+      }
       return true;
     } catch (e) { return false; }
   }
 
   var api = {
     globals: G, seed: seed, ss: ss, sentMail: sentMail, clock: clock, webUrl: webUrl,
-    installClient: installClient, Sheet: Sheet, save: save, restore: restore, lpch: lpch, lpchApi: lpchApi, props: props
+    installClient: installClient, Sheet: Sheet, save: save, restore: restore, lpch: lpch, lpchApi: lpchApi, props: props, hub: hub
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
