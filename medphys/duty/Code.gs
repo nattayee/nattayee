@@ -9,11 +9,12 @@
  * สิทธิ์: แอดมินหลัก (บัญชีแอดมินของ LPCH RO Workspace + รายชื่อใน ตั้งค่า → ผู้จัดเวร) แก้ได้ทุกทีมและตั้งผู้จัดเวร
  *         ผู้จัดเวรของทีม (config.teamAdmins[ทีม]) แก้ตารางเวรและตั้งค่าของทีมนั้น · คนอื่นดูอย่างเดียว
  * ปฏิทินแผนก RT Hub (2026-12-17.2): …/exec?api=cal&ym=YYYY-MM&sso=<บัตร> หรือ &sid=<เซสชันจากครั้งก่อน> = JSON เวรรายวันของทุกทีม (ชื่อ · รหัสเวร · สี · ไม่มีค่าตอบแทน)
+ * เวร S1 (2026-12-18.2): …/exec?api=s1right&sso=<บัตร> = บัญชีนี้เป็นผู้จัดเวรทีมแพทย์ไหม (RT Hub ใช้ให้ผู้จัดเวรแก้เวร S1 ในแจกงานแพทย์ได้)
  * Deploy: Web app · Execute as: Me · Who has access: Anyone
  */
 const APP_NAME = 'LPCH ตารางเวร';
 const LPCH_URL = 'https://script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
-const CODE_VERSION = '2026-12-18.1';
+const CODE_VERSION = '2026-12-18.2';
 const SESSION_SECONDS = 6 * 3600;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/duty/index.html';
 const PAGE_CACHE_SECONDS = 600;
@@ -23,6 +24,11 @@ const SEED = {};   // ข้อมูลเริ่มต้น (รายช�
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.ping) return ContentService.createTextOutput(JSON.stringify({ app: 'lpch-duty', codeVersion: CODE_VERSION })).setMimeType(ContentService.MimeType.JSON);
+  if (p.api === 's1right') {   // 2026-12-18.2: RT Hub (Code.gs ฝั่งเซิร์ฟเวอร์) ถามว่าบัญชีนี้เป็นผู้จัดเวรทีมแพทย์ไหม → ให้แก้เวร S1 ในแจกงานแพทย์ได้
+    let out;
+    try { out = s1RightApi_(p); } catch (err) { out = { ok: false, error: String(err && err.message || err) }; }
+    return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+  }
   if (p.api === 'cal') {
     let out;
     try { out = calApi_(p); } catch (err) { out = { ok: false, error: String(err && err.message || err) }; }
@@ -244,6 +250,20 @@ function calApi_(p) {
   const months = {};
   yms.forEach(ym => order.forEach(id => { const d = docs['months/' + id + '_' + ym]; if (d && d.data && d.data.c) months[id + '_' + ym] = { c: d.data.c }; }));
   return { ok: true, sid: sid, at: Date.now(), teams: teams, months: months, v: CODE_VERSION };
+}
+
+/* ---------- เวร S1: ผู้จัดเวรทีมแพทย์ (2026-12-18.2) ----------
+ * RT Hub เรียกจากเซิร์ฟเวอร์ด้วยบัตรผ่าน LPCH ใบใหม่ของผู้ใช้ (sso) · ตอบเฉพาะบัญชีกับสิทธิ์ · ไม่สร้างเซสชันค้างไว้
+ * s1 = แอดมินหลักของตารางเวร หรือ ผู้จัดเวรของทีมแพทย์ (kind = doctor) ที่มีรหัสเวร S1
+ */
+function s1RightApi_(p) {
+  if (!p.sso) return { ok: false, error: 'ไม่มีบัตรผ่าน' };
+  const out = lpchCall_({ action: 'ssoRedeem', ticket: String(p.sso).slice(0, 500) });
+  const me = profile_(out.user), docs = readAll_(), r = rights_(me, docs);
+  const doc = Object.keys(docs).filter(k => k.indexOf('teams/') === 0 && docs[k].data).map(k => ({ id: k.slice(6), t: docs[k].data }))
+    .filter(x => String(x.t.kind || '') === 'doctor' && (Array.isArray(x.t.shifts) ? x.t.shifts : []).some(z => z && z.code === 'S1')).map(x => x.id);
+  const teams = r.teams.filter(id => doc.indexOf(id) >= 0);
+  return { ok: true, user: String(me.username || ''), s1: !!(me.username && (r.sup || teams.length)), sup: !!r.sup, teams: teams, v: CODE_VERSION };
 }
 
 /* ---------- ผู้ใช้ ---------- */

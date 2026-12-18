@@ -12265,7 +12265,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-18.11';
+const PAGE_VERSION = '2026-12-18.12';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -40201,7 +40201,7 @@ $('#jobs-mat').addEventListener('click', e => {
  * แถบย่อย ตารางเวร: RO Jobs (ทีมแพทย์) · RTT/RA Jobs (นักรังสีการแพทย์) · Nurse (พยาบาล) · Planning → ตารางเวร (นักรังสีการแพทย์ · มีกลุ่มปฏิบัติงานฟิสิกส์การแพทย์)
  * …/exec?embed=1&sso=<บัตร>&team=<ro|rtt|nurse|planning>&theme=<โหมด> · ทุกคนดูได้ · แก้ได้เฉพาะผู้จัดเวรของแต่ละทีม (ตั้งที่หน้าตารางเวร → ตั้งค่าทีม → ผู้จัดเวร)
  * เวร S1 (ทีมแพทย์): หน้าตารางเวรขอข้อมูล (duty-hello) → ส่งแพทย์เวร S1 (state.dqDuty + ตามวันในสัปดาห์ · รหัส/ชื่อแพทย์)
- *   หน้าตารางเวรแก้ S1 (duty-s1-save) → store.dqDutySave ด้วยสิทธิ์ของผู้ใช้ใน RT Hub (เหมือนปุ่ม เวร S1 ในแจกงานแพทย์) · ปุ่ม เวร S1 เดิมแก้ได้เหมือนเดิม แล้วส่งให้หน้าตารางเวร
+ *   หน้าตารางเวรแก้ S1 (duty-s1-save) → store.dqDutySave ด้วยสิทธิ์ของผู้ใช้ใน RT Hub (บันทึกแถบแจกงานแพทย์ได้ · หรือ DS1: เป็นผู้จัดเวรทีมแพทย์ในตารางเวร) · ปุ่ม เวร S1 เดิมแก้ได้เหมือนเดิม แล้วส่งให้หน้าตารางเวร
  *   รับข้อความเฉพาะจาก iframe ตารางเวรของหน้านี้ (ตรวจ e.source)
  */
 const SCH_URL = 'https:\/\/script.google.com/macros/s/AKfycbzTaxkicUE6xADwCRi3qRXFSJACUP6Lg7mZ2bRsU6B5IWMNTkgKBwRVjWsw2MxgNfM/exec';
@@ -40272,10 +40272,14 @@ function schLeaves() {
   for (const l of jl) if (keep(l.date)) out.push({ src: l.kind === 'ns' ? 'ns' : 'rtt', code: '', name: str(l.who), user: '', from: l.date, to: l.date, type: str(l.type) || 'ลา', half: !!l.half, at: str(l.at) });
   return out;
 }
+// DS1 (2026-12-18.12 · API 221): ผู้จัดเวรทีมแพทย์ในโปรแกรมตารางเวร แก้ S1 ได้แม้บันทึกแถบแจกงานแพทย์ไม่ได้ (sched · Code.gs ตรวจกับเว็บตารางเวรเองทุกครั้ง)
+//   หน้าตารางเวรให้แก้เฉพาะคนที่เป็นผู้จัดเวรของทีมนั้น · บัญชีที่ไม่เห็นแถบแจกงานแพทย์ = อ่านเวร S1 จาก Code.gs ให้ได้ก่อน (schS1Read) จึงเปิดลิงก์
+let schS1Read = false;
 async function schS1Msg(fresh) {
-  const acc = accessOf('dq'), can = acc === 'edit' && dq2On();
-  if (fresh && can && store.mode === 'sheet') { try { state.dqDuty = (await store.dqDutySave([])).map(normDqDuty).filter(x => isDay(x.date) && x.doc); } catch (e) { /* ใช้ที่มีอยู่ */ } }
-  return { type: 'duty-s1', on: acc === 'edit' || acc === 'view', canSave: can, why: can ? '' : acc === 'view' ? 'บัญชีนี้ดูแถบแจกงานแพทย์ได้อย่างเดียว' : 'บัญชีนี้ไม่เห็นแถบแจกงานแพทย์',
+  const acc = accessOf('dq'), can = acc === 'edit' && dq2On(), sched = !can && dq2On() && serverHas(221);
+  if (fresh && (can || sched) && store.mode === 'sheet') { try { state.dqDuty = (await store.dqDutySave([])).map(normDqDuty).filter(x => isDay(x.date) && x.doc); schS1Read = true; } catch (e) { /* ใช้ที่มีอยู่ */ } }
+  return { type: 'duty-s1', on: acc === 'edit' || acc === 'view' || (sched && (schS1Read || store.mode !== 'sheet')), canSave: can, sched,
+    why: can ? '' : sched ? 'บัญชีนี้แก้แถบแจกงานแพทย์ไม่ได้ · ผู้จัดเวรทีมแพทย์ในตารางเวรแก้ S1 ได้' : acc === 'view' ? 'บัญชีนี้ดูแถบแจกงานแพทย์ได้อย่างเดียว' : 'บัญชีนี้ไม่เห็นแถบแจกงานแพทย์',
     duty: state.dqDuty.map(x => ({ date: x.date, doc: x.doc })), wd: Object.assign({}, state.config.dq.s1wd),
     docs: state.config.doctors.filter(x => x && x.code).map(x => ({ code: str(x.code).toUpperCase(), name: str(x.name) })),
     holidays: (state.config.holidays || []).filter(h => h && isDay(h.date)).map(h => ({ date: h.date, name: str(h.name) })),   // 2026-12-18.2: วันหยุดของตารางเวร = วันหยุดใน ตั้งค่า ของ RT Hub
@@ -40298,7 +40302,7 @@ addEventListener('message', async e => {
   if (d.type !== 'duty-s1-save') return;
   const list = (Array.isArray(d.list) ? d.list : []).slice(0, 62).map(x => ({ date: str(x && x.date).slice(0, 10), doc: str(x && x.doc).trim().toUpperCase().slice(0, 10) })).filter(x => isDay(x.date));
   const out = { type: 'duty-s1-saved', id: str(d.id).slice(0, 80), ok: false, error: '' };
-  if (accessOf('dq') !== 'edit' || !dq2On()) out.error = 'บัญชีนี้แก้แถบแจกงานแพทย์ไม่ได้';
+  if (!dq2On() || (accessOf('dq') !== 'edit' && !serverHas(221))) out.error = 'บัญชีนี้แก้แถบแจกงานแพทย์ไม่ได้';   // DS1: ไม่มีสิทธิ์แถบ = ลองในฐานะผู้จัดเวร (Code.gs ตรวจ)
   else if (!list.length) out.ok = true;
   else {
     try { state.dqDuty = (await store.dqDutySave(list)).map(normDqDuty).filter(x => isDay(x.date) && x.doc); out.ok = true; if (state.view === 'dq') render(); }

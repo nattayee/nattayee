@@ -634,7 +634,9 @@ function pushUndo(){const k=mkey(ui.team,ui.ym);undoStack.push({k,prev:S.months[
 function doUndo(){const u=undoStack.pop();if(!u)return;S.months[u.k]=u.prev||{key:u.k,team:u.k.split('_')[0],ym:u.k.split('_')[1],c:{},l:{}};touch('months/'+u.k);renderMain();toast('เลิกทำแล้ว')}
 /* เวร S1 ของทีมแพทย์ลิงก์กับ แจกงานแพทย์ ใน RT Hub: บัญชีที่แก้แจกงานแพทย์ไม่ได้ แก้ S1 ในตารางนี้แล้วจะถูกดึงกลับเป็นของ RT Hub (เด้งกลับ)
    → กันไว้ตั้งแต่ตอนกด พร้อมบอกเหตุผล */
-function s1Blocked(sid,d,k){const t=team();if(!HUB||!HUB.on||HUB.canSave||!hubTeam(t))return false;const M=monthR();return k==='S1'||(M.c[sid]||{})[d]==='S1'}
+/* 2026-12-18: ผู้จัดเวรของทีมแพทย์ (แก้ตารางนี้ได้) ส่ง S1 ได้แม้บัญชีแก้แจกงานแพทย์ไม่ได้ (HUB.sched · RT Hub ตรวจกับตารางเวรอีกครั้ง) */
+const hubCan=()=>!!HUB&&(HUB.canSave||(HUB.sched&&canEdit()));
+function s1Blocked(sid,d,k){const t=team();if(!HUB||!HUB.on||hubCan()||!hubTeam(t))return false;const M=monthR();return k==='S1'||(M.c[sid]||{})[d]==='S1'}
 function s1Warn(){toast('เวร S1 ลิงก์กับ RT Hub › แจกงานแพทย์ แต่บัญชีนี้แก้แจกงานแพทย์ไม่ได้'+(HUB&&HUB.why?' ('+HUB.why+')':'')+' · แก้ S1 ที่แจกงานแพทย์ หรือให้แอดมิน RT Hub เปิดสิทธิ์แก้')}
 function setCell(sid,d,k,lock=true){if(s1Blocked(sid,d,k)){s1Warn();return false}const M=monthW();const c=M.c[sid]||(M.c[sid]={}),l=M.l[sid]||(M.l[sid]={});
   if(k){c[d]=k;if(lock&&!isOff(k))l[d]=1;else delete l[d]}else{delete c[d];delete l[d]}
@@ -969,7 +971,7 @@ function up(msg){let w=window;for(let i=0;i<7;i++){let p;try{p=w.parent}catch(e)
 function hubHello(){if(EMBED||window.parent!==window)up({type:'duty-hello',team:ui.team})}
 addEventListener('message',e=>{const d=e.data;if(!d||typeof d!=='object')return;
   if(d.type==='rthub-theme')return setTheme(d.theme,false);
-  if(d.type==='duty-s1'){HUB={on:!!d.on,canSave:!!d.canSave,why:String(d.why||''),duty:{},wd:{},docs:Array.isArray(d.docs)?d.docs.map(x=>({code:String(x.code||'').toUpperCase(),name:String(x.name||'')})):[]};
+  if(d.type==='duty-s1'){HUB={on:!!d.on,canSave:!!d.canSave,sched:!!d.sched,why:String(d.why||''),duty:{},wd:{},docs:Array.isArray(d.docs)?d.docs.map(x=>({code:String(x.code||'').toUpperCase(),name:String(x.name||'')})):[]};
     (Array.isArray(d.duty)?d.duty:[]).forEach(x=>{if(x&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.doc)HUB.duty[x.date]=String(x.doc).toUpperCase()});
     if(d.wd&&typeof d.wd==='object')for(const k in d.wd)if(/^[0-6]$/.test(k)&&d.wd[k])HUB.wd[k]=String(d.wd[k]).toUpperCase();
     if(Array.isArray(d.holidays))hubHolidays(d.holidays);
@@ -1025,14 +1027,14 @@ async function hubPush(key,given){
     if(sch!==hubEff(date)&&(sch||HUB.duty[date]))list.push({date,doc:sch})}
   if(unk)toast(`มีแพทย์เวร S1 ที่ยังไม่ได้ใส่รหัสแพทย์ (ตั้งค่า › บุคลากร) ${unk} วัน · วันนั้นไม่ได้ส่งไปแจกงานแพทย์`);
   if(!list.length){hubPending.delete(key);return}
-  if(!HUB.canSave){hubPending.delete(key);if(!hubWarned){hubWarned=true;toast('แก้เวร S1 ในตารางนี้แล้ว แต่ส่งไปแจกงานแพทย์ไม่ได้'+(HUB.why?': '+HUB.why:' (บัญชีนี้แก้แถบแจกงานแพทย์ไม่ได้)'))}return}
+  if(!hubCan()){hubPending.delete(key);if(!hubWarned){hubWarned=true;toast('แก้เวร S1 ในตารางนี้แล้ว แต่ส่งไปแจกงานแพทย์ไม่ได้'+(HUB.why?': '+HUB.why:' (บัญชีนี้แก้แถบแจกงานแพทย์ไม่ได้)'))}return}
   const id='s1'+(++hubSeq)+Date.now();
   const res=await new Promise(r=>{hubWait.set(id,r);up({type:'duty-s1-save',id,list});setTimeout(()=>{if(hubWait.has(id)){hubWait.delete(id);r({ok:false,error:'RT Hub ไม่ตอบ'})}},40000)});
   hubPending.delete(key);
   if(res.ok){toast(`ส่งเวร S1 ไปแจกงานแพทย์แล้ว ${list.length} วัน`);
     if(Array.isArray(res.duty)){HUB.duty={};res.duty.forEach(x=>{if(x&&x.date&&x.doc)HUB.duty[x.date]=String(x.doc).toUpperCase()})}
     render()}
-  else toast('ส่งเวร S1 ไปแจกงานแพทย์ไม่สำเร็จ: '+(res.error||''))
+  else{if(/ผู้จัดเวรทีมแพทย์/.test(res.error||'')){HUB.sched=false;render()}toast('ส่งเวร S1 ไปแจกงานแพทย์ไม่สำเร็จ: '+(res.error||''))}
 }
 function hubNote(){const el=$('#hubnote'),t=team();
   if(!hubTeam(t)){el.hidden=true;return}
@@ -1042,7 +1044,7 @@ function hubNote(){const el=$('#hubnote'),t=team();
   const codes=new Set(t.staff.map(s=>s.hub).filter(Boolean)),{y,m}=parseYM(ui.ym),miss=new Set();
   for(let d=1;d<=dim(y,m);d++){const e=hubEff(iso(y,m,d));if(e&&!codes.has(e))miss.add(e)}
   const nomap=t.staff.filter(s=>!s.hub).map(s=>s.name);
-  el.innerHTML=`เวร <b>S1</b> ลิงก์กับ แจกงานแพทย์ → แพทย์เวร S1 (แก้ที่ไหนก็ได้ อีกฝั่งตามให้)${HUB.canSave?'':' · <span class="w">บัญชีนี้แก้แจกงานแพทย์ไม่ได้ จึงดูได้อย่างเดียว</span>'}${miss.size?` · <span class="w">ไม่มีแพทย์รหัส ${[...miss].map(esc).join(', ')} ในทีมนี้</span>`:''}${nomap.length?` · <span class="w">ยังไม่ได้ใส่รหัสแพทย์: ${nomap.map(esc).join(', ')}</span> (ตั้งค่า › บุคลากร)`:''}`;
+  el.innerHTML=`เวร <b>S1</b> ลิงก์กับ แจกงานแพทย์ → แพทย์เวร S1 (แก้ที่ไหนก็ได้ อีกฝั่งตามให้)${HUB.canSave?'':hubCan()?' · แก้ในฐานะผู้จัดเวรทีมแพทย์':' · <span class="w">บัญชีนี้แก้แจกงานแพทย์ไม่ได้ จึงดูได้อย่างเดียว</span>'}${miss.size?` · <span class="w">ไม่มีแพทย์รหัส ${[...miss].map(esc).join(', ')} ในทีมนี้</span>`:''}${nomap.length?` · <span class="w">ยังไม่ได้ใส่รหัสแพทย์: ${nomap.map(esc).join(', ')}</span> (ตั้งค่า › บุคลากร)`:''}`;
 }
 
 /* ---------- บัญชี RT Hub ของบุคลากร (staff.user) ---------- */
