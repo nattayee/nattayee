@@ -87,6 +87,7 @@ td.c span{--c:#7b8794;position:absolute;inset:4px 3px;display:grid;place-items:c
 td.we{background:var(--we)}td.hol{background:var(--hol)}
 td.off span{background:repeating-linear-gradient(135deg,var(--soft) 0 4px,transparent 4px 8px);color:var(--mut);box-shadow:inset 0 0 0 1px var(--line)}
 td.lk span::after{content:'';position:absolute;top:3px;right:3px;width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.75}
+td.c.nro{opacity:.55;cursor:not-allowed}
 td.c.lv{background-image:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,#d97706 16%,transparent) 6px 9px)}
 td.c em.lvm{position:absolute;left:3px;top:1px;z-index:1;font:700 9.5px/1 inherit;font-style:normal;color:light-dark(#b45309,#fbbf24);pointer-events:none}
 td.c.lv:not(:has(span)) em.lvm{inset:0;display:grid;place-items:center;font-size:12px;font-weight:600}
@@ -368,27 +369,28 @@ const sd=v=>{const a=v.reduce((x,y)=>x+y,0)/v.length;return Math.sqrt(v.reduce((
 function priorCounts(t,y,m){const r={};for(let mm=1;mm<m;mm++){const M=S.months[mkey(t.id,ymOf(y,mm))];if(!M)continue;const LV=lvMap(t,M.ym);for(const id in M.c){const o=r[id]||(r[id]={}),L=LV[id]||{};for(const d in M.c[id]){const k=M.c[id][d];if(k&&!isOff(k)&&!L[d])o[k]=(o[k]||0)+1}}}return r}
 function generate(t,ym,carry){
   const {y,m}=parseYM(ym),days=dayInfo(y,m),M=monthR(t.id,ym),need=needMap(t,days);
-  const kept={};for(const s of t.staff){kept[s.id]={};const c=M.c[s.id]||{},l=M.l[s.id]||{};for(const d in c)if(c[d]&&(l[d]||isOff(c[d])))kept[s.id][d]=c[d]}
+  const kept={};for(const s of t.staff){kept[s.id]={};const c=M.c[s.id]||{},l=M.l[s.id]||{};for(const d in c)if(c[d]&&(l[d]||isOff(c[d])||!rowEd(t,s)))kept[s.id][d]=c[d]}
+  const NE=new Set(t.staff.filter(s=>!rowEd(t,s)).map(s=>s.id));
   const prior=carry?priorCounts(t,y,m):{};
   const wk=new Set(t.reqs.filter(q=>q.mode==='week').map(q=>q.code));
   const cont={};const pym=m===1?ymOf(y-1,12):ymOf(y,m-1),PM=S.months[mkey(t.id,pym)];
   if(PM&&days.length){const {y:py,m:pm}=parseYM(pym),pl=dim(py,pm);for(let d=pl;d>pl-7;d--){if(wkKey(new Date(py,pm-1,d))!==days[0].wk)break;for(const s of t.staff){const k=(PM.c[s.id]||{})[d];if(k&&wk.has(k)&&!cont[k])cont[k]=s.id}}}
   let best=null;const t0=performance.now();
   const LV=lvMap(t,ym);
-  for(let a=0;a<600;a++){const r=attempt(t,days,need,kept,prior,wk,cont,LV);if(!best||r.score<best.score)best=r;if(a>=40&&performance.now()-t0>450)break}
+  for(let a=0;a<600;a++){const r=attempt(t,days,need,kept,prior,wk,cont,LV,NE);if(!best||r.score<best.score)best=r;if(a>=40&&performance.now()-t0>450)break}
   return best;
 }
-function attempt(t,days,need,kept,prior,wk,cont,LV={}){
+function attempt(t,days,need,kept,prior,wk,cont,LV={},NE=new Set()){
   /* ภาระงานถ่วงด้วยอัตราค่าตอบแทน: เวรที่ได้เงินมากนับหนักกว่า เวรไม่มีค่าตอบแทนนับ 0.2 */
   const maxR=Math.max(0,...t.shifts.map(s=>+s.rate||0)),W={};for(const s of t.shifts)W[s.code]=maxR>0?((+s.rate||0)>0?(+s.rate)/maxR:.2):1;
   const w=k=>W[k]??1;
-  const c={},cnt={},tot={},rot=t.staff.filter(s=>!s.fixed),R=Math.random;
+  const c={},cnt={},tot={},rot=t.staff.filter(s=>!s.fixed&&!NE.has(s.id)),R=Math.random;
   for(const s of t.staff){c[s.id]={...kept[s.id]};cnt[s.id]={...(prior[s.id]||{})};tot[s.id]=0;for(const k in cnt[s.id])tot[s.id]+=cnt[s.id][k]*w(k);
     for(const d in c[s.id]){const k=c[s.id][d];if(!isOff(k)){cnt[s.id][k]=(cnt[s.id][k]||0)+1;tot[s.id]+=w(k)}}}
   const onLv=(s,d)=>!!(LV[s.id]&&LV[s.id][d]);
-  for(const s of t.staff)if(s.fixed)for(const i of days)if(t.fixedOn.includes(i.key)&&!c[s.id][i.d]&&!onLv(s,i.d))c[s.id][i.d]=s.fixed;
+  for(const s of t.staff)if(s.fixed&&!NE.has(s.id))for(const i of days)if(t.fixedOn.includes(i.key)&&!c[s.id][i.d]&&!onLv(s,i.d))c[s.id][i.d]=s.fixed;
   const E={};const elig=k=>E[k]||(E[k]=rot.filter(s=>s.codes.includes(k)));
-  const free=(s,d)=>!c[s.id][d]&&!onLv(s,d);
+  const free=(s,d)=>!c[s.id][d]&&!onLv(s,d)&&!NE.has(s.id);
   const have=(k,d)=>{let n=0;for(const s of t.staff)if(s.fixed!==k&&c[s.id][d]===k)n++;return n};
   const put=(s,d,k)=>{c[s.id][d]=k;cnt[s.id][k]=(cnt[s.id][k]||0)+1;tot[s.id]+=w(k)};
   /* คนที่ลา (วันลาจาก RT Hub) ในกลุ่ม lvSeq ถือรหัสตามลำดับคนที่ลา (ลงวันลาก่อน = รหัสแรก) เฉพาะวันทำการ
@@ -439,11 +441,12 @@ const LS='wen-schedule-v1',LSU='wen-schedule-ui';
 const dirty=new Set(),inflight=new Set();let flushT=null,saveErr=false,lsFail=false;
 const busy=p=>dirty.has(p)||inflight.has(p);
 function docData(p){
-  if(p==='config/app')return {title:S.title,order:S.order,holidays:S.holidays,superAdmins:S.superAdmins||[],teamAdmins:S.teamAdmins||{}};
+  if(p==='config/app')return {title:S.title,order:S.order,holidays:S.holidays,superAdmins:S.superAdmins||[],teamAdmins:S.teamAdmins||{},grpAdmins:S.grpAdmins||{}};
   if(p.startsWith('teams/')){const t=S.teams[p.slice(6)];return t?clone(t):null}
   if(p.startsWith('months/')){const M=S.months[p.slice(7)];return M?clone(M):null}
   return null}
-function touch(p){if(ui.mode==='loading')return;dirty.add(p);clearTimeout(flushT);flushT=setTimeout(flush,700);syncUI();afterTouch(p)}
+const localGen=new Map();   // นับการแก้ในเครื่องต่อเอกสาร · poll ที่ส่งไปก่อนแก้ จะไม่เอาข้อมูลเก่ามาทับ
+function touch(p){if(ui.mode==='loading')return;localGen.set(p,(localGen.get(p)||0)+1);dirty.add(p);clearTimeout(flushT);flushT=setTimeout(flush,700);syncUI();afterTouch(p)}
 async function flush(){
   if(ui.mode==='gas')return gasFlush();
   if(!DB){try{localStorage.setItem(LS,JSON.stringify(S));lsFail=false}catch(e){lsFail=true}dirty.clear();syncUI();return}
@@ -516,11 +519,15 @@ const grpLabel=(t,g)=>g||t.name;
 /* รหัสเวรของแต่ละกลุ่ม = รหัสที่สมาชิกในกลุ่มหมุนเวียนหรือลงประจำ (กลุ่มฟิสิกส์ไม่ปนกับกลุ่มนักรังสี) */
 const grpCodes=(t,g)=>{if(!hasGroups(t))return t.shifts.map(z=>z.code);const set=new Set();for(const z of t.staff)if(grpName(t,z)===g){z.codes.forEach(k=>set.add(k));if(z.fixed)set.add(z.fixed)}const out=t.shifts.map(z=>z.code).filter(k=>set.has(k));return out.length?out:t.shifts.map(z=>z.code)};
 const grpList=t=>{const a=[];for(const z of t.staff){const g=grpName(t,z);if(!a.includes(g))a.push(g)}return a};
+/* ผู้จัดเวรที่ตั้งกลุ่มงานไว้ (S.grpAdmins[ทีม][บัญชี] = ชื่อกลุ่ม) จัด/ล้าง/แก้ได้เฉพาะแถวของกลุ่มนั้น · แอดมินหลัก = ทุกแถว */
+function myGrp(t){if(ui.mode!=='gas'||!ME||ME.sup||!t)return null;const g=(S.grpAdmins||{})[t.id];if(!g||typeof g!=='object')return null;const u=String(ME.username||'').toLowerCase();for(const k in g)if(k.toLowerCase()===u&&typeof g[k]==='string')return g[k];return null}
+const rowEd=(t,s)=>{if(!canEdit())return false;const g=myGrp(t);return g==null||grpName(t,s)===g};
+const rowEdId=sid=>{const t=team();const s=t&&t.staff.find(z=>z.id===sid);return !!s&&rowEd(t,s)};
 function cellHTML(t,s,i,M,cmap,LV={}){
   const row=M.c[s.id]||{},k=row[i.d]||'',lk=(M.l[s.id]||{})[i.d],sc=cmap.get(k),lv=(LV[s.id]||{})[i.d];
   const j=k&&!isOff(k)?(row[i.d-1]===k?' jl':'')+(row[i.d+1]===k?' jr':''):'';
   const lx=lv&&k&&!isOff(k)&&!lvOk(t,s,k),lt=lv?`${lvTxt(lv)}${k&&!isOff(k)?(lx?' · ลาแต่มีเวร '+k+' ต้องหาคนแทน':' · ถือ '+k+' ไว้ ยกเลิกวันลาแล้วยังมีเวรนี้'):''}`:'';
-  return `<td class="c ${cls(i)}${lk?' lk':''}${isOff(k)?' off':''}${lv?' lv':''}${lx?' lvx':''}" data-s="${esc(s.id)}" data-d="${i.d}" tabindex="-1"${lv?` title="${esc(lt)}"`:''}>${k?`<span class="${j.trim()}"${sc?` style="--c:${okColor(sc.color)}"`:''}>${esc(k)}</span>`:''}${lv?`<em class="lvm">${k?'ลา':'ลา'+(lv.half?'½':'')}</em>`:''}</td>`}
+  return `<td class="c ${cls(i)}${M===EMPTY||rowEd(t,s)||!canEdit()?'':' nro'}${lk?' lk':''}${isOff(k)?' off':''}${lv?' lv':''}${lx?' lvx':''}" data-s="${esc(s.id)}" data-d="${i.d}" tabindex="-1"${lv?` title="${esc(lt)}"`:''}>${k?`<span class="${j.trim()}"${sc?` style="--c:${okColor(sc.color)}"`:''}>${esc(k)}</span>`:''}${lv?`<em class="lvm">${k?'ลา':'ลา'+(lv.half?'½':'')}</em>`:''}</td>`}
 function renderGrid(){
   const t=team(),gw=$('#gw');if(!t){gw.innerHTML='<p class="empty">ยังไม่มีทีม กด + ทีม เพื่อเริ่ม</p>';return}
   const {y,m}=parseYM(ui.ym),days=dayInfo(y,m),M=monthR(),cov=coverage(t,days,M),cn=counts(t,M),cmap=new Map(t.shifts.map(s=>[s.code,s])),LV=lvMap(t,ui.ym);
@@ -625,7 +632,11 @@ function setHol(){
 /* ---------- edits ---------- */
 function pushUndo(){const k=mkey(ui.team,ui.ym);undoStack.push({k,prev:S.months[k]?clone(S.months[k]):null});if(undoStack.length>60)undoStack.shift();$('#undo').disabled=false}
 function doUndo(){const u=undoStack.pop();if(!u)return;S.months[u.k]=u.prev||{key:u.k,team:u.k.split('_')[0],ym:u.k.split('_')[1],c:{},l:{}};touch('months/'+u.k);renderMain();toast('เลิกทำแล้ว')}
-function setCell(sid,d,k,lock=true){const M=monthW();const c=M.c[sid]||(M.c[sid]={}),l=M.l[sid]||(M.l[sid]={});
+/* เวร S1 ของทีมแพทย์ลิงก์กับ แจกงานแพทย์ ใน RT Hub: บัญชีที่แก้แจกงานแพทย์ไม่ได้ แก้ S1 ในตารางนี้แล้วจะถูกดึงกลับเป็นของ RT Hub (เด้งกลับ)
+   → กันไว้ตั้งแต่ตอนกด พร้อมบอกเหตุผล */
+function s1Blocked(sid,d,k){const t=team();if(!HUB||!HUB.on||HUB.canSave||!hubTeam(t))return false;const M=monthR();return k==='S1'||(M.c[sid]||{})[d]==='S1'}
+function s1Warn(){toast('เวร S1 ลิงก์กับ RT Hub › แจกงานแพทย์ แต่บัญชีนี้แก้แจกงานแพทย์ไม่ได้'+(HUB&&HUB.why?' ('+HUB.why+')':'')+' · แก้ S1 ที่แจกงานแพทย์ หรือให้แอดมิน RT Hub เปิดสิทธิ์แก้')}
+function setCell(sid,d,k,lock=true){if(s1Blocked(sid,d,k)){s1Warn();return false}const M=monthW();const c=M.c[sid]||(M.c[sid]={}),l=M.l[sid]||(M.l[sid]={});
   if(k){c[d]=k;if(lock&&!isOff(k))l[d]=1;else delete l[d]}else{delete c[d];delete l[d]}
   if(k==='S1'&&HUB&&HUB.on&&hubTeam(team()))for(const o in M.c)if(o!==sid&&M.c[o][d]==='S1'){delete M.c[o][d];if(M.l[o])delete M.l[o][d]}}
 const canEdit=()=>ui.mode==='gas'?!!ME&&(ME.sup||ME.teams.includes(ui.team)):ui.mode!=='loading';
@@ -634,10 +645,11 @@ function gen(){if(!canEdit())return;const t=team();if(!t)return;
   if(!t.reqs.length&&!t.staff.some(s=>s.fixed)){toast('ยังไม่ได้กำหนดจำนวนที่ต้องการต่อวัน');return}
   pushUndo();const r=generate(t,ui.ym,$('#carry').checked);const M=monthW();M.c=r.c;
   for(const sid in M.l)for(const d in M.l[sid])if(!M.c[sid]||!M.c[sid][d])delete M.l[sid][d];
-  touch('months/'+mkey(ui.team,ui.ym));renderMain();
+  touch('months/'+mkey(ui.team,ui.ym));renderMain();if(myGrp(t)!=null)toast(`จัดเฉพาะ ${grpLabel(t,myGrp(t))} · แถวอื่นคงเดิม`);else
   toast(r.miss?`จัดแล้ว แต่ยังขาด ${r.miss} ช่อง เพราะคนว่างไม่พอ (ดูช่องสีแดงใต้ตาราง)`:'จัดเวรครบทุกช่องแล้ว กดอีกครั้งเพื่อสุ่มแบบใหม่')}
 function clearMonth(all){if(!canEdit())return;pushUndo();const M=monthW();
-  if(all){M.c={};M.l={}}else{for(const sid in M.c)for(const d in M.c[sid]){const k=M.c[sid][d];if(!(M.l[sid]||{})[d]&&!isOff(k))delete M.c[sid][d]}}
+  const own=sid=>rowEdId(sid);
+  if(all){for(const sid of Object.keys(M.c))if(own(sid)){delete M.c[sid];delete M.l[sid]}}else{for(const sid in M.c)if(own(sid))for(const d in M.c[sid]){const k=M.c[sid][d];if(!(M.l[sid]||{})[d]&&!isOff(k))delete M.c[sid][d]}}
   touch('months/'+mkey(ui.team,ui.ym));renderMain();toast(all?'ล้างทั้งเดือนแล้ว':'ล้างเวรที่จัดอัตโนมัติแล้ว (คงช่องที่ล็อกและวันลา)')}
 const tTouch=()=>{const t=team();if(t)touch('teams/'+t.id)};
 
@@ -730,19 +742,22 @@ $('#dlgf').addEventListener('click',e=>{const b=e.target.closest('[data-di]');if
 $('#brushes').addEventListener('click',e=>{const b=e.target.closest('[data-brush]');if(!b)return;const k=b.dataset.brush;ui.brush=ui.brush===k?null:k;closePop();renderMonth()});
 $('#sumseg').addEventListener('click',e=>{const b=e.target.closest('[data-sum]');if(!b)return;ui.sum=b.dataset.sum;renderSummary();saveUI()});
 const gw=$('#gw');let painting=false,painted=null;
-function paint(td){const key=td.dataset.s+'|'+td.dataset.d;if(painted.has(key))return;painted.add(key);
+function paint(td){const key=td.dataset.s+'|'+td.dataset.d;if(painted.has(key))return;painted.add(key);if(!rowEdId(td.dataset.s))return;
   setCell(td.dataset.s,+td.dataset.d,ui.brush||null,true);
   const t=team(),s=t.staff.find(z=>z.id===td.dataset.s),{y,m}=parseYM(ui.ym),i=dayInfo(y,m)[+td.dataset.d-1];
   const tmp=document.createElement('tbody');tmp.innerHTML='<tr>'+cellHTML(t,s,i,monthR(),new Map(t.shifts.map(z=>[z.code,z])))+'</tr>';td.replaceWith(tmp.querySelector('td'))}
-gw.addEventListener('pointerdown',e=>{const td=e.target.closest('td.c');if(!td||ui.brush==null||!canEdit())return;e.preventDefault();painting=true;painted=new Set();pushUndo();paint(td)});
-addEventListener('pointermove',e=>{if(!painting)return;const el=document.elementFromPoint(e.clientX,e.clientY);const td=el&&el.closest&&el.closest('#gw td.c');if(td)paint(td)});
-const endPaint=()=>{if(!painting)return;painting=false;touch('months/'+mkey(ui.team,ui.ym));renderMain()};
-addEventListener('pointerup',endPaint);addEventListener('pointercancel',endPaint);
-gw.addEventListener('click',e=>{const td=e.target.closest('td.c');if(!td||ui.brush!=null||!canEdit())return;openPop(td)});
+/* แปรง: ลงเฉพาะตอนกดเมาส์ค้างไว้ · หน้านี้อยู่ใน iframe ของ RT Hub ถ้าปล่อยเมาส์นอกกรอบ pointerup ไม่มาถึง
+   (เดิม painting ค้าง แล้วเลื่อนเมาส์ผ่านตารางก็ลงรหัสทับเวรไปเรื่อยๆ) → จับ pointer ไว้ + เช็กปุ่มทุกครั้งที่เลื่อน + หยุดเมื่อออกจากหน้า */
+gw.addEventListener('pointerdown',e=>{const td=e.target.closest('td.c');if(!td||ui.brush==null||!canEdit()||!rowEdId(td.dataset.s))return;if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();painting=true;painted=new Set();pushUndo();try{gw.setPointerCapture(e.pointerId)}catch(x){}paint(td)});
+addEventListener('pointermove',e=>{if(!painting)return;if(e.pointerType!=='touch'&&!(e.buttons&1)){endPaint();return}const el=document.elementFromPoint(e.clientX,e.clientY);const td=el&&el.closest&&el.closest('#gw td.c');if(td)paint(td)});
+const endPaint=()=>{if(!painting)return;painting=false;painted=null;touch('months/'+mkey(ui.team,ui.ym));renderMain()};
+addEventListener('pointerup',endPaint);addEventListener('pointercancel',endPaint);gw.addEventListener('lostpointercapture',endPaint);
+addEventListener('blur',endPaint);document.addEventListener('visibilitychange',endPaint);document.documentElement.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch'&&!(e.buttons&1))endPaint()});
+gw.addEventListener('click',e=>{const td=e.target.closest('td.c');if(!td||ui.brush!=null||!canEdit())return;if(!rowEdId(td.dataset.s)){toast('แถวนี้เป็นของผู้จัดเวรอีกกลุ่ม · ดูได้อย่างเดียว');return}openPop(td)});
 gw.addEventListener('keydown',e=>{const td=e.target.closest('td.c');if(!td)return;const tr=td.parentElement,ci=[...tr.children].indexOf(td);let n=null;
   if(e.key==='ArrowRight')n=td.nextElementSibling;else if(e.key==='ArrowLeft')n=td.previousElementSibling;else if(e.key==='ArrowDown'||e.key==='ArrowUp'){let r=tr;do{r=e.key==='ArrowDown'?r.nextElementSibling:r.previousElementSibling}while(r&&r.classList.contains('grp'));n=r&&r.children[ci]}
-  else if(e.key==='Enter'||e.key===' '){e.preventDefault();if(canEdit())openPop(td);return}
-  else if((e.key==='Delete'||e.key==='Backspace')&&canEdit()){e.preventDefault();pushUndo();setCell(td.dataset.s,+td.dataset.d,null);touch('months/'+mkey(ui.team,ui.ym));const s=td.dataset.s,d=td.dataset.d;renderMain();const c=document.querySelector(`#gw td.c[data-s="${CSS.escape(s)}"][data-d="${d}"]`);if(c)c.focus();return}
+  else if(e.key==='Enter'||e.key===' '){e.preventDefault();if(canEdit()&&rowEdId(td.dataset.s))openPop(td);return}
+  else if((e.key==='Delete'||e.key==='Backspace')&&canEdit()&&rowEdId(td.dataset.s)){e.preventDefault();pushUndo();setCell(td.dataset.s,+td.dataset.d,null);touch('months/'+mkey(ui.team,ui.ym));const s=td.dataset.s,d=td.dataset.d;renderMain();const c=document.querySelector(`#gw td.c[data-s="${CSS.escape(s)}"][data-d="${d}"]`);if(c)c.focus();return}
   if(n&&n.matches&&n.matches('td.c')){e.preventDefault();td.tabIndex=-1;n.tabIndex=0;n.focus()}});
 $('#pop').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!popCell)return;const {sid,d}=popCell;
   if(b.dataset.lock){const M=monthW(),l=M.l[sid]||(M.l[sid]={});pushUndo();if(l[d])delete l[d];else l[d]=1}
@@ -871,7 +886,7 @@ function fromDocs(docs){
   const s=defaults();s.teams={};s.months={};s.order=[];s.superAdmins=[];s.teamAdmins={};
   const c=docs['config/app']&&docs['config/app'].data;
   if(c){if(typeof c.title==='string')s.title=c.title;if(Array.isArray(c.order))s.order=c.order.map(String);if(Array.isArray(c.holidays))s.holidays=c.holidays.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)).map(h=>({d:h.d,n:String(h.n||'')}));if(HUB_HOL)s.holidays=HUB_HOL;
-    s.superAdmins=Array.isArray(c.superAdmins)?c.superAdmins.map(String):[];s.teamAdmins=c.teamAdmins&&typeof c.teamAdmins==='object'?c.teamAdmins:{}}
+    s.superAdmins=Array.isArray(c.superAdmins)?c.superAdmins.map(String):[];s.teamAdmins=c.teamAdmins&&typeof c.teamAdmins==='object'?c.teamAdmins:{};s.grpAdmins=c.grpAdmins&&typeof c.grpAdmins==='object'?c.grpAdmins:{}}
   for(const p in docs){const d=docs[p].data;if(!d)continue;
     if(p.startsWith('teams/')){const id=p.slice(6);s.teams[id]=normTeam(clone(d),id)}
     else if(p.startsWith('months/'))s.months[p.slice(7)]=normMonth(clone(d))}
@@ -880,13 +895,17 @@ function fromDocs(docs){
 }
 function mergeDocs(docs){
   for(const p in docs){if(busy(p))continue;const d=docs[p].data;
-    if(p==='config/app'){if(!d)continue;if(typeof d.title==='string')S.title=d.title;if(Array.isArray(d.order))S.order=d.order.map(String);if(Array.isArray(d.holidays))S.holidays=d.holidays.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)).map(h=>({d:h.d,n:String(h.n||'')}));if(HUB_HOL)S.holidays=HUB_HOL;S.superAdmins=Array.isArray(d.superAdmins)?d.superAdmins.map(String):[];S.teamAdmins=d.teamAdmins&&typeof d.teamAdmins==='object'?d.teamAdmins:{}}
+    if(p==='config/app'){if(!d)continue;if(typeof d.title==='string')S.title=d.title;if(Array.isArray(d.order))S.order=d.order.map(String);if(Array.isArray(d.holidays))S.holidays=d.holidays.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)).map(h=>({d:h.d,n:String(h.n||'')}));if(HUB_HOL)S.holidays=HUB_HOL;S.superAdmins=Array.isArray(d.superAdmins)?d.superAdmins.map(String):[];S.teamAdmins=d.teamAdmins&&typeof d.teamAdmins==='object'?d.teamAdmins:{};S.grpAdmins=d.grpAdmins&&typeof d.grpAdmins==='object'?d.grpAdmins:{}}
     else if(p.startsWith('teams/')){const id=p.slice(6);if(d)S.teams[id]=normTeam(clone(d),id);else delete S.teams[id]}
     else if(p.startsWith('months/')){const k=p.slice(7);if(d)S.months[k]=normMonth(clone(d));else delete S.months[k]}}
 }
 async function poll(){
   if(ui.mode!=='gas'||document.visibilityState==='hidden'||dirty.size||inflight.size||painting)return;
-  try{const r=await run('changes',SID,lastAt);ME=r.me;lastAt=r.now||lastAt;if(Object.keys(r.docs||{}).length){mergeDocs(r.docs);softRender()}else topExtra()}
+  const g0=new Map(localGen);
+  try{const r=await run('changes',SID,lastAt);ME=r.me;lastAt=r.now||lastAt;
+    // เอกสารที่แก้ในเครื่องระหว่างรอคำตอบ = คำตอบอาจเป็นฉบับก่อนแก้ → ไม่ทับ (รอบหน้าได้ฉบับที่บันทึกแล้ว)
+    const docs=r.docs||{};for(const p in docs)if((localGen.get(p)||0)!==(g0.get(p)||0)||dirty.has(p)||inflight.has(p))delete docs[p];
+    if(Object.keys(docs).length){mergeDocs(docs);softRender()}else topExtra()}
   catch(e){if(isSession(e)){clearInterval(pollT);try{localStorage.removeItem(SIDK)}catch(x){}showLogin('การเข้าสู่ระบบหมดอายุ · เข้าสู่ระบบอีกครั้ง หรือกด โหลดใหม่ ในแถบ RT Hub')}}
 }
 async function gasFlush(){
@@ -903,7 +922,7 @@ const uName=u=>{if(!u)return '';const x=USERS.find(z=>z.u.toLowerCase()===String
 function topExtra(){
   if(ui.mode!=='gas'||!ME){$('#who').textContent='';$('#ronote').hidden=true;document.body.classList.remove('ro');return}
   const t=team(),ed=canEdit();
-  $('#who').innerHTML=`<b>${esc(ME.name)}</b> · ${ME.sup?'แอดมินหลัก':ed?'ผู้จัดเวร':'ดูอย่างเดียว'}`;
+  $('#who').innerHTML=`<b>${esc(ME.name)}</b> · ${ME.sup?'แอดมินหลัก':ed?'ผู้จัดเวร'+(myGrp(t)!=null?' ('+esc(grpLabel(t,myGrp(t)))+')':''):'ดูอย่างเดียว'}`;
   document.body.classList.toggle('ro',!ed);
   const adm=t?(S.teamAdmins[t.id]||[]):[];
   $('#ronote').hidden=ed;
@@ -915,7 +934,8 @@ function topExtra(){
 function setAdmins(){
   if(ui.mode!=='gas')return '<p class="note">ตั้งผู้จัดเวรได้เมื่อเปิดผ่าน Apps Script (ข้อมูลในชีต)</p>';
   const sup=isSup(),ids=S.order.filter(id=>S.teams[id]);
-  const card=(key,title,sub,list)=>`<div class="card adm" data-adm="${esc(key)}"><b>${esc(title)}</b>${sub?`<p class="note" style="margin:4px 0 0">${sub}</p>`:''}<div class="chips">${list.length?list.map(u=>`<span class="chip off">${esc(uName(u))}${sup?`<button class="x" type="button" data-adm-del="${esc(u)}" aria-label="เอาออก">×</button>`:''}</span>`).join(''):'<span class="note">ยังไม่มี</span>'}</div>${sup?`<div class="row" style="margin:0">${userSelect('data-adm-sel aria-label="เพิ่มจากรายชื่อ RT Hub"','','+ เพิ่มจากรายชื่อ RT Hub…',list)}</div>`:''}</div>`;
+  const scope=(key,u)=>{const t=S.teams[key];if(!t||key==='*')return '';const gs=grpList(t);if(gs.length<2)return '';const cur=((S.grpAdmins||{})[key]||{})[u];return ` <select class="admsc" data-adm-scope="${esc(u)}" aria-label="แถวที่จัดได้"${sup?'':' disabled'}><option value="*">ทุกแถว</option>${gs.map(g=>`<option value="${esc(g)}"${cur===g?' selected':''}>เฉพาะ ${esc(grpLabel(t,g))}</option>`).join('')}</select>`};
+  const card=(key,title,sub,list)=>`<div class="card adm" data-adm="${esc(key)}"><b>${esc(title)}</b>${sub?`<p class="note" style="margin:4px 0 0">${sub}</p>`:''}<div class="chips">${list.length?list.map(u=>`<span class="chip off">${esc(uName(u))}${scope(key,u)}${sup?`<button class="x" type="button" data-adm-del="${esc(u)}" aria-label="เอาออก">×</button>`:''}</span>`).join(''):'<span class="note">ยังไม่มี</span>'}</div>${sup?`<div class="row" style="margin:0">${userSelect('data-adm-sel aria-label="เพิ่มจากรายชื่อ RT Hub"','','+ เพิ่มจากรายชื่อ RT Hub…',list)}</div>`:''}</div>`;
   return `${ME&&ME.noOwner?`<div class="card adm"><b>ยังไม่มีแอดมินหลัก</b><p class="note" style="margin:4px 0 8px">แอดมินหลักแก้ได้ทุกทีมและตั้งผู้จัดเวรของแต่ละอาชีพ · คนแรกที่กดจะเป็นแอดมินหลัก</p><button class="btn pri" type="button" data-claim>ตั้งฉัน (${esc(ME.name)}) เป็นแอดมินหลัก</button></div>`:''}
   ${sup?'':'<p class="note">ดูอย่างเดียว · แอดมินหลักเท่านั้นที่ตั้งผู้จัดเวรได้</p>'}
   ${card('*','แอดมินหลัก','แก้ได้ทุกทีมและตั้งผู้จัดเวร · บัญชีแอดมินของ LPCH RO Workspace เป็นแอดมินหลักอยู่แล้ว',S.superAdmins||[])}
@@ -928,9 +948,10 @@ $('#set').addEventListener('click',async e=>{
   const key=card.dataset.adm,list=key==='*'?(S.superAdmins=S.superAdmins||[]):(S.teamAdmins[key]=S.teamAdmins[key]||[]);
   const del=e.target.closest('[data-adm-del]');
   if(del){const u=del.dataset.admDel;
-    const i=list.findIndex(x=>x.toLowerCase()===u.toLowerCase());if(i>=0)list.splice(i,1);touch('config/app');renderSettings();topExtra();return}
+    const i=list.findIndex(x=>x.toLowerCase()===u.toLowerCase());if(i>=0)list.splice(i,1);if(key!=='*'&&S.grpAdmins&&S.grpAdmins[key])delete S.grpAdmins[key][u];touch('config/app');renderSettings();topExtra();return}
 });
-$('#set').addEventListener('change',e=>{const sel=e.target.closest('[data-adm-sel]');if(!sel||!isSup())return;
+$('#set').addEventListener('change',e=>{const sc=e.target.closest('[data-adm-scope]');if(sc){if(!isSup())return;const key=sc.closest('[data-adm]').dataset.adm,u=sc.dataset.admScope;S.grpAdmins=S.grpAdmins||{};const g=S.grpAdmins[key]=S.grpAdmins[key]||{};if(sc.value==='*')delete g[u];else g[u]=sc.value;touch('config/app');renderMain();toast(sc.value==='*'?`${uName(u)} จัดได้ทุกแถว`:`${uName(u)} จัดได้เฉพาะ ${grpLabel(S.teams[key],sc.value)}`);return}
+  const sel=e.target.closest('[data-adm-sel]');if(!sel||!isSup())return;
   const card=sel.closest('[data-adm]'),key=card.dataset.adm,list=key==='*'?(S.superAdmins=S.superAdmins||[]):(S.teamAdmins[key]=S.teamAdmins[key]||[]),u=String(sel.value||'').trim();
   if(!u)return;if(!list.some(x=>x.toLowerCase()===u.toLowerCase()))list.push(u);touch('config/app');renderSettings();topExtra();toast(`เพิ่ม ${uName(u)} แล้ว`)});
 const delTeamGuard=e=>{const b=e.target.closest('[data-act]');if(b&&/^(del-team|dup-team)$/.test(b.dataset.act)&&!isSup()){e.stopImmediatePropagation();toast('เพิ่ม/ลบทีมได้เฉพาะแอดมินหลัก')}};
