@@ -345,7 +345,8 @@ function stockCount(req, adminToken) {
 /** ภาพรวมสำหรับผู้ดูแล: ของใกล้หมด + รายการล่าสุด */
 function adminOverview(adminToken) {
   requireAdmin_(adminToken);
-  var low = itemsWithBalance_().filter(function (it) { return it.status !== 'ปกติ'; })
+  var rows = logRows_();
+  var low = itemsWithBalance_(rows).filter(function (it) { return it.status !== 'ปกติ'; })
     .sort(function (a, b) { return (a.status === 'หมด' ? 0 : 1) - (b.status === 'หมด' ? 0 : 1) || (a.code < b.code ? -1 : 1); });
   var sh = sheet_(SHEET.LOG);
   var last = sh.getLastRow();
@@ -357,7 +358,7 @@ function adminOverview(adminToken) {
       qty: Number(r[5]) || 0, unit: String(r[6]), room: String(r[7]), person: String(r[8]), note: String(r[9])
     };
   }) : [];
-  return { low: low, recent: recent, qrFolder: qrFolderUrl_() };
+  return { low: low, recent: recent, qrFolder: qrFolderUrl_(), years: exportYears_(rows) };
 }
 
 /** ประวัติการเบิกของผู้เบิกคนหนึ่ง (ใบล่าสุดก่อน สูงสุด 20 ใบ) */
@@ -1071,8 +1072,8 @@ function balances_(rows) {
   return bal;
 }
 
-function itemsWithBalance_() {
-  var rows = logRows_();
+function itemsWithBalance_(rows) {
+  rows = rows || logRows_();
   var bal = balances_(rows);
   var pop = popularity_(180, rows);
   return readItems_().map(function (it) {
@@ -1598,4 +1599,103 @@ function setItemQrs(list, token) {
   trash.forEach(trashImage_);
   if (done.length) bootChanged_();
   return { done: done, folder: qrFolderUrl_() };
+}
+
+/* ------------------------------------------------------------------ */
+/* ส่งออก Excel (ผู้ดูแล → ภาพรวม → ส่งออก Excel)                      */
+/* หน้าเว็บสร้างไฟล์ .xlsx เองจากข้อมูลชุดนี้ ไม่สร้างไฟล์ใน Drive       */
+/* ------------------------------------------------------------------ */
+
+var NO_ROOM = 'ไม่ระบุห้อง';
+
+/** เป็นวันเวลาที่ใช้ได้ (ไม่พึ่ง instanceof เผื่อค่ามาจากคนละ realm) */
+function isDate_(v) { return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime()); }
+
+/** วันเวลา → เลขวันที่แบบ Excel (เวลาตามเขตเวลาของสคริปต์ ปัดเป็นวินาที) */
+function excelDate_(d) {
+  return Math.round(((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000 + 25569) * 86400) / 86400;
+}
+
+/** ปีงบ (พ.ศ.) ที่มีข้อมูลในชีต บันทึก ใหม่ก่อน · มีปีงบปัจจุบันเสมอ */
+function exportYears_(rows) {
+  var cur = currentFiscalYear_(new Date()), seen = {};
+  seen[cur] = 1;
+  rows.forEach(function (r) { if (isDate_(r[0])) seen[currentFiscalYear_(r[0])] = 1; });
+  return Object.keys(seen).map(Number).filter(function (y) { return y > 2500 && y <= cur + 1; })
+    .sort(function (a, b) { return b - a; });
+}
+
+/**
+ * ข้อมูลไฟล์ Excel ของปีงบ fy (พ.ศ.)
+ *   items = คงคลังตอนนี้ · sum = สรุปรับ/เบิกรายเดือน (ตรรกะเดียวกับชีต รายงานปีงบ) + เบิกแยกห้อง · log = บันทึกทุกรายการของปีงบ
+ * ยกมา = ยอดก่อน 1 ต.ค. · ปรับยอด/ยกมา = แถว ปรับยอด และ ยกมา ในปีงบ · คงเหลือ = ยกมา + รับเข้า − เบิก + ปรับยอด/ยกมา
+ * ห้องเดิม (Linac 1, CT-Sim) นับรวมกับชื่อห้องใน RT Hub
+ */
+function exportData(fy, token) {
+  requireAdmin_(token);
+  var now = new Date(), cur = currentFiscalYear_(now);
+  fy = Math.round(Number(fy)) || cur;
+  if (fy < 2500 || fy > cur + 1) throw new Error('ปีงบประมาณไม่ถูกต้อง');
+  var sh = sheet_(SHEET.LOG), n = sh.getLastRow() - 1;
+  var rows = n > 0 ? sh.getRange(2, 1, n, LOG_HEADERS.length).getValues() : [];
+  var y0 = fy - 544, t0 = new Date(y0, 9, 1).getTime(), t1 = new Date(y0 + 1, 9, 1).getTime();
+  var st = settingsSheet_(), rm = roomsFor_(st), items = itemsWithBalance_(rows);
+  var by = {}, order = [], bills = {}, log = [];
+  var line = function (code, name, cat, unit) {
+    if (!by[code]) {
+      by[code] = { code: code, name: name, cat: cat, unit: unit, open: 0, m: [], tin: 0, tout: 0, adj: 0, rooms: {} };
+      for (var i = 0; i < 12; i++) by[code].m.push([0, 0]);
+      order.push(code);
+    }
+    return by[code];
+  };
+  items.forEach(function (it) { line(it.code, it.name, it.cat, it.unit); });
+  rows.forEach(function (r) {
+    var code = String(r[3]).trim().toUpperCase();
+    if (!code || !isDate_(r[0])) return;
+    var t = r[0].getTime(), q = Number(r[5]) || 0, type = String(r[2]).trim();
+    if (t >= t1) return;
+    var s = by[code] || line(code, String(r[4]).trim(), '', String(r[6]).trim());
+    if (t < t0) { s.open += type === TYPE.OUT ? -q : q; return; }
+    var mi = (r[0].getFullYear() - y0) * 12 + r[0].getMonth() - 9;
+    if (type === TYPE.IN) { s.m[mi][0] += q; s.tin += q; }
+    else if (type === TYPE.OUT) {
+      s.m[mi][1] += q; s.tout += q;
+      var room = String(r[7]).trim();
+      room = rm.alias[room] || room || NO_ROOM;
+      s.rooms[room] = (s.rooms[room] || 0) + q;
+      var bill = String(r[1]).trim();
+      if (bill) { bills[room] = bills[room] || {}; bills[room][bill] = 1; }
+    } else s.adj += q;            // ปรับยอด / ยกมา (และประเภทอื่นที่ไม่ใช่ เบิก ซึ่งคงเหลือนับเป็นยอดบวก)
+    log.push([excelDate_(r[0]), String(r[1]), type, code, String(r[4]), q, String(r[6]), String(r[7]), String(r[8]), String(r[9])]);
+  });
+  var sum = order.map(function (c) { return by[c]; }).filter(function (s, i) { return i < items.length || s.open || s.tin || s.tout || s.adj; });
+  var used = {};
+  sum.forEach(function (s) { Object.keys(s.rooms).forEach(function (r) { used[r] = 1; }); });
+  var rooms = rm.rooms.filter(function (r) { return used[r]; });
+  Object.keys(used).filter(function (r) { return rooms.indexOf(r) < 0 && r !== NO_ROOM; }).sort().forEach(function (r) { rooms.push(r); });
+  if (used[NO_ROOM]) rooms.push(NO_ROOM);
+  var months = [];
+  for (var i = 0; i < 12; i++) {
+    var d = new Date(y0, 9 + i, 1);
+    months.push(TH_MONTHS[d.getMonth()] + ' ' + String(d.getFullYear() + 543).slice(-2));
+  }
+  return {
+    store: st.settings.store, fy: fy, years: exportYears_(rows),
+    at: excelDate_(now), atText: thaiDateTime_(now),
+    stamp: now.getDate() + '-' + (now.getMonth() + 1) + '-' + String(now.getFullYear() + 543).slice(-2),
+    range: '1 ต.ค. ' + String(fy - 1).slice(-2) + ' – 30 ก.ย. ' + String(fy).slice(-2),
+    months: months, rooms: rooms,
+    items: items.map(function (it) {
+      return { code: it.code, name: it.name, cat: it.cat, unit: it.unit, loc: it.loc, min: it.min, bal: it.bal, status: it.status, note: it.note };
+    }),
+    sum: sum.map(function (s) {
+      return {
+        code: s.code, name: s.name, cat: s.cat, unit: s.unit, open: s.open, m: s.m, tin: s.tin, tout: s.tout, adj: s.adj,
+        end: s.open + s.tin - s.tout + s.adj, rooms: rooms.map(function (r) { return s.rooms[r] || 0; })
+      };
+    }),
+    bills: rooms.map(function (r) { return bills[r] ? Object.keys(bills[r]).length : 0; }),
+    log: log
+  };
 }
