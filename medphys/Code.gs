@@ -50,8 +50,8 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-18.1';
-const API_LEVEL = 219;   // 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
+const CODE_VERSION = '2026-12-18.2';
+const API_LEVEL = 220;   // 220: ข้อความเวร MP ประจำวัน · MP ที่มีวันลาใน RT Hub วันนั้น (ชีต Leaves · ไม่นับวันไม่รับเคส) = รหัส เวร (ลา) · 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
 // 209: ย้ายห้องฉาย (แก้ไขเคส · บริเวณเพิ่มเติม · ย้ายห้องในตารางวันฉาย · CT Order · CT-SIM) = ประกาศผู้ป่วย rm.mv (ค่าเริ่มต้น RTT, MP, RO) + Telegram + บรรทัด 🔀 ในกลุ่ม log · ผลติ๊ก QA ข้อที่ไม่ผ่านเก็บค่าที่วัดได้ ([รายการ, 2, ค่า] · ไม่เกิน 80 ตัวอักษร) · Daily QA (qc) มีข้อที่ไม่ผ่านใหม่ = ประกาศถึงอาชีพใน config.machine.qaNtf (ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ) + Telegram · machineSet คืน ntf
 // 208: dqMark เปลี่ยนสถานะ / วันนัดพบแพทย์ประเมินอาการ = ล้างการยืนยัน Standing order ของ Nurse (ใบสั่งเปลี่ยน ต้องยืนยันใหม่) · ncallAtt rec.ev = นัดพบแพทย์ประเมินอาการ (ไม่ประกาศ · ข้อความถึงแพทย์ ไม่มาพบแพทย์ประเมินอาการ)
 // 207: TDF recheck รายการที่บันทึกไว้ (tdfxRecheck / tdfxSave: rec.savedId = เลขที่ของรายการที่เปิดบนหน้าจอ เมื่อหาด้วยลายเซ็นไม่พบ · ผู้คำนวณ = ผู้บันทึก ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · เลข Fx ของคอร์สใส่แร่เรียงตามวันนัด · เลื่อนนัด (bqMove) / แก้วันนัดหรือสถานะ (bqEdit) = นัดที่นับ (นัดแล้ว · มาตามนัด) ของคอร์สสลับเลข Fx ชุดเดิมกันตามวันที่ · คืนนัดที่เปลี่ยนเลขด้วย (bqEdit: _renum) · bqRenum(course) = เรียงเลขของคอร์สเดิม · 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
@@ -5683,8 +5683,21 @@ function dmpDocs_(b, yms) {
   });
   return docs;
 }
-// เวร MP ของวัน: [{ who, shift }] เรียงตามรายชื่อนักฟิสิกส์ในตั้งค่า (ไม่อยู่ในรายชื่อ = ต่อท้ายตามลำดับในตารางเวร)
-function dmpRows_(docs, cfg, day) {
+// API 220: วันลา MP ใน RT Hub (ชีต Leaves · ไม่นับวันไม่รับเคส kind off) → { รหัส MP ตัวใหญ่: [[ตั้งแต่, ถึง], …] }
+function dmpLeaves_(ss) {
+  const out = {}, ok = v => /^\d{4}-\d{2}-\d{2}$/.test(v);
+  try {
+    readTable_(ss, 'leaves').forEach(l => {
+      const k = String(l.mp || '').trim().toUpperCase(), a = String(l.from || '').slice(0, 10), b = String(l.to || '').slice(0, 10);
+      if (!k || String(l.kind || '').trim() === 'off' || !ok(a)) return;
+      (out[k] || (out[k] = [])).push([a, ok(b) && b >= a ? b : a]);
+    });
+  } catch (e) { console.log('dmpLeaves_ ' + e); }
+  return out;
+}
+// เวร MP ของวัน: [{ who, shift, lv }] เรียงตามรายชื่อนักฟิสิกส์ในตั้งค่า (ไม่อยู่ในรายชื่อ = ต่อท้ายตามลำดับในตารางเวร)
+// lv (API 220) = MP คนนี้มีวันลาใน RT Hub วันนั้น (ลาแต่ถือรหัสเวรไว้) · lvs = ผลของ dmpLeaves_ (ไม่ส่ง = ไม่ดูวันลา)
+function dmpRows_(docs, cfg, day, lvs) {
   const ym = day.slice(0, 7), dd = String(+day.slice(8, 10)), low = v => String(v == null ? '' : v).trim().toLowerCase();
   const app = docs['config/app'] || {}, ids = Object.keys(docs).filter(k => k.indexOf('teams/') === 0).map(k => k.slice(6));
   const order = (Array.isArray(app.order) ? app.order.map(String) : []).filter((id, i, a) => ids.indexOf(id) >= 0 && a.indexOf(id) === i);
@@ -5703,18 +5716,19 @@ function dmpRows_(docs, cfg, day) {
       const nk = nameKey_(s.name), su = low(s.user), nm = String(s.name == null ? '' : s.name).trim();
       let mi = -1;
       mps.forEach((x, i) => { if (mi < 0 && ((su && low(x.user) === su) || (nk && nameKey_(x.name) === nk) || (nm && String(x.code).trim() === nm))) mi = i; });
-      out.push({ who: mi >= 0 ? String(mps[mi].code).trim() : dmpShort_(s.name), shift: k.slice(0, 12), o: mi >= 0 ? mi : 1000 + ti * 500 + si });
+      const code = mi >= 0 ? String(mps[mi].code).trim() : '', lv = !!code && ((lvs && lvs[code.toUpperCase()]) || []).some(r => r[0] <= day && day <= r[1]);
+      out.push({ who: code || dmpShort_(s.name), shift: k.slice(0, 12), lv: lv, o: mi >= 0 ? mi : 1000 + ti * 500 + si });
     });
   });
   out.sort((a, b) => a.o - b.o);
-  return out.map(r => ({ who: r.who, shift: r.shift }));
+  return out.map(r => (r.lv ? { who: r.who, shift: r.shift, lv: true } : { who: r.who, shift: r.shift }));
 }
-const dmpText_ = (day, rows) => '<b>' + tgEsc_(dmpDate_(day)) + '</b>\n' + rows.map(r => tgEsc_(r.who) + ' ' + tgEsc_(r.shift)).join('\n');
+const dmpText_ = (day, rows) => '<b>' + tgEsc_(dmpDate_(day)) + '</b>\n' + rows.map(r => tgEsc_(r.who) + ' ' + tgEsc_(r.shift) + (r.lv ? ' (ลา)' : '')).join('\n');
 // เวร MP ของวัน + ข้อความ (ไม่พบชีต = แจ้งข้อผิดพลาด)
 function dmpDay_(cfg, day) {
   const b = dmpBook_();
   if (!b) throw new Error('ไม่พบชีต ' + DMP_NAME + ' (วางลิงก์ชีตใน ตั้งค่า → ประกาศ → Telegram)');
-  const rows = dmpRows_(dmpDocs_(b, [day.slice(0, 7)]), cfg, day);
+  const rows = dmpRows_(dmpDocs_(b, [day.slice(0, 7)]), cfg, day, dmpLeaves_(ss_()));
   return { rows: rows, text: rows.length ? dmpText_(day, rows) : '' };
 }
 // ส่งเข้ากลุ่ม (กลุ่มที่อัปเกรดเป็น supergroup = จำ id ใหม่แล้วส่งซ้ำ) · คืนข้อความผิดพลาด ('' = สำเร็จ)
@@ -5804,8 +5818,8 @@ function dmpState(token) {
     if (!b) out.sheet.err = 'ไม่พบชีต ' + DMP_NAME + ' ในบัญชี Google ที่ Deploy ระบบนี้';
     else {
       out.sheet = { ok: true, name: String(b.getName() || ''), err: '' };
-      const yms = [today.slice(0, 7), dmpAddDay_(today, 14).slice(0, 7)].filter((v, i, x) => x.indexOf(v) === i), docs = dmpDocs_(b, yms);
-      for (let i = 0; i <= 14 && !out.preview; i++) { const day = dmpAddDay_(today, i), rows = dmpRows_(docs, a.cfg, day); if (rows.length) out.preview = { day: day, rows: rows, text: dmpText_(day, rows) }; }
+      const yms = [today.slice(0, 7), dmpAddDay_(today, 14).slice(0, 7)].filter((v, i, x) => x.indexOf(v) === i), docs = dmpDocs_(b, yms), lvs = dmpLeaves_(ss);
+      for (let i = 0; i <= 14 && !out.preview; i++) { const day = dmpAddDay_(today, i), rows = dmpRows_(docs, a.cfg, day, lvs); if (rows.length) out.preview = { day: day, rows: rows, text: dmpText_(day, rows) }; }
     }
   } catch (e) { out.sheet = { ok: false, name: '', err: String((e && e.message) || e).slice(0, 200) }; }
   return out;

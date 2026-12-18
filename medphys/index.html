@@ -12239,7 +12239,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-18.4';
+const PAGE_VERSION = '2026-12-18.5';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -45783,6 +45783,7 @@ async function tgTestRole(k) {
  * Code.gs อ่านชีต LPCH ตารางเวร ตรง (บัญชี Google ที่ Deploy RT Hub) ทุกวันเวลาที่ตั้ง (ค่าเริ่มต้น 07:30) · วันที่ไม่มีเวร MP = ไม่ส่ง
  * ข้อความ: วันที่ (ตัวหนา) + บรรทัดละคน รหัส เวร · รหัส + ลำดับ = ตั้งค่า → ทีม → นักฟิสิกส์ (ไม่อยู่ในรายชื่อ = ชื่อต้น) · ไม่นับ X / Vac
  * ส่งเข้ากลุ่มที่เลือกในแถว MP ของตาราง Telegram · ต้องตั้ง bot + เลือกกลุ่ม MP + บันทึกการตั้งค่า
+ * TD2 (2026-12-18.5 · Code.gs 2026-12-18.2 · API 220): MP ที่มีวันลาใน RT Hub วันนั้น (ไม่นับวันไม่รับเคส) แต่ยังถือรหัสเวร = รหัส เวร (ลา)
  */
 const DMP_API = 219, DMP_SHEET_RE = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]{20,100}(?:[\/?#].*)?$/;
 const dmpUi = { st: null, loading: false, err: '', busy: '', at: 0, msg: '' };
@@ -45795,6 +45796,7 @@ const dmpKick = () => { if (!dmpOld() && !tgOld() && !dmpUi.loading && Date.now(
 function dmpDemoRows(day) {
   const ym = day.slice(0, 7), dd = String(+day.slice(8, 10)), teams = dutyDemoTeams(), months = dutyDemoMonth(ym, teams), low = v => str(v).trim().toLowerCase();
   const mps = (state.config.staff || []).filter(x => x && str(x.code).trim()), out = [];
+  const lvs = new Set((state.leaves || []).filter(l => l && l.kind !== 'off' && isDay(l.from) && l.from <= day && day <= (isDay(l.to) && l.to >= l.from ? l.to : l.from)).map(l => str(l.mp).trim().toUpperCase()));
   const short = n => { let x = str(n).replace(/\s+/g, ' ').trim(); for (let i = 0; i < 4; i++) { const y = x.replace(NM_TITLE, '').trim(); if (y === x) break; x = y; } return (x.split(' ')[0] || '').slice(0, 30) || '?'; };
   teams.forEach((t, ti) => {
     const c = months[t.id];
@@ -45806,10 +45808,11 @@ function dmpDemoRows(day) {
       const k = str((c[s.id] || {})[dd]).trim();
       if (!k || DUTY_OFF.includes(k)) return;
       const mi = mps.findIndex(x => (low(s.user) && low(x.user) === low(s.user)) || (nameKey(s.name) && nameKey(x.name) === nameKey(s.name)) || (str(s.name).trim() && str(x.code).trim() === str(s.name).trim()));
-      out.push({ who: mi >= 0 ? str(mps[mi].code).trim() : short(s.name), shift: k.slice(0, 12), o: mi >= 0 ? mi : 1000 + ti * 500 + si });
+      const code = mi >= 0 ? str(mps[mi].code).trim() : '', lv = !!code && lvs.has(code.toUpperCase());
+      out.push({ who: code || short(s.name), shift: k.slice(0, 12), lv, o: mi >= 0 ? mi : 1000 + ti * 500 + si });
     });
   });
-  return out.sort((a, b) => a.o - b.o).map(r => ({ who: r.who, shift: r.shift }));
+  return out.sort((a, b) => a.o - b.o).map(r => (r.lv ? { who: r.who, shift: r.shift, lv: true } : { who: r.who, shift: r.shift }));
 }
 async function dmpLoad() {
   if (dmpUi.loading || dmpOld()) return;
@@ -45847,12 +45850,12 @@ function dmpHtml(d, tst) {
   const head = `<h3 class="nl-h3">เวร MP ประจำวัน → กลุ่ม Telegram ของ MP</h3>
     <div class="tg-row"><label class="check"><input type="checkbox" data-tgdmp="on"${m.on ? ' checked' : ''}> <b>ส่งเวร MP ของวันนั้นทุกวันที่มีเวร</b></label>
       <label class="dmp-at">เวลา <input type="time" data-tgdmp="at" value="${esc(m.at)}" step="60" required aria-label="เวลาส่งเวร MP"></label></div>
-    <p class="muted def-note" style="margin:2px 0 0">ดึงจากตารางเวร (ทีมนักฟิสิกส์ / กลุ่มงานฟิสิกส์) · ไม่นับ X และ Vac · วันที่ไม่มีเวรไม่ส่ง · รหัสและลำดับตาม ตั้งค่า → ทีม → นักฟิสิกส์ · ส่งเข้ากลุ่มที่เลือกในแถว <b>MP</b> ด้านบน · แก้แล้วกดบันทึกการตั้งค่า</p>`;
+    <p class="muted def-note" style="margin:2px 0 0">ดึงจากตารางเวร (ทีมนักฟิสิกส์ / กลุ่มงานฟิสิกส์) · ไม่นับ X และ Vac · MP ที่ลา (วันลาใน RT Hub) แต่ยังถือเวร = รหัส เวร (ลา) · วันที่ไม่มีเวรไม่ส่ง · รหัสและลำดับตาม ตั้งค่า → ทีม → นักฟิสิกส์ · ส่งเข้ากลุ่มที่เลือกในแถว <b>MP</b> ด้านบน · แก้แล้วกดบันทึกการตั้งค่า</p>`;
   if (old) return `<div class="tg-dmp">${head}<p class="muted def-note" style="margin:0"><b>ต้องใช้ Code.gs 2026-12-18.1 ขึ้นไป</b> · เปิด / ปิดและเวลาบันทึกไว้ก่อนได้</p></div>`;
   const chatTxt = !tst.set ? '<span class="tg-bad">ยังไม่ได้ตั้ง bot</span>' : chat ? `<span class="tg-ok">✓ แถว MP</span>${s && !s.chat ? ' <span class="muted">(กดบันทึกการตั้งค่าก่อน)</span>' : ''}` : '<span class="tg-bad">ยังไม่ได้เลือกกลุ่มในแถว MP ด้านบน</span>';
   const sh = !s ? (dmpUi.loading ? '<span class="muted">กำลังตรวจ…</span>' : dmpUi.err ? `<span class="tg-bad">${esc(dmpUi.err)}</span>` : '—') : s.practice ? '<span class="muted">โหมดฝึกใช้ไม่ส่ง</span>' : s.sheet && s.sheet.ok ? `<span class="tg-ok">✓ ${esc(s.sheet.name)}</span>` : `<span class="tg-bad">${esc((s.sheet && s.sheet.err) || 'ไม่พบชีตตารางเวร')}</span>`;
   const next = !s || s.practice ? '' : s.next ? esc(`${thDate(iso(new Date(s.next)))} ${thStamp(s.next).split(' ').pop()} น.`) : m.on ? '<span class="muted">ยังไม่ได้ตั้งเวลา (ต้องมี bot + กลุ่ม MP + บันทึกการตั้งค่า)</span>' : '<span class="muted">ปิดอยู่</span>';
-  const pv = s && s.preview ? `<div class="dmp-pv"><span class="muted def-note" style="margin:0">ตัวอย่างข้อความ${s.preview.day === s.today ? ' (วันนี้)' : ''}</span><div class="dmp-msg"><b>${esc(dmpDayTxt(s.preview.day))}</b>${(s.preview.rows || []).map(r => `<br>${esc(r.who)} ${esc(r.shift)}`).join('')}</div></div>`
+  const pv = s && s.preview ? `<div class="dmp-pv"><span class="muted def-note" style="margin:0">ตัวอย่างข้อความ${s.preview.day === s.today ? ' (วันนี้)' : ''}</span><div class="dmp-msg"><b>${esc(dmpDayTxt(s.preview.day))}</b>${(s.preview.rows || []).map(r => `<br>${esc(r.who)} ${esc(r.shift)}${r.lv ? ' (ลา)' : ''}`).join('')}</div></div>`
     : s && s.sheet && s.sheet.ok ? '<p class="muted def-note" style="margin:0">ไม่พบเวร MP ใน 14 วันข้างหน้า</p>' : '';
   const msg = dmpUi.msg ? `<span class="tg-res ${dmpUi.msg.startsWith('ok:') ? 'tg-ok' : 'tg-bad'}">${esc(dmpUi.msg.slice(dmpUi.msg.indexOf(':') + 1))}</span>` : '';
   const link = main && s && !s.practice ? `<div class="tg-row"><input type="url" id="dmp-sheet" placeholder="${s.sheet && s.sheet.ok ? 'ใช้ชีตอื่น: วางลิงก์ชีตตารางเวร' : 'วางลิงก์ชีตตารางเวร (ไม่เจอเอง)'}" autocomplete="off" spellcheck="false" aria-label="ลิงก์ชีตตารางเวร"><button type="button" class="btn ghost" data-dmpsheet="set"${busy ? ' disabled' : ''}>${busy === 'sheet' ? 'กำลังตรวจ…' : 'ใช้ชีตนี้'}</button></div>` : '';
