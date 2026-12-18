@@ -12226,7 +12226,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-18.2';
+const PAGE_VERSION = '2026-12-18.3';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -16289,7 +16289,7 @@ let rDepth = 0;
 const rMemo = new Map();
 const rmemo = (k, fn) => { if (!rDepth) return fn(); if (!rMemo.has(k)) rMemo.set(k, fn()); return rMemo.get(k); };
 const inMemo = fn => { rDepth++; try { return fn(); } finally { if (!--rDepth) rMemo.clear(); } };
-function render() { esigCache.clear(); hnIdxGen++; inMemo(render0); pnmAskFlush(); xmasSync(); festSync(); navPosSync(); appSync(); navStySync(); }
+function render() { esigCache.clear(); hnIdxGen++; inMemo(render0); pnmAskFlush(); xmasSync(); festSync(); navPosSync(); appSync(); navStySync(); if (typeof schPushSoon === 'function') schPushSoon(); }
 // 2026-12-03.1: ธีมคริสต์มาส · ช่วงวันที่ (ว่าง = 1 ธ.ค. – 6 ม.ค. ของฤดูนี้) · หิมะ: CSS ล้วน 36 เกล็ด สร้างครั้งแรกที่ใช้ · หมวก: ครอบโลโก้ด้วย span
 const xmasCfg = () => (state.config && state.config.xmas) || { snow: false, hat: true, from: '', to: '', fest: true, festOff: [], festPad: 3, festLunar: {} };
 function xmasRange(x = xmasCfg()) {
@@ -40088,14 +40088,28 @@ function schFrameOf(src) {
   return schLoaded().find(f => f.contentWindow && walk(f.contentWindow, 0)) || null;
 }
 // ข้อมูลเวร S1 สำหรับหน้าตารางเวร · fresh = อ่านตาราง DocDuty ใหม่จาก Code.gs (เฉพาะคนที่แก้แจกงานแพทย์ได้)
+// 2026-12-18.3: วันลาให้หน้าตารางเวร (ลา MP · ลาแพทย์ · ลา RTT/RA · ลา Nurse) · ไม่ส่ง "ไม่รับเคส" (ไม่ใช่วันลา)
+// หน้าตารางเวรจับคู่กับบุคลากรด้วย รหัสแพทย์ / บัญชี LPCH / ชื่อ-สกุล · at = เวลาที่ลงวันลา (ใช้เรียงลำดับคนที่ลา)
+function schLeaves() {
+  const lo = (new Date().getFullYear() - 1) + '-01-01', out = [], keep = (from, to) => isDay(from) && (to || from) >= lo;
+  const mp = new Map(state.config.staff.map(x => [x.code, x])), dc = new Map(state.config.doctors.map(x => [x.code, x]));
+  for (const l of state.leaves) if (l.kind !== 'off' && keep(l.from, l.to)) { const x = mp.get(l.mp) || {}; out.push({ src: 'mp', code: l.mp, name: str(x.name), user: str(x.user), from: l.from, to: l.to || l.from, type: str(l.ltype) || 'ลา', at: str(l.created) }); }
+  for (const l of state.dqLeave) if (l.kind !== 'off' && keep(l.from, l.to)) { const x = dc.get(l.doc) || {}; out.push({ src: 'ro', code: l.doc, name: str(x.name), user: str(x.user), from: l.from, to: l.to || l.from, type: str(l.ltype) || 'ลา', at: str(l.created) }); }
+  const jl = Array.isArray(state.jobLeaves) && state.jobLeaves.length ? state.jobLeaves : state.jobs.flatMap(j => j.leaves.map(l => ({ who: j.who, date: l.date, type: l.type, half: !!l.half, kind: j.kind === 'ns' ? 'ns' : '', at: '' })));
+  for (const l of jl) if (keep(l.date)) out.push({ src: l.kind === 'ns' ? 'ns' : 'rtt', code: '', name: str(l.who), user: '', from: l.date, to: l.date, type: str(l.type) || 'ลา', half: !!l.half, at: str(l.at) });
+  return out;
+}
 async function schS1Msg(fresh) {
   const acc = accessOf('dq'), can = acc === 'edit' && dq2On();
   if (fresh && can && store.mode === 'sheet') { try { state.dqDuty = (await store.dqDutySave([])).map(normDqDuty).filter(x => isDay(x.date) && x.doc); } catch (e) { /* ใช้ที่มีอยู่ */ } }
   return { type: 'duty-s1', on: acc === 'edit' || acc === 'view', canSave: can, why: can ? '' : acc === 'view' ? 'บัญชีนี้ดูแถบแจกงานแพทย์ได้อย่างเดียว' : 'บัญชีนี้ไม่เห็นแถบแจกงานแพทย์',
     duty: state.dqDuty.map(x => ({ date: x.date, doc: x.doc })), wd: Object.assign({}, state.config.dq.s1wd),
     docs: state.config.doctors.filter(x => x && x.code).map(x => ({ code: str(x.code).toUpperCase(), name: str(x.name) })),
-    holidays: (state.config.holidays || []).filter(h => h && isDay(h.date)).map(h => ({ date: h.date, name: str(h.name) })) };   // 2026-12-18.2: วันหยุดของตารางเวร = วันหยุดใน ตั้งค่า ของ RT Hub
+    holidays: (state.config.holidays || []).filter(h => h && isDay(h.date)).map(h => ({ date: h.date, name: str(h.name) })),   // 2026-12-18.2: วันหยุดของตารางเวร = วันหยุดใน ตั้งค่า ของ RT Hub
+    leaves: schLeaves() };   // 2026-12-18.3: วันลาของตารางเวร = วันลาใน RT Hub
 }
+var schPushT = 0;
+function schPushSoon() { clearTimeout(schPushT); schPushT = setTimeout(() => schPushS1(), 600); }   // 2026-12-18.3: ลง / แก้ / ลบวันลาแล้วส่งให้หน้าตารางเวร
 let schLastS1 = '';
 function schPushS1(skip) {
   const fs = schLoaded().filter(f => f !== skip);
@@ -47379,9 +47393,9 @@ async function refresh(quiet) {
     state.dq = take('dq', state.dq, normDq, x => x.hn && x.doc);
     state.dqLeave = take('dqLeave', state.dqLeave, normDql, x => x.doc && isDay(x.from));
     state.dqDuty = take('dqDuty', state.dqDuty, normDqDuty, x => isDay(x.date) && x.doc);
-    if (typeof schPushS1 === 'function') schPushS1();   // 2026-12-17.12
     state.events = take('events', state.events, normEv, x => x.title && isDay(x.from));
     state.jobLeaves = take('jobLeaves', state.jobLeaves, normJl, x => x.who && isDay(x.date));
+    if (typeof schPushS1 === 'function') schPushS1();   // 2026-12-17.12 · 2026-12-18.3: หลัง jobLeaves (วันลา RTT/RA/Nurse)
     state.see = take('see', state.see || [], normSee, x => isDay(x.date) && x.room);   // 18 พ.ย. (API 86): พบแพทย์วันนี้
     state.rtd = take('rtd', state.rtd || [], normRtd, x => isDay(x.date) && x.case);   // คำสั่งแพทย์ระหว่างฉาย
     state.visit = take('visit', state.visit || [], normVisit, x => isDay(x.date) && x.hn);   // 18 พ.ย. (API 90): พบแพทย์นอกตารางนัด
