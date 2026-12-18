@@ -4774,6 +4774,9 @@ dialog.bg-hide::backdrop{opacity:0}
 .bqs-prev{overflow-x:auto;padding:6px 0 12px}
 .bqs-prev .ss-sheet{max-width:100%}
 .ss-sheet.bqs-sheet .bqs-t td:first-child{text-align:center}
+.ss-sheet.bqs-sheet .bqs-doc .bq-doc{white-space:normal;flex-wrap:wrap;gap:2px 4px}
+.ss-sheet.bqs-sheet .doc-chip{font-size:10.5px;line-height:17px}
+.ss-sheet.bqs-sheet .bqs-dk{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .ss-sheet.bqs-sheet .bqs-day td{background:#f0ecf7;font-size:10pt;text-align:left !important}
 .ss-sheet.bqs-sheet .bqs-day td span{color:#444;font-size:9pt}
 .ss-sheet.bqs-sheet tr.bqs-x td{color:#777;text-decoration:line-through}
@@ -12262,7 +12265,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-18.10';
+const PAGE_VERSION = '2026-12-18.11';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -28598,16 +28601,17 @@ function bqsSheet(f, t) {
   const cnt = (list, key) => { const m = new Map(); for (const a of list) { const k = key(a); m.set(k, (m.get(k) || 0) + 1); } return [...m.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'th')); };
   const docK = a => docCodeOf(a.doc) || str(a.doc).trim() || '—', techK = a => str(a.tech).trim() || '—';
   const pts = new Set(live.map(a => bqPid(a.hn, a.name))).size;
-  const head = '<colgroup><col style="width:4.5%"><col style="width:11%"><col style="width:20%"><col style="width:6%"><col style="width:11%"><col style="width:5.5%"><col style="width:9%"><col style="width:8%"><col style="width:5%"><col style="width:5%"><col></colgroup>'
+  const wide = state.config.bq.docShow !== 'chip';   // แพทย์: แบบเดียวกับในเว็บ (ตั้งค่า → นัดคิวใส่แร่ → แสดงแพทย์) · มีชื่อ = คอลัมน์กว้างขึ้น
+  const head = `<colgroup><col style="width:4.5%"><col style="width:11%"><col style="width:${wide ? 16 : 19.5}%"><col style="width:${wide ? 13 : 6.5}%"><col style="width:11%"><col style="width:5.5%"><col style="width:9%"><col style="width:8%"><col style="width:5%"><col style="width:5%"><col></colgroup>`
     + '<thead><tr><th>คิว</th><th>HN</th><th>ชื่อ-สกุล</th><th>แพทย์</th><th>รูปแบบการใส่</th><th>Fx</th><th>สถานะ</th><th>RTT</th><th>MP</th><th>RC</th><th>หมายเหตุ</th></tr></thead>';
   const body = days.map(d => {
     const rs = rows.filter(a => a.date === d), n = rs.filter(bqLive).length;
     let q = 0;
     return `<tr class="bqs-day"><td colspan="11"><b>${esc(bqDay(d))}</b> <span>· ${n} เคส${hol[d] ? ` · ${esc(hol[d])}` : ''}</span></td></tr>`
-      + rs.map(a => `<tr${bqLive(a) ? '' : ' class="bqs-x"'}><td>${bqLive(a) ? ++q : '–'}</td><td class="ss-hn">${esc(a.hn)}</td><td>${esc(a.name)}</td><td>${esc(docK(a) === '—' ? '' : docK(a))}</td><td>${esc(a.tech)}</td><td>${esc(a.fx)}/${esc(a.total)}</td><td>${esc(a.status)}</td><td>${esc(a.rtt ? bqRttShort(a.rtt) : '')}</td><td>${esc(a.mp)}</td><td>${esc(a.rc)}</td><td>${esc(a.note)}</td></tr>`).join('');
+      + rs.map(a => `<tr${bqLive(a) ? '' : ' class="bqs-x"'}><td>${bqLive(a) ? ++q : '–'}</td><td class="ss-hn">${esc(a.hn)}</td><td>${esc(a.name)}</td><td class="bqs-doc">${bqDocHtml(a.doc)}</td><td>${esc(a.tech)}</td><td>${esc(a.fx)}/${esc(a.total)}</td><td>${esc(a.status)}</td><td>${esc(a.rtt ? bqRttShort(a.rtt) : '')}</td><td>${esc(a.mp)}</td><td>${esc(a.rc)}</td><td>${esc(a.note)}</td></tr>`).join('');
   }).join('');
   const byDoc = cnt(live, docK), byTech = cnt(live, techK);
-  const sum = live.length ? `<div class="bqs-sum"><p><b>ตามแพทย์:</b> ${byDoc.map(([k, v]) => `${esc(k)}${k !== '—' && docName(k) ? ` (${esc(docName(k))})` : ''} ${v}`).join(' · ')}</p><p><b>ตามรูปแบบการใส่:</b> ${byTech.map(([k, v]) => `${esc(k)} ${v}`).join(' · ')}</p></div>` : '';
+  const sum = live.length ? `<div class="bqs-sum"><p><b>ตามแพทย์:</b> ${byDoc.map(([k, v]) => `<span class="bqs-dk">${k !== '—' && docCodeOf(k) ? `${docChip(k)}${docName(k) ? ` ${esc(docName(k))}` : ''}` : esc(k)} <b>${v}</b></span>`).join(' · ')}</p><p><b>ตามรูปแบบการใส่:</b> ${byTech.map(([k, v]) => `${esc(k)} ${v}`).join(' · ')}</p></div>` : '';
   return `<header class="ss-hd"><div><b>${esc(state.config.appName || '')}</b><h1>สรุปรายชื่อนัดใส่แร่ (Brachytherapy)</h1><p>${esc(bqsLabel(f, t))}</p></div><div class="ss-tot"><b>${live.length}</b> นัด<small>ผู้ป่วย ${pts} ราย · ${new Set(live.map(a => a.date)).size} วัน</small></div></header>`
     + (rows.length ? `<table class="bqs-t">${head}<tbody>${body}</tbody></table>${sum}` : '<p class="ss-empty">ไม่มีนัดใส่แร่ในช่วงนี้</p>')
     + `<footer class="ss-ft">พิมพ์ ${esc(thStamp(new Date()))}${state.user.name ? ` · ${esc(state.user.name)}` : ''} · คิว = ลำดับที่ลงนัดของวันนั้น · ไม่นับนัดที่ยกเลิก / ไม่มา / เลื่อนนัดไม่มีกำหนด${bqs.all ? ' (แสดงขีดฆ่า)' : ''}</footer>`;
