@@ -12226,7 +12226,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-18.1';
+const PAGE_VERSION = '2026-12-18.2';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -36100,6 +36100,7 @@ async function saveSettings() {
 // บันทึกการตั้งค่าแล้ว (แอดมินหลัก · บันทึกตรงกับ Code.gs รุ่นเก่า หรือผ่านหน้าต่างรหัส PIN)
 function cfgSaved(next) {
   state.config = next; draft = null;
+  if (typeof schPushS1 === 'function') schPushS1();   // 2026-12-18.2: ตารางเวรใช้วันหยุดของ RT Hub
   idleRemember();
   renameAll();
   render();
@@ -40092,7 +40093,8 @@ async function schS1Msg(fresh) {
   if (fresh && can && store.mode === 'sheet') { try { state.dqDuty = (await store.dqDutySave([])).map(normDqDuty).filter(x => isDay(x.date) && x.doc); } catch (e) { /* ใช้ที่มีอยู่ */ } }
   return { type: 'duty-s1', on: acc === 'edit' || acc === 'view', canSave: can, why: can ? '' : acc === 'view' ? 'บัญชีนี้ดูแถบแจกงานแพทย์ได้อย่างเดียว' : 'บัญชีนี้ไม่เห็นแถบแจกงานแพทย์',
     duty: state.dqDuty.map(x => ({ date: x.date, doc: x.doc })), wd: Object.assign({}, state.config.dq.s1wd),
-    docs: state.config.doctors.filter(x => x && x.code).map(x => ({ code: str(x.code).toUpperCase(), name: str(x.name) })) };
+    docs: state.config.doctors.filter(x => x && x.code).map(x => ({ code: str(x.code).toUpperCase(), name: str(x.name) })),
+    holidays: (state.config.holidays || []).filter(h => h && isDay(h.date)).map(h => ({ date: h.date, name: str(h.name) })) };   // 2026-12-18.2: วันหยุดของตารางเวร = วันหยุดใน ตั้งค่า ของ RT Hub
 }
 let schLastS1 = '';
 function schPushS1(skip) {

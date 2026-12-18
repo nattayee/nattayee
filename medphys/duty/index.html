@@ -591,13 +591,14 @@ function setTeam(t){
   ${isSup()?`<div class="card" style="margin-top:16px" data-scope="app"><div class="fld" style="margin:0"><label for="ap-title">ชื่อหน่วยงาน (มุมซ้ายบน)</label><input class="f" id="ap-title" data-f="title" value="${esc(S.title)}"></div></div>`:''}
   <div class="row">${isSup()?'<button class="btn" data-act="dup-team">ทำสำเนาทีมนี้</button>':''}${t.kind&&t.kind!=='blank'?'<button class="btn" data-act="reset-team">คืนค่ารหัสเวรตามแบบตั้งต้น</button>':''}${isSup()?'<button class="btn" data-act="del-team" style="color:var(--bad)">ลบทีมนี้</button>':''}</div>`}
 function setHol(){
+  const hub=!!HUB_HOL;
   const ys=[...new Set([...S.holidays.map(h=>+h.d.slice(0,4)),parseYM(ui.ym).y])].sort();
   const Y=ui.holYear||parseYM(ui.ym).y;
   const list=S.holidays.map((h,i)=>({...h,i})).filter(h=>+h.d.slice(0,4)===Y).sort((a,b)=>a.d<b.d?-1:1);
   return `<div class="row" style="margin:0 0 12px"><span class="note" style="margin:0">ปี</span><div class="seg">${ys.map(y=>`<button data-act="holy" data-y="${y}" aria-pressed="${y===Y}">${y+543}</button>`).join('')}</div></div>
-  ${Y===2027?'<p class="warn">ปี 2570 ใส่ไว้เฉพาะวันหยุดที่วันที่ตายตัว ยังต้องเพิ่มวันมาฆบูชา วิสาขบูชา อาสาฬหบูชา เข้าพรรษา และวันหยุดพิเศษเมื่อ ครม. ประกาศ</p>':''}
-  <div class="card scroll" data-scope="hol"><table class="ed"><thead><tr><th>วันที่</th><th>ชื่อวันหยุด</th><th></th></tr></thead><tbody>${list.map(h=>`<tr data-i="${h.i}"><td><input type="date" class="w-m" id="hd-${h.i}" data-f="d" value="${esc(h.d)}" aria-label="วันที่" style="width:170px"></td><td style="min-width:240px"><input id="hn-${h.i}" data-f="n" value="${esc(h.n)}" aria-label="ชื่อวันหยุด"></td><td><button class="mini del" data-act="del-hol" aria-label="ลบ">ลบ</button></td></tr>`).join('')||'<tr><td colspan="3" class="note">ยังไม่มีวันหยุดในปีนี้</td></tr>'}</tbody></table></div>
-  <div class="row"><button class="btn" data-act="add-hol">+ เพิ่มวันหยุด</button></div>
+  ${Y===2027&&!hub?'<p class="warn">ปี 2570 ใส่ไว้เฉพาะวันหยุดที่วันที่ตายตัว ยังต้องเพิ่มวันมาฆบูชา วิสาขบูชา อาสาฬหบูชา เข้าพรรษา และวันหยุดพิเศษเมื่อ ครม. ประกาศ</p>':''}
+  ${hub?`<p class="note" style="margin:0 0 10px"><b>วันหยุดดึงจาก RT Hub</b> (ตั้งค่า → วันหยุด ใน RT Hub) · แก้ที่ RT Hub แล้วตารางเวรจะตามให้</p><div class="card scroll"><table class="ed"><thead><tr><th>วันที่</th><th>ชื่อวันหยุด</th></tr></thead><tbody>${list.map(h=>`<tr><td>${esc(fmtD(h.d))}</td><td>${esc(h.n)}</td></tr>`).join('')||'<tr><td colspan="2" class="note">ไม่มีวันหยุดในปีนี้</td></tr>'}</tbody></table></div>`:`<div class="card scroll" data-scope="hol"><table class="ed"><thead><tr><th>วันที่</th><th>ชื่อวันหยุด</th><th></th></tr></thead><tbody>${list.map(h=>`<tr data-i="${h.i}"><td><input type="date" class="w-m" id="hd-${h.i}" data-f="d" value="${esc(h.d)}" aria-label="วันที่" style="width:170px"></td><td style="min-width:240px"><input id="hn-${h.i}" data-f="n" value="${esc(h.n)}" aria-label="ชื่อวันหยุด"></td><td><button class="mini del" data-act="del-hol" aria-label="ลบ">ลบ</button></td></tr>`).join('')||'<tr><td colspan="3" class="note">ยังไม่มีวันหยุดในปีนี้</td></tr>'}</tbody></table></div>
+  <div class="row"><button class="btn" data-act="add-hol">+ เพิ่มวันหยุด</button></div>`}
   <p class="note">วันหยุดใช้ร่วมกันทุกทีม วันที่เป็นวันหยุดจะไม่มีเวรวันทำการ เว้นแต่กำหนด “นักขัตฤกษ์” ไว้ในแท็บจำนวนที่ต้องการต่อวัน</p>`}
 
 /* ---------- edits ---------- */
@@ -843,7 +844,7 @@ function applyLoad(r){
 function fromDocs(docs){
   const s=defaults();s.teams={};s.months={};s.order=[];s.superAdmins=[];s.teamAdmins={};
   const c=docs['config/app']&&docs['config/app'].data;
-  if(c){if(typeof c.title==='string')s.title=c.title;if(Array.isArray(c.order))s.order=c.order.map(String);if(Array.isArray(c.holidays))s.holidays=c.holidays.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)).map(h=>({d:h.d,n:String(h.n||'')}));
+  if(c){if(typeof c.title==='string')s.title=c.title;if(Array.isArray(c.order))s.order=c.order.map(String);if(Array.isArray(c.holidays))s.holidays=c.holidays.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)).map(h=>({d:h.d,n:String(h.n||'')}));if(HUB_HOL)s.holidays=HUB_HOL;
     s.superAdmins=Array.isArray(c.superAdmins)?c.superAdmins.map(String):[];s.teamAdmins=c.teamAdmins&&typeof c.teamAdmins==='object'?c.teamAdmins:{}}
   for(const p in docs){const d=docs[p].data;if(!d)continue;
     if(p.startsWith('teams/')){const id=p.slice(6);s.teams[id]=normTeam(clone(d),id)}
@@ -853,7 +854,7 @@ function fromDocs(docs){
 }
 function mergeDocs(docs){
   for(const p in docs){if(busy(p))continue;const d=docs[p].data;
-    if(p==='config/app'){if(!d)continue;if(typeof d.title==='string')S.title=d.title;if(Array.isArray(d.order))S.order=d.order.map(String);if(Array.isArray(d.holidays))S.holidays=d.holidays.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)).map(h=>({d:h.d,n:String(h.n||'')}));S.superAdmins=Array.isArray(d.superAdmins)?d.superAdmins.map(String):[];S.teamAdmins=d.teamAdmins&&typeof d.teamAdmins==='object'?d.teamAdmins:{}}
+    if(p==='config/app'){if(!d)continue;if(typeof d.title==='string')S.title=d.title;if(Array.isArray(d.order))S.order=d.order.map(String);if(Array.isArray(d.holidays))S.holidays=d.holidays.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)).map(h=>({d:h.d,n:String(h.n||'')}));if(HUB_HOL)S.holidays=HUB_HOL;S.superAdmins=Array.isArray(d.superAdmins)?d.superAdmins.map(String):[];S.teamAdmins=d.teamAdmins&&typeof d.teamAdmins==='object'?d.teamAdmins:{}}
     else if(p.startsWith('teams/')){const id=p.slice(6);if(d)S.teams[id]=normTeam(clone(d),id);else delete S.teams[id]}
     else if(p.startsWith('months/')){const k=p.slice(7);if(d)S.months[k]=normMonth(clone(d));else delete S.months[k]}}
 }
@@ -914,6 +915,7 @@ $('#set').addEventListener('click',delTeamGuard,true);
  * ทีมแพทย์ (รหัสเวร S1): วันที่ตั้งเวร S1 ไว้ในแจกงานแพทย์ = ใช้ตามนั้น (ล็อกช่อง) · แก้ S1 ในตารางนี้ = ส่งให้ RT Hub บันทึกด้วยสิทธิ์ของผู้ใช้ใน RT Hub (dqDutySave)
  * M.hub = เวร S1 ที่ตั้งไว้ในแจกงานแพทย์ครั้งล่าสุดที่ซิงก์ (แยกว่า RT Hub ลบเวรวันนั้น หรือยังไม่เคยตั้ง)
  */
+var HUB_HOL=null;   // วันหยุดจาก RT Hub (มี = ใช้แทนของตารางเวร)
 let HUB=null,hubApplying=false;const hubPending=new Map(),hubWait=new Map();let hubWarned=false,hubSeq=0;
 const hubTeam=t=>!!t&&t.kind==='doctor'&&t.shifts.some(z=>z.code==='S1')&&(LOCK_TEAM?t.id===LOCK_TEAM:t.id==='doctor');
 function up(msg){let w=window;for(let i=0;i<7;i++){let p;try{p=w.parent}catch(e){break}if(!p||p===w)break;w=p;try{w.postMessage(msg,'*')}catch(e){}}}
@@ -923,6 +925,7 @@ addEventListener('message',e=>{const d=e.data;if(!d||typeof d!=='object')return;
   if(d.type==='duty-s1'){HUB={on:!!d.on,canSave:!!d.canSave,why:String(d.why||''),duty:{},wd:{},docs:Array.isArray(d.docs)?d.docs.map(x=>({code:String(x.code||'').toUpperCase(),name:String(x.name||'')})):[]};
     (Array.isArray(d.duty)?d.duty:[]).forEach(x=>{if(x&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.doc)HUB.duty[x.date]=String(x.doc).toUpperCase()});
     if(d.wd&&typeof d.wd==='object')for(const k in d.wd)if(/^[0-6]$/.test(k)&&d.wd[k])HUB.wd[k]=String(d.wd[k]).toUpperCase();
+    if(Array.isArray(d.holidays))hubHolidays(d.holidays);
     if(ui.mode==='gas'||ui.mode==='local')render();return}
   if(d.type==='duty-s1-saved'){const w=hubWait.get(d.id);if(w){hubWait.delete(d.id);w(d)}}
 });
@@ -1022,6 +1025,18 @@ $('#set').addEventListener('click',e=>{if(!e.target.closest('[data-hubadd]')||!c
      pick.forEach(u=>t.staff.push({id:uid(),name:u.n,pos:u.r,user:u.u,hub:'',codes:t.shifts.map(z=>z.code),fixed:'',rate:'',group:''}));t.sample=false;touch('teams/'+t.id);closeDlg();renderMain();renderSettings();toast(`เพิ่ม ${pick.length} คนแล้ว`)},1]]);
   const q=$('#hubq');q.addEventListener('input',()=>{const v=q.value.trim().toLowerCase();document.querySelectorAll('#hublist label').forEach(l=>{l.hidden=!!v&&!l.dataset.n.includes(v)})});q.focus();
 });
+
+/* ---------- วันหยุดจาก RT Hub (ตั้งค่า → วันหยุด ของ RT Hub) ----------
+ * มากับข้อความ duty-s1 (holidays = [{date, name}]) · ใช้แทนวันหยุดของตารางเวร · ผู้จัดเวรเปิดหน้า = บันทึกลง config/app ด้วย
+ * (เปิดหน้าตารางเวรแยก / ปฏิทินแผนก ใช้ชุดเดียวกัน) · แท็บวันหยุดในตั้งค่าทีมเป็นแบบอ่านอย่างเดียว */
+function hubHolidays(list){
+  const seen=new Set(),hol=list.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(String(h.date))&&!seen.has(h.date)&&seen.add(h.date)).map(h=>({d:String(h.date),n:String(h.name||'วันหยุด')})).sort((a,b)=>a.d<b.d?-1:1);
+  HUB_HOL=hol;
+  if(JSON.stringify(hol)===JSON.stringify(S.holidays))return;
+  S.holidays=hol;
+  if(ui.mode==='gas'&&ME&&(ME.sup||ME.teams.length)){hubApplying=true;touch('config/app');hubApplying=false}
+}
+function fmtD(d){const [y,m,dd]=String(d).split('-').map(Number);return `${DOW[new Date(y,m-1,dd).getDay()]} ${dd} ${MS[m-1]} ${y+543}`}
 
 function start(d){d=d||{};try{const u=JSON.parse(localStorage.getItem(LSU)||'{}');Object.assign(ui,{team:u.team||ui.team,ym:u.ym||ui.ym,tab:u.tab||ui.tab,sum:u.sum||ui.sum})}catch(e){}
   if(d.team)ui.team=d.team;if(d.ym)ui.ym=d.ym;if(d.tab)ui.tab=d.tab;if(d.sum)ui.sum=d.sum;
