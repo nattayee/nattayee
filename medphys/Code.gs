@@ -11383,3 +11383,73 @@ function alertDeletes_(rows) {
     alert_('del_' + acct, 'ลบข้อมูลจำนวนมาก', who + ' (' + acct + ') ลบ ' + del.length + ' รายการในครั้งเดียว · วันนี้รวม ' + n + ' รายการ\nตาราง: ' + Object.keys(tables).map(k => k + ' ' + tables[k]).join(', ') + '\n\nดูรายละเอียดที่ชีต ' + AUDIT_SHEET + ' หรือ ประวัติการบันทึก ในแต่ละแถบ · กู้คืนจากไฟล์สำรองได้');
   }
 }
+
+/* ---------- RT-STORE (คลังวัสดุ RTT): แจ้งการเบิกวัสดุ → ข้อความส่วนตัว + Telegram ส่วนตัวของแอดมินคลัง ----------
+ * RT-STORE เป็นโปรเจกต์ Apps Script อีกตัว (เจ้าของเดียวกัน) · ทุกการเบิก / ยกเลิกใบเบิก RT-STORE เขียนหนึ่งแถวลงชีต RTStoreQueue ในไฟล์ข้อมูลนี้
+ * แล้วเรียก …/exec ของระบบนี้ (POST a=store) ให้ส่งทันที · ไม่มีรหัสลับ: หัวข้อ ข้อความ และผู้รับ มาจากชีตในไฟล์ข้อมูลนี้เท่านั้น
+ * (เขียนได้เฉพาะคนที่แก้ไฟล์นี้ได้) คำขอจากภายนอกทำได้แค่ให้ส่งแถวที่ค้างอยู่เร็วขึ้น
+ * แถว: id · เวลา · ถึง (ชื่อผู้ใช้ LPCH=ชื่อที่แสดง คั่นด้วย ,) · หัวข้อ · ข้อความ · ผล (ระบบนี้เขียน: ส่งแล้ว · ข้อความส่วนตัว n คน · Telegram n คน)
+ * ข้อความส่วนตัว = กล่องข้อความของ RT Hub (ไม่ส่งสำเนาอีเมล) · Telegram = สำเนาเข้า Telegram ส่วนตัวที่ผู้รับเชื่อมไว้ใน RT Hub (tgDm_ · ปิดได้ที่ ตั้งค่า เหมือนข้อความอื่น)
+ * ส่งครั้งละไม่เกิน 20 แถว · เก็บแถวล่าสุด STQ_KEEP แถว
+ */
+const STQ_SHEET = 'RTStoreQueue', STQ_KEEP = 300, STQ_FROM = 'RT-STORE คลังวัสดุ';
+function doPost(e) {
+  let out = { ok: false };
+  try {
+    const p = (e && e.parameter) || {};
+    if (String(p.a || '') === 'store') out = storeDrain_();
+  } catch (err) { out = { ok: false, err: String((err && err.message) || err).slice(0, 200) }; }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+// ผู้รับ: "somchai=สมชาย ใจดี, manee=มานี" → [{ acc, name }] (ชื่อผู้ใช้ตัวเล็ก · ไม่ซ้ำ · ไม่เกิน MSG_MAX_TO คน)
+function storeTo_(v) {
+  const seen = {};
+  return String(v == null ? '' : v).split(',').map(s => {
+    const i = s.indexOf('='), acc = (i >= 0 ? s.slice(0, i) : s).trim().toLowerCase().slice(0, 120), name = (i >= 0 ? s.slice(i + 1) : '').trim().slice(0, 120);
+    return { acc: acc, name: name || acc };
+  }).filter(x => x.acc && /^[a-z0-9._@+-]+$/.test(x.acc) && !seen[x.acc] && (seen[x.acc] = true)).slice(0, MSG_MAX_TO);
+}
+/** ส่งแถวที่ยังไม่ส่ง · คืน { ok, sent } */
+function storeDrain_() {
+  if (PRACTICE_) return { ok: false, err: 'practice' };
+  const ss = ss_(), sh = ss.getSheetByName(STQ_SHEET);
+  if (!sh || sh.getLastRow() < 2) return { ok: true, sent: 0 };
+  const now = new Date(), stamp = now.toISOString();
+  // จองแถวภายใต้ล็อก (กันสองคำขอส่งซ้ำ) · "กำลังส่ง" ค้างเกิน 10 นาที (คำขอก่อนหน้าหยุดกลางทาง) = ส่งใหม่
+  const items = withLock_(() => {
+    const n = sh.getLastRow() - 1;
+    if (n < 1) return [];
+    const vals = sh.getRange(2, 1, n, 6).getValues(), out = [];
+    vals.forEach((r, i) => {
+      const id = String(r[0]).trim(), st = String(r[5]).trim();
+      if (!id || out.length >= 20) return;
+      if (st && !(st.indexOf('กำลังส่ง ') === 0 && now - Date.parse(st.slice(9)) > 600000)) return;
+      out.push({ id: id, row: i + 2, to: storeTo_(r[2]), title: String(r[3]).trim().slice(0, 120), text: String(r[4]).trim().slice(0, 1000) });
+    });
+    out.forEach(x => sh.getRange(x.row, 6).setValue('กำลังส่ง ' + stamp));
+    return out;
+  });
+  if (!items.length) return { ok: true, sent: 0 };
+  const cfg = readConfig_(ss) || {}, tgOff = (cfg.msg || {}).tg === false, res = {};
+  items.forEach(x => {
+    try {
+      if (!x.to.length) { res[x.id] = 'ไม่ส่ง: ไม่มีผู้รับ'; return; }
+      if (!x.title && !x.text) { res[x.id] = 'ไม่ส่ง: ไม่มีข้อความ'; return; }
+      const rows = inboxPost_(cfg, { acc: '', name: STQ_FROM }, x.to, 'msg', x.title, x.text, 'store|' + x.id.slice(0, 80), false, []);
+      const tg = tgDm_(cfg, rows, STQ_FROM), none = x.to.filter(t => !tgUserOf_(t.acc)).map(t => t.name);
+      res[x.id] = 'ส่งแล้ว ' + stamp + ' · ข้อความส่วนตัว ' + rows.length + ' คน · Telegram ' + tg + ' คน' +
+        (tgOff ? ' (RT Hub ปิดสำเนา Telegram)' : none.length ? ' · ยังไม่เชื่อม Telegram: ' + none.join(', ') : '');
+    } catch (e) { res[x.id] = 'ผิดพลาด ' + stamp + ': ' + String((e && e.message) || e).slice(0, 150); }
+  });
+  // เขียนผล (หาแถวจาก id ใหม่ · ระหว่างส่งอาจมีแถวถูกลบ) แล้วลบแถวเก่าที่ส่งแล้วให้เหลือ STQ_KEEP แถว
+  withLock_(() => {
+    const n = sh.getLastRow() - 1;
+    if (n < 1) return;
+    const vals = sh.getRange(2, 1, n, 6).getValues();
+    vals.forEach((r, i) => { const v = res[String(r[0]).trim()]; if (v) { sh.getRange(i + 2, 6).setValue(v); vals[i][5] = v; } });
+    let old = 0;
+    while (old < vals.length - STQ_KEEP && String(vals[old][5]).trim() && String(vals[old][5]).indexOf('กำลังส่ง ') !== 0) old++;
+    if (old > 0) sh.deleteRows(2, old);
+  });
+  return { ok: true, sent: items.length };
+}
