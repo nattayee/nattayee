@@ -443,7 +443,8 @@ function docData(p){
   if(p.startsWith('teams/')){const t=S.teams[p.slice(6)];return t?clone(t):null}
   if(p.startsWith('months/')){const M=S.months[p.slice(7)];return M?clone(M):null}
   return null}
-function touch(p){if(ui.mode==='loading')return;dirty.add(p);clearTimeout(flushT);flushT=setTimeout(flush,700);syncUI();afterTouch(p)}
+const localGen=new Map();   // นับการแก้ในเครื่องต่อเอกสาร · poll ที่ส่งไปก่อนแก้ จะไม่เอาข้อมูลเก่ามาทับ
+function touch(p){if(ui.mode==='loading')return;localGen.set(p,(localGen.get(p)||0)+1);dirty.add(p);clearTimeout(flushT);flushT=setTimeout(flush,700);syncUI();afterTouch(p)}
 async function flush(){
   if(ui.mode==='gas')return gasFlush();
   if(!DB){try{localStorage.setItem(LS,JSON.stringify(S));lsFail=false}catch(e){lsFail=true}dirty.clear();syncUI();return}
@@ -734,10 +735,13 @@ function paint(td){const key=td.dataset.s+'|'+td.dataset.d;if(painted.has(key))r
   setCell(td.dataset.s,+td.dataset.d,ui.brush||null,true);
   const t=team(),s=t.staff.find(z=>z.id===td.dataset.s),{y,m}=parseYM(ui.ym),i=dayInfo(y,m)[+td.dataset.d-1];
   const tmp=document.createElement('tbody');tmp.innerHTML='<tr>'+cellHTML(t,s,i,monthR(),new Map(t.shifts.map(z=>[z.code,z])))+'</tr>';td.replaceWith(tmp.querySelector('td'))}
-gw.addEventListener('pointerdown',e=>{const td=e.target.closest('td.c');if(!td||ui.brush==null||!canEdit())return;e.preventDefault();painting=true;painted=new Set();pushUndo();paint(td)});
-addEventListener('pointermove',e=>{if(!painting)return;const el=document.elementFromPoint(e.clientX,e.clientY);const td=el&&el.closest&&el.closest('#gw td.c');if(td)paint(td)});
-const endPaint=()=>{if(!painting)return;painting=false;touch('months/'+mkey(ui.team,ui.ym));renderMain()};
-addEventListener('pointerup',endPaint);addEventListener('pointercancel',endPaint);
+/* แปรง: ลงเฉพาะตอนกดเมาส์ค้างไว้ · หน้านี้อยู่ใน iframe ของ RT Hub ถ้าปล่อยเมาส์นอกกรอบ pointerup ไม่มาถึง
+   (เดิม painting ค้าง แล้วเลื่อนเมาส์ผ่านตารางก็ลงรหัสทับเวรไปเรื่อยๆ) → จับ pointer ไว้ + เช็กปุ่มทุกครั้งที่เลื่อน + หยุดเมื่อออกจากหน้า */
+gw.addEventListener('pointerdown',e=>{const td=e.target.closest('td.c');if(!td||ui.brush==null||!canEdit())return;if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();painting=true;painted=new Set();pushUndo();try{gw.setPointerCapture(e.pointerId)}catch(x){}paint(td)});
+addEventListener('pointermove',e=>{if(!painting)return;if(e.pointerType!=='touch'&&!(e.buttons&1)){endPaint();return}const el=document.elementFromPoint(e.clientX,e.clientY);const td=el&&el.closest&&el.closest('#gw td.c');if(td)paint(td)});
+const endPaint=()=>{if(!painting)return;painting=false;painted=null;touch('months/'+mkey(ui.team,ui.ym));renderMain()};
+addEventListener('pointerup',endPaint);addEventListener('pointercancel',endPaint);gw.addEventListener('lostpointercapture',endPaint);
+addEventListener('blur',endPaint);document.addEventListener('visibilitychange',endPaint);document.documentElement.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch'&&!(e.buttons&1))endPaint()});
 gw.addEventListener('click',e=>{const td=e.target.closest('td.c');if(!td||ui.brush!=null||!canEdit())return;openPop(td)});
 gw.addEventListener('keydown',e=>{const td=e.target.closest('td.c');if(!td)return;const tr=td.parentElement,ci=[...tr.children].indexOf(td);let n=null;
   if(e.key==='ArrowRight')n=td.nextElementSibling;else if(e.key==='ArrowLeft')n=td.previousElementSibling;else if(e.key==='ArrowDown'||e.key==='ArrowUp'){let r=tr;do{r=e.key==='ArrowDown'?r.nextElementSibling:r.previousElementSibling}while(r&&r.classList.contains('grp'));n=r&&r.children[ci]}
@@ -886,7 +890,11 @@ function mergeDocs(docs){
 }
 async function poll(){
   if(ui.mode!=='gas'||document.visibilityState==='hidden'||dirty.size||inflight.size||painting)return;
-  try{const r=await run('changes',SID,lastAt);ME=r.me;lastAt=r.now||lastAt;if(Object.keys(r.docs||{}).length){mergeDocs(r.docs);softRender()}else topExtra()}
+  const g0=new Map(localGen);
+  try{const r=await run('changes',SID,lastAt);ME=r.me;lastAt=r.now||lastAt;
+    // เอกสารที่แก้ในเครื่องระหว่างรอคำตอบ = คำตอบอาจเป็นฉบับก่อนแก้ → ไม่ทับ (รอบหน้าได้ฉบับที่บันทึกแล้ว)
+    const docs=r.docs||{};for(const p in docs)if((localGen.get(p)||0)!==(g0.get(p)||0)||dirty.has(p)||inflight.has(p))delete docs[p];
+    if(Object.keys(docs).length){mergeDocs(docs);softRender()}else topExtra()}
   catch(e){if(isSession(e)){clearInterval(pollT);try{localStorage.removeItem(SIDK)}catch(x){}showLogin('การเข้าสู่ระบบหมดอายุ · เข้าสู่ระบบอีกครั้ง หรือกด โหลดใหม่ ในแถบ RT Hub')}}
 }
 async function gasFlush(){
