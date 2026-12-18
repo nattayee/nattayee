@@ -5981,7 +5981,7 @@ html.app[data-desk="left"] .app-grid{grid-template-columns:repeat(4,minmax(0,1fr
         <div class="intake-dates">
           <label class="field plan-field" id="i-ct-field"><span class="lbl"><span>CT-Sim<b class="req" data-req="ct" hidden>*</b></span></span><input type="date" id="i-ct"></label>
           <label class="field"><span class="lbl" id="i-in-lbl">In</span><input type="date" id="i-in"></label>
-          <p class="old-dates" id="i-old-dates" hidden>เคสเดิม: ไม่ต้องกรอก CT-Sim และ Start RT</p>
+          <p class="old-dates" id="i-old-dates" hidden>เคสเดิม: ไม่ต้องกรอก CT-Sim และ Start RT · ฉายต่อในแถวเดิมของห้องฉาย (นับ fraction ต่อจากที่ค้าง)</p>
           <div class="field plan-field" id="i-sim-field"><span class="lbl"><label for="i-sim">Start RT<b class="req" data-req="sim" hidden>*</b></label><label class="oncall"><input type="checkbox" id="i-oncall"> on call</label></span><input type="date" id="i-sim"><label class="check mvn" id="i-mvn-f" hidden><input type="checkbox" id="i-mvn"> <span>เลื่อนนัดแจ้งพยาบาล</span></label></div>
           <label class="field note-field"><span class="lbl"><span>Note<b class="req" data-req="note" hidden>*</b></span></span><input id="i-note"></label>
         </div>
@@ -12239,7 +12239,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-18.5';
+const PAGE_VERSION = '2026-12-18.6';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -30208,7 +30208,7 @@ $('#course-grid').addEventListener('keydown', e => {
 function fxGridRow(g, days, hol, td, edit, room = '') {
   const { c, sc } = g.main, cs = g.items.map(x => x.c).filter(x => !preRow(x) || !g.ready), evs = sc ? sc.evs : parseFx(c), adds = parseAdds(c);
   // รอ Plan complete / รอ CT-Sim: เห็นวันฉายแต่กดบันทึกสถานะไม่ได้ · แถวจาก CT-SIM หรือลงนัด (ยังไม่มีเคส): Mosaiq Time และรายละเอียดผู้ป่วยบันทึกไม่ได้
-  const pend = !g.ready, ctRow = preRow(c), pendLbl = c.apId ? 'รอ CT-Sim' : 'รอ Plan complete';
+  const pend = !g.ready, ctRow = preRow(c), pendLbl = c.apId ? 'รอ CT-Sim' : 'รอ Plan complete', pendCx = pend && edit && !ctRow && !c.rt;   // OC1: แถวรอ Plan complete = ปุ่ม Cancel RT
   if (pend) edit = false;
   // Re-CT ครั้งที่ n: ช่องของสถานะ และ fraction แรกที่กลับมาฉาย ("Re-CT 1") · fraction ต่อจากนั้นชี้ค้างเห็นว่าอยู่หลัง Re-CT ครั้งไหน
   const rounds = reRounds(evs), fxDays = sc ? [...sc.fx.keys()].sort() : [], backAt = new Map();
@@ -30248,7 +30248,10 @@ function fxGridRow(g, days, hol, td, edit, room = '') {
   const holdN = sc && sc.hold ? gapOf(sc.hold) : 0, dc = pend ? null : fxDecay(c, sc, td);
   const dcChip = !dc ? '' : `<span class="fx-prog ${dc.now ? 'fx-decay' : 'fx-warn'}" title="${esc(`${decayTip(dc)}${dc.last.size ? ` · 3 fx สุดท้าย ${[...dc.last].map(fmtDay).join(', ')}: คำนวณ decay` : ' · ยังไม่รู้วันของ 3 fx สุดท้าย (รอวันกลับมาฉาย)'}`)}">${dc.now ? 'คำนวณ decay' : '⚠ decay'}</span>`;   // 20 พ.ย.: ไม่แสดงจำนวนวันเป็นข้อความ (อยู่ใน tooltip)
   // ไม่มีวันฉาย (ไม่มีช่องให้กด): กดป้ายเพื่อบันทึก Off RT / Complete course / Cancel RT ของวันนี้
-  const prog = pend ? `<span class="fx-prog fx-pend" title="${esc(`${pendLbl}${pendTip}${sc ? ` · Start RT ${fmtDay(sc.start)} (${sc.planned || '?'} fx)` : ' · ยังคำนวณวันฉายไม่ได้ (ไม่มี Start RT หรือ Fx)'}`)}">${pendLbl}</span>`
+  const pendT = `${pendLbl}${pendTip}${sc ? ` · Start RT ${fmtDay(sc.start)} (${sc.planned || '?'} fx)` : ' · ยังคำนวณวันฉายไม่ได้ (ไม่มี Start RT หรือ Fx)'}`;
+  // OC1: แถวรอ Plan complete (มีเคสแล้ว) = ปุ่ม Cancel RT · ไม่ลบเคส ขั้นตอนที่ MP ทำแล้วและแต้ม P4P ยังอยู่
+  const prog = pend ? (pendCx && courseOn() ? `<span class="fx-prog fx-pend" title="${esc(pendT)}">${pendLbl}</span><button type="button" class="fx-prog fx-warn" data-course="cancel" data-id="${esc(c.id)}" title="ผู้ป่วยไม่ได้ฉายแผนนี้แล้ว: บันทึก Cancel RT (ใส่สาเหตุ + PIN) · ไม่ลบเคส ขั้นตอนที่ MP ทำแล้ว (เช่น Finish) และแต้ม P4P ยังอยู่">Cancel RT</button>`
+    : `<span class="fx-prog fx-pend" title="${esc(pendT)}">${pendLbl}</span>`)
     : !sc ? (edit ? `<button type="button" class="fx-prog fx-warn" data-fxc="${esc(c.id)}" data-day="${td}" title="ยังคำนวณวันฉายไม่ได้: ใส่ Start RT และ Fx ในหน้าแก้ไขเคส · กดเพื่อบันทึก Off RT, Complete course หรือ Cancel RT">ไม่มีวันฉาย</button>`
       : '<span class="fx-prog fx-warn" title="ยังคำนวณวันฉายไม่ได้: ใส่ Start RT และ Fx ในหน้าแก้ไขเคส">ไม่มีวันฉาย</span>')
     : c.rt === 'complete' ? (() => {
@@ -30400,13 +30403,15 @@ $('#pin-date').addEventListener('input', syncCourseLeft);
 function openCourse(id, status) {
   const c = state.cases.find(x => x.id === id);
   if (!c) return;
-  const st = status === 'cancel' ? 'cancel' : 'complete', sc = caseSchedule(c, holidayMap()), td = today(), ids = hnGroup(c).filter(planReady).map(x => x.id);
+  const st = status === 'cancel' ? 'cancel' : 'complete', sc = caseSchedule(c, holidayMap()), td = today(), ready = planReady(c);
+  const ids = hnGroup(c).filter(x => planReady(x) === ready).map(x => x.id);   // OC1: แถวรอ Plan complete = Cancel RT เฉพาะเคสที่ยังรอ
   pinCtx = { mode: 'course', id, ids, status: st, forgot: false, auto: false };
   $('#pin-title').textContent = `${st === 'cancel' ? 'Cancel RT' : 'Complete course'} · ${c.hn || ''}`;
   $('#pin-what').innerHTML = c.rt
     ? `บันทึกแล้วโดย <b>${esc(c.rtBy || '—')}</b> ${esc(fmtStamp(c.rtAt) || '')}<br>แก้วันที่หรือ${st === 'cancel' ? 'สาเหตุ' : 'หมายเหตุ'}แล้วบันทึกใหม่ หรือกด "ล้างการบันทึก" กลับเป็นกำลังฉาย`
     : `${esc(catOf(c.cat).label)}${c.name ? ` · ${esc(c.name)}` : ''}${sc ? ` · Start RT ${esc(fmtDay(sc.start))} → ครบ ${esc(sc.end ? fmtDay(sc.end) : '—')}` : ''} · บันทึกในชื่อ <b>${esc(state.user.name || state.user.me || '')}</b>`;
   if (ids.length > 1) $('#pin-what').innerHTML += `<br>ใช้กับทุกเทคนิคของผู้ป่วยนี้ (${ids.length} เคส)`;
+  if (!ready && !c.rt) $('#pin-what').innerHTML += '<br>ยังไม่ Plan complete · ไม่ลบเคส: ขั้นตอนที่ MP ทำแล้ว (เช่น Finish) และแต้ม P4P ของงานนี้ยังอยู่ครบ';   // OC1
   $('#pin-val-field').hidden = true;
   $('#pin-date-field').hidden = false;
   $('#pin-date-lbl').textContent = st === 'cancel' ? 'วันที่หยุดฉาย (ไม่ได้ฉายตั้งแต่วันนี้)' : 'วันที่ฉายครั้งสุดท้าย';
@@ -38658,7 +38663,7 @@ function missingRequired(ks) {
     dpf: () => str($('#i-dpf').value), fx: () => str($('#i-fx').value), freq: () => readFreq('i'),
     ct: () => $('#i-ct').value, sim: () => $('#i-oncall').checked || $('#i-sim').value, note: () => str($('#i-note').value),
   };
-  const old = isOldKind();
+  const old = isOldKind() && !!onTxCase($('#i-hn').value);   // OC1: เคสเดิมที่ไม่พบคอร์สที่กำลังฉาย = ต้องกรอก CT-Sim / Start RT ตามปกติ
   const need = REQ_FIELDS.find(f => req[f.key] && !(f.plan && !plan) && !(old && (f.key === 'ct' || f.key === 'sim')) && !(f.key === 'tech' && !ks.some(k => k.tech && k.kind !== 'simple')) && !(f.key === 'room' && !roomSitesOn()) && !filled[f.key]());
   if (need) return need;
   const vals = readExtra('i'), x = extraList().find(f => f.req && !vals['x_' + f.id]);
@@ -38723,8 +38728,8 @@ function syncIntake() {
   autoKind();
   const old = isOldKind(), prev = old ? prevMpOf($('#i-hn').value) : null, tx = onTxCase($('#i-hn').value);
   $('#i-kind-field').hidden = allSimple;
-  $('#i-ct-field').hidden = $('#i-sim-field').hidden = allSimple || old;   // เคสเดิม: ไม่ต้องกรอก CT-Sim / Start RT
-  $('#i-old-dates').hidden = allSimple || !old;
+  $('#i-ct-field').hidden = $('#i-sim-field').hidden = allSimple || (old && !!tx);   // OC1: เคสเดิมที่กำลังฉาย = ฉายต่อในแถวเดิม ไม่ต้องกรอก CT-Sim / Start RT · ไม่พบคอร์สที่กำลังฉาย = กรอก Start RT
+  $('#i-old-dates').hidden = allSimple || !old || !tx;
   $('#i-kind-note').textContent = tx ? `HN นี้กำลังฉายอยู่${tx.room ? ` ห้อง ${tx.room}` : ''}${prev ? ` · MP ${prev.mp}` : ' · ไม่มี MP เดิม (แจกตามคิวหรือเลือกเอง)'}`
     : old && str($('#i-hn').value) ? 'HN นี้ไม่ได้กำลังฉายอยู่ในแถบห้องฉาย · แจกตามคิวหรือเลือกเอง' : '';
   const jobs = openJobsOf($('#i-hn').value), jb = $('#i-jobdup');
@@ -38900,6 +38905,9 @@ async function submitIntake(e) {
     return toast(`${need.pick ? 'เลือก' : 'กรอก'} ${need.label} ก่อนแจกเคส (ช่องบังคับ)`, { err: true });
   }
   const old = isOldKind(), prev = old ? prevMpOf(hn) : null, same = chipValue($('#i-mode')) === 'same' && !!prev;
+  // OC1: เคสเดิม = งานต่อของคอร์สที่กำลังฉาย { replan: { of: เคสที่กำลังฉาย, kind: 'old' } } · ไม่เป็นแถวใหม่ในตารางวันฉาย (ฉายต่อในแถวเดิม นับ fraction ต่อจากที่ค้าง)
+  const tx = old ? onTxCase(hn) : null, txOf = tx ? rxChain(tx).root : null;
+  const oldMeta = txOf ? JSON.stringify({ of: txOf.id, date: '', kind: 'old', label: 'เคสเดิม', reason: 'ฉายต่อในแถวเดิมของห้องฉาย' }) : '';
   const manual = chipValue($('#i-mode')) === 'manual';
   const pick = manual ? chipValue($('#i-pick')) : same ? prev.mp : '';
   if (manual && !pick) return toast('เลือกผู้รับเคส หรือเปลี่ยนเป็นแจกอัตโนมัติ', { err: true });
@@ -38918,9 +38926,9 @@ async function submitIntake(e) {
     const plan = v => (simple ? '' : v);
     return normCase({
       ...shared, id: uid(), cat: k.id, mp: pick, how: same ? sameHow : manual ? 'manual' : i ? 'follow' : 'auto', batch, n: countOf(k.id),
-      ct: old ? '' : plan($('#i-ct').value), sim: old ? '' : plan($('#i-oncall').checked ? 'on call' : $('#i-sim').value),
+      ct: tx ? '' : plan($('#i-ct').value), sim: tx ? '' : plan($('#i-oncall').checked ? 'on call' : $('#i-sim').value),
       doc: plan(chipValue($('#i-doc'))), type: plan(chipValue($('#i-type'))), aim: plan(chipValue($('#i-aim'))), room: roomSitesOn() ? plan(chipValue($('#i-room'))) : '',
-      tech: simple || !k.tech ? '' : chipValue($('#i-tech')), updated: nowISO(),
+      tech: simple || !k.tech ? '' : chipValue($('#i-tech')), updated: nowISO(), ...(oldMeta && !simple ? { replan: oldMeta } : {}),
     });
   });
   if (intake.dataset.dupOk === dupKey) recs.forEach(r => { r.dupOk = 1; });   // ยืนยันแจกเพิ่มแล้ว (Code.gs API 71 ไม่ถามซ้ำ)
