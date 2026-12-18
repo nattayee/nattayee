@@ -10,15 +10,18 @@
  *         ผู้จัดเวรของทีม (config.teamAdmins[ทีม]) แก้ตารางเวรและตั้งค่าของทีมนั้น · คนอื่นดูอย่างเดียว
  * ปฏิทินแผนก RT Hub (2026-12-17.2): …/exec?api=cal&ym=YYYY-MM&sso=<บัตร> หรือ &sid=<เซสชันจากครั้งก่อน> = JSON เวรรายวันของทุกทีม (ชื่อ · รหัสเวร · สี · ไม่มีค่าตอบแทน)
  * เวร S1 (2026-12-18.2): …/exec?api=s1right&sso=<บัตร> = บัญชีนี้เป็นผู้จัดเวรทีมแพทย์ไหม (RT Hub ใช้ให้ผู้จัดเวรแก้เวร S1 ในแจกงานแพทย์ได้)
+ * นำเข้าปฏิทิน (2026-12-18.3): …/exec?api=icslink&g=<อาชีพ>&sid|sso = ลิงก์ปฏิทินส่วนตัว (ผูกบัญชี + อีเมลที่ลงทะเบียนไว้ใน RT Hub / LPCH RO Workspace)
+ *   …/exec?api=icsmail&g=… = ส่งลิงก์ไปที่อีเมลที่ลงทะเบียนเท่านั้น (Apple Calendar) · …/exec?ics=<ลิงก์> = ปฏิทิน .ics ที่ Google / Apple ดึงเอง
+ *   Deploy ครั้งแรกหลังรุ่นนี้ต้องกดอนุญาตสิทธิ์ส่งอีเมล (MailApp) เพิ่ม
  * Deploy: Web app · Execute as: Me · Who has access: Anyone
  */
 const APP_NAME = 'LPCH ตารางเวร';
 const LPCH_URL = 'https://script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
-const CODE_VERSION = '2026-12-18.2';
+const CODE_VERSION = '2026-12-18.3';
 const SESSION_SECONDS = 6 * 3600;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/duty/index.html';
 const PAGE_CACHE_SECONDS = 600;
-const DATA_SHEET = 'Data', USERS_SHEET = 'Users';
+const DATA_SHEET = 'Data', USERS_SHEET = 'Users', USERS_HEAD = ['username', 'ชื่อ', 'ตำแหน่ง', 'เข้าใช้ล่าสุด', 'อีเมล'];
 const SEED = {};   // ข้อมูลเริ่มต้น (รายชื่อ · เวรเดิม) ใส่เฉพาะในโปรเจกต์ Apps Script ไม่เก็บใน GitHub
 
 function doGet(e) {
@@ -27,6 +30,12 @@ function doGet(e) {
   if (p.api === 's1right') {   // 2026-12-18.2: RT Hub (Code.gs ฝั่งเซิร์ฟเวอร์) ถามว่าบัญชีนี้เป็นผู้จัดเวรทีมแพทย์ไหม → ให้แก้เวร S1 ในแจกงานแพทย์ได้
     let out;
     try { out = s1RightApi_(p); } catch (err) { out = { ok: false, error: String(err && err.message || err) }; }
+    return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+  }
+  if (p.ics) return ContentService.createTextOutput(icsFeed_(String(p.ics))).setMimeType(ContentService.MimeType.ICAL);
+  if (p.api === 'icslink' || p.api === 'icsmail') {
+    let out;
+    try { out = icsLinkApi_(p, p.api === 'icsmail'); } catch (err) { out = { ok: false, error: String(err && err.message || err) }; }
     return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
   }
   if (p.api === 'cal') {
@@ -81,6 +90,7 @@ function lpchCall_(req) {
 function profile_(u) {
   if (!u || !u.username) throw new Error('ไม่พบบัญชี LPCH RO Workspace');
   return { username: String(u.username), name: String(u.fullName || u.username), role: String(u.role || ''),
+    email: mailOk_(u.email) ? lc_(u.email) : '',   // 2026-12-18.3: อีเมลที่ลงทะเบียนไว้ (บัญชีของฉัน ใน RT Hub) · ใช้ผูกลิงก์ปฏิทิน
     lpchAdmin: u.isAdmin === true || String(u.isAdmin).toUpperCase() === 'TRUE' };
 }
 function newSession_(p, tok) {
@@ -137,6 +147,7 @@ function cfgOf_(docs) {
   return { superAdmins: Array.isArray(c.superAdmins) ? c.superAdmins.map(lc_) : [], teamAdmins: c.teamAdmins && typeof c.teamAdmins === 'object' ? c.teamAdmins : {} };
 }
 const lc_ = s => String(s || '').trim().toLowerCase();
+const mailOk_ = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim());
 function grpOf_(docs, team, user) {
   const c = (docs['config/app'] && docs['config/app'].data) || {}, g = c.grpAdmins && c.grpAdmins[team], u = lc_(user);
   if (!g || typeof g !== 'object') return null;
@@ -266,13 +277,183 @@ function s1RightApi_(p) {
   return { ok: true, user: String(me.username || ''), s1: !!(me.username && (r.sup || teams.length)), sup: !!r.sup, teams: teams, v: CODE_VERSION };
 }
 
+/* ---------- นำเข้าปฏิทิน Google / Apple (2026-12-18.3) ----------
+ * ลิงก์ปฏิทิน = …/exec?ics=<ข้อมูล>.<ลายเซ็น> · ข้อมูล = { u: บัญชี, e: อีเมลที่ลงทะเบียน, g: อาชีพ, n: รอบลิงก์ } · ลายเซ็น HMAC-SHA256 ด้วยรหัสลับของโปรเจกต์ (ICS_SECRET · สร้างเองครั้งแรก)
+ * ขอลิงก์ได้เฉพาะบัญชีที่ลงทะเบียนอีเมลไว้ใน RT Hub (บัญชีของฉัน = LPCH RO Workspace) · Google: เปิด Google Calendar ด้วยบัญชีอีเมลนั้น (authuser)
+ *   Apple: ส่งลิงก์ไปที่อีเมลนั้นเท่านั้น (เปิดอีเมลบน iPhone / iPad / Mac แล้วกดลิงก์)
+ * ปฏิทินดึงข้อมูลเอง: ตรวจลายเซ็น + อีเมลปัจจุบันของบัญชี (แท็บ Users) ต้องตรงกับในลิงก์ + รอบลิงก์ล่าสุด · เปลี่ยนอีเมลหรือกด ยกเลิกลิงก์เดิม = ลิงก์เก่าว่างทันที
+ * อาชีพ (เหมือนปฏิทินแผนก RT Hub): mp · ro (แพทย์) · rtt (RTT/RA) · ns (Nurse) · t-<ทีม> · me = เวรของฉัน (บุคลากรที่ผูกบัญชีนี้)
+ * ช่วงเวลา: เดือนก่อน ถึง 12 เดือนข้างหน้า · ไม่นับ X / Vac · เวรที่มีเวลา (เช่น 08:30-16:30) เป็นนัดตามเวลา (ข้ามคืนได้) · ไม่มีเวลา = ทั้งวัน
+ */
+const ICS_OFF = ['X', 'Vac'], ICS_G = { mp: 'MP', ro: 'แพทย์', rtt: 'RTT/RA', ns: 'Nurse', me: 'เวรของฉัน' };
+function icsSecret_() {
+  const pr = PropertiesService.getScriptProperties();
+  let k = pr.getProperty('ICS_SECRET');
+  if (!k || k.length < 32) { k = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''); pr.setProperty('ICS_SECRET', k); }
+  return k;
+}
+const icsB64_ = s => Utilities.base64EncodeWebSafe(s, Utilities.Charset.UTF_8).replace(/=+$/, '');
+function icsSig_(body) { return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(body, icsSecret_())).replace(/=+$/, '').slice(0, 32); }
+function icsRound_(user) { return +(PropertiesService.getScriptProperties().getProperty('icsn_' + lc_(user)) || 0); }
+function icsToken_(o) { const body = icsB64_(JSON.stringify(o)); return body + '.' + icsSig_(body); }
+function icsRead_(tok) {
+  const m = /^([A-Za-z0-9_-]{8,600})\.([A-Za-z0-9_-]{32})$/.exec(String(tok || ''));
+  if (!m || icsSig_(m[1]) !== m[2]) return null;
+  let o = null;
+  try { o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(m[1] + '==='.slice((m[1].length + 3) % 4))).getDataAsString('UTF-8')); } catch (e) { o = null; }
+  return o && o.u && o.e && o.g ? o : null;
+}
+// อาชีพของบุคลากร (เหมือน dutyG ใน RT Hub)
+function icsGrp_(t, s) {
+  const name = String(t.name || ''), kind = String(t.kind || '');
+  if (kind === 'doctor') return 'ro';
+  if (kind === 'nurse') return 'ns';
+  if (/ฟิสิกส์/.test(name)) return 'mp';
+  if (kind === 'rt') return s && /ฟิสิกส์/.test(String(s.group || '')) ? 'mp' : 'rtt';
+  return 't-' + t.id;
+}
+function icsTeams_(docs) {
+  return Object.keys(docs).filter(k => k.indexOf('teams/') === 0 && docs[k].data).map(k => Object.assign({}, docs[k].data, { id: k.slice(6) }));
+}
+function icsGroupName_(g, teams) {
+  if (g !== 'me' && !teams.some(t => (Array.isArray(t.staff) ? t.staff : []).some(s => s && icsGrp_(t, s) === g))) return '';   // อาชีพที่ไม่มีบุคลากรในตารางเวร
+  if (ICS_G[g]) return ICS_G[g];
+  const t = teams.filter(x => 't-' + x.id === g)[0];
+  return t ? String(t.name || t.id) : '';
+}
+/** api=icslink (ลิงก์) · api=icsmail (ส่งลิงก์ไปที่อีเมลที่ลงทะเบียน) · &reset=1 = ยกเลิกลิงก์เดิมทั้งหมดของบัญชีนี้ก่อน */
+function icsLinkApi_(p, mail) {
+  let sid = String(p.sid || ''), me = null;
+  try { me = me_(sid); } catch (e) { me = null; }
+  if (me && me.email === undefined) me = null;   // เซสชันจากรุ่นก่อน (ยังไม่รู้อีเมล) = ขอบัตรผ่านใหม่
+  if (!me) {
+    if (!p.sso) return { ok: false, error: 'SESSION: กรุณาเข้าสู่ระบบ' };
+    const out = lpchCall_({ action: 'ssoRedeem', ticket: String(p.sso).slice(0, 500) });
+    me = profile_(out.user); sid = newSession_(me, out.token);
+  }
+  const email = mailOk_(me.email) ? lc_(me.email) : '';
+  if (!email) return { ok: false, sid: sid, noEmail: true, error: 'บัญชีนี้ยังไม่ได้ลงทะเบียนอีเมลใน RT Hub · กรอกอีเมลที่ บัญชีของฉัน ก่อน แล้วออกจากระบบ-เข้าใหม่' };
+  const docs = readAll_(), teams = icsTeams_(docs), g = String(p.g || '');
+  if (!/^(mp|ro|rtt|ns|me|t-[A-Za-z0-9_-]{1,40})$/.test(g) || !icsGroupName_(g, teams)) return { ok: false, sid: sid, error: 'ไม่พบอาชีพนี้ในตารางเวร' };
+  try { touchUser_(me); } catch (e) { console.log('users ' + e); }   // อีเมลล่าสุดลงแท็บ Users (ใช้ตรวจตอนปฏิทินดึงข้อมูล)
+  const pr = PropertiesService.getScriptProperties(), key = 'icsn_' + lc_(me.username);
+  if (p.reset) pr.setProperty(key, String(icsRound_(me.username) + 1));
+  const base = icsBase_();
+  if (!base) return { ok: false, sid: sid, error: 'ยังไม่ได้ Deploy ตารางเวรเป็น Web app' };
+  const url = base + '?ics=' + icsToken_({ u: lc_(me.username), e: email, g: g, n: icsRound_(me.username) });
+  const name = 'เวร ' + icsGroupName_(g, teams) + ' · LPCH';
+  if (mail) {
+    const c = CacheService.getScriptCache(), ck = 'icsm_' + lc_(me.username);
+    if (c.get(ck)) return { ok: false, sid: sid, error: 'เพิ่งส่งลิงก์ไปเมื่อครู่ รอ 1 นาทีแล้วลองใหม่ (ดูในกล่องจดหมายขยะด้วย)' };
+    c.put(ck, '1', 60);
+    const web = url.replace(/^https:/, 'webcal:');
+    MailApp.sendEmail({ to: email, subject: 'ลิงก์ปฏิทิน ' + name,
+      body: ['ลิงก์ปฏิทินเวร "' + icsGroupName_(g, teams) + '" สำหรับบัญชี ' + me.username, '',
+        'Apple (iPhone / iPad / Mac): เปิดอีเมลนี้บนเครื่อง แล้วกดลิงก์นี้ → สมัครรับ (Subscribe)', web, '',
+        'Google Calendar (บัญชี ' + email + '): https://calendar.google.com/calendar/r?authuser=' + encodeURIComponent(email) + '&cid=' + encodeURIComponent(url), '',
+        'ลิงก์นี้เป็นของบัญชีนี้เท่านั้น อย่าส่งต่อ · ถ้าเปลี่ยนอีเมลใน RT Hub ลิงก์เดิมจะว่างทันที · ขอลิงก์ใหม่ได้ที่ RT Hub → ปฏิทินแผนก → นำเข้าปฏิทิน'].join('\n'),
+      name: APP_NAME });
+  }
+  return { ok: true, sid: sid, email: email, url: url, name: name, sent: !!mail, v: CODE_VERSION };
+}
+function icsBase_() {
+  const pin = String(PropertiesService.getScriptProperties().getProperty('ICS_BASE') || '');
+  if (/^https:\/\/script\.google\.com\/.+\/exec$/.test(pin)) return pin;
+  try { const u = String(ScriptApp.getService().getUrl() || ''); return /\/exec$/.test(u) ? u : ''; } catch (e) { return ''; }
+}
+// อีเมลปัจจุบันของบัญชี (แท็บ Users คอลัมน์ อีเมล)
+function icsMailOf_(user) {
+  const sh = book_().getSheetByName(USERS_SHEET);
+  if (!sh || sh.getLastRow() < 2) return '';
+  const r = sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().filter(x => lc_(x[0]) === lc_(user))[0];
+  return r ? lc_(r[4]) : '';
+}
+/** ปฏิทิน .ics ของลิงก์ (ลิงก์ใช้ไม่ได้ = ปฏิทินว่างพร้อมชื่อบอกเหตุผล) */
+function icsFeed_(tok) {
+  const o = icsRead_(tok);
+  let why = '';
+  if (!o) why = 'ลิงก์ไม่ถูกต้อง';
+  else if (icsMailOf_(o.u) !== lc_(o.e)) why = 'อีเมลไม่ตรงกับที่ลงทะเบียนใน RT Hub';
+  else if (+o.n !== icsRound_(o.u)) why = 'ลิงก์ถูกยกเลิกแล้ว';
+  const docs = why ? {} : readAll_(), teams = why ? [] : icsTeams_(docs);
+  const gname = why ? '' : icsGroupName_(o.g, teams);
+  if (!why && !gname) why = 'ไม่พบอาชีพนี้ในตารางเวร';
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LPCH//Duty//TH', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'X-WR-CALNAME:' + icsEsc_(why ? 'เวร LPCH (' + why + ')' : 'เวร ' + gname + ' · LPCH'), 'X-WR-TIMEZONE:Asia/Bangkok',
+    'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H',
+    'BEGIN:VTIMEZONE', 'TZID:Asia/Bangkok', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0700', 'TZOFFSETTO:+0700', 'TZNAME:ICT', 'END:STANDARD', 'END:VTIMEZONE'];
+  if (!why) icsEvents_(o, docs, teams).forEach(x => L.push.apply(L, x));
+  L.push('END:VCALENDAR');
+  return L.map(icsFold_).join('\r\n') + '\r\n';
+}
+function icsEvents_(o, docs, teams) {
+  const now = new Date(), y0 = now.getFullYear(), m0 = now.getMonth(), stamp = Utilities.formatDate(now, 'UTC', "yyyyMMdd'T'HHmmss'Z'");
+  const yms = []; for (let i = -1; i <= 12; i++) { const d = new Date(y0, m0 + i, 1); yms.push(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2)); }
+  const ev = {}, keys = [];
+  teams.forEach(t => {
+    const staff = (Array.isArray(t.staff) ? t.staff : []).filter(s => s && s.id && (o.g === 'me' ? lc_(s.user) === lc_(o.u) : icsGrp_(t, s) === o.g));
+    if (!staff.length) return;
+    const shifts = Array.isArray(t.shifts) ? t.shifts : [];
+    yms.forEach(ym => {
+      const d = docs['months/' + t.id + '_' + ym], c = d && d.data && d.data.c;
+      if (!c) return;
+      staff.forEach(s => {
+        const row = c[s.id] || {};
+        Object.keys(row).forEach(day => {
+          const code = String(row[day] || '').trim(), dn = +day;
+          if (!code || ICS_OFF.indexOf(code) >= 0 || !(dn >= 1 && dn <= 31)) return;
+          const date = ym + '-' + ('0' + dn).slice(-2), k = date + '|' + t.id + '|' + code;
+          if (!ev[k]) { ev[k] = { date: date, t: t, code: code, sh: shifts.filter(z => z && z.code === code)[0] || null, names: [] }; keys.push(k); }
+          ev[k].names.push(String(s.name || s.id));
+        });
+      });
+    });
+  });
+  keys.sort();
+  return keys.map(k => {
+    const x = ev[k], sh = x.sh || {}, label = String(sh.name || ''), tm = icsTime_(sh.time), ymd = x.date.replace(/-/g, '');
+    const sum = o.g === 'me' ? 'เวร ' + x.code + (label ? ' ' + label : '') : x.code + ' · ' + x.names.join(', ');
+    const desc = [String(x.t.name || x.t.id), x.code + (label ? ' = ' + label : '') + (sh.time ? ' (' + sh.time + ')' : '')].concat(o.g === 'me' ? [] : x.names).join('\n');
+    const out = ['BEGIN:VEVENT', 'UID:' + (ymd + '-' + x.t.id + '-' + x.code + '-' + o.g).replace(/[^A-Za-z0-9_-]/g, '_') + '@lpch-duty', 'DTSTAMP:' + stamp];
+    if (tm) {
+      const end = tm[2] <= tm[0] ? icsNext_(x.date) : x.date;
+      out.push('DTSTART;TZID=Asia/Bangkok:' + ymd + 'T' + tm[1], 'DTEND;TZID=Asia/Bangkok:' + end.replace(/-/g, '') + 'T' + tm[3]);
+    } else out.push('DTSTART;VALUE=DATE:' + ymd, 'DTEND;VALUE=DATE:' + icsNext_(x.date).replace(/-/g, ''));
+    out.push('SUMMARY:' + icsEsc_(sum), 'DESCRIPTION:' + icsEsc_(desc), 'TRANSP:TRANSPARENT', 'END:VEVENT');
+    return out;
+  });
+}
+// "08:30-16:30" / "16.30 - 08.30" → [นาทีเริ่ม, HHMMSS, นาทีจบ, HHMMSS] · อ่านไม่ได้ = null (ทั้งวัน)
+function icsTime_(v) {
+  const m = /(\d{1,2})[:.](\d{2})\s*[-–~]\s*(\d{1,2})[:.](\d{2})/.exec(String(v || ''));
+  if (!m) return null;
+  const a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4];
+  if (+m[1] > 24 || +m[3] > 24 || +m[2] > 59 || +m[4] > 59) return null;
+  const f = n => { n = n % 1440; return ('0' + Math.floor(n / 60)).slice(-2) + ('0' + (n % 60)).slice(-2) + '00'; };
+  return [a, f(a), b, f(b)];
+}
+function icsNext_(date) { const d = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10) + 1)); return d.toISOString().slice(0, 10); }
+const icsEsc_ = s => String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+// พับบรรทัดเกิน 75 ไบต์ (UTF-8) ตาม RFC 5545
+function icsFold_(line) {
+  const out = []; let cur = '', n = 0;
+  for (const ch of line) {
+    const c = ch.codePointAt(0), b = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+    if (n + b > (out.length ? 74 : 75)) { out.push(cur); cur = ''; n = 0; }
+    cur += ch; n += b;
+  }
+  out.push(cur);
+  return out.join('\r\n ');
+}
+
 /* ---------- ผู้ใช้ ---------- */
 function touchUser_(p) {
   if (!p || !p.username) return;
-  const sh = sheet_(USERS_SHEET, ['username', 'ชื่อ', 'ตำแหน่ง', 'เข้าใช้ล่าสุด']), n = sh.getLastRow();
+  const sh = sheet_(USERS_SHEET, USERS_HEAD), n = sh.getLastRow();
+  if (String(sh.getRange(1, 5).getValue() || '') !== USERS_HEAD[4]) sh.getRange(1, 5).setValue(USERS_HEAD[4]).setFontWeight('bold');
   const names = n >= 2 ? sh.getRange(2, 1, n - 1, 1).getValues().map(r => lc_(r[0])) : [];
-  const i = names.indexOf(lc_(p.username)), row = [p.username, p.name, p.role, new Date()];
-  if (i >= 0) sh.getRange(i + 2, 1, 1, 4).setValues([row]); else sh.appendRow(row);
+  const i = names.indexOf(lc_(p.username)), row = [p.username, p.name, p.role, new Date(), String(p.email || '')];
+  if (i >= 0) sh.getRange(i + 2, 1, 1, 5).setValues([row]); else sh.appendRow(row);
 }
 /** รายชื่อสมาชิก (บัญชีเดียวกับ RT Hub · ดึงจาก LPCH RO Workspace ด้วยบัญชีที่เข้าระบบ · เก็บ 10 นาที) + คนที่เคยเปิดหน้านี้ */
 function users_(p) {

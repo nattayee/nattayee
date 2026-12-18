@@ -3475,6 +3475,18 @@ form.ro-form .dlg-body :disabled{cursor:default}
 .dc-dsub{margin-left:6px}
 .dc-dsub-l{align-self:center;padding:0 2px 0 8px;font-size:12.5px;color:var(--muted)}
 .dc-dnote{margin:4px 0 8px}
+.dc-ics-btn{margin-left:6px}   /* IC1: นำเข้าปฏิทิน */
+.ics-gs{display:flex;flex-wrap:wrap;margin:4px 0 10px;border-radius:14px}
+.ics-mail{margin:0 0 10px;padding:8px 10px;border-radius:10px;background:var(--sunken);font-size:13.5px;line-height:1.5}
+.ics-mail b{word-break:break-all}
+.ics-mail.bad{background:color-mix(in srgb,var(--danger,#c0392b) 12%,transparent);color:var(--danger,#c0392b)}
+.ics-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 8px}
+.ics-acts .btn{flex-direction:column;gap:2px;justify-content:center;text-align:center;min-height:44px;white-space:normal;line-height:1.25;text-decoration:none}
+.ics-acts .btn small{display:block;font-weight:400;font-size:11.5px;opacity:.8}
+.ics-acts .btn[aria-disabled="true"]{opacity:.45;pointer-events:none}
+.ics-help{margin:6px 0 0;font-size:12.5px;line-height:1.55;color:var(--muted)}
+.ics-help li{margin:2px 0}
+@media (max-width:480px){.ics-acts{grid-template-columns:1fr}}
 .dc-day-g{grid-template-columns:7.4em minmax(0,1fr)}
 .dme-btn{display:inline-flex;align-items:center;gap:3px;height:30px;padding:0 3px;border:0;border-radius:8px;background:none;cursor:pointer;flex:none;font:inherit}   /* DV2: ป้ายเวรวันนี้หน้าชื่อ */
 .dme-btn:hover,.dme-btn:focus-visible{background:var(--sunken)}
@@ -7086,6 +7098,13 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
       <p class="ct-took" id="bqs-note" hidden></p>
     </div>
     <footer class="dlg-foot"><span class="spacer"></span><button type="button" class="btn" data-close>ยกเลิก</button><button type="submit" class="btn primary" id="bqs-save">บันทึก</button></footer>
+  </form>
+</dialog>
+<dialog id="ics-dlg" aria-labelledby="ics-title">
+  <form class="dlg ics-form" id="ics-form" novalidate autocomplete="off" method="dialog">
+    <header class="dlg-head"><h2 id="ics-title">📅 นำเข้าเวรไปปฏิทิน</h2><button type="button" class="icon-btn" data-close aria-label="ปิด">×</button></header>
+    <div class="dlg-body" id="ics-body"></div>
+    <footer class="dlg-foot"><button type="button" class="linkish" data-icsreset="1" id="ics-reset" hidden>ยกเลิกลิงก์เดิมทั้งหมด</button><span class="spacer"></span><button type="button" class="btn" data-close>ปิด</button></footer>
   </form>
 </dialog>
 <dialog id="bqi-dlg" aria-labelledby="bqi-title">
@@ -12265,7 +12284,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-18.12';
+const PAGE_VERSION = '2026-12-18.13';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -15532,7 +15551,7 @@ function renderFoot() {
 }
 /* ---------- DV1 + DV2 (2026-12-17.14): เวรจากตารางเวร (สถานะ · ใช้ทั้งหัวเว็บและปฏิทินแผนก · ส่วนอ่านข้อมูลอยู่ถัดจากส่วน ตารางเวร) ---------- */
 const DUTY_CODE = '2026-12-17.2', DUTY_TTL = 15 * 60000, DUTY_RETRY = 5 * 60000;
-const duty = { ver: '', sid: '', busy: false, err: '', failAt: 0, rev: 0, teams: [], months: {}, at: {}, rows: new Map() };   // ในหน่วยความจำเท่านั้น
+const duty = { ver: '', cv: '', sid: '', busy: false, err: '', failAt: 0, rev: 0, teams: [], months: {}, at: {}, rows: new Map() };   // ในหน่วยความจำเท่านั้น
 // อ่านได้เมื่อ: โหมดตัวอย่าง · หรือเข้าสู่ระบบด้วยบัญชี LPCH แล้ว (ใช้บัตรผ่าน LPCH เข้าตารางเวร)
 const dutyOn = () => state.gate == null && (store.mode !== 'sheet' || !!(state.loaded && state.user.via === 'lpch' && lpchToken));
 function dutyNeed(yms) {
@@ -40367,7 +40386,7 @@ async function dutyLoad(yms) {
         try { p = await dutyGet('ping=1'); } catch (e) { if (e && e.notJson) { duty.ver = 'old'; throw new Error(dutyOldMsg('')); } throw e; }
         if (!p || p.app !== 'lpch-duty') throw new Error('ลิงก์ตารางเวรตอบกลับไม่ถูกต้อง');
         if (str(p.codeVersion).localeCompare(DUTY_CODE, undefined, { numeric: true }) < 0) { duty.ver = 'old'; throw new Error(dutyOldMsg(str(p.codeVersion))); }
-        duty.ver = 'ok';
+        duty.ver = 'ok'; duty.cv = str(p.codeVersion);
       }
       const q = 'api=cal&ym=' + yms.join(',');
       let j = duty.sid ? await dutyGet(`${q}&sid=${duty.sid}`) : null;
@@ -40404,6 +40423,109 @@ function dutyPut(j, yms) {
 function dutyRerender() {
   renderAcct();
   if (state.view === 'deptcal') renderDeptCal();
+}
+/* ---------- IC1 (2026-12-18.13): นำเข้าเวรไป Google Calendar / Apple Calendar ----------
+ * ขอลิงก์ปฏิทินส่วนตัวจากตารางเวร: GET <ลิงก์ตารางเวร>?api=icslink&g=<อาชีพ>&sid|sso (ต้องใช้ Code.gs ของตารางเวรรุ่น ICS_CODE ขึ้นไป)
+ * ลิงก์ผูกบัญชี + อีเมลที่ลงทะเบียนไว้ใน RT Hub (บัญชีของฉัน) · ไม่มีอีเมล = นำเข้าไม่ได้ · เปลี่ยนอีเมล = ลิงก์เดิมว่าง
+ * Google: เปิด Google Calendar ด้วยบัญชีอีเมลนั้น (authuser) แล้วกด เพิ่ม · Apple: ส่งลิงก์ไปที่อีเมลนั้น (เปิดบน iPhone / Mac แล้วกด)
+ * ไม่เก็บลิงก์ลง localStorage (เก็บแค่อาชีพที่เลือกล่าสุด) · โหมดตัวอย่าง: ลิงก์ปลอม ไม่ส่งอีเมลจริง
+ */
+const ICS_CODE = '2026-12-18.3';
+const ics = { g: '', busy: false, err: '', noEmail: false, link: null, sent: '' };
+const icsDlg = $('#ics-dlg');
+const icsGroups = () => [['me', 'เวรของฉัน'], ...dutyGroups()];
+const icsMailHint = () => str(state.user && state.user.me).trim().toLowerCase();
+function icsOpen() {
+  const gs = icsGroups(), want = str(pref.get('dcIcsG'));
+  ics.g = gs.some(([g]) => g === want) ? want : (gs[1] || gs[0])[0];
+  ics.err = ''; ics.sent = ''; ics.link = null; ics.noEmail = false;
+  icsRender();
+  if (!icsDlg.open) icsDlg.showModal();
+  icsFetch();
+}
+function icsPick(g) {
+  if (ics.busy || g === ics.g) return;
+  ics.g = g; ics.link = null; ics.err = ''; ics.sent = '';
+  pref.set('dcIcsG', g);
+  icsRender(); icsFetch();
+}
+async function icsCall(api, extra) {
+  if (store.mode !== 'sheet') {   // โหมดตัวอย่าง
+    await Promise.resolve();
+    const email = icsMailHint() || 'demo@example.invalid';
+    return { ok: true, email, url: `https://example.invalid/duty/exec?ics=demo-${ics.g}`, name: `เวร ${icsGName(ics.g)} · LPCH`, sent: api === 'icsmail', demo: true };
+  }
+  if (duty.ver !== 'ok' || !duty.cv) {
+    const p = await dutyGet('ping=1');
+    if (!p || p.app !== 'lpch-duty') throw new Error('ลิงก์ตารางเวรตอบกลับไม่ถูกต้อง');
+    duty.cv = str(p.codeVersion);
+  }
+  if (duty.cv.localeCompare(ICS_CODE, undefined, { numeric: true }) < 0) throw new Error(`นำเข้าปฏิทินต้องใช้ Code.gs ของตารางเวรรุ่น ${ICS_CODE} ขึ้นไป (ตอนนี้ ${duty.cv || 'รุ่นเก่า'}) · วาง medphys/duty/Code.gs ใหม่ แล้ว Deploy เวอร์ชันใหม่`);
+  const q = `api=${api}&g=${encodeURIComponent(ics.g)}${extra || ''}`;
+  let j = duty.sid ? await dutyGet(`${q}&sid=${duty.sid}`) : null;
+  if (j && !j.ok && /^SESSION/.test(str(j.error))) { duty.sid = ''; j = null; }
+  if (!j) {
+    const t = await schTicket();
+    if (!t) throw new Error('ยังไม่ได้เข้าสู่ระบบ LPCH');
+    j = await dutyGet(`${q}&sso=${encodeURIComponent(t)}`);
+  }
+  if (j && /^[0-9a-f]{64}$/.test(str(j.sid))) duty.sid = str(j.sid);
+  if (!j || !j.ok) { const e = new Error(str(j && j.error) || 'ขอลิงก์ปฏิทินไม่สำเร็จ'); e.noEmail = !!(j && j.noEmail); throw e; }
+  return j;
+}
+const icsGName = g => (g === 'me' ? 'เวรของฉัน' : dutyGName(g));
+const icsOkUrl = u => /^https:\/\/[^\s"'<>]+\?ics=[\w.-]+$/.test(str(u));
+async function icsRun(api, extra) {
+  if (ics.busy) return null;
+  const g = ics.g;
+  ics.busy = true; ics.err = ''; icsRender();
+  try {
+    const j = await icsCall(api, extra);
+    if (g !== ics.g) return null;
+    if (!icsOkUrl(j.url) || !/@/.test(str(j.email))) throw new Error('ตารางเวรส่งลิงก์ปฏิทินกลับมาไม่ถูกต้อง');
+    ics.link = { g, url: str(j.url), email: str(j.email).toLowerCase(), demo: !!j.demo };
+    ics.noEmail = false;
+    return j;
+  } catch (e) {
+    if (g === ics.g) { ics.err = errMsg(e); ics.noEmail = !!(e && e.noEmail); ics.link = null; }
+    return null;
+  } finally { ics.busy = false; if (icsDlg.open) icsRender(); }
+}
+function icsFetch() { if (!dutyOn()) { ics.err = 'ต้องเข้าสู่ระบบด้วยบัญชี LPCH'; return icsRender(); } return icsRun('icslink'); }
+async function icsMail() {
+  const j = await icsRun('icsmail');
+  if (j) { ics.sent = ics.link.email; icsRender(); toast(j.demo ? `(ตัวอย่าง) ไม่ได้ส่งอีเมลจริง · ของจริงส่งไปที่ ${ics.link.email}` : `ส่งลิงก์ไปที่ ${ics.link.email} แล้ว · เปิดอีเมลบน iPhone / Mac แล้วกดลิงก์`); }
+}
+async function icsReset(b) {
+  if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'กดอีกครั้ง = ยกเลิกทุกลิงก์ที่เคยนำเข้า'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'ยกเลิกลิงก์เดิมทั้งหมด'; } }, 4000); return; }
+  delete b.dataset.sure; b.textContent = 'ยกเลิกลิงก์เดิมทั้งหมด';
+  const j = await icsRun('icslink', '&reset=1');
+  if (j) toast('ยกเลิกลิงก์เดิมแล้ว · ปฏิทินที่นำเข้าไว้ก่อนหน้าจะว่าง · นำเข้าใหม่ด้วยปุ่มด้านบน');
+}
+function icsRender() {
+  const gs = icsGroups(), L = ics.link && ics.link.g === ics.g ? ics.link : null, hint = icsMailHint();
+  const mail = L ? L.email : hint;
+  const gUrl = L ? `https://calendar.google.com/calendar/r?authuser=${encodeURIComponent(L.email)}&cid=${encodeURIComponent(L.url)}` : '';
+  const off = !L || ics.busy ? ' aria-disabled="true" tabindex="-1"' : '';
+  const box = ics.noEmail || (!mail && !ics.busy && store.mode === 'sheet')
+    ? `<p class="ics-mail bad" role="alert">บัญชีนี้ยังไม่ได้ลงทะเบียนอีเมลใน RT Hub จึงนำเข้าปฏิทินไม่ได้ · ไปที่ <b>บัญชีของฉัน</b> กรอกอีเมล (Gmail หรือ iCloud ที่ใช้กับปฏิทิน) แล้วออกจากระบบ-เข้าใหม่</p>`
+    : `<p class="ics-mail">นำเข้าได้เฉพาะปฏิทินของอีเมลที่ลงทะเบียนไว้ใน RT Hub: <b>${esc(mail || '…')}</b>${L && L.demo ? ' <span class="muted">(ตัวอย่าง)</span>' : ''}</p>`;
+  $('#ics-body').innerHTML = `<p class="muted" style="margin:0 0 4px">เลือกเวรที่จะนำเข้า</p>
+    <div class="seg-mini ics-gs" role="group" aria-label="เวรที่จะนำเข้า">${gs.map(([g, l]) => `<button type="button" data-icsg="${esc(g)}" aria-pressed="${g === ics.g}"${ics.busy ? ' disabled' : ''}>${esc(l)}</button>`).join('')}</div>
+    ${box}
+    ${ics.err && !ics.noEmail ? `<p class="ct-took" role="alert">${esc(ics.err)} <button type="button" class="linkish" data-icsretry="1">ลองอีกครั้ง</button></p>` : ''}
+    ${ics.busy ? '<p class="muted" aria-live="polite">กำลังขอลิงก์จากตารางเวร…</p>' : ''}
+    <div class="ics-acts">
+      <a class="btn primary" id="ics-google" ${L ? `href="${esc(gUrl)}" target="_blank" rel="noopener noreferrer"` : ''}${off}>Google Calendar<small>เปิดด้วยบัญชี ${esc(mail || 'ที่ลงทะเบียน')} แล้วกด เพิ่ม</small></a>
+      <button type="button" class="btn" id="ics-apple" data-icsmail="1"${!L || ics.busy ? ' disabled' : ''}>Apple Calendar<small>ส่งลิงก์ไปที่อีเมลนี้ เปิดบน iPhone / Mac แล้วกด</small></button>
+    </div>
+    ${ics.sent && L && ics.sent === L.email ? `<p class="muted" aria-live="polite">✓ ส่งลิงก์ไปที่ ${esc(ics.sent)} แล้ว</p>` : ''}
+    <ul class="ics-help">
+      <li>ปฏิทินอัปเดตเองตามตารางเวร (Google ดึงใหม่ทุกหลายชั่วโมง ไม่ทันที) · ไม่นับ X / Vac</li>
+      <li>ลิงก์เป็นของบัญชีนี้เท่านั้น อย่าส่งต่อ · ถ้าเปลี่ยนอีเมลใน RT Hub ปฏิทินที่นำเข้าไว้จะว่าง ต้องนำเข้าใหม่</li>
+      <li>เวร S1 ของแพทย์ใช้ตามที่บันทึกในตารางเวร</li>
+    </ul>`;
+  $('#ics-reset').hidden = !L || !!L.demo;
 }
 function dutyRetry() {
   if (duty.ver === 'old') duty.ver = '';
@@ -44615,7 +44737,7 @@ function renderDeptCal() {
   $('#dc-api').hidden = !(accessOf('deptcal') === 'edit' && !evOn());
   $('#dc-show').innerHTML = dcKinds().map(([k, l]) => `<button type="button" data-dcshow="${k}" aria-pressed="${show.includes(k)}"><i class="dc-dot dc-${k}"></i>${esc(l)}</button>`).join('');
   $('#dc-duty').hidden = !dGs.length;
-  $('#dc-duty').innerHTML = dGs.length ? `<span class="dc-dsub-l">เวร</span>${dGs.map(([g, l]) => `<button type="button" data-dcduty="${esc(g)}" aria-pressed="${!dOff.includes(g)}" title="${esc(`เวร ${l} จากตารางเวร · กดเพื่อ${dOff.includes(g) ? 'แสดง' : 'ซ่อน'}`)}">${esc(l)}</button>`).join('')}` : '';
+  $('#dc-duty').innerHTML = dGs.length ? `<span class="dc-dsub-l">เวร</span>${dGs.map(([g, l]) => `<button type="button" data-dcduty="${esc(g)}" aria-pressed="${!dOff.includes(g)}" title="${esc(`เวร ${l} จากตารางเวร · กดเพื่อ${dOff.includes(g) ? 'แสดง' : 'ซ่อน'}`)}">${esc(l)}</button>`).join('')}<button type="button" class="dc-ics-btn" data-dcics="1" title="นำเข้าเวรไป Google Calendar / Apple Calendar (ปฏิทินของอีเมลที่ลงทะเบียนไว้ใน RT Hub)">📅 นำเข้าปฏิทิน</button>` : '';
   const evs = state.events.filter(e => e.from <= mEnd && e.to >= ym + '-01').sort((a, b) => a.from.localeCompare(b.from) || a.title.localeCompare(b.title, 'th'));
   $('#deptcal-body').innerHTML = `<p class="muted lv-help">วันลาจาก Planning → วันลา (MP) · RO Jobs → วันลา (แพทย์) · RTT/RA Jobs → วันลา · กดชื่อเพื่อดูหรือแก้ตามสิทธิ์ของแถบนั้น${can ? ' · กดวันในปฏิทินเพื่อเพิ่มกิจกรรมของแผนก' : ''}${dOn ? ' · เวรจากตารางเวร (ดูอย่างเดียว · แก้ที่แถบย่อย ตารางเวร ของแต่ละทีม · เปิด/ปิดทีละอาชีพที่ปุ่ม เวร ด้านบน)' : ''} · รายการ${dOn ? 'คนลา กิจกรรม และเวร' : 'คนลาและกิจกรรม'}รายวันอยู่ใต้ปฏิทิน</p>${dOn ? dutyNote() : ''}${dcCalHtml(ym, items, can)}
     <h3 class="dc-h">${dOn ? 'คนลา กิจกรรม และเวรรายวัน' : 'คนลาและกิจกรรมรายวัน'} · ${esc(fmtMonth(ym))}</h3>${dcDaysHtml(ym, items)}
@@ -47333,6 +47455,11 @@ document.addEventListener('click', e => {
   if (b.id === 'ev-add') return evOpen('', state.month === thisMonth() ? today() : state.month + '-01');
   if (ds.dcshow === 'duty') { pref.set('dcDuty', !dcShow().includes('duty')); return renderDeptCal(); }   // DV1
   if (ds.dcshow) { const s = new Set(dcShow()); s.delete('duty'); if (s.has(ds.dcshow)) s.delete(ds.dcshow); else s.add(ds.dcshow); pref.set('dcShow', [...s]); return renderDeptCal(); }
+  if (ds.dcics) return icsOpen();   // IC1: นำเข้าปฏิทิน Google / Apple
+  if (ds.icsg) return icsPick(ds.icsg);
+  if (ds.icsmail) return icsMail();
+  if (ds.icsretry) return icsFetch();
+  if (ds.icsreset) return icsReset(b);
   if (ds.dcduty) { const s = new Set(dcDutyOff()); if (s.has(ds.dcduty)) s.delete(ds.dcduty); else s.add(ds.dcduty); pref.set('dcDutyOff', [...s]); return renderDeptCal(); }   // DV1: เปิด/ปิดเวรทีละอาชีพ
   if (ds.dutyreload) return dutyRetry();
   if (ds.dqrview) { pref.set('dqRepView', ds.dqrview); return renderDqRep(state.month); }
