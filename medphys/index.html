@@ -3662,6 +3662,16 @@ tr.col-head > th[draggable="true"]{cursor:grab}
 .ap-full{margin:4px 0 0;padding:6px 10px;border-radius:8px;background:var(--late-soft);color:var(--late);font-size:12.5px;font-weight:600;line-height:1.4}   /* ลงนัด: วันที่ในช่องเต็มแล้ว */
 .ap-full.emerg{background:var(--warn-soft);color:var(--warn)}
 .ap-full[hidden]{display:none}
+/* QL2 (2026-12-18.8): ใช้โควตาของแพทย์อื่น · ปุ่มเลือกแพทย์ที่ยังว่าง (ใต้ช่องวันที่ / บนปฏิทิน) · บรรทัดบอกว่ายืมของใคร */
+.ap-full.ql{background:var(--accent-soft);color:var(--fg);font-weight:500}
+.ql-pick{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:5px;font-weight:600}
+.ql-pick button,.ap-full.ql button{padding:2px 8px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);color:var(--fg);font:600 12px/18px inherit;cursor:pointer}
+.ql-pick button small{color:var(--ok);font-weight:700}
+.dpk-warn .ql-pick{justify-content:center}
+.dpk-ql{margin-left:1px;padding:0 2px;border-radius:3px;font-style:normal;font-weight:700;font-size:8.5px}
+.dpk-ql.bor{background:var(--warn-soft);color:var(--warn)}
+.dpk-ql.lent{background:var(--accent-soft);color:var(--accent)}
+.ql-tag{margin-left:4px;padding:0 5px;border-radius:999px;background:var(--warn-soft);color:var(--warn);font-size:11px;font-weight:700;white-space:nowrap}
 .dpk-info{min-height:36px;margin-top:6px;padding:6px 4px 2px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;line-height:1.45}
 .dpk-info b{color:var(--fg)}
 .dpk-who{overflow:hidden;color:var(--faint);text-overflow:ellipsis;white-space:nowrap}
@@ -12239,7 +12249,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-18.7';
+const PAGE_VERSION = '2026-12-18.8';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -20004,6 +20014,7 @@ function readApOrder() {
     src: apCons() ? 'consult' : str(apOrder.src), co: apCons() ? apOrder.co || '' : 1,
     // 19 พ.ย. (R18): ไป Standing order (ข้อ 2 พบแพทย์วันที่ · รายการสั่งตรวจเพิ่มเติม)
     dq: apRlDq || str(apOrder.dq),   // RL1: การแจกที่ใช้นัดเดิม (คงไว้เมื่อแก้จากที่อื่น)
+    qct: str(apOrder.qct).toUpperCase(), qrt: str(apOrder.qrt).toUpperCase(),   // QL2: ใช้โควตาของแพทย์อื่น (CT-Sim / Start RT)
     seeDoc: !$('#a-see-f').hidden && isDay($('#a-see').value) ? $('#a-see').value : '', labs: chipValues($('#a-solab')), labo: str($('#a-solabo').value), docop: str($('#a-sodop').value).slice(0, 1000),   // 2026-12-11.6
   };
   for (const k of Object.keys(o)) if (!o[k] || (Array.isArray(o[k]) && !o[k].length) || (k === 'fill' && !Object.keys(o[k]).length)) delete o[k];
@@ -20087,11 +20098,13 @@ function submitAp(e) {
   if (rec.order && !orderOn()) rec.order = '';   // Code.gs รุ่นเก่ายังไม่มีช่องใบสั่ง (เก็บเฉพาะช่องเดิม)
   const sl = simLimAny();
   if ((sl.room || sl.doc) && isDay(rec.sim) && !rec.room) { $('[data-apf="room"]', apForm).classList.add('missing'); return toast('เลือกห้องฉาย (ใช้ตรวจจำนวนผู้ป่วยใหม่เริ่มฉายของห้องในวัน Start RT)', { err: true }); }
+  for (const k of ['ct', 'sim']) if (apQd(rec, k) && !qlDocFull(k, rec)) { rec.order = qlNo(rec, k).order; apOrder[qlKey(k)] = ''; }   // QL2: แพทย์เจ้าของไข้ไม่เต็มแล้ว = ไม่ยืม (โควตาคืนแพทย์ที่ให้ยืม)
   const full = apFullErr(rec);
   if (full && !(apEmerg(rec) && state.config.appt.emergOver)) {   // ไม่บันทึก: ข้อความใต้ช่อง + ปฏิทินของช่องนั้น (บอกว่าเต็ม ให้เลือกวันอื่น)
     const el = $(full.ct ? '#a-date' : '#a-sim');
     syncApFull();
     calWarn = full.msg;
+    calQl = { kind: full.ct ? 'ct' : 'sim', rec, d: full.ct ? rec.date : rec.sim };   // QL2
     el.focus();
     openCal(el);
     return toast(full.msg, { err: true });
@@ -20129,11 +20142,12 @@ function syncApFull() {
   clearTimeout(apFullT);
   if (!editingAp) return;
   const rec = readApForm(), ct = ctFullErr(rec), rt = ct ? '' : simFullErr(rec), em = apEmerg(rec) && state.config.appt.emergOver;
-  for (const [id, msg] of [['a-date-full', ct], ['a-sim-full', rt]]) {
-    const p = $('#' + id);
-    p.hidden = !msg;
+  for (const [id, msg, kind] of [['a-date-full', ct, 'ct'], ['a-sim-full', rt, 'sim']]) {
+    const p = $('#' + id), use = !msg && (kind === 'ct' || !ct) ? qlUseHtml(kind, rec) : '';   // QL2: ยืมโควตาของแพทย์อื่น
+    p.hidden = !msg && !use;
     p.classList.toggle('emerg', !!msg && em);
-    p.textContent = !msg ? '' : em ? `${msg.split(' · ')[0]} · ลงเกินได้เพราะเป็นเคส Emergency` : `⛔ ${msg}`;
+    p.classList.toggle('ql', !msg && !!use);
+    p.innerHTML = !msg ? use : em ? esc(`${msg.split(' · ')[0]} · ลงเกินได้เพราะเป็นเคส Emergency`) : `⛔ ${esc(msg)}${qlPickHtml(kind, rec, 'data-qlpick')}`;
   }
 }
 const syncApFullSoon = () => { clearTimeout(apFullT); apFullT = setTimeout(syncApFull, 120); };
@@ -20151,27 +20165,29 @@ function simFullErr(rec) {
   if (!isDay(rec.sim) || !room || (!l.room && !l.doc)) return '';
   const open = limOpen('sim', rec.sim);   // UL2: วันเริ่มฉายปลดล็อกแล้ว = ไม่นับลิมิตห้อง / แพทย์ (วันทำ CBCT ที่เป็นวันอื่นยังนับตามวันนั้น)
   const cbs = l.room ? simCbDays(rec, hol).filter(d => d !== rec.sim) : [];
-  if (old && old.sim === rec.sim && old.room === room && str(old.doc).toUpperCase() === doc && (!l.room || simCbDays(old, hol).filter(d => d !== old.sim).join() === cbs.join())) return '';
+  if (old && old.sim === rec.sim && old.room === room && str(old.doc).toUpperCase() === doc && apQd(old, 'sim') === apQd(rec, 'sim') && (!l.room || simCbDays(old, hol).filter(d => d !== old.sim).join() === cbs.join())) return '';
   const counts = calCounts('sim', { c: '', r: '', a: rec.id, hn: rec.hn }), k = str(rec.hn);
   const rnOf = d => { const v = counts.get(d); return v && !(k && v.keys.has(k)) ? v.by.get(room) || 0 : 0; }, rn = rnOf(rec.sim);
   if (!open && l.room && rn >= l.room) return `Start RT ${fmtDay(rec.sim)} ห้อง ${roomLabel(room)} เต็มแล้ว (ผู้ป่วยใหม่ ${rn}/${l.room} คน) · เลือกวันหรือห้องอื่น (ลิมิตตั้งที่ ตั้งค่า → ลงนัด)`;
   const cbFull = cbs.find(d => !limOpen('sim', d) && rnOf(d) >= l.room);
   if (cbFull) return `วันทำ CBCT ${fmtDay(cbFull)} ห้อง ${roomLabel(room)} เต็มแล้ว (ผู้ป่วยใหม่ ${rnOf(cbFull)}/${l.room} คน · วันทำ CBCT นับเป็นผู้ป่วยใหม่) · เลือกวัน Start RT หรือห้องอื่น หรือเปลี่ยนรูปแบบ CBCT`;
   const o = !open && l.doc && doc ? simDocOver({ ...rec, room, doc }, roomLoad(rec.id)) : null;
-  if (o) return `แพทย์ ${doc} จะมีผู้ป่วยในห้อง ${roomLabel(room)} ${o.n + 1} คน วันที่ ${fmtDay(o.d)} (สูงสุด ${l.doc}) · เลือกวันหรือห้องอื่น (ลิมิตตั้งที่ ตั้งค่า → ลงนัด)`;
+  if (o && o.q) return `แพทย์ ${doc} เต็มในห้อง ${roomLabel(room)} และแพทย์ ${o.q} (โควตาที่ยืม) จะมีผู้ป่วย ${o.n + 1} คน วันที่ ${fmtDay(o.d)} (สูงสุด ${l.doc}) · เลือกแพทย์อื่นที่ยังว่าง หรือวัน / ห้องอื่น`;   // QL2
+  if (o) return `แพทย์ ${doc} จะมีผู้ป่วยในห้อง ${roomLabel(room)} ${o.n + 1} คน วันที่ ${fmtDay(o.d)} (สูงสุด ${l.doc}) · เลือกวันหรือห้องอื่น หรือใช้โควตาของแพทย์อื่น (ลิมิตตั้งที่ ตั้งค่า → ลงนัด)`;
   return '';
 }
 function ctFullErr(rec) {
   if (apReCt(rec)) return '';   // .68: Re-CT ของผู้ป่วยระหว่างฉาย ไม่จำกัดจำนวน (วันทำ CT-Sim)
   if (limOpen('ct', rec.date)) return '';   // UL2: แอดมินปลดล็อกลิมิตวันนั้นแล้ว
-  const l = ctLim(), old = state.appt.find(x => x.id === rec.id), doc = str(rec.doc).toUpperCase(), mach = str(rec.ct), lm = ctLimM(mach);
-  if (!isDay(rec.date) || (!l.day && !l.doc && !lm) || (old && old.date === rec.date && str(old.doc).toUpperCase() === doc && str(old.ct) === mach)) return '';
+  const l = ctLim(), old = state.appt.find(x => x.id === rec.id), doc = str(rec.doc).toUpperCase(), mach = str(rec.ct), lm = ctLimM(mach), q = apQd(rec, 'ct');
+  if (!isDay(rec.date) || (!l.day && !l.doc && !lm) || (old && old.date === rec.date && str(old.doc).toUpperCase() === doc && str(old.ct) === mach && apQd(old, 'ct') === q)) return '';
   const v = calCounts('ct', { c: '', r: '', a: rec.id }).get(rec.date), k = str(rec.hn);
   if (!v || (k && v.keys.has(k))) return '';   // คนนี้นับอยู่ในวันนั้นแล้ว (เช่น ลง CT-SIM แล้ว) ไม่เพิ่มจำนวน
   if (l.day && v.n >= l.day) return `CT-Sim ${fmtDay(rec.date)} เต็มแล้ว (${v.n}/${l.day} คน) · เลือกวันอื่น (ลิมิตตั้งที่ ตั้งค่า → ลงนัด)`;
   if (lm && (v.mc.get(mach) || 0) >= lm) return `CT-Sim ${fmtDay(rec.date)} เครื่อง ${ctLabel(mach)} เต็มแล้ว (${v.mc.get(mach) || 0}/${lm} คน) · เลือกวันหรือเครื่องอื่น (ลิมิตแยกรายเครื่องตั้งที่ ตั้งค่า → ลงนัด)`;
   const dn = doc ? v.doc.get(doc) || 0 : 0;
-  if (l.doc && doc && dn >= l.doc) return `แพทย์ ${doc} นัด CT-Sim ${fmtDay(rec.date)} ครบ ${l.doc} คนแล้ว · เลือกวันอื่น (ลิมิตตั้งที่ ตั้งค่า → ลงนัด)`;
+  if (l.doc && doc && dn >= l.doc && !q) return `แพทย์ ${doc} นัด CT-Sim ${fmtDay(rec.date)} ครบ ${l.doc} คนแล้ว · เลือกวันอื่น หรือใช้โควตาของแพทย์อื่น (ลิมิตตั้งที่ ตั้งค่า → ลงนัด)`;
+  if (l.doc && doc && dn >= l.doc && (v.doc.get(q) || 0) >= l.doc) return `แพทย์ ${doc} นัด CT-Sim ${fmtDay(rec.date)} ครบ ${l.doc} คนแล้ว และแพทย์ ${q} (โควตาที่ยืม) ก็ครบ ${l.doc} คน · เลือกแพทย์อื่นที่ยังว่าง หรือวันอื่น`;   // QL2
   return '';
 }
 // ยืนยันด้วยรหัส PIN (ตั้งค่า → รหัส PIN: ลงนัด) · apsave = ลง/แก้ · apdel = ลบ
@@ -20218,6 +20234,17 @@ function apDeleted(id) {
   toast('ลบนัดแล้ว');
 }
 apForm.addEventListener('submit', submitAp);
+// QL2: ปุ่มใช้โควตาของแพทย์อื่น / ไม่ใช้ (ใต้ช่องวันนัด CT-Sim / Start RT)
+apForm.addEventListener('click', e => {
+  const b = e.target.closest('[data-qlpick]');
+  if (!b || !editingAp) return;
+  e.preventDefault();
+  const [k, c] = b.dataset.qlpick.split('|');
+  apOrder[qlKey(k)] = c || '';
+  syncApFull();
+  if (calBox && !calPop.hidden) { calWarn = ''; calQl = null; renderCal(); placeCal(); }
+  toast(c ? `นัดนี้ใช้โควตา ${qlWhat(k)} ของแพทย์ ${c} · กดบันทึกเพื่อยืนยัน` : `ไม่ใช้โควตา ${qlWhat(k)} ของแพทย์อื่นแล้ว`);
+});
 apForm.addEventListener('change', e => {
   siteChip(e); clearMissing(e);
   if (e.target.id === 'a-oncall-ct' && e.target.checked) { $('#a-oncall').checked = true; $('#a-noct').checked = false; }
@@ -24335,7 +24362,7 @@ function exWarn(el, d) {
   if (!d || !exCtx || !exDlg.open || !el || el.id[0] !== 'x') return '';
   const b = exCtx.base;
   if (el.id === 'x-date') return ctFullErr({ ...b, id: exCtx.ap, hn: exCtx.hn, date: d, doc: exCtx.doc, ct: exCtx.mach });
-  if (el.id === 'x-sim') return simFullErr({ ...b, id: exCtx.ap, hn: exCtx.hn, sim: d, room: exCtx.room || (calRoom && calRoom !== NO_ROOM ? calRoom : ''), doc: exCtx.doc });
+  if (el.id === 'x-sim') return simFullErr({ ...b, id: exCtx.ap, hn: exCtx.hn, sim: d, room: exCtx.room || (calRoom && calRoom !== NO_ROOM ? calRoom : ''), doc: exCtx.doc, order: (state.appt.find(a => a.id === exCtx.ap) || b).order || '' });   // QL2: โควตาที่ยืมไว้ในนัด
   return '';
 }
 function openExMove(spec, view = 'consult') {
@@ -29838,9 +29865,10 @@ function fxNewStart0(g) {
   return isNew ? { d: d0, sc: first.sc } : null;
 }
 function fxDayStat(groups, d, room, hol) {
-  const st = { all: 0, g: 0, y: 0, r: 0, p: 0, a: 0, q: 0, sp: 0, n: 0, doc: new Map() };   // n = เคส New ที่เริ่ม Start RT วันนั้น   // doc = จำนวนของแพทย์แต่ละคน (ลิมิตต่อแพทย์ต่อห้องของปฏิทิน Start RT)
+  const st = { all: 0, g: 0, y: 0, r: 0, p: 0, a: 0, q: 0, sp: 0, n: 0, doc: new Map(), bor: new Map(), lent: new Map() };   // n = เคส New ที่เริ่ม Start RT วันนั้น   // doc = จำนวนของแพทย์แต่ละคน (ลิมิตต่อแพทย์ต่อห้องของปฏิทิน Start RT)
   if (hol[d]) return st;
-  const count = g => { st.all++; st.q += quotaOf(g); if (g.sp) st.sp++; const dk = str(g.main.c.doc).toUpperCase(); if (dk) st.doc.set(dk, (st.doc.get(dk) || 0) + 1); };
+  const ql = [], lq = room && room !== NO_ROOM ? simLimR(room).doc : 0;   // QL2: ยืมโควตา Start RT ของแพทย์อื่น (ลิมิตต่อแพทย์ต่อห้อง)
+  const count = g => { st.all++; st.q += quotaOf(g); if (g.sp) st.sp++; const dk = str(g.main.c.doc).toUpperCase(); if (dk) { st.doc.set(dk, (st.doc.get(dk) || 0) + 1); const q = lq ? qlGrp(g) : ''; if (q && q !== dk) ql.push({ doc: dk, qd: q, at: str(g.main.c.created) }); } };
   for (const g of groups) {
     const sc = g.main.sc, c = g.main.c, ns = fxNewStart(g);
     if (ns && ns.d === d && (!room || fxRooms(ns.sc.fx.get(d)).includes(room))) st.n++;
@@ -29858,6 +29886,7 @@ function fxDayStat(groups, d, room, hol) {
     }
     else if (e && e.act === 'skip' && !c.rt && (!room || skipRooms(sc, d, c).includes(room))) { count(g); st.y++; }
   }
+  qlSettle(st.doc, ql, lq, st.bor, st.lent);
   return st;
 }
 const fxQuotaTip = st => `โควตา ${st.q} (เทคนิคพิเศษ ${st.sp} คน × ${state.config.quota.sp} + เทคนิคอื่นๆ ${st.all - st.sp} คน × ${state.config.quota.other})`;
@@ -36927,7 +36956,8 @@ function openCalDay(d) {
   const cols = ['แพทย์', 'รายละเอียด', 'ที่มา'];
   const groups = [...by].sort((a, b) => (kind === 'ct' ? rank(a[0]) - rank(b[0]) : roomCmp(a[0], b[0]))).map(([g, ws]) => ({ h: calGrp(g, kind), unit: 'คน', cols, rows: ws.map(w => {
     const m = w[2] || { x: {}, src: '', sp: [], cb: false, doc: '' }, x = m.x || {}, det = cdayDet(kind, m), sl = CDAY_SRC[m.src] || '';
-    return { hn: str(x.hn), name: str(x.name), tag: cdayEmer(m), vals: [str(m.doc), det.text, sl], cells: [cdayDoc(m.doc), det.html, `<span class="cday-src">${esc(sl)}</span>`] };
+    const qd = m.qd || (kind === 'sim' ? qlOf('sim', m.src, x) : ''), qt = qd ? `<span class="ql-tag" title="${esc(m.qd ? `นัดนี้ใช้โควตาของแพทย์ ${qd} (แพทย์ ${m.doc} เต็มวันนั้น)` : `ยืมโควตา Start RT ของแพทย์ ${qd} (นับเป็นของ ${qd} เฉพาะวันที่แพทย์ ${m.doc} เต็ม)`)}">↪ ${esc(qd)}</span>` : '';   // QL2
+    return { hn: str(x.hn), name: str(x.name), tag: cdayEmer(m), vals: [str(m.doc), det.text, sl], cells: [cdayDoc(m.doc) + qt, det.html, `<span class="cday-src">${esc(sl)}</span>`] };
   }) }));
   cday = { mode: 'cal', d, title: `${kind === 'ct' ? 'ปฏิทินนัดทำ CT-Sim' : 'ปฏิทิน Start RT'} · ${LONG_DAY_FMT.format(parseISO(d))}`, sub: calRoom ? `ห้อง ${roomLabel(calRoom)}` : kind === 'ct' ? 'ทุกเครื่อง CT' : 'ทุกห้อง', sum: calInfo(d, true), groups };
   showCday();
@@ -42037,11 +42067,11 @@ function ctFxDays(r, hol) {
 function calCounts(kind, skip) {
   const m = new Map(), recs = ctOn() ? state.ct.filter(r => r.id !== skip.r && !yesV(r.img)) : [], aps = apWaiting().filter(a => a.id !== skip.a);   // .7: ตัดดูภาพไม่นับในปฏิทิน / ลิมิต
   let src = '';   // CP1: ที่มาของรายการ (ct = CT-SIM · ap = นัดที่ยังไม่ลง CT-SIM · case = เคส · spq = ระบบนัดเทคนิคพิเศษ)
-  const add = (d, x, grp, sp, doc, cb, mach) => {   // cb = วันทำ CBCT (ไม่ใช่วันเริ่มฉาย) · mach (2026-12-02.6) = เครื่อง CT
+  const add = (d, x, grp, sp, doc, cb, mach, qd) => {   // cb = วันทำ CBCT (ไม่ใช่วันเริ่มฉาย) · mach (2026-12-02.6) = เครื่อง CT · qd (QL2) = แพทย์ที่ให้ยืมโควตา
     if (!isDay(d)) return;
     const k = str(x.hn) || 'id:' + x.id;
     let v = m.get(d);
-    if (!v) m.set(d, v = { n: 0, sp: 0, cb: 0, keys: new Set(), by: new Map(), spBy: new Map(), cbBy: new Map(), doc: new Map(), rd: new Map(), mc: new Map(), who: [] });
+    if (!v) m.set(d, v = { n: 0, sp: 0, cb: 0, keys: new Set(), by: new Map(), spBy: new Map(), cbBy: new Map(), doc: new Map(), rd: new Map(), mc: new Map(), who: [], bor: new Map(), lent: new Map(), ql: null });
     if (v.keys.has(k)) return;
     v.keys.add(k); v.n++;
     if (mach) v.mc.set(mach, (v.mc.get(mach) || 0) + 1);
@@ -42054,13 +42084,17 @@ function calCounts(kind, skip) {
       rm.set(doc, (rm.get(doc) || 0) + 1);
     }
     if (sp && sp.length) { v.sp++; v.spBy.set(grp, (v.spBy.get(grp) || 0) + 1); }
-    v.who.push([grp, ([x.hn, x.name].filter(Boolean).join(' ') || '—') + (sp && sp.length ? ` (${sp.join(', ')}${cb ? ' · CBCT' : ''})` : ''), { x, src, sp: sp || [], cb: !!cb, doc: doc || '' }]);
+    const meta = { x, src, sp: sp || [], cb: !!cb, doc: doc || '' };
+    if (doc && qd && qd !== doc) (v.ql || (v.ql = [])).push({ doc, qd, at: str(x.created), mark: q => { meta.qd = q; } });   // QL2
+    v.who.push([grp, ([x.hn, x.name].filter(Boolean).join(' ') || '—') + (sp && sp.length ? ` (${sp.join(', ')}${cb ? ' · CBCT' : ''})` : ''), meta]);
   };
   const cases = state.cases.filter(c => c.id !== skip.c), dk = x => str(x.doc).toUpperCase();
   if (kind === 'ct') {
-    src = 'ct'; for (const r of recs) add(r.date, r, ctLabel(r.ct), null, dk(r), false, str(r.ct));
-    src = 'ap'; for (const a of aps) add(a.date, a, 'นัด (ยังไม่ลง CT-SIM)', null, dk(a), false, str(a.ct));
-    src = 'case'; for (const c of cases) add(c.ct, c, recs.length || aps.length ? 'ไม่ได้ลงแถบ CT-SIM' : 'CT', null, dk(c));
+    src = 'ct'; for (const r of recs) add(r.date, r, ctLabel(r.ct), null, dk(r), false, str(r.ct), qlOf('ct', 'ct', r));
+    src = 'ap'; for (const a of aps) add(a.date, a, 'นัด (ยังไม่ลง CT-SIM)', null, dk(a), false, str(a.ct), qlOf('ct', 'ap', a));
+    src = 'case'; for (const c of cases) add(c.ct, c, recs.length || aps.length ? 'ไม่ได้ลงแถบ CT-SIM' : 'CT', null, dk(c), false, '', qlOf('ct', 'case', c));
+    const lq = ctLim().doc;   // QL2: แพทย์ที่เกินลิมิตและยืมโควตาไว้ = นับส่วนที่เกินเป็นของแพทย์ที่ให้ยืม
+    for (const v of m.values()) qlSettle(v.doc, v.ql, lq, v.bor, v.lent);
   } else {
     // เคสใหม่: ไม่นับงานวางแผนใหม่ (Re-CT, ย้ายห้อง) งานแบบไม่วางแผน และเคสที่ Cancel RT ก่อนเริ่มฉาย · รวมรายการ CT-SIM ที่รอ MP แจก และนัดที่ยังไม่ลง CT-SIM
     // เทคนิคพิเศษ: นัด = ที่เลือกไว้ · รายการ CT และเคส = Technique, Note (รายละเอียดผู้ป่วยของเคส) และนัดที่ผูกกัน (นัด → CT → เคส)
@@ -42140,7 +42174,7 @@ const calGrp = (g, kind) => (kind === 'sim' ? roomLabel(g) : g);   // Start RT �
 // ตัวเลขของวัน: ทุกห้อง หรือเฉพาะห้องที่เลือกในปฏิทิน { n, all, by, who }
 function calOf(v) {
   if (!v) return null;
-  if (!calRoom) return { n: v.n, sp: v.sp, cb: v.cb, all: v.n, by: v.by, doc: v.doc, mc: v.mc, list: v.who, who: v.who.map(w => w[1]) };
+  if (!calRoom) return { n: v.n, sp: v.sp, cb: v.cb, all: v.n, by: v.by, doc: v.doc, bor: v.bor, lent: v.lent, mc: v.mc, list: v.who, who: v.who.map(w => w[1]) };
   const n = v.by.get(calRoom) || 0;
   return n ? { n, sp: v.spBy.get(calRoom) || 0, cb: v.cbBy.get(calRoom) || 0, all: v.n, by: new Map([[calRoom, n]]), doc: v.rd.get(calRoom) || new Map(), list: v.who.filter(w => w[0] === calRoom), who: v.who.filter(w => w[0] === calRoom).map(w => w[1]) } : null;
 }
@@ -42158,6 +42192,95 @@ const ctLimM = ct => +((state.config.appt.ctLimCt || {})[str(ct)]) || 0;
 // UL2 (2026-12-14.5): แอดมินปลดล็อกลิมิตรายวันในปฏิทิน (appt.limOpen) · วันที่ปลดล็อก = ลงเกินลิมิตได้ (CT-Sim: ทั้งวัน แพทย์ เครื่อง · Start RT: ทุกห้อง แพทย์ในห้อง)
 const limOpen = (kind, d) => !!d && !!((state.config.appt.limOpen || {})[kind] || {})[d];
 const limHas = kind => (kind === 'ct' ? !!(ctLim().day || ctLim().doc) || Object.keys(state.config.appt.ctLimCt || {}).length > 0 : (l => !!(l.room || l.doc))(simLimAny()));
+// QL2 (2026-12-18.8): ใช้โควตาของแพทย์อื่น · นัดเก็บแพทย์เจ้าของโควตาในใบสั่ง (order.qct = CT-Sim · order.qrt = Start RT · ไม่ต้องวาง Code.gs ใหม่)
+// หักโควตาของแพทย์ที่ให้ยืมเฉพาะวันที่แพทย์เจ้าของไข้เกินลิมิตจริง (นัดที่ยืมหลังสุดก่อน) · แพทย์เจ้าของไข้มีที่ว่างทีหลัง (ลบ / เลื่อนนัดอื่น) = โควตากลับไปเป็นของแพทย์ที่ให้ยืมเอง
+// ใช้ function / var (วาดหน้าครั้งแรกอาจเรียกก่อนถึงบรรทัดนี้)
+function qlKey(kind) { return kind === 'ct' ? 'qct' : 'qrt'; }
+function apQd(a, kind) {
+  if (!a || !a.order || !String(a.order).includes(qlKey(kind))) return '';
+  const q = str(parseOrder(a.order)[qlKey(kind)]).toUpperCase();
+  return q && q !== str(a.doc).toUpperCase() && docCodes().includes(q) ? q : '';
+}
+var qlMemo = null, qlGM = null;
+// แพทย์เจ้าของโควตาของแต่ละแถว: นัด (ap:id) · รายการ CT-SIM ที่ลงจากนัด (ct:id) · เคสที่แจกจากรายการนั้น (case:id) → { ct, sim }
+function qlIdx() {
+  const now = Date.now();
+  if (qlMemo && qlMemo.g === hnIdxGen && qlMemo.na === state.appt.length && qlMemo.nc === state.ct.length && now - qlMemo.at < 3000) return qlMemo.m;
+  const m = new Map();
+  for (const a of state.appt) {
+    const q = { ct: apQd(a, 'ct'), sim: apQd(a, 'sim') };
+    if (!q.ct && !q.sim) continue;
+    m.set('ap:' + a.id, q);
+    if (!a.took || a.took === 'skip') continue;
+    const r = state.ct.find(x => x.id === a.took && hnKey(x.hn) === hnKey(a.hn));
+    if (!r) continue;
+    m.set('ct:' + r.id, q);
+    for (const id of splitList(r.took)) if (id && id !== 'skip') m.set('case:' + id, q);
+  }
+  qlMemo = { g: hnIdxGen, na: state.appt.length, nc: state.ct.length, at: now, m };
+  return m;
+}
+function qlOf(kind, src, x) { const q = x && x.id != null && (src === 'ap' || src === 'ct' || src === 'case') ? qlIdx().get(src + ':' + x.id) : null; return (q && q[kind]) || ''; }
+// แถวในตารางวันฉาย / ปฏิทิน Start RT: นัด (c.apId) · รายการ CT-SIM (c.ctId) · เคส
+function qlRow(kind, c) { return !c ? '' : c.apId ? qlOf(kind, 'ap', { id: c.apId }) : c.ctId ? qlOf(kind, 'ct', { id: c.ctId }) : qlOf(kind, 'case', c); }
+function qlGrp(g) {
+  if (!qlGM) qlGM = new WeakMap();
+  if (!qlGM.has(g)) qlGM.set(g, (g.items || [g.main]).map(x => qlRow('sim', x.c)).find(Boolean) || '');
+  return qlGM.get(g);
+}
+// ย้ายส่วนที่เกินลิมิตของแพทย์เจ้าของไข้ไปนับที่แพทย์ที่ให้ยืม: doc = Map(แพทย์ → จำนวน) · ql = [{ doc, qd, at, mark }] · bor / lent = Map(แพทย์ → Map(อีกคน → จำนวน))
+function qlSettle(doc, ql, l, bor, lent) {
+  if (!ql || !ql.length || !l) return;
+  const by = new Map();
+  for (const e of ql) { if (!by.has(e.doc)) by.set(e.doc, []); by.get(e.doc).push(e); }
+  for (const [x, es] of by) {
+    const tot = doc.get(x) || 0, over = tot - Math.max(tot - es.length, l);
+    if (over <= 0) continue;
+    es.sort((a, b) => str(b.at).localeCompare(str(a.at)));
+    for (const e of es.slice(0, over)) {
+      doc.set(x, doc.get(x) - 1);
+      doc.set(e.qd, (doc.get(e.qd) || 0) + 1);
+      const b = bor.get(x) || new Map(); b.set(e.qd, (b.get(e.qd) || 0) + 1); bor.set(x, b);
+      const t = lent.get(e.qd) || new Map(); t.set(x, (t.get(x) || 0) + 1); lent.set(e.qd, t);
+      if (e.mark) e.mark(e.qd);
+    }
+  }
+}
+const qlSum = (m, code) => (m && m.get(code) ? [...m.get(code).values()].reduce((a, b) => a + b, 0) : 0);
+const qlTip = (ex, code) => [ex && ex.bor && ex.bor.get(code) ? `ยืมโควตา ${[...ex.bor.get(code)].map(([c, n]) => `${c} ${n}`).join(', ')}` : '', ex && ex.lent && ex.lent.get(code) ? `ให้ ${[...ex.lent.get(code)].map(([c, n]) => `${c} ${n}`).join(', ')} ใช้โควตา` : ''].filter(Boolean).join(' · ');
+const qlNo = (rec, kind) => { const o = parseOrder(rec.order); delete o[qlKey(kind)]; return { ...rec, order: Object.keys(o).length ? JSON.stringify(o) : '' }; };
+const qlWith = (rec, kind, code) => { const o = parseOrder(rec.order); if (code) o[qlKey(kind)] = code; else delete o[qlKey(kind)]; return { ...rec, order: Object.keys(o).length ? JSON.stringify(o) : '' }; };
+const qlErr = (kind, rec) => (kind === 'ct' ? ctFullErr(rec) : simFullErr(rec));
+const qlWhat = kind => (kind === 'ct' ? 'CT-Sim' : 'Start RT');
+// แพทย์เจ้าของไข้เต็มเพราะลิมิตต่อแพทย์อย่างเดียว (วัน / เครื่อง / ห้อง / วันทำ CBCT ยังว่าง) = ยืมโควตาของแพทย์อื่นได้
+const qlDocFull = (kind, rec) => !!str(rec.doc) && !!qlErr(kind, qlNo(rec, kind)) && !qlErr(kind, qlNo({ ...rec, doc: '' }, kind));
+// แพทย์ที่ยังว่างพอให้ยืม [{ code, left }] · Start RT: ว่างทุกวันที่แพทย์เจ้าของไข้เต็ม
+function qlCands(kind, rec) {
+  const doc = str(rec.doc).toUpperCase(), cs = docCodes().filter(c => c !== doc);
+  if (kind === 'ct') {
+    const l = ctLim().doc, v = calCounts('ct', { c: '', r: '', a: rec.id }).get(rec.date);
+    return !l ? [] : cs.map(c => ({ code: c, left: l - ((v && v.doc.get(c)) || 0) })).filter(x => x.left > 0);
+  }
+  const room = str(rec.room), l = simLimR(room).doc;
+  if (!l || !room || room === NO_ROOM || !isDay(rec.sim)) return [];
+  const L = roomLoad(rec.id), days = apFxDays({ ...rec, room }, L.hol).filter(d => (L.at(room, d).doc.get(doc) || 0) >= l);
+  if (!days.length) return [];
+  return cs.map(c => ({ code: c, left: Math.min(...days.map(d => l - (L.at(room, d).doc.get(c) || 0))) })).filter(x => x.left > 0);
+}
+// ปุ่มเลือกแพทย์ที่ให้ยืม (attr = data-qlpick ในฟอร์ม · data-qlcal บนปฏิทิน)
+function qlPickHtml(kind, rec, attr, d) {
+  if (!qlDocFull(kind, rec)) return '';
+  const cs = qlCands(kind, rec), cur = apQd(rec, kind);
+  if (!cs.length) return `<span class="ql-pick">แพทย์คนอื่นก็เต็ม${cur ? '' : 'วันนั้น'} · ยืมโควตาไม่ได้</span>`;
+  return `<span class="ql-pick">ใช้โควตา ${qlWhat(kind)} ของแพทย์อื่น: ${cs.map(x => `<button type="button" ${attr}="${kind}|${esc(x.code)}${d ? '|' + d : ''}" title="นัดนี้นับเป็นโควตาของแพทย์ ${esc(x.code)} (ว่างอีก ${x.left} คน)">${esc(x.code)} <small>ว่าง ${x.left}</small></button>`).join('')}</span>`;
+}
+// บรรทัดใต้ช่องวันที่เมื่อเลือกแพทย์ที่ให้ยืมไว้แล้ว (แพทย์เจ้าของไข้ยังเต็ม = ใช้จริง)
+function qlUseHtml(kind, rec) {
+  const q = apQd(rec, kind);
+  if (!q || !qlDocFull(kind, rec)) return '';
+  return `↪ แพทย์ ${esc(str(rec.doc).toUpperCase())} เต็ม · นัดนี้ใช้โควตา ${qlWhat(kind)} ของ <b>${esc(q)}</b> (หักจากโควตาของ ${esc(q)}) <button type="button" data-qlpick="${kind}|">ไม่ใช้</button>`;
+}
+let calQl = null;   // QL2: วันที่กดในปฏิทินเต็มเพราะแพทย์ในฟอร์มเต็ม { kind, rec, d } (ปุ่มยืมโควตาใต้ข้อความเต็ม)
 let calUnlD = '';   // วันที่ของช่องปลดล็อก: วันที่กดแล้วเต็ม · ไม่มี = วันที่เลือกอยู่
 function calUnlHtml(kind, v, nFull) {
   const d = calUnlD || v;
@@ -42193,17 +42316,17 @@ function calDocList(map) {
   const order = docCodes();
   return [...map].sort((a, b) => ((order.indexOf(a[0]) + 1 || 999) - (order.indexOf(b[0]) + 1 || 999)) || a[0].localeCompare(b[0]));
 }
-function calDocChips(map, mine, l) {
+function calDocChips(map, mine, l, ex) {   // QL2: ex = { bor, lent } ยืม / ให้ยืมโควตา
   return calDocList(map).map(([code, n]) => {
-    const d = state.config.doctors.find(x => x.code === code) || {}, p = paintStyle(d.color), full = l && n >= l;
-    return `<span class="dpk-dc${p ? ' painted' : ''}${full ? ' full' : ''}${code === mine ? ' mine' : ''}"${p ? ` style="${p}"` : ''}>${esc(code)}<em>${n}</em></span>`;
+    const d = state.config.doctors.find(x => x.code === code) || {}, p = paintStyle(d.color), full = l && n >= l, b = qlSum(ex && ex.bor, code), t = qlSum(ex && ex.lent, code), tip = qlTip(ex, code);
+    return `<span class="dpk-dc${p ? ' painted' : ''}${full ? ' full' : ''}${code === mine ? ' mine' : ''}"${p ? ` style="${p}"` : ''}${tip ? ` title="${esc(code + ': ' + tip)}"` : ''}>${esc(code)}<em>${n}</em>${b ? `<i class="dpk-ql bor">+${b}</i>` : ''}${t ? `<i class="dpk-ql lent">ให้${t}</i>` : ''}</span>`;
   }).join('');
 }
-const calDocText = (map, l = ctLim().doc) => { return calDocList(map).map(([code, n]) => `${code} ${n}${l ? '/' + l : ''}${l && n >= l ? ' เต็ม' : ''}`).join(' · '); };
+const calDocText = (map, l = ctLim().doc, ex = null) => { return calDocList(map).map(([code, n]) => `${code} ${n}${l ? '/' + l : ''}${l && n >= l ? ' เต็ม' : ''}${(t => (t ? ` (${t})` : ''))(qlTip(ex, code))}`).join(' · '); };
 const calDocOf = el => { const b = CAL_DOC_BOX[el.id] && $('#' + CAL_DOC_BOX[el.id]); return b && b.getClientRects().length ? chipValue(b) : ''; };
 function calTip(d, raw, h, kind) {
   const v = calOf(raw), rest = calRoom && raw && !v ? ` (ทุกห้อง ${raw.n})` : '';
-  const l = ctLim(), lim = kind === 'ct' ? `${l.day ? ` (สูงสุด ${l.day}${v && v.n >= l.day ? ' เต็ม' : ''})` : ''}${v && v.doc.size ? ` · แพทย์ ${calDocText(v.doc)}` : ''}` : '';
+  const l = ctLim(), lim = kind === 'ct' ? `${l.day ? ` (สูงสุด ${l.day}${v && v.n >= l.day ? ' เต็ม' : ''})` : ''}${v && v.doc.size ? ` · แพทย์ ${calDocText(v.doc, ctLim().doc, v)}` : ''}` : '';
   return `${LONG_DAY_FMT.format(parseISO(d))}${h ? ' · ' + h : ''} · ${calWhatIn(kind)} ${v ? v.n : 0} คน${lim}${calSpText(kind, v)}${v ? calBy(v, kind) : rest}${calCbText(kind, v)}`;
 }
 function calInfo(d, pop) {   // CP1: pop = สรุปบนหัว popup (ไม่มีรายชื่อย่อ)
@@ -42220,8 +42343,9 @@ function calCtLoad(v, mine) {
   const l = ctLim(), n = v ? v.n : 0, dn = mine && v ? v.doc.get(mine) || 0 : 0, lmTxt = ctRooms().map(x => [x, ctLimM(x.id)]).filter(([, lm]) => lm > 0).map(([x, lm]) => { const m = v && v.mc ? v.mc.get(x.id) || 0 : 0; return `${esc(x.label || x.id)} <b${m >= lm ? ' class="over"' : ''}>${m}/${lm}</b>${m >= lm ? ' เต็ม' : ''}`; }).join(' · ');
   if (!l.day && !l.doc && !lmTxt && !(v && v.doc.size)) return '';
   const day = l.day ? `CT วันนั้น <b${n >= l.day ? ' class="over"' : ''}>${n}/${l.day}</b>${n >= l.day ? ' เต็ม' : ` ว่าง ${l.day - n}`}` : '';
-  const docs = v && v.doc.size ? `แพทย์ ${esc(calDocText(v.doc))}` : '';
-  const me = mine && l.doc ? `แพทย์ ${esc(mine)} (ในฟอร์ม) <b${dn >= l.doc ? ' class="over"' : ''}>${dn}/${l.doc}</b>${dn >= l.doc ? ' เต็ม' : ''}` : '';
+  const docs = v && v.doc.size ? `แพทย์ ${esc(calDocText(v.doc, l.doc, v))}` : '';
+  const lend = mine && l.doc && dn >= l.doc && (!l.day || n < l.day) && docCodes().some(c => c !== mine && ((v && v.doc.get(c)) || 0) < l.doc);   // QL2
+  const me = mine && l.doc ? `แพทย์ ${esc(mine)} (ในฟอร์ม) <b${dn >= l.doc ? ' class="over"' : ''}>${dn}/${l.doc}</b>${dn >= l.doc ? ` เต็ม${lend ? ' · ใช้โควตาของแพทย์อื่นได้ (กดวันนี้)' : ''}` : ''}` : '';
   return `<div class="dpk-load">${[day, lmTxt && `เครื่อง ${lmTxt}`, docs, me].filter(Boolean).join(' · ')}</div>`;
 }
 // Start RT: ห้องเรียงตามตั้งค่า (ไม่ระบุห้องท้ายสุด) · ชื่อย่อ = คำแรกของชื่อห้อง (เต็มจอ = ชื่อเต็ม)
@@ -42235,14 +42359,14 @@ function calRoomRows(raw, d, mineRoom, mineDoc) {
   if (!cal.simRoom && !docs) return '';
   const cand = calRoom ? [calRoom] : docs ? [...new Set([...state.config.rooms, ...(raw ? raw.by.keys() : [])])] : raw ? [...raw.by.keys()] : [];
   const rows = cand.sort(roomCmp).map(r => {
-    const n = raw ? raw.by.get(r) || 0 : 0, ld = docs && r !== NO_ROOM ? L.at(r, d).doc : null;
+    const n = raw ? raw.by.get(r) || 0 : 0, lst = docs && r !== NO_ROOM ? L.at(r, d) : null, ld = lst ? lst.doc : null;
     if (!n && !(ld && ld.size)) return '';
     if (!cal.simRoom && !(ld && ld.size)) return '';
     const l = simLimR(r), lim = r !== NO_ROOM && l.room, full = lim && n >= l.room, k = t => (calFull ? `<small class="dpk-k">${t}</small>` : '');
     const single = !!calRoom && calRoom !== NO_ROOM && cal.simBadge !== 'sp';   // ชื่อเครื่องอยู่ที่มุม · ใหม่/ลิมิตอยู่ที่ตัวเลขใหญ่
     const head = single ? '' : `<span class="dpk-rm${full && cal.simRoom ? ' full' : ''}${r === mineRoom ? ' mine' : ''}"><s>${esc(roomShort(r))}</s>${cal.simRoom ? `${k('ใหม่')}<em>${n}${lim ? `<small>/${lim}</small>` : ''}</em>` : ''}</span>`;
     if (single && !(ld && ld.size)) return '';
-    return `<span class="dpk-rb">${head}${ld && ld.size ? `<span class="dpk-rdocs">${calDocChips(ld, mineDoc, l.doc)}</span>` : ''}</span>`;
+    return `<span class="dpk-rb">${head}${ld && ld.size ? `<span class="dpk-rdocs">${calDocChips(ld, mineDoc, l.doc, lst)}</span>` : ''}</span>`;
   }).filter(Boolean);
   return rows.length ? `<span class="dpk-rms">${rows.join('')}</span>` : '';
 }
@@ -42271,9 +42395,9 @@ function simCbFull(rec, d, room) {
 function calSimLoad(raw, d, mineRoom, mineDoc) {
   const L = calData.L, rooms = [...new Set([...state.config.rooms, ...(raw ? raw.by.keys() : [])])].sort(roomCmp), l = simLimR(mineRoom);
   const parts = rooms.map(r => {
-    const lr = simLimR(r), n = raw ? raw.by.get(r) || 0 : 0, lim = r !== NO_ROOM && lr.room, ld = r !== NO_ROOM ? L.at(r, d).doc : new Map();
+    const lr = simLimR(r), n = raw ? raw.by.get(r) || 0 : 0, lim = r !== NO_ROOM && lr.room, lst = r !== NO_ROOM ? L.at(r, d) : null, ld = lst ? lst.doc : new Map();
     if (!n && !ld.size) return '';
-    const dd = calDocList(ld).map(([c, m]) => `${c} ${m}${lr.doc ? '/' + lr.doc : ''}`).join(' ');
+    const dd = calDocList(ld).map(([c, m]) => `${c} ${m}${lr.doc ? '/' + lr.doc : ''}${(t => (t ? ` (${t})` : ''))(qlTip(lst, c))}`).join(' ');
     return `${esc(roomLabel(r))} ใหม่ <b${lim && n >= lim ? ' class="over"' : ''}>${n}${lim ? '/' + lim : ''}</b>${dd ? ` (แพทย์ ${esc(dd)})` : ''}`;
   }).filter(Boolean);
   let me = '';
@@ -42310,7 +42434,8 @@ function simDocOver(rec, L) {
   const room = str(rec.room), l = simLimR(room).doc, doc = str(rec.doc).toUpperCase(), k = hnKey(rec.hn);
   if (!l || !doc || !room || room === NO_ROOM || !isDay(rec.sim)) return null;
   if (k && L.groups(room).some(g => hnKey(g.main.c.hn) === k)) return null;
-  for (const d of apFxDays({ ...rec, room }, L.hol)) { const n = L.at(room, d).doc.get(doc) || 0; if (n >= l) return { d, n }; }
+  const q = apQd(rec, 'sim');   // QL2: วันที่แพทย์เจ้าของไข้เต็ม = ใช้โควตาของแพทย์ที่ให้ยืม (ต้องยังว่าง)
+  for (const d of apFxDays({ ...rec, room }, L.hol)) { const st = L.at(room, d), n = st.doc.get(doc) || 0; if (n < l) continue; if (!q) return { d, n }; const qn = st.doc.get(q) || 0; if (qn >= l) return { d, n: qn, q }; }
   return null;
 }
 // ชิปห้องฉายของฟอร์ม (ช่อง Start RT ที่มีห้องฉายให้เลือกและแสดงอยู่)
@@ -42318,7 +42443,7 @@ const calRoomBox = el => { const b = CAL_ROOM_BOX[el.id] && $('#' + CAL_ROOM_BOX
 function renderCal() {
   const el = calBox, kind = calKind(el), v = isDay(el.value) ? el.value : '', td = today(), work = isWorkdayBox(el);
   const rb0 = kind === 'sim' && calRoomBox(el);
-  calData = { counts: calCounts(kind, calSkip(el)), hol: holidayMap(), kind, doc: calDocOf(el), mach: kind === 'ct' ? calMachOf(el) : '', room: kind !== 'sim' ? '' : calRoom && calRoom !== NO_ROOM ? calRoom : rb0 ? chipValue(rb0) : '' };
+  calData = { counts: calCounts(kind, calSkip(el)), hol: holidayMap(), kind, doc: calDocOf(el), qd: kind === 'ct' && el.id === 'a-date' && editingAp && apDlg.open ? apQd({ doc: calDocOf(el), order: JSON.stringify({ qct: str(apOrder.qct) }) }, 'ct') : '', mach: kind === 'ct' ? calMachOf(el) : '', room: kind !== 'sim' ? '' : calRoom && calRoom !== NO_ROOM ? calRoom : rb0 ? chipValue(rb0) : '' };
   if (kind === 'sim') { calData.L = roomLoad(calSkip(el).a); calData.apRec = el.id === 'a-sim' && editingAp ? readApForm() : null; }   // ผู้ป่วยที่ฉายอยู่ต่อห้อง · ฟอร์มลงนัด: Fx และความถี่ของนัดนี้
   // Start RT: โควตารวมของวัน (ผู้ป่วยทั้งหมดในแถบกำลังฉาย / รอฉาย ของห้องที่เลือก) ใต้ตัวเลขผู้ป่วยใหม่
   if (kind === 'sim') { const gs = courseGroups(calRoom === NO_ROOM ? '' : calRoom, calData.hol); calData.load = d => fxDayStat(gs, d, calRoom === NO_ROOM ? '' : calRoom, calData.hol); calData.lim = dayLimit(calRoom === NO_ROOM ? '' : calRoom); }
@@ -42333,14 +42458,14 @@ function renderCal() {
     const d = `${y}-${pad(mo)}-${pad(i)}`, raw = counts.get(d), c = calOf(raw), w = parseISO(d).getDay(), we = w === 0 || w === 6, h = hol[d];
     if (c) { total += c.n; totalSp += c.sp; }
     if (needRoom) { cells += `<button type="button" class="${['dpk-d', 'lock', we && 'we', h && 'hol', d < td && 'past', d === td && 'today', d === v && 'sel'].filter(Boolean).join(' ')}" data-calday="${d}" disabled title="เลือกห้องฉายก่อน"><b>${i}</b></button>`; continue; }
-    const ul = !we && !h && limOpen(kind, d), full = !we && !h && (kind === 'ct' ? !ul && ctFull(raw, calData.doc, calData.mach) : simFullDay(raw, d, calData.room, calData.doc));
+    const ul = !we && !h && limOpen(kind, d), full = !we && !h && (kind === 'ct' ? !ul && ctFull(raw, calData.doc, calData.mach) && (!calData.qd || ctFull(raw, calData.qd, calData.mach)) : simFullDay(raw, d, calData.room, calData.doc));
     if (full) nFull++;   // ลงนัดวันนั้นไม่ได้แล้ว: CT (ทั้งวัน / แพทย์) · Start RT (ห้อง / แพทย์ในห้อง ตามฟอร์ม)
     const cls = ['dpk-d', we && 'we', h && 'hol', d < td && 'past', d === td && 'today', d === v && 'sel', full && 'full', ul && 'unl'].filter(Boolean).join(' ');
     const rr = kind === 'sim' && !we && !h ? calRoomRows(raw, d, calData.room, calData.doc) : '';   // แถวห้อง / ป้ายแพทย์ของวันนั้น
     const cal = state.config.appt.cal, ld = kind === 'sim' && !we && !h && (cal.simQ || cal.simTot) ? calData.load(d) : null, lq = ld && ld.all && cal.simQ ? `<u class="${calData.lim && ld.q > calData.lim ? 'over' : ''}">Q${ld.q}</u>` : '';
     // ผู้ป่วยทั้งหมดของวัน (ห้องที่เลือก / ทุกห้อง · นับแบบตารางวันฉาย) มุมขวาล่าง: ไม่เกินจำนวนต่อวัน (ตั้งค่า → ตารางวันฉาย) = เขียว · เกิน = แดง
     const tot = ld && ld.all && cal.simTot ? `<span class="dpk-tot ${calData.lim && ld.all > calData.lim ? 'over' : 'ok'}">${ld.all}</span>` : '';
-    cells += `<button type="button" class="${cls}" data-calday="${d}"${work && (we || h) ? ' disabled' : ''} title="${esc(calTip(d, raw, h, kind) + (ul ? ' · ปลดล็อกลิมิตวันนี้แล้ว' : '') + (ld && ld.all ? ` · ${fxQuotaTip(ld)} · ผู้ป่วยทั้งหมด ${ld.all} คน${calData.lim ? ` (สูงสุด ${calData.lim}${ld.all > calData.lim ? ' เกิน' : ''})` : ''}` : '') + (work && (we || h) ? ' · ต้องเป็นวันทำการ' : ''))}">${kind === 'sim' && !we && !h && calRoom && calRoom !== NO_ROOM && (c || rr) ? `<span class="dpk-corner${calRoom === calData.room ? ' mine' : ''}">${esc(roomLabel(calRoom))}</span>` : ''}<b>${i}</b>${ul ? '<span class="dpk-ul" aria-hidden="true">🔓</span>' : ''}${c && (kind === 'sim' ? cal.simNew : cal.ctN) ? (kind === 'sim' && cal.simBadge !== 'sp' ? (bd => `<i class="dpk-lim${bd.full ? ' over' : ''}">${bd.html}</i>`)(calSimBadge(c)) : `<i${kind === 'ct' && ctLim().day && c.n >= ctLim().day ? ' class="over"' : ''}>${calNum(kind, c.n, c.sp)}</i>`) : ''}${lq}${kind === 'ct' && cal.ctDoc && c && c.doc.size ? `<span class="dpk-docs">${calDocChips(c.doc, calData.doc, ctLim().doc)}</span>` : ''}${rr}${tot}</button>`;
+    cells += `<button type="button" class="${cls}" data-calday="${d}"${work && (we || h) ? ' disabled' : ''} title="${esc(calTip(d, raw, h, kind) + (ul ? ' · ปลดล็อกลิมิตวันนี้แล้ว' : '') + (ld && ld.all ? ` · ${fxQuotaTip(ld)} · ผู้ป่วยทั้งหมด ${ld.all} คน${calData.lim ? ` (สูงสุด ${calData.lim}${ld.all > calData.lim ? ' เกิน' : ''})` : ''}` : '') + (work && (we || h) ? ' · ต้องเป็นวันทำการ' : ''))}">${kind === 'sim' && !we && !h && calRoom && calRoom !== NO_ROOM && (c || rr) ? `<span class="dpk-corner${calRoom === calData.room ? ' mine' : ''}">${esc(roomLabel(calRoom))}</span>` : ''}<b>${i}</b>${ul ? '<span class="dpk-ul" aria-hidden="true">🔓</span>' : ''}${c && (kind === 'sim' ? cal.simNew : cal.ctN) ? (kind === 'sim' && cal.simBadge !== 'sp' ? (bd => `<i class="dpk-lim${bd.full ? ' over' : ''}">${bd.html}</i>`)(calSimBadge(c)) : `<i${kind === 'ct' && ctLim().day && c.n >= ctLim().day ? ' class="over"' : ''}>${calNum(kind, c.n, c.sp)}</i>`) : ''}${lq}${kind === 'ct' && cal.ctDoc && c && c.doc.size ? `<span class="dpk-docs">${calDocChips(c.doc, calData.doc, ctLim().doc, c)}</span>` : ''}${rr}${tot}</button>`;
   }
   // ปุ่มห้องฉาย (Start RT): ห้องในตั้งค่า + ไม่ระบุห้อง (ถ้ามี) · ตัวเลขเล็ก = จำนวนทั้งเดือนของห้องนั้น
   const rooms = kind === 'sim' ? [...state.config.rooms, ...([...counts.values()].some(x => x.by.has(NO_ROOM)) ? [NO_ROOM] : [])] : [];
@@ -42348,7 +42473,7 @@ function renderCal() {
   const roomBar = rooms.length > 1 || (rooms.length && (calRoom || needRoom)) ? `<div class="dpk-rooms${needRoom ? ' need' : ''}" role="group" aria-label="ห้องฉาย">${rooms.map(r => `<button type="button" data-calroom="${esc(r)}" aria-pressed="${calRoom === r}" title="${calRoom === r ? (state.config.appt.cal.simAll === 'pick' ? 'กดอีกครั้ง = ยกเลิกห้องที่เลือก' : 'กดอีกครั้ง = ดูทุกห้องรวมกัน') : `ดูเฉพาะห้อง ${esc(roomLabel(r))}`}">${esc(roomLabel(r))}${needRoom ? '' : `<small>${calNum(kind, monthOf(r), monthOf(r, true))}</small>`}</button>`).join('')}</div>` : '';
   const rb = calRoom && calRoom !== NO_ROOM && calRoomBox(el), hint = rb && chipValue(rb) !== calRoom ? `<p class="dpk-hint">กดวันที่ = ตั้งห้องฉายเป็น ${esc(roomLabel(calRoom))} ด้วย</p>` : '';
   calPop.setAttribute('aria-label', `ปฏิทิน ${calWhat(kind)}`);
-  calPop.innerHTML = `<div class="dpk-head"><span class="dpk-pad" aria-hidden="true"></span><span class="dpk-nav"><button type="button" data-dpknav="-1" aria-label="เดือนก่อน" title="เดือนก่อน">‹</button><b>${esc(MONTH_FMT.format(first))}</b><button type="button" data-dpknav="1" aria-label="เดือนถัดไป" title="เดือนถัดไป">›</button></span><span class="dpk-ext">${calMonth !== td.slice(0, 7) ? '<button type="button" class="dpk-now" data-calnow>เดือนนี้</button>' : '<button type="button" class="dpk-now dpk-ph" disabled tabindex="-1" aria-hidden="true">เดือนนี้</button>'}<button type="button" class="dpk-max" data-calfull aria-pressed="${calFull}" title="${calFull ? 'ย่อปฏิทิน' : 'ขยายปฏิทินเต็มจอ'}">${calFull ? '⤡<span class="dpk-max-t"> ย่อ</span>' : '⤢<span class="dpk-max-t"> เต็มจอ</span>'}</button></span></div>${calWarn ? `<p class="dpk-warn" role="alert">⛔ ${esc(calWarn)}</p>` : ''}
+  calPop.innerHTML = `<div class="dpk-head"><span class="dpk-pad" aria-hidden="true"></span><span class="dpk-nav"><button type="button" data-dpknav="-1" aria-label="เดือนก่อน" title="เดือนก่อน">‹</button><b>${esc(MONTH_FMT.format(first))}</b><button type="button" data-dpknav="1" aria-label="เดือนถัดไป" title="เดือนถัดไป">›</button></span><span class="dpk-ext">${calMonth !== td.slice(0, 7) ? '<button type="button" class="dpk-now" data-calnow>เดือนนี้</button>' : '<button type="button" class="dpk-now dpk-ph" disabled tabindex="-1" aria-hidden="true">เดือนนี้</button>'}<button type="button" class="dpk-max" data-calfull aria-pressed="${calFull}" title="${calFull ? 'ย่อปฏิทิน' : 'ขยายปฏิทินเต็มจอ'}">${calFull ? '⤡<span class="dpk-max-t"> ย่อ</span>' : '⤢<span class="dpk-max-t"> เต็มจอ</span>'}</button></span></div>${calWarn ? `<p class="dpk-warn" role="alert">⛔ ${esc(calWarn)}${calQl ? qlPickHtml(calQl.kind, calQl.rec, 'data-qlcal', calQl.d) : ''}</p>` : ''}
     ${CAL_VIEW_BOX[el.id] ? `<p class="dpk-hint">ปฏิทิน${kind === 'ct' ? 'นัดทำ CT-Sim' : ' Start RT'} · ดูอย่างเดียว · กดวันที่เพื่อดูรายชื่อ</p>` : ''}<p class="dpk-sub">${needRoom ? '<b>เลือกห้องฉายก่อน</b> แล้วจึงเห็นจำนวนผู้ป่วยใหม่ที่เริ่มฉายและเลือกวันได้' : `ตัวเลข = ${kind === 'ct' ? `จำนวน CT ที่นัด (คน)${ctLim().day ? ` · สูงสุด ${ctLim().day} คน/วัน` : ''} · ป้ายแพทย์ = จำนวนของแพทย์แต่ละคน${ctLim().doc ? ` (สูงสุด ${ctLim().doc})` : ''}` : calSimLegend()}`}</p>${roomBar}${hint}
     <div class="dpk-grid">${CAL_WD.map(x => `<span class="dpk-wd">${x}</span>`).join('')}${cells}</div>
     <div class="dpk-info" aria-live="polite">${calInfo((calUnlD || v).startsWith(calMonth) ? calUnlD || v : '')}</div>${calUnlHtml(kind, el.dataset.prefill === '1' ? '' : v, nFull)}
@@ -42423,17 +42548,19 @@ function openCal(el) {
   renderCal();
   placeCal(true);
 }
-function closeCal() { calBox = null; calWarn = ''; calUnlD = ''; calPop.hidden = true; }
+function closeCal() { calBox = null; calWarn = ''; calQl = null; calUnlD = ''; calPop.hidden = true; }
 function pickCal(d) {
   const el = calBox, rb = d && calRoom && calRoom !== NO_ROOM && calRoomBox(el);
   if (d && calData && calData.need) return toast('เลือกห้องฉายก่อน แล้วจึงเลือกวันได้', { err: true });
   if (CAL_VIEW_BOX[el.id]) { const keep = calKeep(); el.value = d; calWarn = ''; calUnlD = ''; renderCal(); placeCal(false, keep); if (d) openCalDay(d); return; }   // ดูอย่างเดียว: วันที่เลือก = popup รายชื่อ (CP1 · ปฏิทินไม่ปิด)
   // ลงนัด: วันที่เต็มแล้ว (CT-Sim ทั้งวัน / แพทย์ · Start RT ห้อง / แพทย์ในห้อง / วันทำ CBCT) เลือกไม่ได้ · ปฏิทินยังเปิดให้เลือกวันอื่น · Emergency ลงเกินได้ (ถ้าตั้งไว้)
-  const ap = d && editingAp && apDlg.open ? { id: editingAp.id, hn: str($('#a-hn').value), doc: calData.doc, note: str($('#a-note').value) } : null;   // .68: note = Re-CT ไม่จำกัดจำนวน
-  const warn = !ap ? exWarn(el, d) : el.id === 'a-date' ? ctFullErr({ ...ap, date: d }) : el.id === 'a-sim' ? simFullErr({ ...readApForm(), sim: d, room: rb ? calRoom : chipValue($('#a-room')) }) : '';
+  const ap = d && editingAp && apDlg.open ? { id: editingAp.id, hn: str($('#a-hn').value), doc: calData.doc, note: str($('#a-note').value), order: readApOrder() } : null;   // .68: note = Re-CT ไม่จำกัดจำนวน · QL2: order = โควตาที่ยืม
+  const recD = !ap ? null : el.id === 'a-date' ? { ...ap, date: d } : el.id === 'a-sim' ? { ...readApForm(), sim: d, room: rb ? calRoom : chipValue($('#a-room')) } : null;
+  const warn = !ap ? exWarn(el, d) : !recD ? '' : el.id === 'a-date' ? ctFullErr(recD) : simFullErr(recD);
   const emerg = warn && (ap ? chipValue($('#a-prio')) === 'Emergency' : !!(exCtx && exCtx.emerg)) && state.config.appt.emergOver;
   if (warn && !emerg) {
     calWarn = warn;
+    calQl = recD ? { kind: el.id === 'a-date' ? 'ct' : 'sim', rec: recD, d } : null;   // QL2: แพทย์ในฟอร์มเต็ม = ปุ่มยืมโควตาของแพทย์ที่ยังว่าง
     calUnlD = d;
     renderCal();
     placeCal();
@@ -42482,6 +42609,7 @@ calPop.addEventListener('click', e => {
   else if ('calnow' in b.dataset) calMonth = today().slice(0, 7);
   else if ('calroom' in b.dataset) calRoom = calRoom === b.dataset.calroom ? '' : b.dataset.calroom;   // ไม่มีปุ่มทุกห้อง: กดห้องที่เลือกอยู่อีกครั้ง = ดูทุกห้อง
   else if ('calfull' in b.dataset) { calFull = !calFull; pref.set('calFull', calFull); }
+  else if (b.dataset.qlcal) { const [k, c, d] = b.dataset.qlcal.split('|'); if (!editingAp) return; apOrder[qlKey(k)] = c; calWarn = ''; calQl = null; syncApFullSoon(); toast(`นัดนี้ใช้โควตา ${qlWhat(k)} ของแพทย์ ${c}`); return pickCal(d); }   // QL2
   else if (b.dataset.calday) return Date.now() - calAt < 400 ? undefined : pickCal(b.dataset.calday);
   else if ('calclear' in b.dataset) return pickCal('');
   else if ('calclose' in b.dataset) return closeCal();
