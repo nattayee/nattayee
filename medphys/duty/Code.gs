@@ -14,11 +14,12 @@
  *   …/exec?api=icsmail&g=… = ส่งลิงก์ไปที่อีเมลที่ลงทะเบียนเท่านั้น (Apple Calendar) · …/exec?ics=<ลิงก์> = ปฏิทิน .ics ที่ Google / Apple ดึงเอง
  *   Deploy ครั้งแรกหลังรุ่นนี้ต้องกดอนุญาตสิทธิ์ส่งอีเมล (MailApp) เพิ่ม
  * 2026-12-18.4: เซสชันส่งเป็น &ses=<sid> (Google ตอบ 400 "Page Not Found" ไม่มี CORS เมื่อ URL มี &sid= ค่ายาว · ยังรับ &sid= สั้น ๆ แบบเดิม)
+ * 2026-12-18.5: อีเมลลิงก์ Google ใช้ cid=webcal:// (Google ขึ้น Unable to add calendar กับ cid=https://) + ลิงก์ตรงสำหรับ เพิ่มปฏิทิน → จาก URL
  * Deploy: Web app · Execute as: Me · Who has access: Anyone
  */
 const APP_NAME = 'LPCH ตารางเวร';
 const LPCH_URL = 'https://script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
-const CODE_VERSION = '2026-12-18.4';
+const CODE_VERSION = '2026-12-18.5';
 const SESSION_SECONDS = 6 * 3600;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/duty/index.html';
 const PAGE_CACHE_SECONDS = 600;
@@ -351,7 +352,8 @@ function icsLinkApi_(p, mail) {
     MailApp.sendEmail({ to: email, subject: 'ลิงก์ปฏิทิน ' + name,
       body: ['ลิงก์ปฏิทินเวร "' + icsGroupName_(g, teams) + '" สำหรับบัญชี ' + me.username, '',
         'Apple (iPhone / iPad / Mac): เปิดอีเมลนี้บนเครื่อง แล้วกดลิงก์นี้ → สมัครรับ (Subscribe)', web, '',
-        'Google Calendar (บัญชี ' + email + '): https://calendar.google.com/calendar/r?authuser=' + encodeURIComponent(email) + '&cid=' + encodeURIComponent(url), '',
+        'Google Calendar (บัญชี ' + email + '): https://calendar.google.com/calendar/r?authuser=' + encodeURIComponent(email) + '&cid=' + encodeURIComponent(web), '',
+        'ถ้า Google ขึ้น Unable to add calendar: Google Calendar บนคอมพิวเตอร์ → การตั้งค่า → เพิ่มปฏิทิน → จาก URL → วางลิงก์นี้', url, '',
         'ลิงก์นี้เป็นของบัญชีนี้เท่านั้น อย่าส่งต่อ · ถ้าเปลี่ยนอีเมลใน RT Hub ลิงก์เดิมจะว่างทันที · ขอลิงก์ใหม่ได้ที่ RT Hub → ปฏิทินแผนก → นำเข้าปฏิทิน'].join('\n'),
       name: APP_NAME });
   }
