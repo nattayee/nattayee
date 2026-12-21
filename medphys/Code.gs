@@ -52,8 +52,8 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-21.1';
-const API_LEVEL = 222;   // 222: dqEdit ย้ายแพทย์เจ้าของไข้ของรายการ Emergency (how emer) = ยังเป็น Emergency ไม่นับคิว (เดิมกลายเป็น เลือกเอง · ป้าย Emergency หาย · แพทย์ใหม่ถูกข้าม 1 ครั้ง) · apptBack (ส่งกลับ Consult) ลบ CT Order ที่ระบุ Emergency = เก็บ so.prio = Emergency ในการแจกงานแพทย์ · 221: เวร S1 (dqDutySave) บันทึกได้ทั้งคนที่บันทึกแถบแจกงานแพทย์ได้ และผู้จัดเวรทีมแพทย์ในโปรแกรมตารางเวร (ตรวจกับเว็บตารางเวร ?api=s1right) · อ่านอย่างเดียว (รายการว่าง) = ทุกคนที่เข้าระบบ · 220: ข้อความเวร MP ประจำวัน · MP ที่มีวันลาใน RT Hub วันนั้น (ชีต Leaves · ไม่นับวันไม่รับเคส) = รหัส เวร (ลา) · 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
+const CODE_VERSION = '2026-12-21.2';
+const API_LEVEL = 223;   // 223: bqUncancel = Undo ยกเลิกนัดใส่แร่ (Fx นี้ / ทั้งชุดที่ยกเลิกพร้อมกันของคอร์ส) · สิทธิ์เดียวกับ bqCancel + ใส่ PIN · สถานะกลับเป็นค่าก่อนยกเลิก · เรียงเลข Fx ตามวันนัด · 222: dqEdit ย้ายแพทย์เจ้าของไข้ของรายการ Emergency (how emer) = ยังเป็น Emergency ไม่นับคิว (เดิมกลายเป็น เลือกเอง · ป้าย Emergency หาย · แพทย์ใหม่ถูกข้าม 1 ครั้ง) · apptBack (ส่งกลับ Consult) ลบ CT Order ที่ระบุ Emergency = เก็บ so.prio = Emergency ในการแจกงานแพทย์ · 221: เวร S1 (dqDutySave) บันทึกได้ทั้งคนที่บันทึกแถบแจกงานแพทย์ได้ และผู้จัดเวรทีมแพทย์ในโปรแกรมตารางเวร (ตรวจกับเว็บตารางเวร ?api=s1right) · อ่านอย่างเดียว (รายการว่าง) = ทุกคนที่เข้าระบบ · 220: ข้อความเวร MP ประจำวัน · MP ที่มีวันลาใน RT Hub วันนั้น (ชีต Leaves · ไม่นับวันไม่รับเคส) = รหัส เวร (ลา) · 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
 // 209: ย้ายห้องฉาย (แก้ไขเคส · บริเวณเพิ่มเติม · ย้ายห้องในตารางวันฉาย · CT Order · CT-SIM) = ประกาศผู้ป่วย rm.mv (ค่าเริ่มต้น RTT, MP, RO) + Telegram + บรรทัด 🔀 ในกลุ่ม log · ผลติ๊ก QA ข้อที่ไม่ผ่านเก็บค่าที่วัดได้ ([รายการ, 2, ค่า] · ไม่เกิน 80 ตัวอักษร) · Daily QA (qc) มีข้อที่ไม่ผ่านใหม่ = ประกาศถึงอาชีพใน config.machine.qaNtf (ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ) + Telegram · machineSet คืน ntf
 // 208: dqMark เปลี่ยนสถานะ / วันนัดพบแพทย์ประเมินอาการ = ล้างการยืนยัน Standing order ของ Nurse (ใบสั่งเปลี่ยน ต้องยืนยันใหม่) · ncallAtt rec.ev = นัดพบแพทย์ประเมินอาการ (ไม่ประกาศ · ข้อความถึงแพทย์ ไม่มาพบแพทย์ประเมินอาการ)
 // 207: TDF recheck รายการที่บันทึกไว้ (tdfxRecheck / tdfxSave: rec.savedId = เลขที่ของรายการที่เปิดบนหน้าจอ เมื่อหาด้วยลายเซ็นไม่พบ · ผู้คำนวณ = ผู้บันทึก ผู้ recheck เข้าสู่ระบบเองทีหลังได้) · เลข Fx ของคอร์สใส่แร่เรียงตามวันนัด · เลื่อนนัด (bqMove) / แก้วันนัดหรือสถานะ (bqEdit) = นัดที่นับ (นัดแล้ว · มาตามนัด) ของคอร์สสลับเลข Fx ชุดเดิมกันตามวันที่ · คืนนัดที่เปลี่ยนเลขด้วย (bqEdit: _renum) · bqRenum(course) = เรียงเลขของคอร์สเดิม · 206: ปุ่ม "เปิด RT Hub" ในเมนูของ bot Telegram (tgMenu set / clear · Telegram Mini App ในแชทส่วนตัวกับ bot = เปิดลิงก์ /exec นี้ · เข้าสู่ระบบด้วยบัญชี LPCH เหมือนเดิม) · tgState ส่ง menu
@@ -3010,6 +3010,48 @@ function bqCancel(id, scope, pin, token) {
       ids.push(x.id);
     });
     return { changed: ids.length, ids: ids };
+  });
+  bqStats_();
+  return res;
+}
+// API 223 (UX1): Undo ยกเลิกนัดใส่แร่ · สิทธิ์เดียวกับ bqCancel + ใส่ PIN · scope 'course' = Fx ของคอร์สที่ยกเลิกพร้อมกับนัดนี้ (ประวัติการแก้ไขรายการ ยกเลิก ล่าสุด เวลา + ผู้ยกเลิก ตรงกัน) · อื่น ๆ = เฉพาะ Fx นี้
+// สถานะกลับเป็นค่าก่อนยกเลิก (นัดแล้ว / เลื่อนนัดไม่มีกำหนด · ไม่รู้ = นัดแล้ว) · เก็บประวัติ · เรียงเลข Fx ของคอร์สตามวันนัด · คืน { changed, ids, recs }
+function bqUncancel(id, scope, pin, token) {
+  const u = requireEdit_(token, EDIT_VIEWS.bq.concat(['consult'])), full = u.via === 'google' || userAccess_(readConfig_(ss_()) || {}, 'bq', u) === 'edit';
+  pinChange_(u, pin, true);
+  const lastCx = x => {   // { key, from } ของการยกเลิกครั้งล่าสุดของนัดนี้
+    let h = [];
+    try { h = JSON.parse(String(x.hist || '') || '[]'); } catch (e) { h = []; }
+    if (!Array.isArray(h)) h = [];
+    for (let i = h.length - 1; i >= 0; i--) {
+      const c = (Array.isArray(h[i].ch) ? h[i].ch : []).filter(c => c && c.f === 'status' && c.to === BRACHY_ST_CANCEL)[0];
+      if (c) return { key: String(h[i].at || '') + '|' + String(h[i].by || ''), from: String(c.from || '') };
+    }
+    return { key: '', from: '' };
+  };
+  const res = withLock_(() => {
+    const ss = ss_(), t0 = openRow_(ss, 'bq', null, id), tg = t0.cur;
+    if (!tg) throw new Error('ไม่พบนัดนี้ (อาจถูกเปลี่ยนไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+    if (!full && String(tg.src || '') !== BQ_ONTX) throw new Error('Undo ได้เฉพาะนัดใส่แร่ที่ลงจากแถบห้องตรวจ · นัดอื่น Undo ที่แถบนัดคิวใส่แร่');
+    if (tg.status !== BRACHY_ST_CANCEL) throw new Error('นัดนี้ไม่ได้ยกเลิกอยู่ (อาจมีคน Undo ไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+    let pick;
+    if (scope === 'course' && tg.course) {
+      const key = lastCx(tg).key;
+      const want = readCols_(ss, 'bq', null, ['course', 'status']).filter(r => r.course === tg.course && r.status === BRACHY_ST_CANCEL).map(r => r.id);
+      const R = openRows_(ss, 'bq', null, v => want.indexOf(v) >= 0);
+      pick = want.filter(k => R.at[k]).map(k => ({ row: R.at[k].row, vals: R.at[k].vals, cur: R.cv.conv(R.at[k].vals) })).filter(t => t.cur.id === tg.id || lastCx(t.cur).key === key);
+    } else pick = [{ row: t0.row, vals: t0.vals, cur: tg }];
+    const now = new Date().toISOString(), ids = [], recs = [];
+    pick.forEach(t => {
+      const x = t.cur, f = lastCx(x).from, to = f === BQ_PP ? BQ_PP : BQ_BOOKED;
+      const out = { status: to, updated: now, editedBy: bqWho_(u), hist: bqHist_(x.hist, u, [{ f: 'status', from: BRACHY_ST_CANCEL, to: to }]) };
+      writeFields_(t0.sh, t.row, t0.header, TABLES.bq.fields.filter(f => f[0] in out), out, t.vals);
+      ids.push(x.id);
+      recs.push(Object.assign({}, x, out));
+    });
+    const more = bqRenum_(ss, tg.course, u, now), at = {};
+    recs.concat(more).forEach(r => { at[r.id] = r; });
+    return { changed: ids.length, ids: ids, recs: Object.keys(at).map(k => at[k]) };
   });
   bqStats_();
   return res;

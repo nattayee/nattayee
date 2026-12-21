@@ -7148,6 +7148,7 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
     <footer class="dlg-foot">
       <button type="button" class="btn ghost danger" id="bqe-one" title="ยกเลิกเฉพาะนัดนี้ (Fx นี้) · Fx อื่นของคอร์สยังนัดอยู่">ยกเลิกเฉพาะครั้งนี้</button>
       <button type="button" class="btn ghost danger" id="bqe-course" title="ยกเลิกทุก Fraction ที่ยังนัดอยู่ของคอร์สนี้">ยกเลิกทั้งคอร์ส</button>
+      <button type="button" class="btn ghost" id="bqe-ux" title="Undo ยกเลิกนัด: กลับเป็นนัดเดิม · ใส่ PIN" hidden>↶ Undo ยกเลิก</button>
       <span class="spacer"></span>
       <button type="button" class="btn" data-close>ปิด</button>
       <button type="submit" class="btn primary" id="bqe-save">บันทึก</button>
@@ -12285,7 +12286,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-21.1';
+const PAGE_VERSION = '2026-12-21.2';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -12472,6 +12473,7 @@ const sheetStore = {
   bqEdit: (id, ch, pin) => call('bqEdit', id, ch, pin),
   bqEditDay: (ids, ch, pin) => call('bqEditDay', ids, ch, pin),
   bqCancel: (id, scope, pin) => call('bqCancel', id, scope, pin),
+  bqUncancel: (id, scope, pin) => call('bqUncancel', id, scope, pin),   // API 223 (UX1)
   bqMove: (id, date, scope) => call('bqMove', id, date, scope),
   bqRenum: course => call('bqRenum', course),   // 14 ธ.ค. (API 207): เรียงเลข Fx ของคอร์สตามวันนัด   // 19 พ.ย. (API 92): date '' = เลื่อนนัดไม่มีกำหนด
   bqCheck: (id, on, pin) => call('bqCheck', id, on, pin),
@@ -13797,9 +13799,23 @@ function localStore() {
       const tg = db.bq.find(x => x.id === id);
       if (!tg) throw new Error('ไม่พบนัดนี้ (อาจถูกเปลี่ยนไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
       const pick = scope === 'course' ? db.bq.filter(x => x.course && x.course === tg.course && (x.status === BQ_ST.booked || x.status === BQ_ST.pp)) : [tg].filter(x => x.status !== BQ_ST.cancel);
-      for (const x of pick) Object.assign(x, { status: BQ_ST.cancel, editedBy: state.user.name || 'ผู้ใช้ตัวอย่าง', updated: nowISO() });
+      const by = state.user.name || 'ผู้ใช้ตัวอย่าง', d = new Date(), at = `${today()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      for (const x of pick) Object.assign(x, { status: BQ_ST.cancel, editedBy: by, updated: nowISO(), hist: bqHistAdd(x.hist, at, by, [{ f: 'status', from: x.status, to: BQ_ST.cancel }]) });
       persist();
       return { changed: pick.length, ids: pick.map(x => x.id) };
+    },
+    bqUncancel: async (id, scope, pin) => {   // เหมือน bqUncancel ใน Code.gs (API 223 · UX1)
+      demoCheckPin(pin);
+      const tg = db.bq.find(x => x.id === id);
+      if (!tg) throw new Error('ไม่พบนัดนี้ (อาจถูกเปลี่ยนไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+      if (tg.status !== BQ_ST.cancel) throw new Error('นัดนี้ไม่ได้ยกเลิกอยู่ (อาจมีคน Undo ไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+      const pick = scope === 'course' ? bqUxBatch(tg, db.bq) : [tg];
+      const by = state.user.name || 'ผู้ใช้ตัวอย่าง', d = new Date(), at = `${today()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      for (const x of pick) { const to = bqLastCx(x).from === BQ_ST.pp ? BQ_ST.pp : BQ_ST.booked; Object.assign(x, { status: to, editedBy: by, updated: nowISO(), hist: bqHistAdd(x.hist, at, by, [{ f: 'status', from: BQ_ST.cancel, to }]) }); }
+      const more = bqRenumRows(db.bq, tg.course, by);
+      persist();
+      const ids = pick.map(x => x.id), all = [...new Set([...ids, ...more.map(x => x.id)])];
+      return { changed: ids.length, ids, recs: all.map(k => clone(db.bq.find(x => x.id === k))) };
     },
     bqMove: async (id, date, scope) => {   // เหมือน bqMove ใน Code.gs (ไม่ต้องใส่ PIN)
       if (date && !isDay(date)) throw new Error('วันที่นัดไม่ถูกต้อง');
@@ -28098,6 +28114,18 @@ const BQ_MV_OLD = 'เลื่อนนัดต้องใช้ Code.gs ร�
 // 14 ธ.ค. (BF1 · Code.gs API 207): เลข Fx ของคอร์สเรียงตามวันนัด · เลื่อนนัด / แก้วันนัดหรือสถานะ = นัดที่นับ (นัดแล้ว · มาตามนัด) สลับเลข Fx ชุดเดิมกันตามวันที่
 // (วันเดียวกัน = ตามลำดับที่ลงนัด · ยกเลิก ไม่มา เลื่อนนัดไม่มีกำหนด คงเลขเดิม) · เหมือน bqRenum_ ใน Code.gs · คืนนัดที่เปลี่ยนเลข (แก้ในรายการที่ส่งมา)
 const BQ_RENUM_API = 207;
+const BQ_UX_API = 223;   // 2026-12-21.2 (UX1): Undo ยกเลิกนัดใส่แร่ (bqUncancel)
+const bqUxOn = () => store.mode !== 'sheet' || serverHas(BQ_UX_API);
+const bqHistList = h => { let l = []; try { l = JSON.parse(h || '[]'); } catch (e) { l = []; } return Array.isArray(l) ? l : []; };
+const bqHistAdd = (h, at, by, ch) => JSON.stringify([...bqHistList(h), { at, by, ch }].slice(-40));
+// การยกเลิกครั้งล่าสุดของนัดนี้ (ประวัติการแก้ไข): key = เวลา|ผู้ยกเลิก · from = สถานะก่อนยกเลิก · เหมือน lastCx ใน bqUncancel (Code.gs)
+function bqLastCx(a) {
+  const h = bqHistList(a.hist);
+  for (let i = h.length - 1; i >= 0; i--) { const c = (Array.isArray(h[i].ch) ? h[i].ch : []).find(c => c && c.f === 'status' && c.to === BQ_ST.cancel); if (c) return { key: `${str(h[i].at)}|${str(h[i].by)}`, from: str(c.from) }; }
+  return { key: '', from: '' };
+}
+// Undo ทั้งชุด = Fx ของคอร์สที่ยกเลิกพร้อมกับนัดนี้ (กดยกเลิกทั้งคอร์สครั้งเดียวกัน)
+const bqUxBatch = (a, list = state.bq) => { const k = bqLastCx(a).key; return a.course ? list.filter(x => x.course === a.course && x.status === BQ_ST.cancel && (x.id === a.id || bqLastCx(x).key === k)).sort(bqOrder) : [a]; };
 const bqFxCounted = a => a.status === BQ_ST.booked || a.status === BQ_ST.done;
 function bqRenumRows(rows, course, by) {
   const live = course ? rows.filter(x => x.course === course && bqFxCounted(x)) : [];
@@ -28425,8 +28453,9 @@ const BQ_HEAD = '<thead><tr><th>คิว</th><th>HN</th><th>ชื่อ-สก
 const BQ_COLS = 20;
 // 19 พ.ย.: ปุ่มเลื่อนนัดไม่มีกำหนด · เลื่อนนัด… · ยกเลิก (คอลัมน์ท้ายตาราง · ผลการค้นหา · วันนัดของผู้ป่วย) · นัดที่เลื่อนไม่มีกำหนด = ลงวันนัดใหม่ / ยกเลิก
 function bqMvBtns(a, edit) {
-  if (!edit || (a.status !== BQ_ST.booked && a.status !== BQ_ST.pp)) return ['', '', ''];
   const b = (k, cls, l, tip) => `<button type="button" class="btn ${cls} sm bq-mvb" data-bqmv="${esc(a.id)}" data-k="${k}" title="${esc(tip)}">${l}</button>`;
+  if (edit && a.status === BQ_ST.cancel && bqUxOn()) return ['', '', b('ux', 'ghost', '↶ Undo', 'Undo ยกเลิกนัด: กลับเป็นนัดเดิม (Fx นี้ หรือทั้งชุดที่ยกเลิกพร้อมกัน) · ใส่ PIN')];   // 2026-12-21.2 (UX1)
+  if (!edit || (a.status !== BQ_ST.booked && a.status !== BQ_ST.pp)) return ['', '', ''];
   const cx = b('cx', 'ghost danger', 'ยกเลิก', 'ยกเลิกนัด Fx นี้ หรือทั้งคอร์ส · ใส่ PIN');
   if (a.status === BQ_ST.pp) return ['<span class="bq-st pp">รอลงวันใหม่</span>', b('mv', 'primary', 'ลงวันนัดใหม่', 'เลือกวันนัดใหม่ในปฏิทิน'), cx];
   return [b('pp', 'ghost', 'เลื่อนไม่มีกำหนด', 'เลื่อนไปก่อน ยังไม่ลงวัน · ไม่นับเคส · ไปรอที่แถบประวัติการเลื่อนนัด (รอลงวันนัดใหม่)'), b('mv', 'ghost', 'เลื่อนนัด…', 'เลือกวันนัดใหม่ในปฏิทิน'), cx];
@@ -28887,11 +28916,34 @@ const bqmDlg = $('#bqm-dlg');
 let bqm = null;   // { id, k, month }
 const bqmRest = a => state.bq.filter(x => x.course && x.course === a.course && x.id !== a.id && x.status === BQ_ST.booked && (+x.fx || 0) > (+a.fx || 0)).sort(bqOrder);
 const bqmCourse = a => state.bq.filter(x => x.course && x.course === a.course && (x.status === BQ_ST.booked || x.status === BQ_ST.pp));
+// 2026-12-21.2 (UX1 · Code.gs API 223): Undo ยกเลิกนัดใส่แร่ · ใช้หน้าต่างเดียวกับเลื่อนนัด / ยกเลิก · ขอบเขต = ทั้งชุดที่ยกเลิกพร้อมกัน / เฉพาะ Fx นี้ → ใส่ PIN
+function openBqUx(a) {
+  if (!bqUxOn()) return toast('Undo ยกเลิกนัดต้องใช้ Code.gs รุ่น 2026-12-21.2 (API 223) ขึ้นไป · วาง Code.gs ใหม่แล้ว Deploy เวอร์ชันใหม่', { err: true });
+  if (a.status !== BQ_ST.cancel) return toast(`นัดนี้${a.status}อยู่ ไม่ได้ยกเลิก`, { err: true });
+  if (bqeDlg.open) bqeDlg.close();
+  bqm = { id: a.id, k: 'ux', month: '' };
+  const set = bqUxBatch(a), td = today(), one = `เฉพาะ Fx ${a.fx}/${a.total} (${fmtDay(a.date)})`, past = set.filter(x => x.date < td);
+  $('#bqm-mvn-f').hidden = true;
+  $('#bqm-title').textContent = `↶ Undo ยกเลิกนัด · ${a.hn}`;
+  $('#bqm-info').textContent = [a.name, `Fx ${a.fx}/${a.total}`, `วันนัด ${bqDay(a.date)}`, a.tech, bqDocText(a.doc), (c => (c.key ? `ยกเลิกโดย ${c.key.split('|').slice(1).join('|')} ${c.key.split('|')[0]}` : 'ยกเลิกอยู่'))(bqLastCx(a))].filter(Boolean).join(' · ');
+  $('#bqm-mv').hidden = true;
+  $('#bqm-date').value = '';
+  const opts = [...(set.length > 1 ? [['course', `ทั้งชุดที่ยกเลิกพร้อมกัน ${set.length} Fx (${set.map(x => `Fx ${x.fx} ${fmtDay(x.date)}`).join(', ')})`]] : []), ['one', one]];
+  $('#bqm-scope-f').hidden = opts.length < 2;
+  $('#bqm-scope').innerHTML = opts.map(([v, l], i) => `<label><input type="radio" name="bqmscope" value="${v}"${i ? '' : ' checked'}><span>${esc(l)}</span></label>`).join('');
+  $('#bqm-help').textContent = `นัดกลับเป็นสถานะก่อนยกเลิก (นัดแล้ว / เลื่อนนัดไม่มีกำหนด) วันนัดเดิม · เลข Fx เรียงตามวันนัด${past.length ? ` · ⚠ มีวันนัดที่ผ่านมาแล้ว ${past.length} Fx (Undo แล้วแก้วันนัด / สถานะต่อได้)` : ''} · กด "ถัดไป" แล้วยืนยันด้วยรหัส PIN`;
+  const ok = $('#bqm-ok');
+  ok.textContent = 'ถัดไป: ใส่ PIN';
+  ok.classList.remove('bqm-cx');
+  ok.disabled = false;
+  bqmDlg.showModal();
+}
 function openBqMove(id, k) {
   const a = state.bq.find(x => x.id === id);
   if (!a) return toast('ไม่พบนัดนี้แล้ว', { err: true });
   if (accessOf('bq') !== 'edit') return toast(RO_MSG, { err: true });
   if (!bqOn()) return toast(BQ_OLD, { err: true });
+  if (k === 'ux') return openBqUx(a);   // 2026-12-21.2 (UX1)
   if (k !== 'cx' && !bqMvOn()) return toast(BQ_MV_OLD, { err: true });
   if (a.status !== BQ_ST.booked && a.status !== BQ_ST.pp) return toast(`นัดนี้${a.status}แล้ว`, { err: true });
   bqm = { id, k, month: '' };
@@ -28907,7 +28959,7 @@ function openBqMove(id, k) {
   $('#bqm-scope-f').hidden = opts.length < 2;
   $('#bqm-scope').innerHTML = opts.map(([v, l], i) => `<label><input type="radio" name="bqmscope" value="${v}"${i ? '' : ' checked'}><span>${esc(l)}</span></label>`).join('');
   $('#bqm-help').textContent = k === 'pp' ? 'นัดจะไม่นับเป็นเคสของวันนั้น และไปรอที่แถบ "ประวัติการเลื่อนนัด" (รอลงวันนัดใหม่) ให้ลงวันนัดใหม่ภายหลัง · ไม่ต้องใส่ PIN'
-    : k === 'mv' ? 'กดวันในปฏิทินเพื่อเลือกวันนัดใหม่ของ Fx นี้ · ไม่ต้องใส่ PIN' : 'ยกเลิกแล้วย้อนกลับไม่ได้ · กด "ถัดไป" แล้วยืนยันด้วยรหัส PIN';
+    : k === 'mv' ? 'กดวันในปฏิทินเพื่อเลือกวันนัดใหม่ของ Fx นี้ · ไม่ต้องใส่ PIN' : `กด "ถัดไป" แล้วยืนยันด้วยรหัส PIN${bqUxOn() ? ' · ยกเลิกผิด = กด ↶ Undo ที่นัดที่ยกเลิก' : ' · ยกเลิกแล้วย้อนกลับไม่ได้'}`;
   const ok = $('#bqm-ok');
   ok.textContent = k === 'pp' ? 'เลื่อนนัดไม่มีกำหนด' : k === 'mv' ? (pp ? 'ลงวันนัดใหม่' : 'เลื่อนนัดไปวันที่เลือก') : 'ถัดไป: ใส่ PIN';
   ok.classList.toggle('bqm-cx', k === 'cx');
@@ -28938,6 +28990,7 @@ $('#bqm-form').addEventListener('submit', async e => {
   if (!a) return;
   const scope = ($('input[name="bqmscope"]:checked', bqmDlg) || {}).value || 'one';
   if (bqm.k === 'cx') { bqmDlg.close(); return openBqPin('bqcancel', { id: a.id, row: a, scope: scope === 'course' ? 'course' : 'one' }); }
+  if (bqm.k === 'ux') { bqmDlg.close(); return openBqPin('bquncancel', { id: a.id, row: a, scope: scope === 'course' ? 'course' : 'one', n: scope === 'course' ? bqUxBatch(a).length : 1 }); }   // UX1
   const date = bqm.k === 'mv' ? $('#bqm-date').value : '';
   if (bqm.k === 'mv' && !isDay(date)) return toast('เลือกวันนัดใหม่ในปฏิทิน', { err: true });
   const btn = $('#bqm-ok'), notify = ncOn();
@@ -29086,6 +29139,7 @@ function openBqEdit(id, focus) {
   $('#e-hist-box').hidden = !Array.isArray(hist) || !hist.length;
   $('#e-hist').innerHTML = (Array.isArray(hist) ? hist : []).slice().reverse().map(h => `<li>${esc(h.at)} · ${esc(h.by)}: ${esc((h.ch || []).map(c => `${BQ_FIELD[c.f] || c.f} ${c.from || '–'} → ${c.to || '–'}`).join(' · '))}</li>`).join('');
   $('#bqe-one').hidden = a.status === BQ_ST.cancel;   // ยกเลิกเฉพาะ Fx นี้
+  $('#bqe-ux').hidden = a.status !== BQ_ST.cancel || !bqUxOn() || ro;   // 2026-12-21.2 (UX1)
   $('#bqe-course').hidden = !state.bq.some(x => x.course && x.course === a.course && (x.status === BQ_ST.booked || x.status === BQ_ST.pp) && x.id !== a.id);   // ยังมี Fx อื่นของคอร์สที่นัดอยู่
   formRo(bqeForm, ro);
   bqeDlg.showModal();
@@ -29222,11 +29276,12 @@ $('#bqs-form').addEventListener('submit', e => {
   openBqPin('bqday', { ids: todo.map(a => a.id), ch: { [k]: v }, date, skipped, row: { hn: fmtDay(date) } });
 });
 function openBqPin(mode, ctx) {
-  pinCtx = { mode, ...ctx, forgot: false, auto: mode !== 'bqcancel' };
+  pinCtx = { mode, ...ctx, forgot: false, auto: mode !== 'bqcancel' && mode !== 'bquncancel' };
   const who = `<b>${esc(state.user.name || state.user.me || '')}</b>`, r = ctx.rec || ctx.row;
-  $('#pin-title').textContent = `${mode === 'bqnew' ? 'ลงนัดใส่แร่' : mode === 'bqcancel' ? 'ยกเลิกนัดใส่แร่' : 'บันทึกนัดใส่แร่'} · ${r.hn}`;
+  $('#pin-title').textContent = `${mode === 'bqnew' ? 'ลงนัดใส่แร่' : mode === 'bqcancel' ? 'ยกเลิกนัดใส่แร่' : mode === 'bquncancel' ? '↶ Undo ยกเลิกนัดใส่แร่' : 'บันทึกนัดใส่แร่'} · ${r.hn}`;
   $('#pin-what').innerHTML = mode === 'bqday' ? `${esc(bqDay(ctx.date))} · ${ctx.ids.length} เคส · ${esc(bqChText(ctx.ch))}${ctx.skipped ? ` · ข้าม ${ctx.skipped} เคส (RC กับ MP คนเดียวกัน)` : ''} · ยืนยันด้วยรหัส PIN ของ ${who}`
     : mode === 'bqnew' ? `${esc(r.name)} · ${esc(r.tech)} · ${r.dates.length} Fx (${esc(r.dates.map(fmtDay).join(', '))}) · ยืนยันด้วยรหัส PIN ของ ${who}`
+    : mode === 'bquncancel' ? `${ctx.scope === 'one' ? `Undo ยกเลิก Fx ${esc(r.fx)}/${esc(r.total)} วันที่ ${esc(fmtDay(r.date))}` : `Undo ยกเลิก ${ctx.n} Fx ที่ยกเลิกพร้อมกันของคอร์สนี้`} (${esc(r.name)}) · กลับเป็นนัดเดิม · ยืนยันด้วยรหัส PIN ของ ${who}`
     : mode === 'bqcancel' ? `${ctx.scope === 'one' ? `ยกเลิกเฉพาะ Fx ${esc(r.fx)}/${esc(r.total)} วันที่ ${esc(fmtDay(r.date))} (${esc(r.name)}) · Fx อื่นยังนัดอยู่` : `ยกเลิกทุก Fx ที่ยังนัดอยู่ของคอร์สนี้ (${esc(r.name)})`} · ${pinNeed(mode) ? 'ยืนยันด้วยรหัส PIN ของ' : 'กดยกเลิกนัดเพื่อยืนยัน · บันทึกในชื่อ'} ${who}`
       : `${esc(r.name)} Fx ${esc(r.fx)}/${esc(r.total)} · ${esc(bqChText(ctx.ch))} · ยืนยันด้วยรหัส PIN ของ ${who}`;
   $('#pin-val-field').hidden = true;
@@ -39227,7 +39282,7 @@ function syncPinForm() {
   $('#pin-proof-lbl').textContent = pinCtx.forgot ? 'รหัสผ่าน LPCH RO Workspace' : 'รหัส PIN เดิม';
   $('#pin-field').hidden = !need || set || !has;
   if (!need) $('#pin-forgot').hidden = $('#pin-proof-box').hidden = true;
-  pinSaveLabel(set ? 'บันทึกรหัส PIN' : pinCtx.mode === 'cfgsave' ? 'บันทึกการตั้งค่า' : pinCtx.mode === 'cfgrestore' ? 'คืนค่า' : pinCtx.mode === 'cxdel' ? 'ลบรายการ' : pinCtx.mode === 'undo' ? '↶ Undo' : pinCtx.mode === 'apback' ? 'ส่งกลับ Consult' : pinCtx.mode === 'dnote' ? (pinCtx.text ? 'บันทึก Note' : 'ลบ Note') : pinCtx.mode === 'exmove' || pinCtx.mode === 'nsmove' ? 'เลื่อนนัด' : pinCtx.mode === 'excancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'dqdel' ? 'ลบการแจก' : pinCtx.mode === 'dqldel' ? 'ยกเลิกวันลา' : pinCtx.mode === 'del' ? 'ลบเคส' : pinCtx.mode === 'ptdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'logdel' || pinCtx.mode === 'ctdel' ? 'ลบรายการ' : pinCtx.mode === 'apdel' ? 'ลบนัด' : pinCtx.mode === 'vacdel' ? 'ลบ' : pinCtx.mode === 'rgdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'bqcancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'bqnew' ? 'ลงนัด' : (pinCtx.mode === 'ptadd' || pinCtx.mode === 'ctsave') && pinCtx.isNew ? 'เพิ่มผู้ป่วย' : pinCtx.mode === 'apsave' && pinCtx.isNew ? 'ลงนัด' : pinCtx.mode === 'rgsave' && pinCtx.isNew ? 'ลงทะเบียน' : pinCtx.mode === 'course' ? (pinCtx.status === 'cancel' ? 'Cancel RT' : 'Complete course') : 'บันทึก');
+  pinSaveLabel(set ? 'บันทึกรหัส PIN' : pinCtx.mode === 'cfgsave' ? 'บันทึกการตั้งค่า' : pinCtx.mode === 'cfgrestore' ? 'คืนค่า' : pinCtx.mode === 'cxdel' ? 'ลบรายการ' : pinCtx.mode === 'undo' || pinCtx.mode === 'bquncancel' ? '↶ Undo' : pinCtx.mode === 'apback' ? 'ส่งกลับ Consult' : pinCtx.mode === 'dnote' ? (pinCtx.text ? 'บันทึก Note' : 'ลบ Note') : pinCtx.mode === 'exmove' || pinCtx.mode === 'nsmove' ? 'เลื่อนนัด' : pinCtx.mode === 'excancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'dqdel' ? 'ลบการแจก' : pinCtx.mode === 'dqldel' ? 'ยกเลิกวันลา' : pinCtx.mode === 'del' ? 'ลบเคส' : pinCtx.mode === 'ptdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'logdel' || pinCtx.mode === 'ctdel' ? 'ลบรายการ' : pinCtx.mode === 'apdel' ? 'ลบนัด' : pinCtx.mode === 'vacdel' ? 'ลบ' : pinCtx.mode === 'rgdel' ? 'ลบผู้ป่วย' : pinCtx.mode === 'bqcancel' ? 'ยกเลิกนัด' : pinCtx.mode === 'bqnew' ? 'ลงนัด' : (pinCtx.mode === 'ptadd' || pinCtx.mode === 'ctsave') && pinCtx.isNew ? 'เพิ่มผู้ป่วย' : pinCtx.mode === 'apsave' && pinCtx.isNew ? 'ลงนัด' : pinCtx.mode === 'rgsave' && pinCtx.isNew ? 'ลงทะเบียน' : pinCtx.mode === 'course' ? (pinCtx.status === 'cancel' ? 'Cancel RT' : 'Complete course') : 'บันทึก');
   $('#pin-save').classList.toggle('danger', danger);
   for (const id of ['#pin', '#pin-new', '#pin-new2', '#pin-proof']) $(id).value = '';
   pinErr('');
@@ -39510,6 +39565,12 @@ async function submitPin(e, clear) {
       const one = ctx.scope === 'one', r = await store.bqCancel(ctx.id, one ? 'one' : 'course', pin), who = state.user.name || '';
       pinDlg.close();
       bqSaved(state.bq.filter(a => r.ids.includes(a.id)).map(a => ({ ...a, status: BQ_ST.cancel, editedBy: who })), one ? `ยกเลิกนัด ${ctx.row.hn} Fx ${ctx.row.fx}/${ctx.row.total} (${fmtDay(ctx.row.date)}) แล้ว` : `ยกเลิกนัด ${ctx.row.hn} ${r.changed} Fx แล้ว`);
+      return;
+    }
+    if (ctx.mode === 'bquncancel') {   // 2026-12-21.2 (UX1)
+      const r = await store.bqUncancel(ctx.id, ctx.scope === 'course' ? 'course' : 'one', pin);
+      pinDlg.close();
+      bqSaved(Array.isArray(r.recs) ? r.recs : [], `↶ Undo ยกเลิกนัด ${ctx.row.hn} ${r.changed} Fx แล้ว · กลับเป็นนัดเดิม`);
       return;
     }
     if (ctx.mode === 'jobsave') { const rec = await store.jobsSave(ctx.rec, pin, ctx.base); jobsSaved(rec); pinDlg.close(); if (ctx.ask) lvAskHead('rtt', `jl|${ctx.ask.who}|${ctx.ask.from}`, ctx.ask.who, ctx.ask.from, ctx.ask.to, ctx.ask.type); return; }
@@ -42144,6 +42205,7 @@ document.addEventListener('click', e => {
     case 'bq-add': return openBqForm();
     case 'bqe-one': return editingBq && openBqPin('bqcancel', { id: editingBq.id, row: editingBq, scope: 'one' });
     case 'bqe-course': return editingBq && openBqPin('bqcancel', { id: editingBq.id, row: editingBq, scope: 'course' });
+    case 'bqe-ux': return editingBq && openBqMove(editingBq.id, 'ux');   // UX1
     case 'rg-del': return openRgPin('rgdel', editingRg);
     case 'ap-del': return openApPin('apdel', editingAp);
     case 'log-del': return deleteLog(t);
