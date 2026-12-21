@@ -7809,7 +7809,7 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
         <label class="field"><span class="lbl">HN</span><input id="dqe-hn" maxlength="40" inputmode="numeric" autocomplete="off"></label>
         <label class="field"><span class="lbl">ชื่อ-สกุล</span><input id="dqe-name" maxlength="200" autocomplete="off"></label>
       </div>
-      <div class="field"><span class="lbl">แพทย์เจ้าของไข้ <span class="sub-lbl"><b>ย้ายแพทย์เจ้าของไข้ = เลือกแพทย์ใหม่ที่นี่ แล้วบันทึก (ไม่ต้องแจกใหม่)</b> · เปลี่ยนแพทย์ = เลือกเอง: คิวนี้กลับไปเป็นของคนที่ถึงคิว · คนใหม่ถูกข้าม 1 ครั้งเมื่อคิววนมาถึง</span></span><div class="chips" id="dqe-doc" role="radiogroup" aria-label="แพทย์"></div></div>
+      <div class="field"><span class="lbl">แพทย์เจ้าของไข้ <span class="sub-lbl"><b>ย้ายแพทย์เจ้าของไข้ = เลือกแพทย์ใหม่ที่นี่ แล้วบันทึก (ไม่ต้องแจกใหม่)</b> · เปลี่ยนแพทย์ = เลือกเอง: คิวนี้กลับไปเป็นของคนที่ถึงคิว · คนใหม่ถูกข้าม 1 ครั้งเมื่อคิววนมาถึง · Emergency ยังเป็น Emergency (ไม่นับคิว)</span></span><div class="chips" id="dqe-doc" role="radiogroup" aria-label="แพทย์"></div></div>
       <label class="check" id="dqe-mvappt-f" hidden><input type="checkbox" id="dqe-mvappt" checked> <span id="dqe-mvappt-t"></span></label>
       <div class="field" id="dqe-via-f" hidden><span class="lbl">ผู้ป่วย</span><div class="chips" id="dqe-via" role="radiogroup" aria-label="ผู้ป่วยภายใน หรือ Walk in"><label><input type="radio" name="dqevia" value="in"><span>ภายใน</span></label><label><input type="radio" name="dqevia" value="walk"><span>Walk in</span></label></div></div>
       <label class="check"><input type="checkbox" id="dqe-skip"> <span>ไม่ต้องลงนัด (ไม่อยู่ในรายการรอลงนัดของแถบลงนัด · ยังนับในคิว)</span></label>
@@ -12285,7 +12285,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-18.15';
+const PAGE_VERSION = '2026-12-21.1';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -14062,6 +14062,7 @@ function localStore() {
         let o = {};
         try { const v = JSON.parse(str(r.so) || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) o = v; } catch (e) { o = {}; }
         delete o.lab; delete o.labx; delete o.labo;
+        if (parseOrder(a.order).prio === 'Emergency') o.prio = 'Emergency';   // EM3: จำ Emergency ของ CT Order ที่ลบ
         Object.assign(r, { nurse: '', nurseBy: '', so: Object.keys(o).length ? JSON.stringify(o) : '', soDl: '', soDlBy: '', soDlF: '', updated: now });
         out.dq.push(clone(r));
       }
@@ -14498,7 +14499,7 @@ function localStore() {
         const d = str(ch.doc).toUpperCase(), old = r.doc;
         if (!dqAllDocs().includes(d)) throw new Error('ไม่พบรหัสแพทย์ ' + d);
         if (d !== r.doc) {
-          r.doc = d; if (r.how !== 'import') r.how = 'manual';
+          r.doc = d; if (r.how !== 'import' && r.how !== 'emer') r.how = 'manual';   // EM3: Emergency คงเป็น Emergency
           if (ch.appt) { moved = db.appt.filter(a => hnKey(a.hn) === hnKey(r.hn) && localDay(a.created) >= r.date && a.took !== 'skip' && str(a.doc).toUpperCase() === old); for (const a of moved) Object.assign(a, { doc: d, updated: nowISO() }); }
         }
       }
@@ -19338,7 +19339,7 @@ const AP_PRIO = ['Normal', 'Emergency'];
 // ประเภทเคสจากแถบแจกงานแพทย์ (การแจกล่าสุดของ HN นี้ใน 120 วัน): Emergency → Emergency · อื่น ๆ → Normal · ไม่มี = ''
 function dqPrioOf(hn) {
   const from = plusDays(today(), -120), r = str(hn) ? byHn(state.dq, hn).filter(x => x.date >= from).sort((a, b) => b.created.localeCompare(a.created))[0] : null;
-  return r ? (r.how === 'emer' ? 'Emergency' : 'Normal') : '';
+  return r ? (r.how === 'emer' || dqSoEmer(r) ? 'Emergency' : 'Normal') : '';   // EM3: CT Order เดิมที่ส่งกลับ Consult ระบุ Emergency
 }
 let apPrioTouched = false;   // ผู้ใช้เลือกประเภทเคสเองแล้ว (ไม่เปลี่ยนตามแถบแจกงานแพทย์อีก)
 // ลิมิตในตั้งค่า → ลงนัด: [ที่เก็บ, ชื่อ, คำอธิบาย]
@@ -19367,6 +19368,9 @@ const apReCt = r => { const m = /\bRe-?CT\s*(#\s*\d+)?/i.exec(str(r && r.note));
 const nsTag = r => (r && r.order && parseOrder(r.order).ns ? ' <span class="sp-tag ns-tag" title="Re-CT จากแถบห้องฉายแบบไม่พบแพทย์">ไม่พบแพทย์</span>' : '');
 // EG1 (2026-12-15.11): ป้าย Emergency ตามคอร์สของผู้ป่วยในทุกแถบ · ที่มา = แจกงานแพทย์แบบ Emergency (เวร S1) หรือ CT Order ระบุ Emergency
 const EMER_WHY_DQ = 'แจกแบบ Emergency (เวร S1 · ไม่รันคิว ไม่หักคิว)', EMER_WHY_AP = 'CT Order ระบุ Emergency', EMER_DAYS = 120;
+// EM3 (2026-12-21.1): ส่งนัดกลับแถบ Consult แล้ว CT Order ที่ระบุ Emergency ถูกลบ = จำไว้ในการแจกงานแพทย์ (so.prio) · ลงนัดใหม่ = ตาม CT Order ใหม่
+const EMER_WHY_SO = 'CT Order เดิมระบุ Emergency (ส่งกลับ Consult แล้ว)';
+const dqSoEmer = r => !!r && (soParse(r.so) || {}).prio === 'Emergency';
 const emerTagOf = (why, pre) => (why ? `${pre ? '' : ' '}<span class="sp-tag emerg-tag${pre ? ' pre' : ''}" title="${esc(why)}">Emergency</span>${pre ? ' ' : ''}` : '');
 const emerNewest = (a, b) => str(b.created).localeCompare(str(a.created));
 // การแจกงานแพทย์ล่าสุดของ HN ที่แจกไม่เกินวันที่ d (ย้อนหลัง 120 วัน)
@@ -19385,7 +19389,7 @@ function hnEmerWhy(hn, day) {
   const a = byHn(state.appt, hn).filter(x => x.took !== 'skip' && localDay(x.created) >= from && localDay(x.created) <= d).sort(emerNewest)[0];
   if (a) return apEmerWhy(a);
   const q = dqLastOf(hn, d);
-  return q && q.how === 'emer' ? EMER_WHY_DQ : '';
+  return q && q.how === 'emer' ? EMER_WHY_DQ : dqSoEmer(q) ? EMER_WHY_SO : '';
 }
 // SP3 (2026-12-17.11): ป้ายเทคนิคพิเศษของคอร์ส (SRS, SRT, SBRT, DIBH, EEBH …) ต่อจากป้าย Emergency ในทุกแถบ
 // ที่มา = ตัวเชื่อมเดียวกับตารางวันฉาย (bhLinker): CT Order · CT-SIM · Treatment Order · เคส (Technique / Note / หัวข้อเพิ่มเติม) · รายละเอียดผู้ป่วยในห้องฉาย
@@ -19886,7 +19890,7 @@ function openApForm(id, rg, rc, dqId, mode) {
   $('#a-noct').disabled = !!(r && r.took);   // ลง CT-SIM แล้ว / ไม่มาทำ CT = เปลี่ยนเป็นไม่ทำ CT-Sim ไม่ได้
   ctChips('#a-cm', 'acm', ap.cms, a.cm);
   // นัดใหม่: ประเภทเคสตามที่เลือกตอนแจกงานแพทย์ (Emergency) · นัดเดิม: ตามที่บันทึก
-  ctChips('#a-prio', 'aprio', AP_PRIO, o.prio === 'Emergency' || (!r && (dq ? dq.how === 'emer' : dqPrioOf(a.hn) === 'Emergency')) ? 'Emergency' : 'Normal');
+  ctChips('#a-prio', 'aprio', AP_PRIO, o.prio === 'Emergency' || (!r && (dq ? dq.how === 'emer' || dqSoEmer(dq) : dqPrioOf(a.hn) === 'Emergency')) ? 'Emergency' : 'Normal');
   apPrioTouched = false;
   const sp = splitList(a.special);
   $('#a-special').innerHTML = [...ap.specials, ...sp.filter(x => !ap.specials.includes(x))].map(v => `<label><input type="checkbox" name="aspecial" value="${esc(v)}"${sp.includes(v) ? ' checked' : ''}><span>${esc(v)}</span></label>`).join('');
@@ -21437,7 +21441,7 @@ function dqeSoObj() {
   const sr = soRead($('#dqe-so'));
   if (!sr) return null;
   const s0 = soParse((dqEditing || {}).so) || {};
-  for (const k of ['nBy', 'nAt']) if (s0[k]) sr[k] = s0[k];
+  for (const k of ['nBy', 'nAt', 'prio']) if (s0[k]) sr[k] = s0[k];   // EM3: prio = CT Order เดิมระบุ Emergency
   if (s0.oBy && str(sr.op) === str(s0.op)) Object.assign(sr, { oBy: s0.oBy, oAt: s0.oAt });
   return sr;
 }
@@ -23011,7 +23015,7 @@ dqeForm.addEventListener('submit', e => {
     if (!v.note) ch.note = `ย้ายแพทย์เจ้าของไข้ ${r.doc} → ${ch.doc}`;
     if (!$('#dqe-mvappt-f').hidden && $('#dqe-mvappt').checked && !$('#dqe-mvappt').disabled) ch.appt = 1;
   }
-  openDqPin('dqedit', r.id, ch, `${r.hn} ${r.name}${'so' in ch ? ' · แก้ Standing order' : ''}${ch.desk ? ` · ${dqViaName(r.desk)} → ${dqViaName(ch.desk)}` : ''}${ch.doc ? ` · ย้ายแพทย์เจ้าของไข้ ${r.doc} → ${ch.doc} (เลือกเอง)${ch.appt ? ' + เปลี่ยนแพทย์ในนัด CT Order' : ''}` : ''}${'st' in ch ? ` · ${ch.st ? 'ไม่ต้องลงนัด' : 'รอลงนัด'}` : ''}`, `บันทึกการแก้ไข · ${r.hn}`);
+  openDqPin('dqedit', r.id, ch, `${r.hn} ${r.name}${'so' in ch ? ' · แก้ Standing order' : ''}${ch.desk ? ` · ${dqViaName(r.desk)} → ${dqViaName(ch.desk)}` : ''}${ch.doc ? ` · ย้ายแพทย์เจ้าของไข้ ${r.doc} → ${ch.doc} (${r.how === 'emer' ? 'ยังเป็น Emergency · ไม่นับคิว' : 'เลือกเอง'})${ch.appt ? ' + เปลี่ยนแพทย์ในนัด CT Order' : ''}` : ''}${'st' in ch ? ` · ${ch.st ? 'ไม่ต้องลงนัด' : 'รอลงนัด'}` : ''}`, `บันทึกการแก้ไข · ${r.hn}`);
 });
 function dqDelete() {
   const r = dqEditing;
@@ -24845,8 +24849,8 @@ const nurseCcHdr = r => r.st === 'hdr' && !dqAppt(r) && !dqCxOf(r) && (!!r.nurse
 const nurseCcRows = (td = today()) => state.dq.filter(r => !r.desk && r.date >= plusDays(td, -60) && (nurseCcEval(r) || nurseCcHdr(r) || (dqState(r) === 'done' && (r.nurse || !apNoCt(dqAppt(r))))));   // 2026-12-11.3: ไม่ทำ CT-Sim = ไม่ส่งไป Nurse
 // 2026-12-09.1: ป้าย Emergency ของรายการ Call center = แจกแบบ Emergency (เวร S1) หรือ CT Order ที่ลงนัดระบุ Emergency
 function dqEmerTag(r, pre) {   // EG1: pre = ป้ายหน้า HN (ตาราง)
-  const a = dqAppt(r), e = r.how === 'emer', o = !!a && apEmerg(a);
-  return emerTagOf([e ? EMER_WHY_DQ : '', o ? EMER_WHY_AP : ''].filter(Boolean).join(' · '), pre) + (a ? spTagsOf(apSpOf(a), pre) : '');   // SP3
+  const a = dqAppt(r), e = r.how === 'emer', o = !!a && apEmerg(a), so = !a && dqSoEmer(r);   // EM3
+  return emerTagOf([e ? EMER_WHY_DQ : '', o ? EMER_WHY_AP : '', so ? EMER_WHY_SO : ''].filter(Boolean).join(' · '), pre) + (a ? spTagsOf(apSpOf(a), pre) : '');   // SP3
 }
 // รายการของแต่ละงาน: wait = รอยืนยัน · ok = ยืนยันแล้ว (วันนี้ / ทั้งหมดของ CT Order ที่ยังรอลง CT-SIM) · key = วันที่ที่ใช้เรียง
 function nurseData() {
