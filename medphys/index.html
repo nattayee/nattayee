@@ -12286,7 +12286,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-21.2';
+const PAGE_VERSION = '2026-12-21.3';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -19493,7 +19493,10 @@ const RECT_API = 187;
 const rectFreeOn = () => store.mode !== 'sheet' || serverHas(RECT_API);
 // 2026-12-09.10: New CT (New Part) ต้องผ่าน Nurse ยืนยันเสมอ (ไม่ใช่ Re-CT แม้ผู้ป่วยมี Re-CT ภายใน 60 วัน)
 const apNewPart = a => !!a && str(a.note).includes(NEWPART) && !apReCt(a);
-const apRectFree = a => { if (!a || !rectFreeOn() || apNewPart(a)) return false; const o = parseOrder(a.order); return !!(o.rect || o.ns || apReCt(a)); };
+// RN1 (2026-12-21.3): Re-CT กลับมาต้องให้ Nurse ยืนยัน CT Order ก่อนลง CT-SIM เหมือนเคสใหม่ (เลิกข้ามตาม 2026-12-09.7) · ธง rect ในใบสั่งยังใช้เป็นป้าย Re-CT
+const RECT_NURSE_FROM = '2026-12-21T08:54';   // CT Order ที่สร้างตั้งแต่เวลานี้ (UTC) = ต้องยืนยัน · ก่อนหน้านี้ใช้กติกาเดิม (ไม่ต้องยืนยัน)
+const apRectFree = a => { if (!a || !rectFreeOn() || apNewPart(a) || str(a.created) >= RECT_NURSE_FROM) return false; const o = parseOrder(a.order); return !!(o.rect || o.ns || apReCt(a)); };
+const apReCtLbl = a => apReCt(a) || (a && !apNewPart(a) && (o => o.rect || o.ns)(parseOrder(a.order)) ? 'RE-CT' : '');
 const apNurseOk = a => !!a && (!!a.nurse || apRectFree(a));
 const apNoNurse = a => !!a && nurseGateOn() && !apNurseOk(a);
 // ติดธง rect ในใบสั่งตอนบันทึก (นัดใหม่ = วันนี้ · แก้นัดเดิม = วันที่ลงนัดเดิม) · ใบสั่งว่างแต่เป็น Re-CT = {"rect":1}
@@ -24875,7 +24878,7 @@ function nurseData() {
   const rt = state.rtd.filter(r => r.date >= plusDays(td, -14));
   const cc = nurseCcRows(td);
   return {
-    ct: { title: 'CT Order รอยืนยันก่อนส่ง CT-Sim', sub: 'แพทย์ลงนัด CT Order แล้ว รอลง CT-SIM · พยาบาลตรวจใบสั่งแล้วกดยืนยัน' + (rectFreeOn() ? ' · CT Order ของ Re-CT ไม่ต้องยืนยัน (ไปนัดรอลง CT-SIM เลย) · New CT (New Part) ต้องยืนยันเสมอ' : ''), table: 'appt', gate: nurseGateOn(),
+    ct: { title: 'CT Order รอยืนยันก่อนส่ง CT-Sim', sub: 'แพทย์ลงนัด CT Order แล้ว รอลง CT-SIM · พยาบาลตรวจใบสั่งแล้วกดยืนยัน' + ' · Re-CT ต้องยืนยันเหมือนเคสใหม่ (มีป้าย RE-CT)', table: 'appt', gate: nurseGateOn(),
       wait: ap.filter(a => !a.nurse), ok: ap.filter(a => a.nurse), key: a => `${isDay(a.date) ? a.date : '9999'} ${a.created}` },
     rtd: { title: 'คำสั่งแพทย์ระหว่างฉาย (Continue / Hold RT)', sub: `จาก ${esc(navLabel('consult'))} → ระหว่างฉาย (14 วันล่าสุด) · พยาบาลรับคำสั่งแล้วกดยืนยัน`, table: 'rtd',
       wait: rt.filter(r => !r.nurse), ok: rt.filter(r => r.nurse && r.date === td), key: r => `${r.date} ${r.at}` },
@@ -24889,7 +24892,7 @@ function nurseRow(k, r, ok, edit) {
   const okTxt = ok ? `<span class="nurse-ok">✓ ${esc(r.nurseBy)} ${esc(whenText(r.nurse))}</span>` : '';
   // 20 พ.ย.: สัญลักษณ์แพทย์ต่อจาก HN · ไม่แสดงชื่อเต็มของแพทย์ในแถว (ชื่อเต็มอยู่ที่หัวกลุ่มและ tooltip ของสัญลักษณ์)
   const who = `<b class="hn">${esc(r.hn)}</b> ${r.doc ? docChip(r.doc) + ' ' : ''}${pnmH(r)} `;
-  if (k === 'ct') return `<li><span class="nurse-who">${who}${apReCt(r) ? ` <span class="sp-tag rect-tag" title="นัด Re-CT (ส่งมาจากห้องฉาย / ห้องตรวจ / ส่งแก้แผน)">${esc(apReCt(r))}</span>` : ''}${emergTag(r)}<small>นัด CT ${r.date === 'on call' ? 'On Call' : esc(fmtDay(r.date))}${r.ct ? ` · ${esc(ctLabel(r.ct))}` : ''}${r.sim && r.sim !== 'on call' ? ` · Start RT ${esc(fmtDay(r.sim))}` : ''}${r.by ? ` · ลงนัดโดย ${esc(r.by)}` : ''}</small>${apDocOpHtml(r)}</span>${okTxt}<button type="button" class="btn ghost sm" data-appdf="${esc(r.id)}" data-nurseprev="1" title="ดูใบสั่ง · ยืนยันได้ในหน้าต่างใบสั่ง">ใบสั่ง</button>${btn}</li>`;
+  if (k === 'ct') return `<li><span class="nurse-who">${who}${apReCtLbl(r) ? ` <span class="sp-tag rect-tag" title="นัด Re-CT (ส่งมาจากห้องฉาย / ห้องตรวจ / ส่งแก้แผน)">${esc(apReCtLbl(r))}</span>` : ''}${emergTag(r)}<small>นัด CT ${r.date === 'on call' ? 'On Call' : esc(fmtDay(r.date))}${r.ct ? ` · ${esc(ctLabel(r.ct))}` : ''}${r.sim && r.sim !== 'on call' ? ` · Start RT ${esc(fmtDay(r.sim))}` : ''}${r.by ? ` · ลงนัดโดย ${esc(r.by)}` : ''}</small>${apDocOpHtml(r)}</span>${okTxt}<button type="button" class="btn ghost sm" data-appdf="${esc(r.id)}" data-nurseprev="1" title="ดูใบสั่ง · ยืนยันได้ในหน้าต่างใบสั่ง">ใบสั่ง</button>${btn}</li>`;
   if (k === 'rtd') return `<li><span class="nurse-who">${who}<b class="st ${decCls(r)}">${esc(decText(r))}</b><small>${esc(fmtDay(r.date))} · ห้อง ${roomName(r.room)}${r.note ? ` · ${esc(r.note)}` : ''} · สั่งโดย ${esc(r.by)} ${esc(whenText(r.at))}</small></span>${okTxt}${btn}</li>`;
   const a = dqAppt(r);
   return `<li><span class="nurse-who">${who}${dqEmerTag(r)}<small>แจก ${esc(fmtDay(r.date))}${a ? ` · ${apNoCt(a) ? NOCT_LBL : `ลงนัด CT ${a.date === 'on call' ? 'On Call' : esc(fmtDay(a.date))}`}` : dqEvalDay(r) ? ` · <b class="dq-evtag">นัดพบแพทย์ประเมินอาการ ${esc(fmtDay(dqEvalDay(r)))}</b>` : r.st === 'hdr' ? (b => ` · <b class="dq-evtag hdr">ใส่แร่อย่างเดียว${b ? ` · HDR ${esc(fmtDay(b.date))}` : ''}</b>`)(dqHdr(r)) : ''}${r.note ? ` · ${esc(r.note)}` : ''}</small>${soNfSum(r) ? `<span class="so-nf-chip" title="กรอกใน Standing order แล้ว">${esc(soNfSum(r))}</span>` : ''}</span>${okTxt}<button type="button" class="btn ghost sm" data-ccso="${esc(r.id)}" title="ดู Standing order · ยืนยันได้ในหน้าต่างนั้น">Standing order</button>${btn}</li>`;
