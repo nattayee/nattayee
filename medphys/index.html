@@ -12301,7 +12301,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-22.2';
+const PAGE_VERSION = '2026-12-22.3';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -38314,7 +38314,8 @@ async function submitCase(e) {
   if (rec.mp !== editingCase.mp && editingCase.how !== 'replan') rec.how = 'manual';   // งานวางแผนใหม่: เปลี่ยนผู้รับได้ ไม่เกี่ยวกับคิว
   caseMvn = caseMvnOf(editingCase, rec);   // .98: เลื่อนนัดแจ้งพยาบาล
   const adjClear = caseAdjClear();   // .98: ยกเลิกการเพิ่ม / ลบ fraction = ต้องใส่ PIN
-  if (editPinOn() || adjClear.length) return openCasePin('edit', rec, adjClear.length ? { force: true, adjClear } : null);   // ยืนยันด้วยรหัส PIN ก่อนบันทึก
+  const ccRe = ccReopenOf(state.cases.find(x => x.id === rec.id), rec, adjClear);   // CC3
+  if (editPinOn() || adjClear.length || ccRe) return openCasePin('edit', rec, adjClear.length || ccRe ? { force: true, ...(adjClear.length ? { adjClear } : {}), ...(ccRe ? { ccRe, auto: false } : {}) } : null);   // ยืนยันด้วยรหัส PIN ก่อนบันทึก
   const btn = $('#case-save');
   btn.disabled = true;
   try {
@@ -38347,6 +38348,39 @@ function rmNtfNote(prev, cur) {
   if (!prev || !cur || !nlOn('rm.mv')) return '';
   if (cur !== true) { const a = rmRooms(prev), b = rmRooms(cur); if (!b.some((r, i) => a[i] && r && a[i] !== r)) return ''; }   // true = ย้ายห้องในตารางวันฉาย
   return ` · ประกาศย้ายห้องถึง ${ntfRa(ntflOf('rm.mv').roles).join(', ')} แล้ว`;
+}
+/* ---------- CC3 (2026-12-22.3): แก้ Fx เพิ่มในหน้าแก้ไข ขณะที่บันทึก Complete course ไว้แล้ว = เตือน + ล้าง Complete course ให้ฉายต่อ ---------- */
+// นับเฉพาะเมื่อการแก้ครั้งนี้ทำให้ fraction ที่เหลือหลังวันจบเพิ่มขึ้น (จบก่อนครบไว้เดิมแล้วแก้อย่างอื่น = ไม่ถาม) · รวมเคสที่ prescription ลิงก์กัน (RX1)
+// ล้างทุกเคสของแถวเดียวกันที่จบวันเดียวกัน (เหมือนปุ่ม ล้างการบันทึก) · days = วันฉายที่ผ่านไปแล้วหลังวันจบ ยังไม่มีบันทึก
+function ccReopenOf(prev, rec, adjClear) {
+  if (!prev || !rec || !courseOn()) return null;
+  const hol = holidayMap(), td = today(), out = { ids: [], date: '', left: 0, end: '', days: [] };
+  const cur = adjClear && adjClear.length ? { ...rec, fxadd: JSON.stringify(parseAdds(rec).filter(a => !adjClear.includes(a.date))) } : rec;
+  for (const [p, c] of [[prev, cur], ...rxLinked(prev, rec).map(x => [state.cases.find(y => y.id === x.rec.id), x.rec])]) {
+    if (!p || p.rt !== 'complete' || !isDay(p.rtDate) || rpOf(p)) continue;
+    const left = ccLeftOf(c, hol), sc = left > ccLeftOf(p, hol) ? caseSchedule(c, hol) : null;
+    if (!sc) continue;
+    for (const x of hnGroup(p)) if (x.rt === 'complete' && x.rtDate === p.rtDate && !out.ids.includes(x.id)) out.ids.push(x.id);
+    if (!out.ids.includes(p.id)) out.ids.push(p.id);
+    if (left > out.left) Object.assign(out, { date: p.rtDate, left, end: sc.end || '', days: [...sc.fx.keys()].filter(d => d > p.rtDate && d < td).sort() });
+  }
+  return out.ids.length ? out : null;
+}
+const ccReopenCan = () => accessOf('course') === 'edit';   // Code.gs: บันทึก / ล้าง Complete course = สิทธิ์แถบห้องฉาย
+function ccReopenHtml(o) {
+  if (!o) return '';
+  const head = `<b>⚠ บันทึก Complete course ${esc(fmtDay(o.date))} ไว้แล้ว</b> · การแก้ครั้งนี้ทำให้เหลืออีก <b>${o.left} fx</b> ซึ่งจะไม่ขึ้นในตารางวันฉาย จนกว่าจะล้าง Complete course`;
+  if (!ccReopenCan()) return `<div class="fxadj-note">${head}<br>ตำแหน่งของคุณล้าง Complete course ไม่ได้ · บันทึกแล้วแจ้งผู้ที่ใช้แถบ ${esc(navLabel('course'))} ให้กดป้าย ✓ Complete → ล้างการบันทึก</div>`;
+  return `<div class="fxadj-note">${head}<label class="check"><input type="checkbox" id="pin-ccre" checked> <span>ล้าง Complete course ให้ฉายต่อ${o.end ? ` (ครบ ${esc(fmtDay(o.end))})` : ''}</span></label>`
+    + (o.days.length ? `<br><span class="acct-warn">หลังวันจบมีวันฉายที่ผ่านไปแล้ว ${o.days.length} วัน (${o.days.slice(0, 5).map(d => esc(fmtDay(d))).join(', ')}${o.days.length > 5 ? ' …' : ''}) · ตารางจะนับเป็นฉายแล้ว ถ้าไม่ได้ฉาย ให้กดช่องวันนั้นใส่สถานะ</span>` : '') + '</div>';
+}
+// หลังบันทึกเคสสำเร็จ · คืน { ok, bad } ต่อท้ายข้อความ (ล้างไม่สำเร็จ = เคสบันทึกแล้ว แจ้งให้ล้างเอง)
+async function ccReopenDo(o, on, pin) {
+  if (!o || !on) return { ok: o && ccReopenCan() ? ' · ยังคง Complete course ไว้' : '', bad: '' };
+  try {
+    await casesEach('courseCase', o.ids, ['', '', '', pin], id => store.course(id, '', '', '', pin));
+    return { ok: ' · ล้าง Complete course แล้ว (ฉายต่อ)', bad: '', done: true };
+  } catch (e) { return { ok: '', bad: `บันทึกแล้ว แต่ล้าง Complete course ไม่สำเร็จ (${errMsg(e)}) · กดป้าย ✓ Complete ในแถบ ${navLabel('course')} → ล้างการบันทึก` }; }
 }
 /* ---------- RX1: prescription ลิงก์ระหว่างงานใน Planning กับเคสที่ใช้ในห้องฉาย ---------- */
 // งานวางแผนใหม่ (CP · ย้ายห้อง ฯลฯ ที่บันทึกในตารางวันฉาย) = แผนของ fraction ที่เหลือของเคสเดิม: Fx ±n = เคสเดิม ±n · Dose/fx และความถี่ใหม่ใช้กับเคสเดิม
@@ -38594,12 +38628,13 @@ function submitPatient() {
 // ยืนยันด้วยรหัส PIN (ตั้งค่า → รหัส PIN: เพิ่มผู้ป่วย) · ptadd = เพิ่ม/แก้ · ptdel = ลบ
 function openPtPin(mode, rec) {
   const isNew = !state.cases.some(c => c.id === rec.id);
-  pinCtx = { mode, rec, id: rec.id, isNew, forgot: false, auto: mode === 'ptadd' };
+  const ccRe = mode === 'ptadd' && !isNew ? ccReopenOf(state.cases.find(x => x.id === rec.id), rec) : null;   // CC3
+  pinCtx = { mode, rec, id: rec.id, isNew, forgot: false, auto: mode === 'ptadd' && !ccRe, ...(ccRe ? { force: true, ccRe } : {}) };
   const who = `<b>${esc(state.user.name || state.user.me || '')}</b>`, what = `${esc(catOf(rec.cat).label)}${rec.name ? ` · ${esc(rec.name)}` : ''}`;
   $('#pin-title').textContent = `${mode === 'ptdel' ? 'ลบผู้ป่วย' : isNew ? 'เพิ่มผู้ป่วย' : 'บันทึกการแก้ไข'} · ${rec.hn || ''}`;
   $('#pin-what').innerHTML = mode === 'ptdel'
     ? `ลบผู้ป่วยนี้ (${what}) ออกจากตารางวันฉาย ${trashUndo()} · ${pinNeed(mode) ? 'ยืนยันด้วยรหัส PIN ของ' : 'กดลบเพื่อยืนยัน · บันทึกในชื่อ'} ${who}`
-    : `${what} · ${isNew ? 'เพิ่มในตารางวันฉาย ไม่แจกงานให้ MP' : 'บันทึกการแก้ไข'} · ยืนยันด้วยรหัส PIN ของ ${who}`;
+    : `${what} · ${isNew ? 'เพิ่มในตารางวันฉาย ไม่แจกงานให้ MP' : 'บันทึกการแก้ไข'} · ยืนยันด้วยรหัส PIN ของ ${who}${ccReopenHtml(ccRe)}`;
   $('#pin-val-field').hidden = true;
   $('#pin-note-field').hidden = true;
   $('#pin-clear').hidden = true;
@@ -39414,7 +39449,7 @@ function openCasePin(mode, rec, extra) {
   $('#pin-title').textContent = `${mode === 'del' ? (pinCtx.sj ? 'ลบงาน' : 'ลบเคส') : 'บันทึกการแก้ไข'} · ${rec.hn || ''}`;
   $('#pin-what').innerHTML = mode === 'del'
     ? `ลบเคสนี้ (${what}) ออกจากระบบ ${trashUndo()} · ${pinNeed(mode) ? 'ยืนยันด้วยรหัส PIN ของ' : 'กดลบเคสเพื่อยืนยัน · บันทึกในชื่อ'} ${who}${(m => (m && m.kind === 'site' && !sjGoneWhy(rec) ? `<br><b class="sj-keep">⚠ ${esc(m.label)} ยังอยู่ในเคสหลัก · ระบบจะแจกงานนี้ใหม่เมื่อบันทึกเคสหลักครั้งถัดไป · ถ้าไม่ต้องวางแผนแยก ให้ลบบริเวณนี้ออกจากเคสหลัก (หรือเปลี่ยนเป็น Sequential boost) แล้วกดลบงานที่ถาม</b>` : ''))(rpOf(rec))}`
-    : `${what} · ยืนยันการแก้ไขด้วยรหัส PIN ของ ${who}${pinCtx.adjClear ? ` · ยกเลิกการเพิ่ม / ลบ fraction ${pinCtx.adjClear.length} รายการ (ตารางวันฉายนับ ${esc(rec.fx || '')} Fx)` : ''}`;
+    : `${what} · ยืนยันการแก้ไขด้วยรหัส PIN ของ ${who}${pinCtx.adjClear ? ` · ยกเลิกการเพิ่ม / ลบ fraction ${pinCtx.adjClear.length} รายการ (ตารางวันฉายนับ ${esc(rec.fx || '')} Fx)` : ''}${ccReopenHtml(pinCtx.ccRe)}`;
   $('#pin-val-field').hidden = true;
   $('#pin-note-field').hidden = true;
   $('#pin-clear').hidden = true;
@@ -39558,6 +39593,7 @@ async function submitPin(e, clear) {
     if (ctx.mode === 'dnote') { const rec = normDnote(await store.dnote({ hn: ctx.hn, text: ctx.text, base: ctx.base, pin })); pinDlg.close(); dnSaved(rec, ctx); return; }   // .05.5
     if (ctx.mode === 'fx' && !clear && ctx.ret && fxAct(fxSelType()) !== 'skip') await fxReturn(ctx, pin);   // กลับมาฉายระหว่างช่วง Hold ฯลฯ
     if (ctx.mode === 'fx' && !clear && fxAct(fxSelType()) !== 'skip' && (ctx.cont || fxContOld())) await fxContFix(ctx, pin);   // .96: Hold ที่จบด้วย Continue RT แล้ว = ใส่วันกลับมาฉายให้ก่อน (Code.gs ก่อน API 163)
+    const ccOn = !!(ctx.ccRe && $('#pin-ccre') && $('#pin-ccre').checked);   // CC3
     if (ctx.mode === 'edit') {
       const was = new Set(sjKidsGone(state.cases.find(x => x.id === ctx.rec.id) || ctx.rec).map(c => c.id));   // งานบริเวณที่ค้างอยู่ก่อนบันทึก (ไม่ถามซ้ำ)
       const rmPrev = state.cases.find(x => x.id === ctx.rec.id);   // RM1: ห้องก่อนแก้
@@ -39567,10 +39603,11 @@ async function submitPin(e, clear) {
       for (const d of ctx.adjClear || []) r = await store.addFx(ctx.rec.id, d, null, pin);   // .98: ยกเลิกการเพิ่ม / ลบ fraction
       if (r) ctx.rec = normCase(r);
       const lk = await rxLinkSave(rmPrev, ctx.rec, (r, b) => store.editCase(r, pin, b));   // RX1
-      caseSaved(ctx.rec, rmNtfNote(rmPrev, ctx.rec) + lk.ok); if (lk.bad) toast(lk.bad, { err: true }); pinDlg.close(); ncNotify(caseMvn.splice(0)); await addSiteJobs(ctx.rec); await sjPrune(ctx.rec, was, id => store.removeCase(id, pin)); return;
+      const cc = await ccReopenDo(ctx.ccRe, ccOn, pin); if (cc.done) ctx.rec = state.cases.find(x => x.id === ctx.rec.id && ctx.ccRe.ids.includes(x.id)) || ctx.rec;   // CC3
+      caseSaved(ctx.rec, rmNtfNote(rmPrev, ctx.rec) + lk.ok + cc.ok); if (lk.bad || cc.bad) toast([lk.bad, cc.bad].filter(Boolean).join(' · '), { err: true }); pinDlg.close(); ncNotify(caseMvn.splice(0)); await addSiteJobs(ctx.rec); await sjPrune(ctx.rec, was, id => store.removeCase(id, pin)); return;
     }
     if (ctx.mode === 'del') { await store.removeCase(ctx.id, pin); caseDeleted(ctx.id, ctx.sj ? `ลบงาน ${sjJobText(ctx.rec)} ของ ${ctx.rec.hn} แล้ว` : undefined); pinDlg.close(); return; }
-    if (ctx.mode === 'ptadd') { const was = new Set(ctx.isNew ? [] : sjKidsGone(state.cases.find(x => x.id === ctx.rec.id) || ctx.rec).map(c => c.id)); const rxPrev = ctx.isNew ? null : state.cases.find(x => x.id === ctx.rec.id), rec = normCase(await store.courseAdd(ctx.rec, pin)), lk = await rxLinkSave(rxPrev, rec, r => store.courseAdd(r, pin)); patientSaved(rec, ctx.isNew, lk.ok); if (lk.bad) toast(lk.bad, { err: true }); pinDlg.close(); if (ctx.isNew) caseMvn = []; else { ncNotify(caseMvn.splice(0)); await sjPrune(rec, was, id => store.removeCase(id, pin)); } return; }
+    if (ctx.mode === 'ptadd') { const was = new Set(ctx.isNew ? [] : sjKidsGone(state.cases.find(x => x.id === ctx.rec.id) || ctx.rec).map(c => c.id)); const rxPrev = ctx.isNew ? null : state.cases.find(x => x.id === ctx.rec.id), rec = normCase(await store.courseAdd(ctx.rec, pin)), lk = await rxLinkSave(rxPrev, rec, r => store.courseAdd(r, pin)), cc = await ccReopenDo(ctx.ccRe, ccOn, pin); patientSaved(cc.done && ctx.ccRe.ids.includes(rec.id) ? state.cases.find(x => x.id === rec.id) || rec : rec, ctx.isNew, lk.ok + cc.ok); if (lk.bad || cc.bad) toast([lk.bad, cc.bad].filter(Boolean).join(' · '), { err: true }); pinDlg.close(); if (ctx.isNew) caseMvn = []; else { ncNotify(caseMvn.splice(0)); await sjPrune(rec, was, id => store.removeCase(id, pin)); } return; }
     if (ctx.mode === 'ptdel') { await store.courseRemove(ctx.id, pin); caseDeleted(ctx.id, `ลบ ${ctx.rec.hn || 'ผู้ป่วย'} ออกจากตารางวันฉายแล้ว`); pinDlg.close(); return; }
     if (ctx.mode === 'duty') { await saveDuty(ctx, pin); pinDlg.close(); return; }
     if (ctx.mode === 'ctsave') { const res = await store.ctSave(ctx.rec, pin, ctBase && ctBase.id === ctx.rec.id ? ctBase : null); if (res && Array.isArray(res.vacAll)) state.vac = res.vacAll.map(normVac).filter(x => x.no && x.hn); ctSaved(normCt(res), ctx.isNew, ctx.rec.apptFrom && ctx.rec.apptFrom !== '-' ? ctx.rec.apptFrom : str(res && res.apLinked)); pinDlg.close(); return; }
