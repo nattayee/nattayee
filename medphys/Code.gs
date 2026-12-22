@@ -52,8 +52,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-21.3';
-const API_LEVEL = 224;   // 224 (RN1): Re-CT ต้องรอ Nurse ยืนยัน CT Order เหมือนเคสใหม่ (rectFree_ ปิด)
+const CODE_VERSION = '2026-12-22.1';
+const API_LEVEL = 225;   // 225 (LG2): ทุกประกาศของทุกอาชีพ + ข้อความส่วนตัว + ตารางเวร MP = สำเนาเข้ากลุ่ม Telegram log (tgLogNtf_ · tgLogDm_)
+// 224 (RN1): Re-CT ต้องรอ Nurse ยืนยัน CT Order เหมือนเคสใหม่ (rectFree_ ปิด)
 // 223: bqUncancel = Undo ยกเลิกนัดใส่แร่ (Fx นี้ / ทั้งชุดที่ยกเลิกพร้อมกันของคอร์ส) · สิทธิ์เดียวกับ bqCancel + ใส่ PIN · สถานะกลับเป็นค่าก่อนยกเลิก · เรียงเลข Fx ตามวันนัด · 222: dqEdit ย้ายแพทย์เจ้าของไข้ของรายการ Emergency (how emer) = ยังเป็น Emergency ไม่นับคิว (เดิมกลายเป็น เลือกเอง · ป้าย Emergency หาย · แพทย์ใหม่ถูกข้าม 1 ครั้ง) · apptBack (ส่งกลับ Consult) ลบ CT Order ที่ระบุ Emergency = เก็บ so.prio = Emergency ในการแจกงานแพทย์ · 221: เวร S1 (dqDutySave) บันทึกได้ทั้งคนที่บันทึกแถบแจกงานแพทย์ได้ และผู้จัดเวรทีมแพทย์ในโปรแกรมตารางเวร (ตรวจกับเว็บตารางเวร ?api=s1right) · อ่านอย่างเดียว (รายการว่าง) = ทุกคนที่เข้าระบบ · 220: ข้อความเวร MP ประจำวัน · MP ที่มีวันลาใน RT Hub วันนั้น (ชีต Leaves · ไม่นับวันไม่รับเคส) = รหัส เวร (ลา) · 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
 // 209: ย้ายห้องฉาย (แก้ไขเคส · บริเวณเพิ่มเติม · ย้ายห้องในตารางวันฉาย · CT Order · CT-SIM) = ประกาศผู้ป่วย rm.mv (ค่าเริ่มต้น RTT, MP, RO) + Telegram + บรรทัด 🔀 ในกลุ่ม log · ผลติ๊ก QA ข้อที่ไม่ผ่านเก็บค่าที่วัดได้ ([รายการ, 2, ค่า] · ไม่เกิน 80 ตัวอักษร) · Daily QA (qc) มีข้อที่ไม่ผ่านใหม่ = ประกาศถึงอาชีพใน config.machine.qaNtf (ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ) + Telegram · machineSet คืน ntf
 // 208: dqMark เปลี่ยนสถานะ / วันนัดพบแพทย์ประเมินอาการ = ล้างการยืนยัน Standing order ของ Nurse (ใบสั่งเปลี่ยน ต้องยืนยันใหม่) · ncallAtt rec.ev = นัดพบแพทย์ประเมินอาการ (ไม่ประกาศ · ข้อความถึงแพทย์ ไม่มาพบแพทย์ประเมินอาการ)
@@ -762,7 +763,8 @@ function inboxPost_(cfg, from, to, kind, title, text, ref, mailOn, bump) {
       withLock_(() => { const ss = ss_(); rows.forEach(r => { if (!done[r.id]) return; const o = openRow_(ss, 'inbox', null, r.id); if (o.row) writeFields_(o.sh, o.row, o.header, TABLES.inbox.fields.filter(f => f[0] === 'mail'), { mail: done[r.id] }, o.vals); r.mail = done[r.id]; }); });
     } catch (e) { /* สถานะอีเมลไม่สำคัญ */ }
   }
-  tgDm_(cfg, rows, fromName);   // API 137: สำเนาเข้า Telegram ส่วนตัวของผู้รับที่เชื่อมไว้ (นอกล็อก)
+  rows.tg = tgDm_(cfg, rows, fromName);   // API 137: สำเนาเข้า Telegram ส่วนตัวของผู้รับที่เชื่อมไว้ (นอกล็อก)
+  tgLogDm_(cfg, rows, fromName);   // API 225: สำเนาเข้ากลุ่ม log
   return rows;
 }
 /** อ่านแล้ว (เฉพาะข้อความถึงฉัน) · ids = [id] · คืนเวลาที่บันทึก */
@@ -5269,7 +5271,7 @@ function notifyDelete(id, token) {
 
 /* ---------- API 113: ส่งประกาศเข้า Telegram ----------
  * token ของ bot (จาก @BotFather) เก็บใน Script Properties (TG_TOKEN) · ไม่อยู่ในชีต ไม่อยู่ในโค้ด ไม่ส่งกลับหน้าเว็บ · ตั้ง / ลบ = แอดมินหลัก (tgSetup)
- * config.tg = { on, chats: { อาชีพ: chat id }, all: chat id (กลุ่มรวม: ทุกประกาศ), log: chat id (API 152 · กลุ่ม log: แจ้งเมื่อมีคนกดพิมพ์ / ดาวน์โหลด / ดูตัวอย่างฟอร์ม · API 155: ลบผู้ป่วย · เปลี่ยนวัน CT-Sim / Start RT), login: chat id (API 154 · กลุ่ม login: แจ้งเมื่อมีคนเข้าสู่ระบบ), kinds: [patient | brachy | general], hn: ใส่ HN ในข้อความ }
+ * config.tg = { on, chats: { อาชีพ: chat id }, all: chat id (กลุ่มรวม: ทุกประกาศ), log: chat id (API 152 · กลุ่ม log: แจ้งเมื่อมีคนกดพิมพ์ / ดาวน์โหลด / ดูตัวอย่างฟอร์ม · API 155: ลบผู้ป่วย · เปลี่ยนวัน CT-Sim / Start RT · API 225: ทุกประกาศ + ข้อความส่วนตัว), login: chat id (API 154 · กลุ่ม login: แจ้งเมื่อมีคนเข้าสู่ระบบ), kinds: [patient | brachy | general], hn: ใส่ HN ในข้อความ }
  * ข้อความ = ประเภท · ถึงอาชีพ · HN + ชื่อย่อ (API 114 · ตั้งได้: HN อย่างเดียว / ไม่ใส่) · ข้อความ · ผู้ส่ง · ลิงก์ RT Hub · ไม่ส่งชื่อเต็มของผู้ป่วยเสมอ
  * ส่งหลังบันทึกประกาศ (นอกล็อก · ส่งพร้อมกันทุกกลุ่ม) · ส่งไม่สำเร็จไม่กระทบประกาศ (ผลล่าสุดดูที่ ตั้งค่า) · โหมดฝึกใช้ไม่ส่ง */
 const TG_PROP = 'TG_TOKEN', TG_BOT = 'TG_BOT', TG_LAST = 'TG_LAST', TG_CHATS = 'TG_CHATS', TG_MIG = 'TG_MIG';   // API 141: TG_MIG = { id เก่า: id ใหม่ } (กลุ่มที่อัปเกรดเป็น supergroup)
@@ -5385,16 +5387,18 @@ function tgNotify_(cfg, rows) {
     if (!c.on) return;
     token = String(propRead_(TG_PROP) || '');
     if (!token) return;
-    const reqs = [], to = [];
+    const reqs = [], to = [], logs = [];
     const chatOf = r => { const k = Object.keys(c.chats).filter(x => x.toLowerCase() === String(r).toLowerCase())[0]; return k ? c.chats[k] : ''; };
     rows.forEach(n => {
-      if (c.kinds.indexOf(tgKind_(n)) < 0) return;
+      if (c.kinds.indexOf(tgKind_(n)) < 0) { if (c.log) logs.push(tgLogNtf_(n, c, cfg)); return; }   // API 225: ประเภทที่ไม่ส่งเข้ากลุ่มอาชีพ = กลุ่ม log ยังได้
       const ids = [];
       ntfRoles_(n.roles).forEach(r => { const id = chatOf(r); if (id && ids.indexOf(id) < 0) ids.push(id); });
       if (c.all && ids.indexOf(c.all) < 0) ids.push(c.all);
       const text = tgText_(n, c, cfg);
+      if (c.log && ids.indexOf(c.log) < 0) logs.push(tgLogNtf_(n, c, cfg));   // API 225: กลุ่ม log เป็นกลุ่มเดียวกับอาชีพ = ไม่ส่งซ้ำ
       ids.forEach(id => { reqs.push(tgReq_(token, 'sendMessage', Object.assign(tgDest_(id), { text: text, parse_mode: 'HTML', disable_web_page_preview: true }))); to.push(id); });
     });
+    tgLogPack_(logs).forEach(t => { reqs.push(tgReq_(token, 'sendMessage', Object.assign(tgDest_(c.log), { text: t, parse_mode: 'HTML', disable_web_page_preview: true }))); to.push(c.log); tgLogTick_(); });
     if (!reqs.length) return;
     const res = UrlFetchApp.fetchAll(reqs), bad = [], again = [], againTo = [];
     res.forEach((x, i) => {
@@ -5626,6 +5630,35 @@ function tgDm_(cfg, rows, fromName) {
     return reqs.length;
   } catch (e) { console.log('tgDm ' + tgClean_(e && e.message, token)); return 0; }
 }
+/* ---------- API 225 (LG2 · 22 ธ.ค.): สำเนาทุกประกาศ + ข้อความส่วนตัว เข้ากลุ่ม log ----------
+ * ประกาศ: ทุกอาชีพ ทุกประเภท (รวมอาชีพที่ยังไม่ได้เลือกกลุ่ม) · บรรทัดแรก = ถึงอาชีพใด · หลายประกาศพร้อมกัน = รวมข้อความเดียว
+ * ข้อความส่วนตัว: ทุกข้อความในกล่องข้อความ (คนส่งเอง + ระบบส่ง) แม้ผู้รับยังไม่เชื่อม Telegram หรือปิดสำเนาส่วนตัวไว้ · ส่งหลายคน = ข้อความเดียวบอกชื่อผู้รับ
+ * ข้อมูลผู้ป่วยตามตั้งค่า (ไม่ใส่ = ตัด HN) · ผู้สมัครสมาชิก: ไม่ส่งอีเมล / เบอร์โทร · ต้องเปิด Telegram + เลือกกลุ่ม log · ส่งไม่สำเร็จไม่กระทบประกาศ / ข้อความ */
+const tgLogNtf_ = (n, c, cfg) => '📢 <b>ประกาศถึง ' + tgEsc_(ntfRoles_(n.roles).join(', ') || '-') + '</b>\n' + tgText_(n, c, cfg);
+function tgLogPack_(list) {
+  const out = [];
+  list.forEach(t => { const i = out.length - 1; if (i >= 0 && out[i].length + t.length < 3500) out[i] += '\n\n' + t; else out.push(t); });
+  return out;
+}
+// นับรวมกับข้อความ "ทุกการบันทึก" (Telegram จำกัดราว 20 ข้อความ / นาที / กลุ่ม) · ประกาศ / ข้อความส่วนตัวไม่ถูกข้าม
+function tgLogTick_() { try { const h = CacheService.getScriptCache(), k = pk_('alllog_' + Math.floor(Date.now() / 60000)).slice(0, 240); h.put(k, String(+(h.get(k) || 0) + 1), 120); } catch (e) { /* นับไม่ได้: ไม่เป็นไร */ } }
+function tgLogDm_(cfg, rows, fromName) {
+  let token = '';
+  try {
+    if (PRACTICE_ || !rows || !rows.length) return 0;
+    const c = tgCfg_(cfg);
+    token = c.on && c.log ? String(propRead_(TG_PROP) || '') : '';
+    if (!token) return 0;
+    const r = rows[0], cut = v => {
+      let t = String(v == null ? '' : v);
+      if (r.kind === 'signup') t = t.split('\n')[0].split(' · ').filter(x => !/^(อีเมล|โทร) /.test(x)).join(' · ');
+      return tgEsc_(c.pt === 'none' ? t.replace(/HN\s*[0-9][0-9A-Za-z-]*/g, 'HN (ไม่แสดง)') : t);
+    };
+    const names = rows.map(x => String(x.toName || x.to || '')).filter(Boolean), to = names.slice(0, 10).join(', ') + (names.length > 10 ? ' และอีก ' + (names.length - 10) + ' คน' : '');
+    tgLogTick_();
+    return tgSendTo_(token, c.log, '✉️ <b>ข้อความส่วนตัว' + (r.title ? ' · ' + cut(r.title) : '') + '</b>' + (r.text ? '\n' + cut(String(r.text).slice(0, 3000)) : '') + '\n(จาก ' + tgEsc_(fromName) + ' ถึง ' + tgEsc_(to) + ')');
+  } catch (e) { console.log('tgLogDm ' + tgClean_(e && e.message, token)); return 0; }
+}
 /** ส่งข้อความทดสอบเข้ากลุ่ม · คืน { ok, err } */
 function tgTest(chatId, token) {
   const a = tgAdmin_(token, false);
@@ -5810,7 +5843,8 @@ function dmpFire_(cfg, d, day, why) {
   try {
     const x = dmpDay_(cfg, day);
     if (!x.rows.length) res = { st: 'none', n: 0 };
-    else { const err = dmpPost_(tok, d.chat, x.text); res = err ? { st: 'err', n: x.rows.length, err: err } : { st: 'ok', n: x.rows.length }; }
+    else { const err = dmpPost_(tok, d.chat, x.text); res = err ? { st: 'err', n: x.rows.length, err: err } : { st: 'ok', n: x.rows.length };
+      if (!err) try { const c = tgCfg_(cfg); if (c.log && c.log !== d.chat) { tgLogTick_(); tgSendTo_(tok, c.log, '📢 <b>ตารางเวรถึง MP</b>\n' + x.text); } } catch (e) { /* API 225: สำเนากลุ่ม log ส่งไม่ได้ = ไม่กระทบ */ } }
   } catch (e) { res = { st: 'err', n: 0, err: tgClean_(String((e && e.message) || e), tok) }; }
   const o = Object.assign({ day: day, at: new Date().toISOString(), why: why, tries: l0.tries }, res);
   try { propSave_(DMP_LAST, JSON.stringify(o)); } catch (e) { /* จำผลไม่ได้ */ }
@@ -11521,7 +11555,7 @@ function storeDrain_() {
       if (!x.to.length) { res[x.id] = 'ไม่ส่ง: ไม่มีผู้รับ'; return; }
       if (!x.title && !x.text) { res[x.id] = 'ไม่ส่ง: ไม่มีข้อความ'; return; }
       const rows = inboxPost_(cfg, { acc: '', name: STQ_FROM }, x.to, 'msg', x.title, x.text, 'store|' + x.id.slice(0, 80), false, []);
-      const tg = tgDm_(cfg, rows, STQ_FROM), none = x.to.filter(t => !tgUserOf_(t.acc)).map(t => t.name);
+      const tg = +rows.tg || 0, none = x.to.filter(t => !tgUserOf_(t.acc)).map(t => t.name);
       res[x.id] = 'ส่งแล้ว ' + stamp + ' · ข้อความส่วนตัว ' + rows.length + ' คน · Telegram ' + tg + ' คน' +
         (tgOff ? ' (RT Hub ปิดสำเนา Telegram)' : none.length ? ' · ยังไม่เชื่อม Telegram: ' + none.join(', ') : '');
     } catch (e) { res[x.id] = 'ผิดพลาด ' + stamp + ': ' + String((e && e.message) || e).slice(0, 150); }
