@@ -12301,7 +12301,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-22.4';
+const PAGE_VERSION = '2026-12-22.5';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -29901,6 +29901,7 @@ function replanRx(c, date) {
   const sc = caseSchedule({ ...c, fxlog: JSON.stringify(parseFx(c).filter(e => e.date !== date)), rmove: JSON.stringify(parseMoves(c).filter(m => m.date !== date)) }, holidayMap());
   const left = {}, done = fxDoneOn(c, date);   // .71: วันนั้นฉายแล้ว = เริ่มนับวันถัดไป · Re-CT / Hold (ไม่ได้ฉาย) = นับวันนั้นด้วย
   if (sc) for (const [d, l] of sc.fx) if (done ? d > date : d >= date) for (const v of l) if (v.to >= v.from) left[v.site] = (left[v.site] || 0) + v.to - v.from + 1;
+  if (sc && !done) for (const x of laneGiven(c, sc, date)) left[x.site] = Math.max(0, (left[x.site] || 0) - x.n);   // 2026-12-22.5: แถวที่บันทึกฉายแล้ววันนั้น
   const sites = parseSites(c).map((x, i) => ({ ...x, fx: String(left[i + 1] || ''), rx: '' })).filter(x => +x.fx > 0);
   if (left[0] || !sites.length) return { dpf: c.dpf, fx: left[0] ? String(left[0]) : '', area: c.area, sites };
   const [first, ...rest] = sites;   // บริเวณที่ 1 ฉายครบแล้ว (เช่นอยู่ช่วง boost): บริเวณแรกที่ยังเหลือเป็นแผนหลัก
@@ -30235,7 +30236,8 @@ const hnCanEdit = c => (isDirect(c) ? accessOf('course') === 'edit' && directOn(
 // fraction ที่ฉายแล้ว (ก่อนวันนี้) นับทุกบริเวณ
 const fxGiven = (sc, td) => { let n = 0; if (sc) for (const [d, l] of sc.fx) if (d < td) for (const v of l) n += Math.max(0, v.to - v.from + 1); return n; };
 // 2026-12-22.4: จำนวนที่ฉายแล้ว ณ วันนั้น · วันนั้นบันทึกว่าฉายแล้ว (Complete Fraction / Complete Fraction and Re-CT ฯลฯ) = นับรวมทันที ไม่รอวันถัดไป
-const fxGivenNow = (c, sc, td) => fxGiven(sc, fxDoneOn(c, td) ? nextDate(td) : td);
+// 2026-12-22.5: ผู้ป่วยหลายแถว (หลายบริเวณ / รอบ BID) ที่กด ฉายแล้ว ทีละแถว = นับเฉพาะแถวที่บันทึกแล้ว
+const fxGivenNow = (c, sc, td) => (fxDoneOn(c, td) ? fxGiven(sc, nextDate(td)) : fxGiven(sc, td) + laneGiven(c, sc, td).reduce((t, x) => t + x.n, 0));
 function renderCourse() {
   const all = [...state.cases.filter(inCourse), ...ctCourseRows(), ...apCourseRows()], rooms = dashRooms();
   if (!rooms.includes(NO_ROOM) && all.some(c => preRow(c) && !c.room)) rooms.push(NO_ROOM);   // นัด/รายการ CT ที่ยังไม่ระบุห้องฉาย
@@ -36656,6 +36658,11 @@ const FXLANE_API = 56;   // Code.gs ที่บันทึก ฉายแล�
 const lanesOn = () => serverHas(FXLANE_API);
 const fxLaneSite = v => (v.boost ? 0 : v.site);
 const fxSess = v => Math.max(1, v.to - v.from + 1);
+// fraction ของวันนั้นที่บันทึก ฉายแล้ว แยกแถว: [{ site, n }]
+function laneGiven(c, sc, d) {
+  const list = sc && sc.fx.get(d), evs = list ? laneEvs(c).filter(e => e.date === d && FX_MARKS.includes(e.act)) : [];
+  return evs.length ? fxLanes(sc).filter(l => evs.some(e => e.lane === l)).flatMap(l => (laneList(list, l) || []).map(v => ({ site: v.site, n: Math.max(0, v.to - v.from + 1) }))) : [];
+}
 const laneCache = new WeakMap();
 function fxLanes(sc) {
   if (!sc) return [];
