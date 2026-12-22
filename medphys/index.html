@@ -3583,6 +3583,16 @@ tr.col-head > th[draggable="true"]{cursor:grab}
 .ev-plan .plan-dose{margin-left:4px;font-size:12.5px;color:var(--muted)}
 .boost-tag.plan{background:var(--sunken);color:var(--muted)}
 .rp-tag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;background:var(--late-soft);color:var(--late);font-size:11.5px;font-weight:600;line-height:19px;white-space:nowrap;vertical-align:1px}
+/* NP1: New part */
+.rp-tag.np,.sp-tag.np-tag{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.sp-tag.np-tag{margin-left:4px;cursor:help}
+.fxg-row:has(+.fxg-row.np-sub){border-bottom-style:dashed}
+.np-btn{order:1;display:inline-block;max-width:100%;padding:2px 8px;border:0;border-radius:6px;background:var(--accent-soft);color:var(--accent);font:700 12.5px/18px var(--font);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.np-btn{cursor:pointer}
+.fxg-row.np-sub:not(.lane-sub)>.fxg-c0>.np-btn{order:1}
+button.np-btn:hover{text-decoration:underline}
+.np-btn .np-hn{display:none;font-weight:600}
+.fxg-row.flt-x+.np-sub .np-hn{display:inline}
 .rp-tag.sj{background:var(--accent-soft);color:var(--accent)}
 .rp-tag.sj.gone{background:var(--late-soft);color:var(--late)}
 .rp-del{margin-left:6px;padding:0 8px;border:1px solid var(--late);border-radius:999px;background:transparent;color:var(--late);font:inherit;font-size:11.5px;font-weight:600;line-height:18px;cursor:pointer;white-space:nowrap;vertical-align:1px}
@@ -5990,6 +6000,7 @@ html.app[data-desk="left"] .app-grid{grid-template-columns:repeat(4,minmax(0,1fr
         <p class="dq-dup" id="i-jobdup" hidden></p>
         <div class="field" id="i-kind-field"><span class="lbl">เคส <span class="sub-lbl" id="i-kind-note"></span></span><div class="chips" id="i-kind" role="radiogroup" aria-label="เคสใหม่หรือเคสเดิม">
           <label><input type="radio" name="ikind" value="new" checked><span>เคสใหม่</span></label>
+          <label title="ผู้ป่วยเดิม แต่เป็นบริเวณใหม่ (CT Order: New CT (New Part)) · แผนใหม่ นับ fraction ใหม่ตั้งแต่ 1 มีแถวของตัวเองในห้องฉาย"><input type="radio" name="ikind" value="np"><span>New part</span></label>
           <label title="ผู้ป่วยที่กำลังฉาย (on treatment) อยู่ตอนนี้ · ไม่ต้องกรอก CT-Sim และ Start RT · แจกให้ฟิสิกส์คนเดิม (MP ของเคสที่กำลังฉาย) ได้"><input type="radio" name="ikind" value="old"><span>เคสเดิม</span></label>
         </div></div>
         <div class="intake-top">
@@ -6023,6 +6034,7 @@ html.app[data-desk="left"] .app-grid{grid-template-columns:repeat(4,minmax(0,1fr
           <label class="field plan-field" id="i-ct-field"><span class="lbl"><span>CT-Sim<b class="req" data-req="ct" hidden>*</b></span></span><input type="date" id="i-ct"></label>
           <label class="field"><span class="lbl" id="i-in-lbl">In</span><input type="date" id="i-in"></label>
           <p class="old-dates" id="i-old-dates" hidden>เคสเดิม: ไม่ต้องกรอก CT-Sim และ Start RT · ฉายต่อในแถวเดิมของห้องฉาย (นับ fraction ต่อจากที่ค้าง)</p>
+          <p class="old-dates" id="i-np-note" hidden>New part: แผนใหม่ นับ fraction ใหม่ตั้งแต่ 1 มีแถวของตัวเองในห้องฉาย</p>
           <div class="field plan-field" id="i-sim-field"><span class="lbl"><label for="i-sim">Start RT<b class="req" data-req="sim" hidden>*</b></label><label class="oncall"><input type="checkbox" id="i-oncall"> on call</label></span><input type="date" id="i-sim"><label class="check mvn" id="i-mvn-f" hidden><input type="checkbox" id="i-mvn"> <span>เลื่อนนัดแจ้งพยาบาล</span></label></div>
           <label class="field note-field"><span class="lbl"><span>Note<b class="req" data-req="note" hidden>*</b></span></span><input id="i-note"></label>
         </div>
@@ -11204,6 +11216,7 @@ function normCase(o) {
   c.icd = c.icd.toUpperCase();
   c.how = c.how === 'manual' || c.how === 'follow' || c.how === 'replan' || c.how === 'direct' ? c.how : c.how ? 'auto' : '';
   c.n = unitsOf(c) > 1 ? String(unitsOf(c)) : '';
+  if (c.replan && isNpNote(c.note) && /"kind":"old"/.test(c.replan)) c.replan = '';   // NP1: New part ที่เคยแจกเป็นเคสเดิม = งานของตัวเอง
   c.id = c.id || uid();
   c.created = c.created || nowISO();
   return renRec('cases', c);
@@ -12288,7 +12301,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-22.1';
+const PAGE_VERSION = '2026-12-22.2';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -16803,7 +16816,7 @@ function renderCt() {
   const cell = (r, k) => {
     const v = k === 'doc' ? ctDocText(r.doc) : k === 'cats' ? ctCatLabels(r) : r[k];
     if (k === 'special') return `<td class="ct-sp">${spTags(splitList(r.special))}</td>`;
-    return `<td class="ct-${k}">${k === 'hn' ? `<b class="hn">${esc(v || '—')}</b>${emerTagOf(hnEmerWhy(r.hn, r.date))}${spTagsOf(recSpOf(r), false, cols.some(([c]) => c === 'special') ? splitList(r.special) : [])}${yesV(r.img) ? ' <span class="chip ct-img-chip">ตัดดูภาพ</span>' : ''}` : esc(v)}</td>`;
+    return `<td class="ct-${k}">${k === 'hn' ? `<b class="hn">${esc(v || '—')}</b>${npApTag(npRec(r))}${emerTagOf(hnEmerWhy(r.hn, r.date))}${spTagsOf(recSpOf(r), false, cols.some(([c]) => c === 'special') ? splitList(r.special) : [])}${yesV(r.img) ? ' <span class="chip ct-img-chip">ตัดดูภาพ</span>' : ''}` : esc(v)}</td>`;
   };
   const body = days.map(d => {
     const rows = list.filter(r => r.date === d), du = dutyOfRoom(d, 'CT:' + room), has = du.rtt.length || du.ra.length || du.qc.length;
@@ -17063,7 +17076,7 @@ function renderCtPullBtn() {
   if (r) $('#i-ctfrom').innerHTML = `ข้อมูลจาก CT-SIM: <b>${esc(r.hn)}</b> · ${esc(ctLabel(r.ct))} ${esc(fmtDay(r.date))}${r.organ ? ` · ${esc(r.organ)}` : ''} · แจกแล้วรายการนี้ผูกกับเคส <button type="button" class="link-btn" data-ctunlink>ไม่ผูก</button>`;
   txoRxNote('i');   // RX2
 }
-const ctPullRow = (r, skip) => `<li><div class="ct-pull-main"><b class="hn">${esc(r.hn)}</b> ${esc(r.name)}${emerTagOf(hnEmerWhy(r.hn, r.date))}${spTagsOf(recSpOf(r))}${skip ? cnActTag(r) : cnTag(r)}${(js => (js.length ? ` <span class="dup-tag" title="${esc(`${js.map(jobText).join(' | ')} · ถ้าเป็นงานเดียวกัน กด ไม่ต้องแจก`)}">มีงานวางแผนอยู่แล้ว</span>` : ''))(skip ? [] : openJobsOf(r.hn))}<small>${[ctLabel(r.ct), fmtDay(r.date), ctDocText(r.doc), r.organ, ctCatLabels(r), r.note].filter(Boolean).map(esc).join(' · ')}</small></div>
+const ctPullRow = (r, skip) => `<li><div class="ct-pull-main"><b class="hn">${esc(r.hn)}</b> ${esc(r.name)}${npApTag(npRec(r))}${emerTagOf(hnEmerWhy(r.hn, r.date))}${spTagsOf(recSpOf(r))}${skip ? cnActTag(r) : cnTag(r)}${(js => (js.length ? ` <span class="dup-tag" title="${esc(`${js.map(jobText).join(' | ')} · ถ้าเป็นงานเดียวกัน กด ไม่ต้องแจก`)}">มีงานวางแผนอยู่แล้ว</span>` : ''))(skip ? [] : openJobsOf(r.hn))}<small>${[ctLabel(r.ct), fmtDay(r.date), ctDocText(r.doc), r.organ, ctCatLabels(r), r.note].filter(Boolean).map(esc).join(' · ')}</small></div>
   <span class="ct-pull-acts">${skip ? `<button type="button" class="btn ghost sm" data-ctunskip="${esc(r.id)}">คืนกลับรอแจก</button>` : `<button type="button" class="btn ghost sm" data-ctskip="${esc(r.id)}">ไม่ต้องแจก</button><button type="button" class="btn primary sm" data-ctuse="${esc(r.id)}">ใช้ข้อมูลนี้</button>`}</span></li>`;
 // ข้อความที่ค้นได้: HN ชื่อ แพทย์ (รหัส / ชื่อ) เครื่อง CT วันทำ CT Organ เทคนิค Note
 const ctPullText = r => [r.hn, r.name, r.doc, ctDocText(r.doc), ctLabel(r.ct), fmtDay(r.date), r.organ, ctCatLabels(r), r.tech, r.special, r.note].join(' ').toLowerCase();
@@ -18267,7 +18280,7 @@ function renderContour() {
   const me = myDoctor(), order = docCodes(), rank = d => (d === me ? -1 : order.includes(d) ? order.indexOf(d) : 999);
   const docs = [...new Set(list.map(r => r.doc || ''))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   const simKey = r => (isDay(r.sim) ? r.sim : r.sim === 'on call' ? '9998' : '9999');
-  const row = r => `<li class="cn-row${r.cdone ? ' done' : ''}" data-cnid="${esc(r.id)}"><span class="cn-who"><b class="hn">${esc(r.hn)}</b> ${r.doc ? docChip(r.doc) + ' ' : ''}${pnmH(r)}${hnEmerTag(r.hn, r.date)}</span>
+  const row = r => `<li class="cn-row${r.cdone ? ' done' : ''}" data-cnid="${esc(r.id)}"><span class="cn-who"><b class="hn">${esc(r.hn)}</b> ${r.doc ? docChip(r.doc) + ' ' : ''}${pnmH(r)}${npApTag(npRec(r))}${hnEmerTag(r.hn, r.date)}</span>
       ${cnSimText(r)}<span class="cn-meta">CT ${esc(fmtDay(r.date))}${r.organ ? ' · ' + esc(r.organ) : ''}${ctCatLabels(r) ? ' · ' + esc(ctCatLabels(r)) : ''}</span>
       <span class="cn-acts">${txoBtn(r)}${r.cdone ? `<span class="cn-ok" title="${esc(whenText(r.cdone))}">✓ Contour เสร็จ · ${esc(r.cdBy)}</span>${can && undoOn() ? undoBtn('cn', r.id) : can ? `<button type="button" class="btn ghost sm" data-cnundo="${esc(r.id)}"${cnOn() ? '' : ` disabled title="${esc(CONTOUR_OLD)}"`}>ยกเลิก</button>` : ''}`
         : can ? `<button type="button" class="btn primary sm" data-cndone="${esc(r.id)}"${!cnOn() ? ` disabled title="${esc(CONTOUR_OLD)}"` : txoGate(r) ? ' disabled title="ลงนาม Rx ใน Treatment Order ก่อนกด Contour เสร็จ"' : ''}>✓ Contour เสร็จแล้ว</button>` : '<span class="cn-tag">กำลัง contour</span>'}`
@@ -19298,6 +19311,7 @@ function useCt(id) {
   fillIntake(ctToIntake(r));
   intakeTouched = true;
   intakeCt = id;
+  syncIntake();   // NP1: CT Order ของรายการนี้เป็น New part
   $('#i-mvn').checked = false;
   ctpullDlg.close();
   renderCtPullBtn();
@@ -19451,7 +19465,7 @@ function hnSpOf(hn, day) {
 const hnEmerTag = (hn, day, pre, skip) => emerTagOf(hnEmerWhy(hn, day), pre) + spTagsOf(hnSpOf(hn, day), pre, skip);
 // เคส Planning / ห้องฉาย / ระหว่างฉาย: วันอ้างอิง = วัน CT-Sim (ไม่มี = วันรับเคส) · เทคนิคพิเศษ = ของเคสนั้น (ไม่ปนบริเวณอื่นของ HN)
 const caseEmerTag = (c, pre, skip) => (c ? emerTagOf(hnEmerWhy(c.hn, isDay(c.ct) ? c.ct : c.in), pre) + spTagsOf(spLk()([c]), pre, skip) : '');
-const emergTag = (r, own) => emerTagOf(apEmerWhy(r)) + nsTag(r) + spTagsOf(apSpOf(r), false, own ? splitList(r.special) : []);   // own = แถวแสดงเทคนิคพิเศษของนัดอยู่แล้ว
+const emergTag = (r, own) => npApTag(apNewPart(r)) + emerTagOf(apEmerWhy(r)) + nsTag(r) + spTagsOf(apSpOf(r), false, own ? splitList(r.special) : []);   // own = แถวแสดงเทคนิคพิเศษของนัดอยู่แล้ว
 // สถานะ: wait = รอลง CT-SIM · took = ลง CT-SIM แล้ว · skip = ไม่มาทำ CT
 // 20 พ.ย.: dup = นัดซ้ำ · นัดที่ยังรอลง CT-SIM แต่ (1) HN เดียวกันมีนัดที่ลงทีหลัง (ไม่นับนัดที่ไม่มาทำ CT) หรือ (2) มีรายการ CT-SIM ของ HN นั้นที่ลงหลังนัดนี้ (ไม่ใช่ CT ของ HDR / งานวิจัย)
 // = ไม่นับเป็นนัดรอทำ CT (ผู้ป่วยหนึ่งคนมีสถานะเดียว) · อยู่ในกล่อง "นัดซ้ำ" ของหน้าต่างนัดรอลง CT-SIM ให้ลบ
@@ -23897,13 +23911,13 @@ function otherParts(c, d) {
 function partsTag(c) {
   const o = otherParts(c);
   if (!o.length) return '';
-  const t = o.map(({ x, st }) => `${roomLabel(x.room) || x.room || '—'} · ${st.k === 'hold' ? 'Hold' : st.k === 'next' ? `Start RT ${fmtDay(x.sim)}` : 'ฉายอยู่'}`).join(' · ');
+  const t = o.map(({ x, st }) => `${npOf(x) ? npName(x) + ' · ' : x.area ? splitList(x.area).join(', ') + ' · ' : ''}${roomLabel(x.room) || x.room || '—'} · ${st.k === 'hold' ? 'Hold' : st.k === 'next' ? `Start RT ${fmtDay(x.sim)}` : 'ฉายอยู่'}`).join(' · ');
   return `<span class="ontx-tag parts" title="ผู้ป่วยนี้มีมากกว่าหนึ่ง part (HN เดียวกัน) · ตรวจว่าคำสั่ง / การนัดนี้เป็นของ part ไหน · part ที่ไม่ฉายต่อแล้ว ให้ปิดคอร์ส (Complete course หรือ ยกเลิก course ที่ Nurse → Hold RT)">อีก ${o.length} part: ${esc(t)}</span>`;
 }
 function ontxWho(x, tail = '') {   // tail (2026-12-08.11): ต่อท้ายแถวบน (Nurse → รับคำสั่งแพทย์: นัดพบแพทย์วันที่เลือก)
   const c = x.c, td = today(), st = x.hold ? `<span class="ontx-tag st hold">${esc(x.st.t)}</span>${hold30Tag(x.st)}` : '';
   const rcAp = state.appt.filter(a => hnKey(a.hn) === hnKey(c.hn) && apState(a) !== 'skip' && /\bRe-CT/i.test(a.note) && localDay(a.created) >= plusDays(td, -30)).sort((a, b) => b.created.localeCompare(a.created))[0];
-  return `<div class="ontx-who"><b class="hn">${esc(c.hn)}</b> ${x.chip && c.doc ? docChip(str(c.doc).toUpperCase()) + ' ' : ''}${dnName(c)}${caseEmerTag(c)} <span class="muted">ห้อง ${roomName(x.room)}</span>${x.hold ? st : stPill(x.st)}${x.first ? '<span class="ontx-tag first" title="Start RT วันแรก · Nurse ส่งพบแพทย์ก่อน (มาแล้วพบแพทย์ก่อน)">Start RT วันแรก</span>' : ''}${x.first && !planReady(c) ? '<span class="ontx-tag warn" title="แผนยังไม่ Plan complete">ยังไม่ Plan complete</span>' : ''}${partsTag(c)}${x.see ? '<span class="ontx-tag see">พบแพทย์วันนี้</span>' : ''}${x.rect ? `<span class="ontx-tag rect" title="${esc([x.rect.label, x.rect.reason, x.rect.by && `บันทึกโดย ${x.rect.by}`].filter(Boolean).join(' · '))}">Re-CT · พบแพทย์</span>` : ''}${x.fxsee ? `<span class="ontx-tag see" title="${esc([`สถานะ fraction วันนี้: ${x.fxsee.label}`, x.fxsee.note, x.fxsee.by && `บันทึกโดย ${x.fxsee.by}`].filter(Boolean).join(' · '))}">พบแพทย์ (ห้องฉาย)</span>` : ''}${x.visit ? `<span class="ontx-tag walk" title="${esc([x.visit.note, `ส่งโดย ${x.visit.by}`].filter(Boolean).join(' · '))}">${visitTag(x.visit)}${x.visit.note && x.visit.note !== VISIT_APPT && !visitTag(x.visit).includes(x.visit.note) ? ` · ${esc(x.visit.note)}` : ''}</span>` : ''}${rcAp ? `<span class="ontx-tag rect" title="${esc(rcAp.note)}">Re-CT: ลง CT Order แล้ว ${esc(isDay(rcAp.date) ? `นัด CT ${fmtDay(rcAp.date)}` : 'นัด CT on call')}</span>` : ''}${tail}</div>`;
+  return `<div class="ontx-who"><b class="hn">${esc(c.hn)}</b> ${x.chip && c.doc ? docChip(str(c.doc).toUpperCase()) + ' ' : ''}${dnName(c)}${npTag(c)}${caseEmerTag(c)} <span class="muted">ห้อง ${roomName(x.room)}</span>${x.hold ? st : stPill(x.st)}${x.first ? '<span class="ontx-tag first" title="Start RT วันแรก · Nurse ส่งพบแพทย์ก่อน (มาแล้วพบแพทย์ก่อน)">Start RT วันแรก</span>' : ''}${x.first && !planReady(c) ? '<span class="ontx-tag warn" title="แผนยังไม่ Plan complete">ยังไม่ Plan complete</span>' : ''}${partsTag(c)}${x.see ? '<span class="ontx-tag see">พบแพทย์วันนี้</span>' : ''}${x.rect ? `<span class="ontx-tag rect" title="${esc([x.rect.label, x.rect.reason, x.rect.by && `บันทึกโดย ${x.rect.by}`].filter(Boolean).join(' · '))}">Re-CT · พบแพทย์</span>` : ''}${x.fxsee ? `<span class="ontx-tag see" title="${esc([`สถานะ fraction วันนี้: ${x.fxsee.label}`, x.fxsee.note, x.fxsee.by && `บันทึกโดย ${x.fxsee.by}`].filter(Boolean).join(' · '))}">พบแพทย์ (ห้องฉาย)</span>` : ''}${x.visit ? `<span class="ontx-tag walk" title="${esc([x.visit.note, `ส่งโดย ${x.visit.by}`].filter(Boolean).join(' · '))}">${visitTag(x.visit)}${x.visit.note && x.visit.note !== VISIT_APPT && !visitTag(x.visit).includes(x.visit.note) ? ` · ${esc(x.visit.note)}` : ''}</span>` : ''}${rcAp ? `<span class="ontx-tag rect" title="${esc(rcAp.note)}">Re-CT: ลง CT Order แล้ว ${esc(isDay(rcAp.date) ? `นัด CT ${fmtDay(rcAp.date)}` : 'นัด CT on call')}</span>` : ''}${tail}</div>`;
 }
 // 24 พ.ย.: Nurse ยืนยันคำสั่งแล้ว = แพทย์แก้ / บันทึกซ้ำไม่ได้ (ปุ่มเป็น inactive · Nurse ยกเลิกการยืนยันก่อนจึงแก้ได้) · P4P แพทย์นับจากคำสั่งนี้อัตโนมัติ
 // UN1 รอบ 2: Nurse ยกเลิกการยืนยันคำสั่งแพทย์ = Undo (PIN) · Code.gs รุ่นเก่า = ปุ่มยกเลิกเดิม
@@ -23918,7 +23932,7 @@ function ontxStamps(c, dec) {
   }
   const ap = state.appt.filter(a => hnKey(a.hn) === hnKey(c.hn) && apState(a) !== 'skip' && localDay(a.created) === td);
   if (ap.some(a => apReCt(a))) out.push(['bad', 'Re-CT']);
-  if (ap.some(a => str(a.note).includes(NEWPART))) out.push(['new', 'New-CT']);
+  if (ap.some(a => str(a.note).includes(NEWPART))) out.push(['new', 'New part']);
   return out.length ? `<div class="ontx-stamps" aria-label="สถานะที่บันทึกแล้ววันนี้">${out.map(([k, t]) => `<span class="big-stamp ${k}">${esc(t)}</span>`).join('')}</div>` : '';
 }
 // .61 (Code.gs API 144): HDR จากห้องตรวจ · วันนี้ / เลือกวันที่ = ฟอร์มลงนัดใส่แร่ (ปฏิทินเดียวกับแถบนัดคิวใส่แร่) ใส่ HN ชื่อ แพทย์ให้ · ลงแล้ว = ป้าย HDR วันนัด + ยกเลิก
@@ -24976,7 +24990,7 @@ function offDocPick(hn, td) {
   const k = hnKey(hn), d = k ? state.rtd.find(r => r.date === td && hnKey(r.hn) === k && r.rt === 'off') : null;
   if (d) return { t: 'Off RT', rtd: d };
   const ap = k ? state.appt.filter(a => hnKey(a.hn) === k && apState(a) !== 'skip' && localDay(a.created) === td) : [];
-  return ap.some(a => apReCt(a)) ? { t: 'Re-CT' } : ap.some(a => str(a.note).includes(NEWPART)) ? { t: 'New CT' } : null;
+  return ap.some(a => apReCt(a)) ? { t: 'Re-CT' } : ap.some(a => str(a.note).includes(NEWPART)) ? { t: 'New part' } : null;
 }
 function ncOffRxRow(x, edit) {
   const key = `${x.what}|${x.ref}|${x.date}`, v = ncOffVisit(x), pick = offDocPick(x.hn, x.date), seen = !!(v && v.seen) || !!pick, done = x.att.status === 'seeadv';
@@ -25210,7 +25224,7 @@ function renderNurseHold(words, ordHtml) {
     const c = x.c, ev = fxEventAt(parseFx(c), td), sent = holdSent(c), dec = state.rtd.find(r => r.id === `${td}|${c.id}`), notes = holdNotes(c), nd = holdUi.notes.get(c.id) || '', long = (x.st.days || 0) > 10;
     const info = [`ห้อง ${roomName(x.room)}`, ...[rxText(c), ev && ev.note && `เหตุผล: ${ev.note}`, ev && ev.by && `Hold โดย ${ev.by}`].filter(Boolean).map(esc)].join(' · ');
     return `<li class="ontx-card hold-card" data-hold="${esc(c.id)}">
-      <div class="ontx-who"><b class="hn">${esc(c.hn)}</b> ${c.doc ? docChip(str(c.doc).toUpperCase()) : '<span class="muted">ไม่ระบุแพทย์</span>'} ${pnmH(c)}${caseEmerTag(c)} <span class="ontx-tag st hold${long ? ' long' : ''}">${esc(x.st.t)} · ${x.st.days || 0} วัน</span>${hold30Tag(x.st)}${sent ? `<span class="ontx-tag walk">ส่งพบแพทย์วันนี้แล้ว${sent.seen ? ' · พบแพทย์แล้ว' : ''}</span>` : ''}${dec ? `<span class="ontx-tag see">คำสั่งวันนี้: ${esc(decText(dec))}${dec.nurse ? ' · ยืนยันแล้ว' : ' · รอยืนยันที่รับคำสั่งแพทย์'}</span>` : ''}</div>
+      <div class="ontx-who"><b class="hn">${esc(c.hn)}</b> ${c.doc ? docChip(str(c.doc).toUpperCase()) : '<span class="muted">ไม่ระบุแพทย์</span>'} ${pnmH(c)}${npTag(c)}${caseEmerTag(c)} <span class="ontx-tag st hold${long ? ' long' : ''}">${esc(x.st.t)} · ${x.st.days || 0} วัน</span>${hold30Tag(x.st)}${sent ? `<span class="ontx-tag walk">ส่งพบแพทย์วันนี้แล้ว${sent.seen ? ' · พบแพทย์แล้ว' : ''}</span>` : ''}${dec ? `<span class="ontx-tag see">คำสั่งวันนี้: ${esc(decText(dec))}${dec.nurse ? ' · ยืนยันแล้ว' : ' · รอยืนยันที่รับคำสั่งแพทย์'}</span>` : ''}</div>
       <div class="ontx-dec">${info}</div>${nurseSeeAp(c)}
       ${notes.length ? `<ul class="hold-notes" aria-label="Note ของ HN ${esc(c.hn)}">${notes.slice(0, 20).map(n => `<li><b>${esc(whenText(n.at))}</b> ${esc(n.note)} <span class="muted">· ${esc(n.by)}</span></li>`).join('')}</ul>` : ''}
       ${edit ? `<div class="ontx-form hold-acts"><button type="button" class="btn primary sm" data-holdsee="${esc(c.id)}"${sent ? ' disabled title="ส่งพบแพทย์วันนี้แล้ว"' : ''}>ส่งพบแพทย์</button><button type="button" class="btn ghost sm danger" data-holdcancel="${esc(c.id)}">ยกเลิก course</button>
@@ -25244,7 +25258,7 @@ async function holdCancelDo(id, btn) {
   if (!c) return toast('ไม่พบผู้ป่วยนี้แล้ว', { err: true });
   if (!reason) { const el = $(`[data-holdreason="${CSS.escape(id)}"]`); if (el) el.focus(); return toast('ใส่สาเหตุที่ยกเลิก course', { err: true }); }
   // ทุกเคสของผู้ป่วยนี้ที่ Hold อยู่ (หลายเทคนิค = Hold พร้อมกัน)
-  const td = today(), hol = holidayMap(), ids = state.cases.filter(x => hnKey(x.hn) === hnKey(c.hn) && !x.rt && isDay(x.sim) && planReady(x) && flowCourse(x, td, hol).k === 'hold').map(x => x.id);
+  const td = today(), hol = holidayMap(), ids = state.cases.filter(x => hnKey(x.hn) === hnKey(c.hn) && courseKey(x) === courseKey(c) && !x.rt && isDay(x.sim) && planReady(x) && flowCourse(x, td, hol).k === 'hold').map(x => x.id);
   if (!ids.includes(id)) ids.unshift(id);
   if (btn) btn.disabled = true;
   try {
@@ -29709,6 +29723,26 @@ async function markAp(id, mark) {
 const COURSE_TABS = [['on', 'กำลังฉาย / รอฉาย'], ['complete', 'Complete course'], ['cancel', 'Cancel RT'], ['off', 'Off RT']];
 const MON_FMT = new Intl.DateTimeFormat('th-TH', { month: 'short' });
 // งานวางแผนใหม่ (replanCase) ไม่อยู่ในตารางวันฉาย: แถวของผู้ป่วยยังใช้เคสเดิม
+/* NP1 (2026-12-22.2): New part = บริเวณใหม่ของผู้ป่วยที่กำลังฉาย (CT Order "New CT (New Part)") = แผนใหม่ นับ fraction ใหม่ตั้งแต่ 1
+ * เป็นเคสใหม่ตามปกติ (ไม่มี replan) ที่ Note มี New CT (New Part) · ตารางวันฉาย: แถวของตัวเอง อยู่ใต้แถวเดิมของ HN เดียวกัน · สถานะ fraction / Hold / จบคอร์ส แยกกัน */
+function isNpNote(v) { const t = str(v), i = t.indexOf('New CT (New Part)'); return i >= 0 && !/\bRe-?CT\b/i.test(t.slice(0, i)); }
+// New part หรืองานแก้แผนของ New part → เคสต้นทาง (แถวจาก CT-SIM / ลงนัดก็ได้) · ไม่ใช่ = null
+const npOf = c => { if (!c) return null; const m = rpOf(c), x = !m ? c : m.kind === 'revise' ? rxChain(c).root : null; return x && isNpNote(x.note) ? x : null; };
+const npRec = r => !!r && (isNpNote(r.note) || (!apReCt(r) && apNewPart(apOfCt(r))));   // รายการ CT-SIM
+// คอร์สของเคส: HN เดียวกัน = คอร์สเดียวกัน (เหมือนเดิม) ยกเว้น New part แยกตามวัน CT (ไม่มีวัน CT = ชุดที่แจกพร้อมกัน)
+const courseKey = c => { const h = str(c.hn) || 'id:' + c.id, x = str(c.hn) ? npOf(c) : null; return x ? `${h}|np|${isDay(x.ct) ? x.ct : x.batch || x.id}` : h; };
+const npName = c => `New part${c.area ? ` · ${splitList(c.area).join(', ')}` : ''}`;
+// คอร์สอื่นของผู้ป่วยนี้ที่กำลังฉายอยู่ (บริเวณ · ห้อง · fraction ที่เหลือ)
+const npNow = c => {
+  const k = courseKey(c), td = today(), seen = new Set();
+  return byHn(state.cases, c.hn).filter(x => { const q = courseKey(x); if (q === k || seen.has(q) || !inCourse(x) || courseTabOf(x) !== 'on' || !planReady(x) || !isDay(x.sim) || x.sim > td) return false; seen.add(q); return true; }).map(x => {
+    const sc = caseSchedule(x, holidayMap()), left = sc && sc.planned ? Math.max(0, sc.planned - fxGiven(sc, fxDoneOn(x, td) ? nextDate(td) : td)) : null;
+    return `${splitList(x.area).join(', ') || catOf(x.cat).label}${x.room ? ` ห้อง ${roomLabel(x.room)}` : ''}${left === null ? '' : ` เหลือ ${left} fx`}`;
+  });
+};
+const npTip = c => { const l = npNow(c); return `New part: แผนใหม่ นับ fraction ใหม่ตั้งแต่ 1 · มีแถวของตัวเองในห้องฉาย${l.length ? ` · ตอนนี้กำลังฉาย ${l.join(' และ ')}` : ''}`; };
+const npTag = c => (npOf(c) ? ` <span class="rp-tag np" title="${esc(npTip(c))}">${esc(npName(c))}</span>` : '');
+const npApTag = on => (on ? ' <span class="sp-tag np-tag" title="New CT (New Part): บริเวณใหม่ แผนใหม่ (ไม่ใช่ Re-CT)">New part</span>' : '');
 // พร้อมบันทึกสถานะ fraction: Plan complete แล้ว (หรือจบการฉายแล้ว) · ผู้ป่วยที่เพิ่มในแถบห้องฉาย (isDirect) พร้อมตั้งแต่บันทึก
 // Code.gs รุ่นที่ยังไม่มีปุ่ม Plan complete: ใช้ Evaluate แทน
 const planReady = c => !!c.pc || !!c.rt || isDirect(c) || (!stepOn({ key: 'pc' }) && !!c.eval);
@@ -29859,7 +29893,8 @@ async function sjPrune(parent, was, del) {
   render();
   toast(`ลบงานของ ${done.map(c => (rpOf(c) || {}).label).join(', ')} แล้ว`);
 }
-const rpTag = c => { const m = rpOf(c); return m && m.kind === 'revise' ? `<span class="rp-tag" title="${esc(`ส่งแก้แผนจากงานเดิม${(o => (o ? ` (${catOf(o.cat).label} · MP ${o.mp || '–'} · In ${fmtDay(o.in)})` : ''))(state.cases.find(x => x.id === m.of))}${m.reason ? ` · ${m.reason}` : ''} · นับแต้มเป็นงานใหม่`)}">↻ ${esc(m.label)}${m.reason ? ` · ${esc(m.reason)}` : ''}</span>` : m && m.kind === 'site' ? (why => (why ? `<span class="rp-tag sj gone" title="${esc(`${why} · งาน${m.label} ยังนับแต้ม P4P และค้างในงานรอ · กด ลบงาน (หรือเปิดเคสแล้วกดลบ) ถ้าไม่ใช้แล้ว`)}">⚠ ${esc(m.label)}</span>` : `<span class="rp-tag sj" title="${esc(`งานวางแผนของ${m.label}${m.reason ? ` (${m.reason})` : ''} · บริเวณที่ฉายเพิ่มเติมคนละบริเวณ = อีกงาน ให้ MP คนเดิม (หักคิวเมื่อวนมาถึง) · วันฉายนับที่เคสเดิม`)}">＋ ${esc(m.label)}</span>`))(sjGoneWhy(c))
+const rpTag = c => npTag(c) + rpTag0(c);
+const rpTag0 = c => { const m = rpOf(c); return m && m.kind === 'revise' ? `<span class="rp-tag" title="${esc(`ส่งแก้แผนจากงานเดิม${(o => (o ? ` (${catOf(o.cat).label} · MP ${o.mp || '–'} · In ${fmtDay(o.in)})` : ''))(state.cases.find(x => x.id === m.of))}${m.reason ? ` · ${m.reason}` : ''} · นับแต้มเป็นงานใหม่`)}">↻ ${esc(m.label)}${m.reason ? ` · ${esc(m.reason)}` : ''}</span>` : m && m.kind === 'site' ? (why => (why ? `<span class="rp-tag sj gone" title="${esc(`${why} · งาน${m.label} ยังนับแต้ม P4P และค้างในงานรอ · กด ลบงาน (หรือเปิดเคสแล้วกดลบ) ถ้าไม่ใช้แล้ว`)}">⚠ ${esc(m.label)}</span>` : `<span class="rp-tag sj" title="${esc(`งานวางแผนของ${m.label}${m.reason ? ` (${m.reason})` : ''} · บริเวณที่ฉายเพิ่มเติมคนละบริเวณ = อีกงาน ให้ MP คนเดิม (หักคิวเมื่อวนมาถึง) · วันฉายนับที่เคสเดิม`)}">＋ ${esc(m.label)}</span>`))(sjGoneWhy(c))
   : m ? `<span class="rp-tag" title="${esc(`งานวางแผนใหม่จาก ${m.label}${m.reason ? ` (${m.reason})` : ''} วันที่ ${fmtDay(m.date)} · ระบบส่งให้ MP คนเดิม`)}">↻ ${esc(m.label)}${m.reason ? ` · ${esc(m.reason)}` : ''}</span>` : ''; };
 // prescription ของงานวางแผนใหม่ = fraction ที่ยังไม่ได้ฉายตั้งแต่วันนั้น แยกตามบริเวณ (นับจากตารางที่ไม่มีสถานะ/การย้ายของวันนั้น)
 function replanRx(c, date) {
@@ -29997,17 +30032,27 @@ function spLinks() {
 // แถวผู้ป่วยของตารางวันฉาย (HN ละแถว · แถวใช้ตารางของเคสหลัก) · sp = เทคนิคพิเศษ (โควตา)
 function fxGroupsOf(list) {
   const groups = [], byHn = new Map(), spOf = spLinks();
-  for (const x of list) {
-    const k = str(x.c.hn) || 'id:' + x.c.id;
-    if (!byHn.has(k)) { byHn.set(k, { items: [] }); groups.push(byHn.get(k)); }
+  // NP1: New part = แถวของตัวเอง (g.np) · รายการรอแจกที่ไม่ใช่ New part (เช่น Re-CT) ของผู้ป่วยที่เหลือแต่ New part = แถว New part
+  const ks = list.map(x => courseKey(x.c)), mains = new Set(), npAt = new Map();
+  list.forEach((x, i) => { if (preRow(x.c)) return; if (ks[i].includes('|np|')) npAt.set(str(x.c.hn), ks[i]); else mains.add(ks[i]); });
+  list.forEach((x, i) => {
+    const k = preRow(x.c) && !mains.has(ks[i]) && npAt.has(ks[i]) ? npAt.get(ks[i]) : ks[i];
+    if (!byHn.has(k)) { byHn.set(k, { items: [], np: k.includes('|np|') }); groups.push(byHn.get(k)); }
     byHn.get(k).items.push(x);
-  }
+  });
   // แถวของผู้ป่วยใช้ตารางของเคสที่ Plan complete แล้ว (ก่อนเคสที่ยังรอ และรายการ CT-SIM) ที่มี fraction มากที่สุด
   // ไม่มีเคสที่ Plan complete = แถว "รอ Plan complete" (เห็นวันฉายตาม Start RT แต่บันทึกสถานะ fraction ไม่ได้)
   const rank = x => (planReady(x.c) ? 2e6 : 0) + (preRow(x.c) ? 0 : 1e6) + (x.c.apId ? 0 : 5e5) + (x.sc ? x.sc.planned : -1);
   for (const g of groups) { g.main = g.items.reduce((a, b) => (rank(b) > rank(a) ? b : a)); g.ready = planReady(g.main.c); g.sp = g.items.some(x => spOf(x.c).length); }
   return groups;
 }
+// NP1: วางแถว New part ใต้แถวเดิมของผู้ป่วยคนเดียวกัน (g.sub) · ไม่มีแถวเดิมในรายการ = แถวเต็ม มี HN
+function npUnder(groups) {
+  const kids = new Map(), main = new Set(groups.filter(g => !g.np).map(g => hnKey(g.main.c.hn)));
+  for (const g of groups) { g.sub = !!g.np && main.has(hnKey(g.main.c.hn)); if (g.sub) { const k = hnKey(g.main.c.hn); if (!kids.has(k)) kids.set(k, []); kids.get(k).push(g); } }
+  return groups.filter(g => !g.sub).flatMap(g => (g.np ? [g] : [g, ...(kids.get(hnKey(g.main.c.hn)) || [])]));
+}
+const pplOf = groups => new Set(groups.map(g => hnKey(g.main.c.hn) || 'id:' + g.main.c.id)).size;   // จำนวนคน (New part ไม่นับซ้ำ)
 // ผู้ป่วยในแถบกำลังฉาย / รอฉาย ของห้อง (ว่าง = ทุกห้อง) · ใช้กับปฏิทิน Start RT (โควตารวมของวัน)
 function courseGroups(room, hol = holidayMap(), skipAp = '') {
   const all = [...state.cases.filter(inCourse), ...ctCourseRows(), ...apCourseRows().filter(c => !skipAp || c.apId !== skipAp)];
@@ -30037,10 +30082,16 @@ function fxNewStart0(g) {
   return isNew ? { d: d0, sc: first.sc } : null;
 }
 function fxDayStat(groups, d, room, hol) {
-  const st = { all: 0, g: 0, y: 0, r: 0, p: 0, a: 0, q: 0, sp: 0, n: 0, doc: new Map(), bor: new Map(), lent: new Map() };   // n = เคส New ที่เริ่ม Start RT วันนั้น   // doc = จำนวนของแพทย์แต่ละคน (ลิมิตต่อแพทย์ต่อห้องของปฏิทิน Start RT)
+  const st = { all: 0, np: 0, g: 0, y: 0, r: 0, p: 0, a: 0, q: 0, sp: 0, n: 0, doc: new Map(), bor: new Map(), lent: new Map() };   // n = เคส New ที่เริ่ม Start RT วันนั้น   // doc = จำนวนของแพทย์แต่ละคน (ลิมิตต่อแพทย์ต่อห้องของปฏิทิน Start RT)
   if (hol[d]) return st;
   const ql = [], lq = room && room !== NO_ROOM ? simLimR(room).doc : 0;   // QL2: ยืมโควตา Start RT ของแพทย์อื่น (ลิมิตต่อแพทย์ต่อห้อง)
-  const count = g => { st.all++; st.q += quotaOf(g); if (g.sp) st.sp++; const dk = str(g.main.c.doc).toUpperCase(); if (dk) { st.doc.set(dk, (st.doc.get(dk) || 0) + 1); const q = lq ? qlGrp(g) : ''; if (q && q !== dk) ql.push({ doc: dk, qd: q, at: str(g.main.c.created) }); } };
+  const who = new Map(), npSeen = new Set();   // NP1: ผู้ป่วยคนเดียวฉายหลายแผนวันเดียวกัน = 1 คน (np = จำนวนแผนที่เกินจำนวนคน)
+  const count = g => {
+    const hk = hnKey(g.main.c.hn), w = hk && who.get(hk);
+    if (w && w.g !== g) { if (!npSeen.has(g)) { npSeen.add(g); st.np++; if (g.sp && !w.sp) { w.sp = true; st.sp++; st.q += state.config.quota.sp - state.config.quota.other; } } return; }
+    if (hk && !w) who.set(hk, { g, sp: g.sp });
+    st.all++; st.q += quotaOf(g); if (g.sp) st.sp++; const dk = str(g.main.c.doc).toUpperCase(); if (dk) { st.doc.set(dk, (st.doc.get(dk) || 0) + 1); const q = lq ? qlGrp(g) : ''; if (q && q !== dk) ql.push({ doc: dk, qd: q, at: str(g.main.c.created) }); }
+  };
   for (const g of groups) {
     const sc = g.main.sc, c = g.main.c, ns = fxNewStart(g);
     if (ns && ns.d === d && (!room || fxRooms(ns.sc.fx.get(d)).includes(room))) st.n++;
@@ -30076,7 +30127,7 @@ const weekdayFrom = ds => { let d = ds; while (!isWeekday(d)) d = nextDate(d); r
 const shiftWeekdays = (ds, n) => { let d = ds; for (let k = 0; k < Math.abs(n);) { d = plusDays(d, n < 0 ? -1 : 1); if (isWeekday(d)) k++; } return d; };
 const fxGrid = { from: '', statDay: '', n: 0 };   // คอลัมน์แรกของตาราง (ว่าง = วันนี้)
 // เคสของผู้ป่วยคนเดียวกัน (HN เดียวกัน) ในแถบเดียวกัน: ตารางวันฉายแสดงบรรทัดเดียว บันทึกสถานะและรายละเอียดให้ทุกเคส
-const hnGroup = c => (str(c.hn) ? state.cases.filter(x => x.hn === c.hn && inCourse(x) && courseTabOf(x) === courseTabOf(c)) : [c]);
+const hnGroup = c => { if (!str(c.hn)) return [c]; const k = courseKey(c), t = courseTabOf(c); return state.cases.filter(x => x.hn === c.hn && inCourse(x) && courseTabOf(x) === t && courseKey(x) === k); };   // NP1: New part แยกจากคอร์สเดิม
 const groupTags = cs => uniqTags(cs.flatMap(x => splitList(x.ptags)));
 // คิวและเวลา BD protocol เก็บรวมในรายละเอียดผู้ป่วย (ptags) เป็นข้อความที่อ่านได้ในชีต: "คิว เช้า 1", "BD protocol 08:30"
 // คิว = สีพื้นหลัง HN ในตารางวันฉาย · เวลา BD protocol (08:00–17:00 ทุก 10 นาที) แสดงต่อจาก MP
@@ -30219,7 +30270,7 @@ function renderCourse() {
       groups.sort((a, b) => !t.get(a) - !t.get(b) || srt.dir * t.get(a).localeCompare(t.get(b)));
     }
     lineBase.fxg = groups;   // ค่าในช่องเลือกของตัวกรองมาจากผู้ป่วยทั้งหมด (ก่อนกรอง)
-    renderFxGrid(fxgFilter(groups).slice(0, 200), hol, td, groups.length, room);
+    renderFxGrid(npUnder(fxgFilter(groups).slice(0, 200)), hol, td, pplOf(groups), room);
     viewHistBtn();   // 2026-12-05.6: วางปุ่มประวัติก่อนวัดส่วนหัว (วางทีหลัง = ส่วนหัวสูงขึ้น → คำนวณ style ทั้งหน้าซ้ำอีกรอบในเฟรมถัดไป)
     return pinTop();
   }
@@ -30262,7 +30313,7 @@ function renderFxGrid(groups, hol, td, total = groups.length, room = '') {
   const lim = dayLimit(room), dutyEdit = canEdit() && directOn();
   const head = days.map((d, i) => {
     const dt = parseISO(d), h = hol[d], st = dayStat(d), over = !!lim && st.q > lim, du = dutyOf(d, room);
-    const tip = `${LONG_DAY_FMT.format(dt)}${h ? ' · ' + h : ''} · ทั้งหมด ${st.all} คน · ${fxQuotaTip(st)}${over ? ` (เกิน ${lim})` : ''}${st.all ? ` · ฉายแล้ว ${st.g} · Hold, HV ฯลฯ ${st.y} · ค้างบันทึก ${st.r}${st.p > st.a ? ` · รอ Plan complete ${st.p - st.a}` : ''}${st.a ? ` · รอ CT-Sim ${st.a}` : ''}` : ''}${st.n ? ` · เคส New เริ่ม Start RT ${st.n} คน` : ''}`;
+    const tip = `${LONG_DAY_FMT.format(dt)}${h ? ' · ' + h : ''} · ทั้งหมด ${st.all} คน${st.np ? ` (${st.all + st.np} แผน · รวม New part)` : ''} · ${fxQuotaTip(st)}${over ? ` (เกิน ${lim})` : ''}${st.all ? ` · ฉายแล้ว ${st.g} · Hold, HV ฯลฯ ${st.y} · ค้างบันทึก ${st.r}${st.p > st.a ? ` · รอ Plan complete ${st.p - st.a}` : ''}${st.a ? ` · รอ CT-Sim ${st.a}` : ''}` : ''}${st.n ? ` · เคส New เริ่ม Start RT ${st.n} คน` : ''}`;
     const has = du.rtt.length || du.ra.length, dTip = has ? dutyText(du) : 'ยังไม่ได้เลือก RTT และ RA ที่ปฏิบัติงาน';
     const dBody = has ? `<i class="t">RTT ${du.rtt.length}</i><i class="a">RA ${du.ra.length}</i>` : d === td ? '+ RTT/RA' : '+';
     const duty = h ? '' : dutyEdit ? `<button type="button" class="fxg-duty${has ? '' : ' none'}" data-duty="${d}" title="${esc(`${dTip} · กดเพื่อเลือกผู้ปฏิบัติงาน`)}">${dBody}</button>`
@@ -30297,11 +30348,11 @@ function renderFxGrid(groups, hol, td, total = groups.length, room = '') {
     + `<button type="button" class="fxg-f ord${Array.isArray(pref.get('fxgOrder', null)) ? ' on' : ''}" data-lfilter="order" data-list="fxg" title="จัดลำดับข้อมูลในคอลัมน์ผู้ป่วย (ของคุณเอง)">⇅ เรียงข้อมูล</button>`;
   const typing = (document.activeElement || {}).dataset || {};   // กำลังพิมพ์ Mosaiq Time: วาดใหม่แล้วกลับไปที่ช่องเดิม
   mqRedraw = true;
-  const sDay = fxGrid.statDay || td, stats = fxStatsHtml(groups, sDay, td, hol, room);
+  const ppl = pplOf(groups), sDay = fxGrid.statDay || td, stats = fxStatsHtml(groups, sDay, td, hol, room);
   const hs0 = side ? null : fxDayStat(groups, sDay, room, hol);
   const statsBox = side ? '' : `<details class="fxg-stats-box"${pref.get('fxgStatsOpen', false) ? ' open' : ''}><summary>สถิติ${sDay === td ? 'วันนี้' : ` ${fmtDay(sDay)}`} · <b class="fs-sum-done">ฉายแล้ว ${hs0.g}</b> / <b class="fs-sum-left">ค้างฉาย ${hs0.r}</b> · ทั้งหมด ${hs0.all} · Hold ${hs0.y}</summary>${stats}</details>`;
   box.innerHTML = `<div class="fxg-wrap${side ? ' side' : ''}">${statsBox}<div class="fxg${c0 < 200 ? ' narrow' : c0 < fxgOneLine() ? ' two' : ''}" role="table" aria-label="ตารางวันฉาย">
-      <div class="fxg-head" role="row"><div class="fxg-c0" role="columnheader"><span>ผู้ป่วย <span class="muted">${groups.length < total ? `${groups.length} จาก ${total}` : total} คน</span></span><span class="fxg-filt">${filt}</span><span class="fxg-rs" data-fxrs role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${FXG_C0_MIN}" aria-valuemax="${box.dataset.c0max}" aria-valuenow="${c0}" aria-label="ความกว้างคอลัมน์ผู้ป่วยและแถบสถานะ" title="ลากเพื่อปรับความกว้างคอลัมน์ผู้ป่วย (แถบสถานะ) · ลูกศรซ้ายขวา · ดับเบิลคลิก = ค่าเริ่มต้น"></span><small class="muted fxg-key">ทั้งหมด (คน)<br><i class="g">ฉายแล้ว</i>/<i class="y">Hold ฯลฯ</i>/<i class="r">ค้างบันทึก</i>${state.config.fxgHead.p ? '<i class="p">+เคส New เริ่ม Start RT</i>' : ''}</small></div>${head}</div>
+      <div class="fxg-head" role="row"><div class="fxg-c0" role="columnheader"><span>ผู้ป่วย <span class="muted">${ppl < total ? `${ppl} จาก ${total}` : total} คน${groups.length > ppl ? ` · ${groups.length} แผน` : ''}</span></span><span class="fxg-filt">${filt}</span><span class="fxg-rs" data-fxrs role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${FXG_C0_MIN}" aria-valuemax="${box.dataset.c0max}" aria-valuenow="${c0}" aria-label="ความกว้างคอลัมน์ผู้ป่วยและแถบสถานะ" title="ลากเพื่อปรับความกว้างคอลัมน์ผู้ป่วย (แถบสถานะ) · ลูกศรซ้ายขวา · ดับเบิลคลิก = ค่าเริ่มต้น"></span><small class="muted fxg-key">ทั้งหมด (คน)<br><i class="g">ฉายแล้ว</i>/<i class="y">Hold ฯลฯ</i>/<i class="r">ค้างบันทึก</i>${state.config.fxgHead.p ? '<i class="p">+เคส New เริ่ม Start RT</i>' : ''}</small></div>${head}</div>
       ${groups.length ? groups.map(g => fxGridRow(g, days, hol, td, edit, room)).join('') : total ? '<p class="empty-state">ไม่มีผู้ป่วยที่ตรงกับตัวกรอง · <button type="button" class="btn ghost sm" data-fxclear>ล้างตัวกรอง</button></p>' : `<p class="empty-state">${tabWords('course').length ? 'ไม่พบผู้ป่วยที่ตรงกับคำค้นในแท็บนี้' : 'ไม่มีผู้ป่วยที่กำลังฉายหรือรอฉาย'}</p>`}
     </div>${side ? stats : ''}</div>`;
   const det = $('details.fxg-stats-box', box);
@@ -30325,6 +30376,7 @@ function fxSession(ti, mq) {
 function fxDayStats(groups, d, room) {
   const qs = queues(), byQ = Object.fromEntries(qs.map(q => [q.id, 0])), ses = { m: [0, 0, 0], a: [0, 0, 0], e: [0, 0, 0], x: [0, 0, 0] };
   let total = 0, noQ = 0, bd = 0, q = 0, sp = 0;
+  const who = new Set();
   for (const g of groups) {
     const sc = g.main.sc;
     if (!g.ready || !sc || !sc.fx.has(d)) continue;
@@ -30332,12 +30384,16 @@ function fxDayStats(groups, d, room) {
     if (room && !rooms.includes(room)) continue;
     const cs = g.items.map(x => x.c), ti = tagInfo(groupTags(cs)), s = ses[fxSession(ti, groupMq(cs))];
     const n = lanesOn() ? Math.max(1, fxLaneSlots(sc, d).filter(x => !room || x.room === room).length) : 1;   // แต่ละบริเวณ / รอบ BID = 1
-    total += n; q += quotaOf(g) * n; if (g.sp) sp += n;
-    if (ti.q && ti.q.id in byQ) byQ[ti.q.id] += n; else noQ += n;
-    s[0] += n;
+    const hk = hnKey(g.main.c.hn), again = !!hk && who.has(hk);   // NP1: คนเดียวกันฉายอีกแผนวันเดียวกัน = ไม่นับคนซ้ำ (CBCT / Port Film นับตามแผน)
+    if (hk) who.add(hk);
+    if (!again) {
+      total += n; q += quotaOf(g) * n; if (g.sp) sp += n;
+      if (ti.q && ti.q.id in byQ) byQ[ti.q.id] += n; else noQ += n;
+      s[0] += n;
+    }
     const ig = ptStatus(ti, room || rooms[0] || roomOf(g.main.c)).ig;
     if (ig && !/^(none|no|ไม่ทำ|-)$/i.test(ig.type)) s[/cbct|cone/i.test(ig.type) ? 1 : 2] += n;
-    if (ti.bd) bd++;
+    if (ti.bd && !again) bd++;
   }
   return { total, noQ, bd, ses, q, sp, byQ: qs.map(x => ({ q: x, n: byQ[x.id] })) };
 }
@@ -30375,7 +30431,7 @@ function fxStatsHtml(groups, d, td, hol, room) {
       <span class="fs-nav"><button type="button" data-fxsday="-1" aria-label="วันทำการก่อนหน้า">‹</button><button type="button" data-fxsday="0"${d === td ? ' disabled' : ''}>วันนี้</button><button type="button" data-fxsday="1" aria-label="วันทำการถัดไป">›</button></span></div>
     ${hol[d] ? `<p class="fs-hol">วันหยุด: ${esc(hol[d])}</p>` : ''}
     <div class="fs-big" title="ฉายแล้ว = กด ฉายแล้ว (หรือสถานะที่นับว่าฉาย) · ค้างฉาย = มี fraction วันนั้นแต่ยังไม่บันทึก · ไม่รวม Hold"><div class="fs-done"><span>ฉายแล้ว</span><b>${hs.g}</b></div><div class="fs-left${hs.r ? ' on' : ''}"><span>ค้างฉาย</span><b>${hs.r}</b></div></div>
-    <table class="fs-t fs-sum"><tbody>${row('ผู้ป่วยทั้งหมด', hs.all, 'sum')}${row('Hold / งดฉายวันนั้น', hs.y)}${row('ครบแสงวันนั้น (fraction สุดท้าย)', fin)}${dcy && dcy.length ? `<tr class="decay" title="${esc(dcy.map(c => `${c.hn} ${c.name}`.trim()).join(', '))}"><th>คำนวณ decay (หยุดรวมเกิน ${state.config.gapWarn} วัน · 3 fx สุดท้าย)</th><td>${dcy.length}</td><td class="u">คน</td></tr>` : ''}${hs.p ? row('รอ Plan complete / รอ CT-Sim', hs.p) : ''}</tbody></table>
+    <table class="fs-t fs-sum"><tbody>${row('ผู้ป่วยทั้งหมด', hs.all, 'sum')}${hs.np ? `<tr title="ผู้ป่วยที่ฉายแผนเดิมและ New part วันเดียวกัน = 1 คน 2 แผน"><th>จำนวนแผน (รวม New part)</th><td>${hs.all + hs.np}</td><td class="u">แผน</td></tr>` : ''}${row('Hold / งดฉายวันนั้น', hs.y)}${row('ครบแสงวันนั้น (fraction สุดท้าย)', fin)}${dcy && dcy.length ? `<tr class="decay" title="${esc(dcy.map(c => `${c.hn} ${c.name}`.trim()).join(', '))}"><th>คำนวณ decay (หยุดรวมเกิน ${state.config.gapWarn} วัน · 3 fx สุดท้าย)</th><td>${dcy.length}</td><td class="u">คน</td></tr>` : ''}${hs.p ? row('รอ Plan complete / รอ CT-Sim', hs.p) : ''}</tbody></table>
     <table class="fs-t fs-q"><caption>ผู้ป่วยตามช่วงคิวฉาย</caption><tbody>${qRows}</tbody></table>
     <table class="fs-t fs-s"><caption>ตามช่วงฉาย</caption><thead><tr><th></th><th>รวม</th><th>CBCT</th><th>Port Film</th></tr></thead><tbody>${sRows}</tbody></table>
     <div class="fs-bd fs-quota" title="${esc(fxQuotaTip({ q: st.q, sp: st.sp, all: st.total }))}"><span>โควตารวม (เทคนิคพิเศษ ${st.sp} คน)</span><b>${st.q}</b></div>
@@ -30478,6 +30534,13 @@ function fxGridRow(g, days, hol, td, edit, room = '') {
     tech: meta('tech', [...new Set(cs.map(x => catOf(x.cat).label))].join(' + ')), dx: (d => meta('dx', dxShort(d), dxValue(d)))(dxOf(c)), dose: meta('dose', doseText(c)),
     start: meta('start', sc ? `${fmtDay(sc.start)} → ${sc.end ? fmtDay(sc.end) : '—'}` : '', sc ? `Start RT ${fmtDay(sc.start)} → ครบ ${sc.end ? fmtDay(sc.end) : '—'}` : ''),
   };
+  if (g.sub) {   // NP1: แถวใต้ผู้ป่วยคนเดิม · ชื่อบริเวณแทน HN / ชื่อ (แถวบนมีแล้ว)
+    const tip = `HN ${c.hn} · ${npTip(c)}${pendTip}`, open = preBtn || (!ctRow ? `data-edit="${esc(c.id)}"` : ''), txt = `↳ ${esc(npName(c))}<small class="np-hn"> HN ${esc(c.hn)}</small>`;
+    parts.hn = open ? `<button type="button" class="np-btn${qc}" ${open} title="${esc(tip + ' · กดเพื่อเปิด')}">${txt}</button>` : `<span class="np-btn${qc}" title="${esc(tip)}">${txt}</span>`;
+    parts.name = parts.start = '';
+    if (!fxgPartOrder().includes('dose')) parts.prog = parts.dose + parts.prog;
+  } else if (g.np) parts.hn += npTag(c);
+  const rowCls = g.sub ? ' np-sub' : '';
   const lanes = sc && (g.ready ? lanesOn() : !ctRow) ? fxLanes(sc) : [], lev = lanes.length > 1 ? laneEvs(c) : [];   // รอ Plan complete: แถวแยกบริเวณ / รอบ BID ให้เห็นเหมือนกัน (กดไม่ได้)
   const shTo = new Map((evs || []).filter(e => e.act === 'shift' && e.to).map(e => [e.to, e]));   // .03.3: วันที่เลื่อน fraction มา
   const cellsFor = lane => days.map(d => {
@@ -30549,10 +30612,10 @@ function fxGridRow(g, days, hol, td, edit, room = '') {
     if (tip && edit) return `<button type="button" class="${cls.join(' ')}" data-fxc="${esc(c.id)}" data-day="${d}"${lane ? ` data-lane="${lane}"` : ''}${away ? ' data-fxmv="1"' : ''} role="cell" title="${esc(tip + (away ? ' · กดเพื่อแก้หรือล้างการย้ายห้อง' : ' · กดเพื่อบันทึกสถานะ'))}">${body}</button>`;
     return `<span class="${cls.join(' ')}" role="cell"${tip ? ` title="${esc(tip)}"` : h ? ` title="${esc(h)}"` : ''}>${body}</span>`;
   }).join('');
-  if (lanes.length < 2) return `<div class="fxg-row" role="row"><div class="fxg-c0" role="rowheader">${fxgPartOrder().map(k => parts[k] || '').join('')}</div>${cellsFor('')}</div>`;
+  if (lanes.length < 2) return `<div class="fxg-row${rowCls}" role="row"><div class="fxg-c0" role="rowheader">${fxgPartOrder().map(k => parts[k] || '').join('')}</div>${cellsFor('')}</div>`;
   // ฉายหลายบริเวณ / BID: แถวละบริเวณ (หรือรอบ) กดบันทึก ฉายแล้ว แยกกัน · แถวแรกมีข้อมูลผู้ป่วย
   const tag = l => `<span class="fxg-lane" title="${esc(`${fxLaneLabel(c, sc, l)} · กดช่องของแถวนี้เพื่อบันทึก ฉายแล้ว เฉพาะแถวนี้ (สถานะอื่นใช้กับทุกแถวของผู้ป่วย)`)}">${esc(fxLaneLabel(c, sc, l))}</span>`;
-  return `<div class="fxg-row lanes" role="row"><div class="fxg-c0" role="rowheader">${fxgPartOrder().map(k => parts[k] || '').join('')}${tag(lanes[0])}</div>${cellsFor(lanes[0])}</div>`
+  return `<div class="fxg-row lanes${rowCls}" role="row"><div class="fxg-c0" role="rowheader">${fxgPartOrder().map(k => parts[k] || '').join('')}${tag(lanes[0])}</div>${cellsFor(lanes[0])}</div>`
     + lanes.slice(1).map(l => `<div class="fxg-row lane-sub" role="row"><div class="fxg-c0" role="rowheader">↳ ${tag(l)}</div>${cellsFor(l)}</div>`).join('');
 }
 // แถบวันฉายของเคสที่จบแล้ว (Complete course · Cancel RT · Off RT): วันที่ + เลข fraction · วันที่บันทึกสถานะแสดงชื่อสถานะ
@@ -30589,7 +30652,7 @@ function courseRow(c, sc, td) {
     acts = fxCanEdit() ? `<button type="button" class="cr-st cancel" data-fxc="${esc(c.id)}" data-day="${off.date}" title="${esc(fxTip(off) + ' · กดเพื่อแก้ หรือล้างกลับเป็นกำลังฉาย')}">${esc(label)}</button>` : `<span class="cr-st cancel" title="${esc(fxTip(off))}">${esc(label)}</span>`;
   }
   return `<li class="course-row">
-    <div class="cr-head"><span class="tag">${esc(k.label)}</span>${days.length ? '' : hn}<span class="pname">${esc(c.name)}</span>${caseEmerTag(c, false, ti.plain)}
+    <div class="cr-head"><span class="tag">${esc(k.label)}</span>${days.length ? '' : hn}<span class="pname">${esc(c.name)}</span>${npTag(c)}${caseEmerTag(c, false, ti.plain)}
       <span class="cr-meta">${meta}</span>
       ${sc && sc.days.size ? `<span class="cr-prog">ฉายแล้ว <b>${nDone}</b>/${sc.days.size} วัน</span>` : ''}
       <span class="cr-acts">${acts}</span></div>
@@ -32289,7 +32352,7 @@ function lineValue(c, key, rcs) {
   if (key.startsWith('x_')) { const f = extraList().find(x => 'x_' + x.id === key); const v = f ? str(extraText(f, c[key])) : ''; return [v, v]; }
   switch (key) {
     case 'cat': return [k.label, k.label];
-    case 'how': { const v = c.how === 'manual' ? 'เลือกเอง' : c.how === 'follow' ? 'ตามเทคนิคแรก' : c.how === 'replan' ? 'วางแผนใหม่' : 'ตามคิว'; return [v, v]; }
+    case 'how': { const v = c.how === 'manual' ? 'เลือกเอง' : c.how === 'follow' ? 'ตามเทคนิคแรก' : c.how === 'replan' ? (npOf(c) ? 'คนเดิม' : 'วางแผนใหม่') : 'ตามคิว'; return [v, v]; }
     case 'dx': { const d = dxOf(c); return [d.icd || str(d.dx), [d.icd, dxShort(d)].filter(Boolean).join(' ')]; }   // DX1
     case 'dose': { const t = +c.rx > 0 ? +c.rx : (+c.dpf || 0) * (+c.fx || 0); return [t ? +cGy(t) : '', c.dpf || c.fx ? `${c.dpf ? cGy(c.dpf) : '?'} × ${c.fx || '?'}` : '']; }
     case 'rc': { const v = (rcs[c.id] || []).map(l => l.mp).join(', '); return [v, v]; }
@@ -32410,6 +32473,7 @@ function caseAct(c, k, st) {
 const howChips = c => {
   const sib = c.batch && batchIndex[c.batch] ? batchIndex[c.batch].filter(x => x.id !== c.id) : [];
   return [c.how === 'manual' ? '<span class="chip" title="แจกแบบเลือกเอง">เลือกเอง</span>'
+    : c.how === 'replan' && !c.replan && npOf(c) ? '<span class="chip" title="New part: ให้ MP คนเดิม (MP ของเคสที่กำลังฉาย) ไม่เกี่ยวกับคิว">คนเดิม</span>'
     : c.how === 'replan' && !c.replan ? '<span class="chip" title="เคสเดิม (ผู้ป่วยที่กำลังฉายอยู่) ให้ MP คนเดิม ไม่เกี่ยวกับคิว">เคสเดิม</span>'
     : c.how === 'follow' ? '<span class="chip" title="ให้คนเดียวกับเทคนิคแรกที่แจกพร้อมกัน คิวของเทคนิคนี้ไม่ขยับ และจะข้ามคนนี้ 1 ครั้งเมื่อวนมาถึง">ตามเทคนิคแรก</span>' : '',
   sib.length ? `<span class="chip" title="แจกพร้อมกันในเคสเดียวกัน">+ ${esc(sib.map(x => catOf(x.cat).label).join(', '))}</span>` : ''].join('');
@@ -34543,7 +34607,7 @@ function csoSheetHtml(a) {
   return `<div class="cso-page">
   <div class="cso-banner"><img data-cso="banner" alt=""></div><div class="cso-dept">DEPARTMENT OF RADIATION ONCOLOGY</div><div class="cso-logo"><img data-cso="logo" alt=""></div>
   <table class="cso-info"><colgroup><col style="width:20.69mm"><col style="width:69.71mm"><col style="width:27.89mm"><col style="width:62.52mm"></colgroup>
-    <tr><td colspan="4" class="cso-title">CT Simulation Order Form${apEmerg(a) ? '<span class="cso-emerg">EMERGENCY</span>' : ''}${apReCt(a) ? `<span class="cso-emerg cso-rect">${esc(apReCt(a))}</span>${parseOrder(a.order).ns ? '<span class="cso-emerg cso-rect">ไม่พบแพทย์</span>' : ''}` : ''}</td></tr>
+    <tr><td colspan="4" class="cso-title">CT Simulation Order Form${apEmerg(a) ? '<span class="cso-emerg">EMERGENCY</span>' : ''}${apReCt(a) ? `<span class="cso-emerg cso-rect">${esc(apReCt(a))}</span>${parseOrder(a.order).ns ? '<span class="cso-emerg cso-rect">ไม่พบแพทย์</span>' : ''}` : ''}${apNewPart(a) ? '<span class="cso-emerg cso-rect">NEW PART</span>' : ''}</td></tr>
     <tr><th>Name</th><td>${v(a.name)}</td><th>Diagnosis</th><td>${v(dxValue(dxOf(a)))}</td></tr>
     <tr><th>HN</th><td>${v(a.hn)}</td><th>Oncologist</th><td>${v(doc)}</td></tr>
     <tr><th>Age</th><td>${v(ptAge(a.hn, a.date, o.age))}</td><th>CT Room</th><td>${v(a.ct ? ctLabel(a.ct) : '')}</td></tr>
@@ -37394,7 +37458,7 @@ function contouredOf(room, words) {
     .sort((a, b) => cnSimKey(a).localeCompare(cnSimKey(b)) || a.date.localeCompare(b.date));
 }
 const cnUseOk = () => ctOn() && accessOf('work') === 'edit';
-const cnPendRow = (r, use) => `<li class="cn-row done" data-cnid="${esc(r.id)}"><span class="cn-who"><b class="hn">${esc(r.hn)}</b> ${r.doc ? docChip(r.doc) + ' ' : ''}${pnmH(r)}${hnEmerTag(r.hn, r.date)}</span>
+const cnPendRow = (r, use) => `<li class="cn-row done" data-cnid="${esc(r.id)}"><span class="cn-who"><b class="hn">${esc(r.hn)}</b> ${r.doc ? docChip(r.doc) + ' ' : ''}${pnmH(r)}${npApTag(npRec(r))}${hnEmerTag(r.hn, r.date)}</span>
   ${cnSimText(r)}<span class="cn-meta">CT ${esc(fmtDay(r.date))}${r.organ ? ' · ' + esc(r.organ) : ''}${ctCatLabels(r) ? ' · ' + esc(ctCatLabels(r)) : ''}${r.room ? ' · ' + esc(roomLabel(r.room)) : ''}</span>
   <span class="cn-acts">${txoBtn(r)}<span class="cn-ok" title="${esc(whenText(r.cdone))}">✓ Contour เสร็จ${r.cdBy ? ' · ' + esc(r.cdBy) : ''}</span>${use ? `<button type="button" class="btn primary sm" data-cnuse="${esc(r.id)}" title="${esc(`ไปแถบ${navLabel('work')} · ใส่ข้อมูลจาก CT-SIM ในฟอร์มแจกเคส`)}">แจกงาน</button>` : ''}</span></li>`;
 function cnUse(id) {
@@ -38855,13 +38919,22 @@ function setKind(v, by) {
   kindBy = by;
   const mode = chipValue($('#i-mode'));
   if (v === 'old' && mode !== 'manual' && prevMpOf($('#i-hn').value)) setChip($('#i-mode'), 'same');
-  if (v !== 'old' && mode === 'same') setChip($('#i-mode'), 'auto');
+  if (v !== 'old' && mode === 'same') setChip($('#i-mode'), 'auto');   // NP1: New part = ตามคิวก่อน (กดเลือกคนเดิมได้)
+}
+// NP1: รายการ CT-SIM ที่ดึงมา (หรือที่รอแจกของ HN นี้) สั่งเป็น New CT (New Part) หรือ Note ของฟอร์มระบุ
+const isNpKind = () => chipValue($('#i-kind')) === 'np';
+function npAuto() {
+  const k = hnKey($('#i-hn').value), rec = intakeCtRec();
+  if (!k) return false;
+  if (rec && hnKey(rec.hn) === k) return npRec(rec);
+  return isNpNote($('#i-note').value) || npRec(ctOn() ? ctPulled().filter(r => hnKey(r.hn) === k && daysFrom(r.date) >= -60).pop() : null);
 }
 function autoKind() {
   if (kindBy === 'user') return;
-  const old = !!onTxCase($('#i-hn').value) || /^on\s*tx$/i.test(chipValue($('#i-aim')));
-  if (old && !isOldKind()) setKind('old', 'auto');
-  else if (!old && isOldKind() && kindBy === 'auto') setKind('new', '');
+  const np = npAuto(), old = !np && (!!onTxCase($('#i-hn').value) || /^on\s*tx$/i.test(chipValue($('#i-aim'))));
+  if (np) { if (!isNpKind()) setKind('np', 'auto'); }
+  else if (old && !isOldKind()) setKind('old', 'auto');
+  else if (!old && (isOldKind() || isNpKind()) && kindBy === 'auto') setKind('new', '');
   else if (old && isOldKind() && chipValue($('#i-mode')) === 'auto' && kindBy === 'auto' && prevMpOf($('#i-hn').value)) setChip($('#i-mode'), 'same');   // พิมพ์ HN ทีหลัง
 }
 // ช่องบังคับที่ยังว่าง (ช่องงานวางแผนนับเฉพาะเมื่อเลือกเทคนิคงานวางแผน)
@@ -38931,23 +39004,26 @@ function renderIntake() {
 }
 function syncIntake() {
   const ks = selectedCats().map(catOf);
-  fxLeftHint('i');   // .71: เคสเดิม · fraction ที่เหลือตามตารางห้องฉาย
   renderCounts(ks.map(k => k.id));
   const allSimple = ks.length > 0 && ks.every(k => k.kind === 'simple');
   $$('.plan-field', intake).forEach(el => { el.hidden = allSimple; });
   autoKind();
-  const old = isOldKind(), prev = old ? prevMpOf($('#i-hn').value) : null, tx = onTxCase($('#i-hn').value);
+  const old = isOldKind(), np = isNpKind(), prev = old || np ? prevMpOf($('#i-hn').value) : null, tx = onTxCase($('#i-hn').value);
+  $('#i-fxleft').dataset.skip = np ? '1' : '';   // NP1: แผนใหม่ ไม่ใช่ fraction ที่เหลือของแผนเดิม
+  fxLeftHint('i');   // .71: เคสเดิม · fraction ที่เหลือตามตารางห้องฉาย
+  $('#i-np-note').hidden = allSimple || !np;
   $('#i-kind-field').hidden = allSimple;
   $('#i-ct-field').hidden = $('#i-sim-field').hidden = allSimple || (old && !!tx);   // OC1: เคสเดิมที่กำลังฉาย = ฉายต่อในแถวเดิม ไม่ต้องกรอก CT-Sim / Start RT · ไม่พบคอร์สที่กำลังฉาย = กรอก Start RT
   $('#i-old-dates').hidden = allSimple || !old || !tx;
-  $('#i-kind-note').textContent = tx ? `HN นี้กำลังฉายอยู่${tx.room ? ` ห้อง ${tx.room}` : ''}${prev ? ` · MP ${prev.mp}` : ' · ไม่มี MP เดิม (แจกตามคิวหรือเลือกเอง)'}`
+  $('#i-kind-note').textContent = np ? [tx ? `HN นี้กำลังฉาย ${splitList(tx.area).join(', ') || catOf(tx.cat).label} อยู่${tx.room ? ` ห้อง ${tx.room}` : ''}` : '', npAuto() ? 'CT-SIM สั่ง New Part' : ''].filter(Boolean).join(' · ')
+    : tx ? `HN นี้กำลังฉายอยู่${tx.room ? ` ห้อง ${tx.room}` : ''}${prev ? ` · MP ${prev.mp}` : ' · ไม่มี MP เดิม (แจกตามคิวหรือเลือกเอง)'}`
     : old && str($('#i-hn').value) ? 'HN นี้ไม่ได้กำลังฉายอยู่ในแถบห้องฉาย · แจกตามคิวหรือเลือกเอง' : '';
   const jobs = openJobsOf($('#i-hn').value), jb = $('#i-jobdup');
   jb.hidden = !jobs.length;
   jb.textContent = jobs.length ? `HN นี้มีงานวางแผนที่ยังไม่ Plan complete อยู่แล้ว ${jobs.length} งาน: ${jobs.map(jobText).join(' | ')} · แจกเทคนิคเดียวกันอีก = งานซ้ำ (นับแต้ม P4P ซ้ำ) · ถ้าเป็นงานเดียวกันไม่ต้องแจกเพิ่ม` : '';
-  $('#i-mode-same').hidden = !old || !prev;
+  $('#i-mode-same').hidden = !prev;
   $('#i-mode-same span').innerHTML = prev ? `คนเดิม <small>${esc(prev.mp)}</small>` : 'คนเดิม';
-  if (chipValue($('#i-mode')) === 'same' && (!old || !prev)) setChip($('#i-mode'), 'auto');
+  if (chipValue($('#i-mode')) === 'same' && !prev) setChip($('#i-mode'), 'auto');
   $('#i-tech-field').hidden = !ks.some(k => k.tech);
   $('#i-room-field').hidden = !roomSitesOn();
   $('#i-in-lbl').textContent = allSimple ? 'Date' : 'In';
@@ -39006,8 +39082,9 @@ function fillIntake(c) {
   for (const f of ['hn', 'name', 'ct', 'in', 'note']) $('#i-' + f).value = c[f] || '';
   $('#i-oncall').checked = c.sim === 'on call';
   $('#i-sim').value = c.sim === 'on call' ? '' : c.sim || '';
-  setChip($('#i-kind'), c.kind === 'old' || c.how === 'replan' ? 'old' : 'new');
-  kindBy = c.kind === 'old' || c.how === 'replan' ? 'user' : '';
+  const np = c.kind !== 'old' && isNpNote(c.note), old = !np && (c.kind === 'old' || c.how === 'replan');   // NP1
+  setChip($('#i-kind'), np ? 'np' : old ? 'old' : 'new');
+  kindBy = old ? 'user' : np ? 'auto' : '';
   for (const [id, v] of [['#i-doc', c.doc], ['#i-type', c.type], ['#i-aim', c.aim], ['#i-room', c.room], ['#i-tech', c.tech], ['#i-mode', c.how === 'manual' ? 'manual' : c.how === 'replan' ? 'same' : 'auto'], ['#i-pick', c.how === 'manual' ? c.mp : '']]) {
     $$(id + ' input').forEach(i => { i.checked = i.value === v; });
   }
@@ -39114,7 +39191,7 @@ async function submitIntake(e) {
     if (target) target.focus();
     return toast(`${need.pick ? 'เลือก' : 'กรอก'} ${need.label} ก่อนแจกเคส (ช่องบังคับ)`, { err: true });
   }
-  const old = isOldKind(), prev = old ? prevMpOf(hn) : null, same = chipValue($('#i-mode')) === 'same' && !!prev;
+  const old = isOldKind(), np = isNpKind(), prev = old || np ? prevMpOf(hn) : null, same = chipValue($('#i-mode')) === 'same' && !!prev;
   // OC1: เคสเดิม = งานต่อของคอร์สที่กำลังฉาย { replan: { of: เคสที่กำลังฉาย, kind: 'old' } } · ไม่เป็นแถวใหม่ในตารางวันฉาย (ฉายต่อในแถวเดิม นับ fraction ต่อจากที่ค้าง)
   const tx = old ? onTxCase(hn) : null, txOf = tx ? rxChain(tx).root : null;
   const oldMeta = txOf ? JSON.stringify({ of: txOf.id, date: '', kind: 'old', label: 'เคสเดิม', reason: 'ฉายต่อในแถวเดิมของห้องฉาย' }) : '';
@@ -39130,7 +39207,9 @@ async function submitIntake(e) {
   }
   const sameHow = serverHas(OLDCASE_API) || store.mode !== 'sheet' ? 'replan' : 'manual';   // Code.gs เก่า: เคสเดิมให้คนเดิมแบบเลือกเอง
   const batch = catIds.length > 1 ? 'b-' + uid() : '';
-  const shared = { hn, name: $('#i-name').value, in: $('#i-in').value || workdayFrom(today()), note: $('#i-note').value, area: readArea('i'), ...readDose('i'), ...readDx('i'), ...readExtra('i'), ...(roomSitesOn() ? { sites: readSites('i') } : {}) };
+  // NP1: Note เป็นตัวบอกว่าเคสนี้เป็น New part · เลือกเคสใหม่ / เคสเดิมเอง = เอาคำนี้ออก
+  const note0 = str($('#i-note').value), note = np ? (isNpNote(note0) ? note0 : [NEWPART, note0.split(NEWPART).join('').trim()].filter(Boolean).join(' · ')) : isNpNote(note0) ? note0.split(NEWPART).join('').replace(/^[\s·]+|[\s·]+$/g, '') : note0;
+  const shared = { hn, name: $('#i-name').value, in: $('#i-in').value || workdayFrom(today()), note, area: readArea('i'), ...readDose('i'), ...readDx('i'), ...readExtra('i'), ...(roomSitesOn() ? { sites: readSites('i') } : {}) };
   const recs = catIds.map((id, i) => {
     const k = catOf(id), simple = k.kind === 'simple';
     const plan = v => (simple ? '' : v);
@@ -39164,7 +39243,7 @@ async function submitIntake(e) {
     $('#i-hn').focus();
     const main = saved.filter(x => !rpOf(x)), jobs = saved.filter(x => rpOf(x));
     const summary = `${main.map(x => catOf(x.cat).label + (unitsOf(x) > 1 ? ` ×${unitsOf(x)}` : '')).join(', ')} → ${main[0].mp}${jobs.map(x => ` · ${rpOf(x).label} (${catOf(x.cat).label}) → ${x.mp}`).join('')}`;
-    toast(`แจกเคส ${hn}: ${summary}${same ? ' (เคสเดิม · คนเดิม)' : manual ? ' (เลือกเอง)' : saved.length > 1 ? ' (งานถัดไปหักคิวเมื่อวนมาถึง)' : ''}`, undoOn() ? { undo: () => undoClick('as', saved[0].id, () => undoAsFill(saved, ctRec ? ctRec.id : '')), undoLabel: '↶ Undo' } : { undo: () => undoAssign(saved) });
+    toast(`แจกเคส ${hn}: ${summary}${np ? ' (New part)' : ''}${same ? (np ? ' (คนเดิม)' : ' (เคสเดิม · คนเดิม)') : manual ? ' (เลือกเอง)' : saved.length > 1 ? ' (งานถัดไปหักคิวเมื่อวนมาถึง)' : ''}`, undoOn() ? { undo: () => undoClick('as', saved[0].id, () => undoAsFill(saved, ctRec ? ctRec.id : '')), undoLabel: '↶ Undo' } : { undo: () => undoAssign(saved) });
     setTimeout(() => { if (state.fresh === ids) { state.fresh = []; $$('.row.fresh').forEach(r => r.classList.remove('fresh')); } }, 5000);
     if (store.mode === 'sheet') refresh(true);
   } catch (err) {
@@ -44000,7 +44079,8 @@ function srtApply(view) {
     let seg = [], unit = null;
     for (const ch of [...par.children]) {
       const it = byEl.get(ch);
-      if (it) { unit = { it, els: [ch] }; seg.push(unit); }
+      if (it && unit && ch.classList.contains('np-sub')) unit.els.push(ch);   // NP1: แถว New part ไปกับแถวผู้ป่วย
+      else if (it) { unit = { it, els: [ch] }; seg.push(unit); }
       else if (unit && ch.classList.contains('lane-sub')) unit.els.push(ch);
       else { if (seg.length) segs.push({ units: seg, end: ch }); seg = []; unit = null; }
     }
