@@ -12301,7 +12301,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-22.3';
+const PAGE_VERSION = '2026-12-22.4';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -29736,7 +29736,7 @@ const npName = c => `New part${c.area ? ` · ${splitList(c.area).join(', ')}` : 
 const npNow = c => {
   const k = courseKey(c), td = today(), seen = new Set();
   return byHn(state.cases, c.hn).filter(x => { const q = courseKey(x); if (q === k || seen.has(q) || !inCourse(x) || courseTabOf(x) !== 'on' || !planReady(x) || !isDay(x.sim) || x.sim > td) return false; seen.add(q); return true; }).map(x => {
-    const sc = caseSchedule(x, holidayMap()), left = sc && sc.planned ? Math.max(0, sc.planned - fxGiven(sc, fxDoneOn(x, td) ? nextDate(td) : td)) : null;
+    const sc = caseSchedule(x, holidayMap()), left = sc && sc.planned ? Math.max(0, sc.planned - fxGivenNow(x, sc, td)) : null;
     return `${splitList(x.area).join(', ') || catOf(x.cat).label}${x.room ? ` ห้อง ${roomLabel(x.room)}` : ''}${left === null ? '' : ` เหลือ ${left} fx`}`;
   });
 };
@@ -30234,6 +30234,8 @@ const ptPlanCan = () => accessOf('course') === 'edit' && ptEditOn();
 const hnCanEdit = c => (isDirect(c) ? accessOf('course') === 'edit' && directOn() : canEditCases() || ptPlanCan());
 // fraction ที่ฉายแล้ว (ก่อนวันนี้) นับทุกบริเวณ
 const fxGiven = (sc, td) => { let n = 0; if (sc) for (const [d, l] of sc.fx) if (d < td) for (const v of l) n += Math.max(0, v.to - v.from + 1); return n; };
+// 2026-12-22.4: จำนวนที่ฉายแล้ว ณ วันนั้น · วันนั้นบันทึกว่าฉายแล้ว (Complete Fraction / Complete Fraction and Re-CT ฯลฯ) = นับรวมทันที ไม่รอวันถัดไป
+const fxGivenNow = (c, sc, td) => fxGiven(sc, fxDoneOn(c, td) ? nextDate(td) : td);
 function renderCourse() {
   const all = [...state.cases.filter(inCourse), ...ctCourseRows(), ...apCourseRows()], rooms = dashRooms();
   if (!rooms.includes(NO_ROOM) && all.some(c => preRow(c) && !c.room)) rooms.push(NO_ROOM);   // นัด/รายการ CT ที่ยังไม่ระบุห้องฉาย
@@ -30507,7 +30509,7 @@ function fxGridRow(g, days, hol, td, edit, room = '') {
   const stIn = (ps.mob ? `<span class="st-chip mob${ps.mobDef ? ' def' : ''}">${esc(ps.mob)}</span>` : '') + (igT && !igP ? `<span class="st-chip ig${ps.igDef ? ' def' : ''}">${esc(igT)}</span>` : '')   // 23 พ.ย.: มีแนวทาง (ป้ายสีน้ำเงิน) = ไม่แสดงป้าย IGRT เดิม
     + (igP ? `<span class="st-chip igp${igPr.auto ? ' def' : ''}">${esc(igTab)} ${esc(igP.short)}</span>` : '');
   const stat = !stIn ? '' : canEdit() && fx2On() && !ctRow ? `<button type="button" class="fxg-stat" data-ptags="${esc(c.id)}" title="${esc(stTip + ' · กดเพื่อแก้')}">${stIn}</button>` : `<span class="fxg-stat" title="${esc(stTip)}">${stIn}</span>`;
-  const given = fxGiven(sc, td);
+  const given = fxGivenNow(c, sc, td);
   // หยุดฉาย: นับวันของช่วงที่ยังไม่กลับมา · รวมทั้งคอร์สเกินที่ตั้งไว้ = แจ้งคำนวณ decay (3 fx สุดท้าย)
   const gaps = sc ? fxGaps(evs, td) : { list: [], total: 0 }, gapOf = e => (gaps.list.find(x => x.e === e) || {}).days || 0;
   const holdN = sc && sc.hold ? gapOf(sc.hold) : 0, dc = pend ? null : fxDecay(c, sc, td);
@@ -38915,7 +38917,7 @@ const fxDoneOn = (c, d) => parseFx(c).some(e => e.date === d && (e.act === 'give
 function txLeft(hn) {
   const c = onTxCase(hn), sc = c && caseSchedule(c, holidayMap());
   if (!sc || !sc.planned) return null;
-  const td = today(), given = Math.min(sc.planned, fxGiven(sc, fxDoneOn(c, td) ? nextDate(td) : td));
+  const td = today(), given = Math.min(sc.planned, fxGivenNow(c, sc, td));
   return { c, planned: sc.planned, given, left: sc.planned - given, multi: parseSites(c).length > 0 };
 }
 function fxLeftHint(pre) {
@@ -45090,7 +45092,8 @@ function flowCourse(c, td, hol) {
   if (e && e.act === 'skip') return isReCt(e) ? { k: 'rect', t: e.label, date: e.date, days: Math.max(0, fwGap(td, e.date)), label: e.label } : { k: 'hold', t: `${e.label} ตั้งแต่ ${fmtDay(e.date)}`, days: Math.max(0, fwGap(td, e.date)), label: e.label };
   const sc = caseSchedule(c, hol);
   if (sc && sc.end && !sc.pending && sc.end < td && c.rt !== 'complete') return { k: 'done', d: sc.end, t: 'ฉายครบ' };
-  return { k: 'tx', t: `On Treatment${sc && sc.planned ? ` · Fx ${fxGiven(sc, td)}/${sc.planned}` : ''}`, short: sc && sc.planned ? `ฉายอยู่ · Fx ${fxGiven(sc, td)}/${sc.planned}` : 'ฉายอยู่' };
+  const gv = sc && sc.planned ? `Fx ${fxGivenNow(c, sc, td)}/${sc.planned}` : '';
+  return { k: 'tx', t: `On Treatment${gv ? ` · ${gv}` : ''}`, short: gv ? `ฉายอยู่ · ${gv}` : 'ฉายอยู่' };
 }
 // 20 พ.ย.: ผู้ป่วยหนึ่งคน = สถานะเดียวบนบอร์ด · ขั้นที่ไปไกลที่สุด (ใส่แร่วันนี้ก่อน) · Complete course ท้ายสุด (เริ่มรอบใหม่แล้ว = สถานะของรอบใหม่)
 // all = ทุกรายการของผู้ป่วย (หน้าต่างขั้นตอนของผู้ป่วย · ผู้ป่วยที่น่าจะคำนวณ TDF)
