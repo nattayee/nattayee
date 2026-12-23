@@ -2453,6 +2453,7 @@ dialog.hdro-dlg{width:min(1080px,calc(100vw - 16px))}
 :root{--cmt:#be185d}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--cmt:#f472b6}}
 :root[data-theme="dark"]{--cmt:#f472b6}
+.fxl.see.cmtw{background:var(--surface);color:var(--cmt);border:1px dashed var(--cmt)}   /* CW1: นัดเคมีบำบัดวันนี้ รอพยาบาลเลือก */
 .fxl.see.cmt{background:color-mix(in srgb,#db2777 16%,var(--surface));color:var(--cmt)}
 .cmt-pick{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;padding:2px 4px 2px 8px;border:1px solid color-mix(in srgb,#db2777 45%,var(--line));border-radius:8px}
 .cmt-pick b{font-size:12px;color:var(--cmt)}
@@ -12318,7 +12319,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-23.1';
+const PAGE_VERSION = '2026-12-23.2';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -25318,6 +25319,7 @@ async function nurseCmtSave(id, w, btn) {
 // .61: วันให้เคมีของคำสั่ง = วันที่เลือก (cmtd) · ไม่มี = วันทำการถัดไปของวันที่สั่ง (แบบเดิม) · ส่งวันที่ (string) = วันทำการถัดไป
 const chemoDayOf = r => (typeof r === 'string' ? nextWorkday(plusDays(r, 1), holidayMap()) : isDay(r.cmtd) && r.cmtd > r.date ? r.cmtd : nextWorkday(plusDays(r.date, 1), holidayMap()));
 const chemoAtt = (all, d) => state.ncall.find(r => r.kind === 'att' && r.what === 'cmt' && r.date === d && (r.status === 'rc' || r.status === 'cr') && all.some(x => x.id === r.ref)) || null;
+const chemoWaitOf = (all, d) => state.rtd.find(r => r.cmtw === 'tmr' && r.nurse && all.some(x => x.id === r.case) && chemoDayOf(r) === d) || null;   // CW1: คำสั่งที่นัดเคมีบำบัดวันนั้น
 function chemoList(d) {
   const out = [], seen = new Set();
   for (const r of state.rtd) {
@@ -30918,7 +30920,11 @@ function fxSeeState(c, d, cs) {
   const cm = chemoAtt(all, d), cw = dec && dec.nurse && dec.rt !== 'hold' && (dec.cmtw === 'rc' || dec.cmtw === 'cr') ? dec.cmtw : '';   // 24 พ.ย.: CMT Today / นัดเคมีบำบัด
   if (cw) return { k: 'cmt', short: CMTW_LBL[cw], tip: `CMT Today · ${CMTW_TIP[cw]} · ${decText(dec)} · ${dec.by} · พยาบาลยืนยันแล้ว (${dec.nurseBy})` };
   if (cm && (dec ? dec.nurse && dec.rt !== 'hold' : !src.length)) return { k: 'cmt', short: CMTW_LBL[cm.status], tip: `นัดเคมีบำบัดวันนี้ · ${CMTW_TIP[cm.status]} · พยาบาลบันทึก (${cm.nBy})` };
-  if (!src.length && !dec) return null;
+  // CW1 (2026-12-23.2): มีนัดเคมีบำบัดวันนี้ (CMT วันอื่น) แต่พยาบาลยังไม่เลือก RT→CMT / CMT→RT = แสดง รอ CMT (เดิมไม่แสดงอะไร) · บันทึก fraction ได้ตามเดิม
+  if (!src.length && !dec) {
+    const w = chemoWaitOf(all, d);
+    return w ? { k: 'cmtw', short: 'รอ CMT', tip: `มีนัดเคมีบำบัดวันนี้ (สั่ง ${fmtDay(w.date)}) · รอพยาบาลเลือก RT→CMT / CMT→RT ที่แถบ ${navLabel('nurse')} → นัดเคมีบำบัด · ถามพยาบาลก่อนฉาย` } : null;
+  }
   const from = src.length ? ` (${[...new Set(src)].join(' · ')})` : '';
   if (isOffRt(dec)) return dec.nurse ? { k: 'hold', short: 'OFF RT', tip: `${OFFRT_DEC} · ${dec.by} · พยาบาลยืนยันแล้ว (${dec.nurseBy})${from} · ตารางวันฉายเป็น Off RT แล้ว` } : { k: 'wait', short: 'พบแพทย์', tip: `กำลังพบแพทย์${from} · แพทย์สั่ง ${OFFRT_DEC} รอพยาบาลยืนยันที่แถบ ${navLabel('nurse')} → รับคำสั่งแพทย์` };   // 2026-12-03.6
   if (dec && dec.rt === 'off') return dec.nurse ? { k: 'ok', short: 'Off RT', tip: `${OFF_DEC} · ${dec.by} · พยาบาลยืนยันแล้ว (${dec.nurseBy})${from}` } : { k: 'wait', short: 'พบแพทย์', tip: `กำลังพบแพทย์${from} · แพทย์บันทึก ${OFF_DEC} รอพยาบาลยืนยันที่แถบ ${navLabel('nurse')} → รับคำสั่งแพทย์` };   // .61
@@ -30929,7 +30935,7 @@ function fxSeeState(c, d, cs) {
 function fxSeeGate(c, day, has) {
   if (!state.config.fxSee.gate || day !== today() || !r8On()) return '';
   const cs = state.cases.filter(x => hnKey(x.hn) === hnKey(c.hn)), s = fxSeeState(c, day, cs);
-  if (!s || s.k === 'ok' || s.k === 'cmt') return '';
+  if (!s || s.k === 'ok' || s.k === 'cmt' || s.k === 'cmtw') return '';
   // Hold RT ที่ยืนยันแล้ว: แก้ / ล้างที่ช่องนี้ไม่ได้ (เปลี่ยนได้เมื่อแพทย์สั่งใหม่ หรือพยาบาลยกเลิกการยืนยัน) · กำลังพบแพทย์: วันที่บันทึกไว้แล้ว (เช่น ฉายแล้ว + พบแพทย์) แก้ได้
   if (s.k === 'hold') return `HN ${c.hn}: แพทย์สั่ง Hold RT วันนี้ (พยาบาลยืนยันแล้ว) · บันทึกสถานะ fraction ไม่ได้ · ฉายต่อได้เมื่อแพทย์สั่ง Continue RT และพยาบาลยืนยัน`;
   return has ? '' : `HN ${c.hn}: กำลังพบแพทย์ · ยังบันทึกสถานะ fraction ไม่ได้ · ${s.tip.split(' · ').slice(1).join(' · ')}`;
