@@ -245,6 +245,7 @@ tr[data-me] th.nm{box-shadow:inset 3px 0 0 #2459d6}
     <div class="in">
       <div class="sumhead">
         <div><h2 id="sumh">สรุปเวรรายคน</h2><p class="lede" id="sumsub"></p></div>
+        <div class="paysw" id="paysw" hidden><button class="btn" type="button" id="paybtn"></button></div>
         <div class="seg" id="sumseg"><button data-sum="month" aria-pressed="true">เดือนนี้</button><button data-sum="year" aria-pressed="false">สะสมทั้งปี</button></div>
       </div>
       <div class="scroll" id="sumt"></div>
@@ -441,7 +442,7 @@ const LS='wen-schedule-v1',LSU='wen-schedule-ui';
 const dirty=new Set(),inflight=new Set();let flushT=null,saveErr=false,lsFail=false;
 const busy=p=>dirty.has(p)||inflight.has(p);
 function docData(p){
-  if(p==='config/app')return {title:S.title,order:S.order,holidays:S.holidays,superAdmins:S.superAdmins||[],teamAdmins:S.teamAdmins||{},grpAdmins:S.grpAdmins||{}};
+  if(p==='config/app')return {title:S.title,order:S.order,holidays:S.holidays,superAdmins:S.superAdmins||[],teamAdmins:S.teamAdmins||{},grpAdmins:S.grpAdmins||{},showPay:S.showPay===true};
   if(p.startsWith('teams/')){const t=S.teams[p.slice(6)];return t?clone(t):null}
   if(p.startsWith('months/')){const M=S.months[p.slice(7)];return M?clone(M):null}
   return null}
@@ -505,7 +506,7 @@ function renderMonth(){
   const started=Object.values(M.c).some(o=>Object.keys(o).length);
   const keyB=!cov.total?'–':!started?'ยังไม่จัด':cov.miss?'ขาด '+nf(cov.miss):'ครบ';
   const keyS=!cov.total?'ไม่มีเวรที่ต้องจัด':!started?`ต้องจัด ${nf(cov.total)} ช่อง`:cov.miss?`จาก ${nf(cov.total)} ช่องที่ต้องจัด`:`จัดครบ ${nf(cov.total)} ช่อง`;
-  $('#stats').innerHTML=`<div class="stat key"><b>${keyB}</b><span>${keyS}</span></div><div class="stat"><b>${nf(tot)}</b><span>เวรทั้งหมด</span></div><div class="stat"><b>${nf(pay)}</b><span>ค่าตอบแทนรวม (บาท)</span></div><div class="stat"><b>${nf(t.staff.length)}</b><span>บุคลากร</span></div>`;
+  $('#stats').innerHTML=`<div class="stat key"><b>${keyB}</b><span>${keyS}</span></div><div class="stat"><b>${nf(tot)}</b><span>เวรทั้งหมด</span></div>${payOn()?`<div class="stat"><b>${nf(pay)}</b><span>ค่าตอบแทนรวม (บาท)</span></div>`:''}<div class="stat"><b>${nf(t.staff.length)}</b><span>บุคลากร</span></div>`;
   const B=[...t.shifts.map(s=>`<button class="chip" style="--c:${okColor(s.color)}" data-brush="${esc(s.code)}" aria-pressed="${ui.brush===s.code}" title="${esc(s.name)}">${esc(s.code)}</button>`),...OFF.map(o=>`<button class="chip off" data-brush="${esc(o.code)}" aria-pressed="${ui.brush===o.code}" title="${esc(o.name)}">${esc(o.code)}</button>`),`<button class="chip er" data-brush="" aria-pressed="${ui.brush===''}">ยางลบ</button>`];
   $('#brushes').innerHTML=B.join('');
   const bh=$('#bhint');
@@ -544,8 +545,8 @@ function renderGrid(){
   const f=gw.querySelector('td.c');if(f)f.tabIndex=0;
   renderLegend(t);
 }
-function renderLegend(t){$('#legend').innerHTML=[...t.shifts.map(s=>`<div><span class="chip" style="--c:${okColor(s.color)}">${esc(s.code)}</span><p style="margin:0">${esc(s.name)}<br><span>${esc(s.time)}${s.rate?' · '+nf(s.rate)+' บาท/เวร':''}</span></p></div>`),...OFF.map(o=>`<div><span class="chip off">${esc(o.code)}</span><p style="margin:0">${esc(o.name)}</p></div>`),...(HUB_LV?[`<div><span class="chip lvchip">ลา</span><p style="margin:0">วันลาจาก RT Hub<br><span>ยกเลิกวันลาที่ RT Hub แล้วเวรที่ลงไว้ยังอยู่${t.lvSeq.codes.length?' · '+esc(grpLabel(t,t.lvSeq.group))+' คนที่ลาถือ '+esc(t.lvSeq.codes.join(' → ')):''}</span></p></div>`]:[])].join('')}
-function renderSummary(){
+function renderLegend(t){$('#legend').innerHTML=[...t.shifts.map(s=>`<div><span class="chip" style="--c:${okColor(s.color)}">${esc(s.code)}</span><p style="margin:0">${esc(s.name)}<br><span>${esc(s.time)}${payOn()&&s.rate?' · '+nf(s.rate)+' บาท/เวร':''}</span></p></div>`),...OFF.map(o=>`<div><span class="chip off">${esc(o.code)}</span><p style="margin:0">${esc(o.name)}</p></div>`),...(HUB_LV?[`<div><span class="chip lvchip">ลา</span><p style="margin:0">วันลาจาก RT Hub<br><span>ยกเลิกวันลาที่ RT Hub แล้วเวรที่ลงไว้ยังอยู่${t.lvSeq.codes.length?' · '+esc(grpLabel(t,t.lvSeq.group))+' คนที่ลาถือ '+esc(t.lvSeq.codes.join(' → ')):''}</span></p></div>`]:[])].join('')}
+function renderSummary(){$('#paysw').hidden=!isSup();$('#paybtn').textContent=payOn()?'ซ่อนจำนวนเงิน (ทุกทีม)':'แสดงจำนวนเงิน (ทุกทีม)';$('#paybtn').setAttribute('aria-pressed',payOn());
   const t=team();if(!t){$('#sumt').innerHTML='';return}
   const {y,m}=parseYM(ui.ym),yr=ui.sum==='year';
   const data=yr?yearCounts(t,y,m):counts(t,monthR());
@@ -553,15 +554,15 @@ function renderSummary(){
   document.querySelectorAll('#sumseg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sum===ui.sum));
   const col=new Map(t.shifts.map(s=>[s.code,okColor(s.color)]));
   const mx=Math.max(1,...t.staff.map(s=>data[s.id].tot));
-  if(!t.staff.length){$('#sumt').innerHTML='<p class="empty">ยังไม่มีบุคลากร</p>';$('#paynote').textContent=t.payNote||'';return}
+  if(!t.staff.length){$('#sumt').innerHTML='<p class="empty">ยังไม่มีบุคลากร</p>';$('#paynote').textContent=payOn()?t.payNote||'':'';return}
   const G=hasGroups(t),groups=G?grpList(t):[''],GT={tot:0,pay:0,off:0};
   const tables=groups.map(g=>{const codes=grpCodes(t,g),T={o:{},tot:0,pay:0,off:0};
     const rows=t.staff.map((s,ix)=>[s,ix]).filter(([s])=>!G||grpName(t,s)===g).map(([s,ix])=>{const r=data[s.id];for(const k in r.o)T.o[k]=(T.o[k]||0)+r.o[k];T.tot+=r.tot;T.pay+=r.pay;T.off+=r.off;
-      return `<tr><td class="l">${ix+1}. ${esc(s.name)}</td>${codes.map(k=>r.o[k]?`<td>${r.o[k]}</td>`:'<td class="z">0</td>').join('')}<td>${r.off||''}</td><td><b>${r.tot}</b></td><td>${nf(r.pay)}</td><td class="l"><div class="bar" aria-hidden="true">${Object.keys(r.o).filter(k=>!isOff(k)).map(k=>`<i style="width:${r.o[k]/mx*100}%;--c:${col.get(k)||'#7b8794'}"></i>`).join('')}</div></td></tr>`}).join('');
+      return `<tr><td class="l">${ix+1}. ${esc(s.name)}</td>${codes.map(k=>r.o[k]?`<td>${r.o[k]}</td>`:'<td class="z">0</td>').join('')}<td>${r.off||''}</td><td><b>${r.tot}</b></td>${payOn()?`<td>${nf(r.pay)}</td>`:''}<td class="l"><div class="bar" aria-hidden="true">${Object.keys(r.o).filter(k=>!isOff(k)).map(k=>`<i style="width:${r.o[k]/mx*100}%;--c:${col.get(k)||'#7b8794'}"></i>`).join('')}</div></td></tr>`}).join('');
     GT.tot+=T.tot;GT.pay+=T.pay;GT.off+=T.off;
-    return `${G?`<h3 style="margin:${g===groups[0]?'0':'18px'} 0 6px;font-size:15px">${esc(grpLabel(t,g))}</h3>`:''}<table class="st"><thead><tr><th class="l">ชื่อ</th>${codes.map(k=>`<th>${esc(k)}</th>`).join('')}<th>ลา</th><th>รวมเวร</th><th>ค่าตอบแทน (บาท)</th><th class="l">สัดส่วนเวร</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td class="l">${G?'รวมกลุ่ม':'รวมทั้งทีม'}</td>${codes.map(k=>`<td>${T.o[k]||0}</td>`).join('')}<td>${T.off||''}</td><td>${T.tot}</td><td>${nf(T.pay)}</td><td></td></tr></tfoot></table>`});
-  $('#sumt').innerHTML=tables.join('')+(G?`<p style="margin:12px 0 0;text-align:right;font-weight:700">รวมทั้งทีม ${GT.tot} เวร · ${nf(GT.pay)} บาท</p>`:'');
-  $('#paynote').textContent=t.payNote||'';
+    return `${G?`<h3 style="margin:${g===groups[0]?'0':'18px'} 0 6px;font-size:15px">${esc(grpLabel(t,g))}</h3>`:''}<table class="st"><thead><tr><th class="l">ชื่อ</th>${codes.map(k=>`<th>${esc(k)}</th>`).join('')}<th>ลา</th><th>รวมเวร</th>${payOn()?'<th>ค่าตอบแทน (บาท)</th>':''}<th class="l">สัดส่วนเวร</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td class="l">${G?'รวมกลุ่ม':'รวมทั้งทีม'}</td>${codes.map(k=>`<td>${T.o[k]||0}</td>`).join('')}<td>${T.off||''}</td><td>${T.tot}</td>${payOn()?`<td>${nf(T.pay)}</td>`:''}<td></td></tr></tfoot></table>`});
+  $('#sumt').innerHTML=tables.join('')+(G?`<p style="margin:12px 0 0;text-align:right;font-weight:700">รวมทั้งทีม ${GT.tot} เวร${payOn()?` · ${nf(GT.pay)} บาท`:''}</p>`:'');
+  $('#paynote').textContent=payOn()?t.payNote||'':'';
 }
 
 /* ---------- settings ---------- */
@@ -574,7 +575,7 @@ function renderSettings(){
 }
 const codeOpts=(t,cur,blank)=>(blank?`<option value="">${blank}</option>`:'')+t.shifts.map(s=>`<option value="${esc(s.code)}"${s.code===cur?' selected':''}>${blank?'ประจำ ':''}${esc(s.code)}</option>`).join('');
 function setStaff(t){
-  return `<div class="card scroll" data-scope="staff"><table class="ed"><thead><tr><th>ลำดับ</th><th>ชื่อ - นามสกุล</th><th>ตำแหน่ง</th><th>บัญชี RT Hub</th><th>กลุ่มงาน</th><th>ประเภทเวร</th><th>รหัสที่จัดให้ได้ (หมุนเวียน)</th>${hubTeam(t)?'<th>รหัสแพทย์ (แจกงานแพทย์)</th>':''}<th>ค่าตอบแทนเฉพาะคน</th><th></th></tr></thead><tbody>${t.staff.map((s,i)=>`<tr data-i="${i}">
+  return `<div class="card scroll" data-scope="staff"><table class="ed"><thead><tr><th>ลำดับ</th><th>ชื่อ - นามสกุล</th><th>ตำแหน่ง</th><th>บัญชี RT Hub</th><th>กลุ่มงาน</th><th>ประเภทเวร</th><th>รหัสที่จัดให้ได้ (หมุนเวียน)</th>${hubTeam(t)?'<th>รหัสแพทย์ (แจกงานแพทย์)</th>':''}${rateOn()?'<th>ค่าตอบแทนเฉพาะคน</th>':''}<th></th></tr></thead><tbody>${t.staff.map((s,i)=>`<tr data-i="${i}">
   <td style="white-space:nowrap"><span style="display:inline-block;width:24px">${i+1}</span><button class="mini" data-act="up" aria-label="เลื่อนขึ้น">↑</button> <button class="mini" data-act="dn" aria-label="เลื่อนลง">↓</button></td>
   <td style="min-width:220px"><input id="sf-n-${esc(s.id)}" data-f="name" value="${esc(s.name)}" aria-label="ชื่อ"></td>
   <td><input class="w-m" id="sf-p-${esc(s.id)}" data-f="pos" value="${esc(s.pos)}" aria-label="ตำแหน่ง"></td>
@@ -583,16 +584,16 @@ function setStaff(t){
   <td><select class="w-m" id="sf-f-${esc(s.id)}" data-f="fixed" aria-label="ประเภทเวร">${codeOpts(t,s.fixed,'หมุนเวียน')}</select></td>
   <td>${s.fixed?`<span class="note">ลงเวร ${esc(s.fixed)} ทุกวันตาม “วันลงเวรประจำ”</span>`:`<div class="togs">${t.shifts.map(z=>`<button class="tog" data-act="code" data-k="${esc(z.code)}" aria-pressed="${s.codes.includes(z.code)}">${esc(z.code)}</button>`).join('')}</div>`}</td>
   ${hubTeam(t)?`<td><input class="w-s" id="sf-h-${esc(s.id)}" data-f="hub" value="${esc(s.hub)}" placeholder="เช่น SC" aria-label="รหัสแพทย์ในแจกงานแพทย์" style="text-transform:uppercase"></td>`:''}
-  <td><input class="w-s" type="number" min="0" step="10" id="sf-r-${esc(s.id)}" data-f="rate" value="${esc(s.rate)}" placeholder="ตามรหัส" aria-label="ค่าตอบแทนเฉพาะคน"></td>
+  ${rateOn()?`<td><input class="w-s" type="number" min="0" step="10" id="sf-r-${esc(s.id)}" data-f="rate" value="${esc(s.rate)}" placeholder="ตามรหัส" aria-label="ค่าตอบแทนเฉพาะคน"></td>`:''}
   <td><button class="mini del" data-act="del" aria-label="ลบ">ลบ</button></td></tr>`).join('')}</tbody></table>${userList()}<datalist id="grplist">${[...new Set([PHYS,...t.staff.map(s=>s.group).filter(Boolean)])].map(g=>`<option value="${esc(g)}">`).join('')}</datalist></div>
   <div class="row"><button class="btn" data-act="add-staff">+ เพิ่มบุคลากร</button>${USERS.length?'<button class="btn" type="button" data-hubadd>+ เพิ่มจากรายชื่อ RT Hub</button>':''}<button class="btn" data-act="paste-staff">วางรายชื่อหลายคน</button></div>
-  <p class="note">“หมุนเวียน” = ระบบเลือกรหัสเวรให้จากรหัสที่กดเลือกไว้ “ประจำ” = ลงรหัสเดียวทุกวันลงเวร ช่องค่าตอบแทนเฉพาะคนใช้แทนอัตราของรหัสเวร (เช่น ผู้ช่วยฯ 390 บาท) “กลุ่มงาน” แยกหัวข้อในตาราง เช่น ปฏิบัติงานฟิสิกส์การแพทย์ (เว้นว่าง = กลุ่มหลักของทีม)</p>`}
+  <p class="note">“หมุนเวียน” = ระบบเลือกรหัสเวรให้จากรหัสที่กดเลือกไว้ “ประจำ” = ลงรหัสเดียวทุกวันลงเวร${rateOn()?' ช่องค่าตอบแทนเฉพาะคนใช้แทนอัตราของรหัสเวร (เช่น ผู้ช่วยฯ 390 บาท)':''} “กลุ่มงาน” แยกหัวข้อในตาราง เช่น ปฏิบัติงานฟิสิกส์การแพทย์ (เว้นว่าง = กลุ่มหลักของทีม)</p>`}
 function setShifts(t){
-  return `<div class="card scroll" data-scope="shift"><table class="ed"><thead><tr><th>รหัส</th><th>ชื่อเวร</th><th>เวลา</th><th>บาท/เวร</th><th>สี</th><th></th></tr></thead><tbody>${t.shifts.map((s,i)=>`<tr data-i="${i}">
+  return `<div class="card scroll" data-scope="shift"><table class="ed"><thead><tr><th>รหัส</th><th>ชื่อเวร</th><th>เวลา</th>${rateOn()?'<th>บาท/เวร</th>':''}<th>สี</th><th></th></tr></thead><tbody>${t.shifts.map((s,i)=>`<tr data-i="${i}">
   <td><input class="w-s" id="sh-c-${i}" data-f="code" value="${esc(s.code)}" maxlength="6" aria-label="รหัส"></td>
   <td style="min-width:240px"><input id="sh-n-${i}" data-f="name" value="${esc(s.name)}" aria-label="ชื่อเวร"></td>
   <td style="min-width:170px"><input id="sh-t-${i}" data-f="time" value="${esc(s.time)}" aria-label="เวลา"></td>
-  <td><input class="w-s" type="number" min="0" step="10" id="sh-r-${i}" data-f="rate" value="${esc(s.rate)}" aria-label="บาทต่อเวร"></td>
+  ${rateOn()?`<td><input class="w-s" type="number" min="0" step="10" id="sh-r-${i}" data-f="rate" value="${esc(s.rate)}" aria-label="บาทต่อเวร"></td>`:''}
   <td><input type="color" id="sh-k-${i}" data-f="color" value="${okColor(s.color)}" aria-label="สี"></td>
   <td><button class="mini del" data-act="del" aria-label="ลบ">ลบ</button></td></tr>`).join('')}</tbody></table></div>
   <div class="row"><button class="btn" data-act="add-shift">+ เพิ่มรหัสเวร</button></div>
@@ -615,7 +616,7 @@ function setTeam(t){
   <div class="fld"><label for="tm-name">ชื่อทีม (แสดงบนแท็บ)</label><input class="f" id="tm-name" data-f="name" value="${esc(t.name)}"></div>
   <div class="fld"><label for="tm-head">หัวตาราง (สำหรับพิมพ์และ Excel)</label><input class="f" id="tm-head" data-f="heading" value="${esc(t.heading)}"></div>
   <div class="fld"><label for="tm-notes">หมายเหตุท้ายตาราง (บรรทัดละข้อ)</label><textarea class="f" id="tm-notes" data-f="notes">${esc(t.notes)}</textarea></div>
-  <div class="fld"><label for="tm-pay">หมายเหตุใต้สรุปค่าตอบแทน</label><input class="f" id="tm-pay" data-f="payNote" value="${esc(t.payNote)}"></div></div>
+  ${rateOn()?`<div class="fld"><label for="tm-pay">หมายเหตุใต้สรุปค่าตอบแทน</label><input class="f" id="tm-pay" data-f="payNote" value="${esc(t.payNote)}"></div>`:''}</div>
   ${isSup()?`<div class="card" style="margin-top:16px" data-scope="app"><div class="fld" style="margin:0"><label for="ap-title">ชื่อหน่วยงาน (มุมซ้ายบน)</label><input class="f" id="ap-title" data-f="title" value="${esc(S.title)}"></div></div>`:''}
   <div class="row">${isSup()?'<button class="btn" data-act="dup-team">ทำสำเนาทีมนี้</button>':''}${t.kind&&t.kind!=='blank'?'<button class="btn" data-act="reset-team">คืนค่ารหัสเวรตามแบบตั้งต้น</button>':''}${isSup()?'<button class="btn" data-act="del-team" style="color:var(--bad)">ลบทีมนี้</button>':''}</div>`}
 function setHol(){
@@ -643,6 +644,10 @@ function setCell(sid,d,k,lock=true){if(s1Blocked(sid,d,k)){s1Warn();return false
   if(k==='S1'&&HUB&&HUB.on&&hubTeam(team()))for(const o in M.c)if(o!==sid&&M.c[o][d]==='S1'){delete M.c[o][d];if(M.l[o])delete M.l[o][d]}}
 const canEdit=()=>ui.mode==='gas'?!!ME&&(ME.sup||ME.teams.includes(ui.team)):ui.mode!=='loading';
 const isSup=()=>ui.mode!=='gas'||!!(ME&&ME.sup);
+/* จำนวนเงินเวร: ซ่อนเป็นค่าเริ่มต้นทุกทีม · แอดมินหลักเปิด/ปิดที่ สรุปเวรรายคน (config/app showPay) มีผลกับทุกคน
+   อัตราในตั้งค่า: ตอนซ่อน แอดมินหลักยังเห็นและแก้ได้ คนอื่นไม่เห็น */
+const payOn=()=>S.showPay===true;
+const rateOn=()=>payOn()||isSup();
 function gen(){if(!canEdit())return;const t=team();if(!t)return;
   if(!t.reqs.length&&!t.staff.some(s=>s.fixed)){toast('ยังไม่ได้กำหนดจำนวนที่ต้องการต่อวัน');return}
   pushUndo();const r=generate(t,ui.ym,$('#carry').checked);const M=monthW();M.c=r.c;
@@ -717,9 +722,9 @@ async function exportXLSX(){
   ws.pageSetup.printArea=`A1:${L(last)}${r}`;
   const sumSheet=(name,title,data,withOff)=>{const w=wb.addWorksheet(name,{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
     w.columns=[{width:6},{width:28},...codes.map(()=>({width:7})),{width:7},{width:9},{width:14}];
-    const hd=['ลำดับ','ชื่อ - นามสกุล',...codes,'ลา','รวมเวร','ค่าตอบแทน (บาท)'];w.mergeCells(1,1,1,hd.length);const c1=w.getCell(1,1);c1.value=title;c1.font={name:FONT,size:16,bold:true};c1.alignment={horizontal:'center'};
-    w.addRow(hd);t.staff.forEach((s,ix)=>{const q=data[s.id],gc=grpCodes(t,grpName(t,s));w.addRow([ix+1,s.name,...codes.map(k=>gc.includes(k)?(q.o[k]||0):null),q.off||null,q.tot,q.pay])});
-    w.eachRow((row,n)=>{if(n<2)return;row.eachCell({includeEmpty:true},(c,ci)=>{c.font={name:FONT,size:14,bold:n===2};c.border=box;c.alignment={horizontal:ci===2?'left':'center',vertical:'middle'};if(ci===hd.length&&n>2)c.numFmt='#,##0'})})};
+    const hd=['ลำดับ','ชื่อ - นามสกุล',...codes,'ลา','รวมเวร',...(payOn()?['ค่าตอบแทน (บาท)']:[])];w.mergeCells(1,1,1,hd.length);const c1=w.getCell(1,1);c1.value=title;c1.font={name:FONT,size:16,bold:true};c1.alignment={horizontal:'center'};
+    w.addRow(hd);t.staff.forEach((s,ix)=>{const q=data[s.id],gc=grpCodes(t,grpName(t,s));w.addRow([ix+1,s.name,...codes.map(k=>gc.includes(k)?(q.o[k]||0):null),q.off||null,q.tot,...(payOn()?[q.pay]:[])])});
+    w.eachRow((row,n)=>{if(n<2)return;row.eachCell({includeEmpty:true},(c,ci)=>{c.font={name:FONT,size:14,bold:n===2};c.border=box;c.alignment={horizontal:ci===2?'left':'center',vertical:'middle'};if(payOn()&&ci===hd.length&&n>2)c.numFmt='#,##0'})})};
   sumSheet('สรุปเดือนนี้',`สรุปเวรรายคน ${MON[m-1]} พ.ศ. ${y+543} · ทีม${t.name}`,cn);
   sumSheet('สะสมทั้งปี',`สรุปเวรสะสม ม.ค.–${MS[m-1]} ${y+543} · ทีม${t.name}`,yearCounts(t,y,m));
   const out=await wb.xlsx.writeBuffer();
@@ -742,6 +747,7 @@ $('#menu').addEventListener('click',e=>{const b=e.target.closest('[data-mi]');if
 $('#dlgx').onclick=closeDlg;
 $('#dlgf').addEventListener('click',e=>{const b=e.target.closest('[data-di]');if(b)$('#dlgf')._acts[+b.dataset.di][1]()});
 $('#brushes').addEventListener('click',e=>{const b=e.target.closest('[data-brush]');if(!b)return;const k=b.dataset.brush;ui.brush=ui.brush===k?null:k;closePop();renderMonth()});
+$('#paybtn').addEventListener('click',()=>{if(!isSup())return;S.showPay=!payOn();touch('config/app');renderMain();renderSettings();toast(payOn()?'แสดงจำนวนเงินเวรให้ทุกคนเห็นแล้ว':'ซ่อนจำนวนเงินเวรทุกทีมแล้ว')});
 $('#sumseg').addEventListener('click',e=>{const b=e.target.closest('[data-sum]');if(!b)return;ui.sum=b.dataset.sum;renderSummary();saveUI()});
 const gw=$('#gw');let painting=false,painted=null;
 function paint(td){const key=td.dataset.s+'|'+td.dataset.d;if(painted.has(key))return;painted.add(key);if(!rowEdId(td.dataset.s))return;
@@ -888,7 +894,7 @@ function fromDocs(docs){
   const s=defaults();s.teams={};s.months={};s.order=[];s.superAdmins=[];s.teamAdmins={};
   const c=docs['config/app']&&docs['config/app'].data;
   if(c){if(typeof c.title==='string')s.title=c.title;if(Array.isArray(c.order))s.order=c.order.map(String);if(Array.isArray(c.holidays))s.holidays=c.holidays.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)).map(h=>({d:h.d,n:String(h.n||'')}));if(HUB_HOL)s.holidays=HUB_HOL;
-    s.superAdmins=Array.isArray(c.superAdmins)?c.superAdmins.map(String):[];s.teamAdmins=c.teamAdmins&&typeof c.teamAdmins==='object'?c.teamAdmins:{};s.grpAdmins=c.grpAdmins&&typeof c.grpAdmins==='object'?c.grpAdmins:{}}
+    s.superAdmins=Array.isArray(c.superAdmins)?c.superAdmins.map(String):[];s.teamAdmins=c.teamAdmins&&typeof c.teamAdmins==='object'?c.teamAdmins:{};s.grpAdmins=c.grpAdmins&&typeof c.grpAdmins==='object'?c.grpAdmins:{};s.showPay=c.showPay===true}
   for(const p in docs){const d=docs[p].data;if(!d)continue;
     if(p.startsWith('teams/')){const id=p.slice(6);s.teams[id]=normTeam(clone(d),id)}
     else if(p.startsWith('months/'))s.months[p.slice(7)]=normMonth(clone(d))}
@@ -897,7 +903,7 @@ function fromDocs(docs){
 }
 function mergeDocs(docs){
   for(const p in docs){if(busy(p))continue;const d=docs[p].data;
-    if(p==='config/app'){if(!d)continue;if(typeof d.title==='string')S.title=d.title;if(Array.isArray(d.order))S.order=d.order.map(String);if(Array.isArray(d.holidays))S.holidays=d.holidays.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)).map(h=>({d:h.d,n:String(h.n||'')}));if(HUB_HOL)S.holidays=HUB_HOL;S.superAdmins=Array.isArray(d.superAdmins)?d.superAdmins.map(String):[];S.teamAdmins=d.teamAdmins&&typeof d.teamAdmins==='object'?d.teamAdmins:{};S.grpAdmins=d.grpAdmins&&typeof d.grpAdmins==='object'?d.grpAdmins:{}}
+    if(p==='config/app'){if(!d)continue;if(typeof d.title==='string')S.title=d.title;if(Array.isArray(d.order))S.order=d.order.map(String);if(Array.isArray(d.holidays))S.holidays=d.holidays.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)).map(h=>({d:h.d,n:String(h.n||'')}));if(HUB_HOL)S.holidays=HUB_HOL;S.superAdmins=Array.isArray(d.superAdmins)?d.superAdmins.map(String):[];S.teamAdmins=d.teamAdmins&&typeof d.teamAdmins==='object'?d.teamAdmins:{};S.grpAdmins=d.grpAdmins&&typeof d.grpAdmins==='object'?d.grpAdmins:{};S.showPay=d.showPay===true}
     else if(p.startsWith('teams/')){const id=p.slice(6);if(d)S.teams[id]=normTeam(clone(d),id);else delete S.teams[id]}
     else if(p.startsWith('months/')){const k=p.slice(7);if(d)S.months[k]=normMonth(clone(d));else delete S.months[k]}}
 }
