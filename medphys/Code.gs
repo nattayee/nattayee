@@ -51,8 +51,11 @@ const LPCH_CHECK_SECONDS = 300;
 // โหลดไม่ได้ (หรือไฟล์ไม่ครบ) จะใช้ไฟล์ index ในโปรเจกต์แทน
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
+// RT Hub Replay (ตัวบันทึกหน้าจอผู้ใช้): ลิงก์ /exec ของโปรเจกต์ Replay · ไฟล์ใน GitHub เว้นว่าง (ลิงก์เติมให้ในหน้าคัดลอกโค้ด)
+// หรือตั้ง Script property REPLAY_URL (ใช้ก่อนค่าในไฟล์ · ใส่ - = ปิด) · ว่างทั้งคู่ = ไม่บันทึก · ตรวจ: …/exec?ping=1 ต้องเห็น "replay": true
+const REPLAY_URL = '';
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-23.1';
+const CODE_VERSION = '2026-12-23.2';
 const API_LEVEL = 226;   // 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
 // 225 (LG2): ทุกประกาศของทุกอาชีพ + ข้อความส่วนตัว + ตารางเวร MP = สำเนาเข้ากลุ่ม Telegram log (tgLogNtf_ · tgLogDm_)
 // 224 (RN1): Re-CT ต้องรอ Nurse ยืนยัน CT Order เหมือนเคสใหม่ (rectFree_ ปิด)
@@ -405,7 +408,7 @@ function doGet(e) {
   // …/exec?ping=1 ตรวจว่าลิงก์นี้รัน Code.gs รุ่นไหน (ไม่มีข้อมูลผู้ป่วย) ถ้าเห็นหน้าระบบแทน JSON แปลว่ายังเป็นรุ่นเก่า
   if (p.ping) {
     return ContentService.createTextOutput(JSON.stringify({ app: 'medphys-dispatch', codeVersion: CODE_VERSION, api: API_LEVEL,
-      lpch: !!lpchUrl_(), page: pageUrl_() ? 'github' : 'file', sheet: sheetSource_(), clean: oldCode_().length === 0 }, null, 1)).setMimeType(ContentService.MimeType.JSON);
+      lpch: !!lpchUrl_(), page: pageUrl_() ? 'github' : 'file', sheet: sheetSource_(), clean: oldCode_().length === 0, replay: !!replayUrl_() }, null, 1)).setMimeType(ContentService.MimeType.JSON);
   }
   const page = page_(!!p.refresh);
   const lpch = !!lpchUrl_();
@@ -418,17 +421,28 @@ function doGet(e) {
       vars.MEDPHYS_LPCH_ERROR = String(err.message);
     }
   }
-  return HtmlService.createHtmlOutput(inject_(page.html, vars))
+  return HtmlService.createHtmlOutput(inject_(page.html, vars, replayTag_()))
     .setTitle(appTitle_())
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 // ค่าให้หน้าเว็บ (window.X = ...) ใส่ไว้ต้น <head>
-function inject_(html, vars) {
+function replayUrl_() {
+  let v = null;
+  try { v = PropertiesService.getScriptProperties().getProperty('REPLAY_URL'); } catch (e) { v = null; }
+  v = String(v == null || v === '' ? REPLAY_URL : v).trim().split(/[?#]/)[0];
+  return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v) ? v : '';
+}
+// สคริปต์ของ RT Hub Replay (โหลดแบบ async · โหลดไม่ได้ = หน้าเว็บทำงานปกติ)
+function replayTag_() {
+  const u = replayUrl_();
+  return u ? '<script>(function(){try{var s=document.createElement("script");s.src=' + JSON.stringify(u) + '+String.fromCharCode(63)+"recorder=1";s.setAttribute("data-user","#acct .who .nm");(document.head||document.documentElement).appendChild(s);}catch(e){}})();</script>' : '';
+}
+function inject_(html, vars, extra) {
   const tag = '<script>' + Object.keys(vars).map(k => 'window.' + k + ' = ' + JSON.stringify(vars[k]).replace(/</g, '\\u003c') + ';').join('') + '</script>';
   const m = /<head(\s[^>]*)?>/i.exec(html);
   const at = m ? m.index + m[0].length : 0;
-  return html.slice(0, at) + tag + html.slice(at);
+  return html.slice(0, at) + tag + (extra || '') + html.slice(at);
 }
 
 /* ---------- หน้าเว็บ: GitHub (เก็บไว้ PAGE_CACHE_SECONDS) หรือไฟล์ index ในโปรเจกต์ ---------- */
@@ -10471,6 +10485,7 @@ function checkSetup(e) {
   out.push(dup.length
     ? '✗ มีไฟล์ .gs อื่นในโปรเจกต์ที่มี ' + dup.join(', ') + ' ของโค้ดเก่า ทับโค้ดใหม่อยู่: ลบไฟล์ .gs อื่นให้เหลือ Code.gs ไฟล์เดียว'
     : '✓ ไม่มีโค้ดเก่าค้างในไฟล์อื่น');
+  out.push(replayUrl_() ? '✓ RT Hub Replay: เปิดบันทึกหน้าจอ' : '• RT Hub Replay: ปิดอยู่ (ไม่ได้ตั้ง REPLAY_URL)');
   const url = pageUrl_();
   if (!url) out.push('• หน้าเว็บ: ใช้ไฟล์ index ในโปรเจกต์ (PAGE_URL = -)');
   else {
