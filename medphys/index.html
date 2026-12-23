@@ -4631,6 +4631,8 @@ dialog.bg-hide::backdrop{opacity:0}
 .so-nf-tag{margin-left:4px;padding:0 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:11px;font-style:normal;font-weight:600}
 .so-nf-tag.auto{background:var(--sunken);color:var(--muted)}
 .so-nf-off>span{color:var(--muted);text-decoration:line-through}
+.so-nf-npow{margin:0;font-size:12.5px;font-weight:600;color:var(--warn)}
+.so-nf-npo .check{white-space:normal;align-items:flex-start}
 .so-nf-docl{margin:0;font-size:12.5px;color:var(--muted)}
 .so-nf textarea{width:100%;min-height:96px;resize:vertical}
 .so-nf textarea:disabled,.so-nf input:disabled{background:var(--sunken);color:var(--fg)}
@@ -12319,7 +12321,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-23.2';
+const PAGE_VERSION = '2026-12-23.4';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -14110,7 +14112,7 @@ function localStore() {
       for (const r of rs) {
         let o = {};
         try { const v = JSON.parse(str(r.so) || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) o = v; } catch (e) { o = {}; }
-        delete o.lab; delete o.labx; delete o.labo;
+        delete o.lab; delete o.labx; delete o.labo; delete o.npo;
         if (parseOrder(a.order).prio === 'Emergency') o.prio = 'Emergency';   // EM3: จำ Emergency ของ CT Order ที่ลบ
         if (str(r.nurse)) r.soVer = soVerOff(r, 'ok', by);   // SV2
         Object.assign(r, { nurse: '', nurseBy: '', so: Object.keys(o).length ? JSON.stringify(o) : '', soDl: '', soDlBy: '', soDlF: '', updated: now });
@@ -14178,7 +14180,7 @@ function localStore() {
           for (const r of rs) {
             let o = {};
             try { const v = JSON.parse(str(r.so) || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) o = v; } catch (e) { o = {}; }
-            delete o.lab; delete o.labx; delete o.labo;
+            delete o.lab; delete o.labx; delete o.labo; delete o.npo;
             Object.assign(r, { so: Object.keys(o).length ? JSON.stringify(o) : '', soDl: '', soDlBy: '', soDlF: '', updated: now }); put('dq', r);
           }
           ntfOff([id], []);
@@ -14525,6 +14527,7 @@ function localStore() {
       if (lx.length) o.labx = lx; else delete o.labx;
       if (str(part.op).slice(0, 1000) !== str(o.op)) { delete o.oBy; delete o.oAt; }   // API 175: พยาบาลแก้ข้อความของแพทย์ = ผู้บันทึกเป็นพยาบาล
       for (const [k, n] of [['labo', 120], ['op', 1000]]) { const v = str(part[k]).slice(0, n); if (v) o[k] = v; else delete o[k]; }
+      if ('npo' in part) { if (soNpoVal(part.npo)) o.npo = part.npo; else delete o.npo; }   // NP1
       Object.assign(o, { nBy: state.user.name || 'ผู้ใช้ตัวอย่าง', nAt: nowISO() });
       r.so = JSON.stringify(o).slice(0, 4000);
       r.updated = nowISO();
@@ -21238,9 +21241,16 @@ const soRevHtml = x => { const z = new Date(); return `<div class="so-rev">${esc
 // 2026-12-11.10: เพิ่ม Creatinine (cr) ต่อจาก BUN · BUN ไม่มี Cr แล้ว · Nurse บันทึก cr ได้เมื่อ Code.gs API 192 ขึ้นไป
 const SO_LAB = [['cbc', 'CBC'], ['bun', 'BUN'], ['cr', 'Creatinine'], ['elyte', 'Electrolyte'], ['lft', 'LFT'], ['hiv', 'Anti HIV'], ['upt', 'UPT( ยกเว้น อายุมากกว่า55ปี /TAH+BSO)'], ['ekg', 'EKG']];
 // ประเภทการนัด: [คีย์, ชื่อ, ช่องย่อย [คีย์, ชนิด d = วันที่ | c = ติ๊ก | t = ข้อความ, ชื่อ, ติ๊กให้เมื่อเลือกประเภทนี้, หมายเหตุสีแดง]]
+// NP1 (2026-12-23.4 · Code.gs API 227): ข้อ 2 งดน้ำและอาหารก่อน CT ฉีดสี · พยาบาลเลือก 1 ข้อ (so.npo) ที่ Nurse กรอกเพิ่ม · ไม่เลือกให้อัตโนมัติ
+const SO_NPO = [['mn', 't2n', 'งดน้ำและอาหารหลังเที่ยงคืน เว้นน้ำเปล่าและยาโรคประจำตัว'], ['am6', 't2h', 'งดน้ำและอาหารหลัง 6.00 น. เว้นน้ำเปล่าและยาโรคประจำตัว']];
+const SO_NPO_DM = '(กรณียาเบาหวานให้งดทั้งยากินและฉีดไว้ก่อนและเตรียมยามา รพ. ด้วยในวันนัด)';
+const SO_NPO_API = 227, SO_NPO_FROM = '2026-12-23T10:00';   // ใบที่ยืนยันก่อนมีตัวเลือกนี้ = แสดงเหมือนตอนที่ยืนยัน
+const soNpoOn = () => store.mode !== 'sheet' || serverHas(SO_NPO_API);
+const soNpoKey = sk => SO_NPO.some(([, k]) => k === sk);
+const soNpoVal = v => (SO_NPO.some(([k]) => k === v) ? v : '');
 const SO_TYPES = [
   ['t1', '1. CT Sim non contrast', [['t1d', 'd', 'นัดทำวันที่'], ['t1p', 'c', 'ส่งกายภาพบำบัด -> วัน Sim+RT', true, '( เฉพาะ ca Breast)']]],
-  ['t2', '2. CT Sim with contrast', [['t2m', 'd', 'พบแพทย์วันที่'], ['t2d', 'd', 'นัดทำวันที่'], ['t2c', 'c', 'Creatinin Enz', true], ['t2t', 'c', 'ส่งทันตกรรม , ส่งกายภาพบำบัด-> วัน Sim+RT', true, '(เฉพาะ Ca Head+Neck)'], ['t2o', 't', 'อื่นๆ']]],
+  ['t2', '2. CT Sim with contrast', [['t2m', 'd', 'พบแพทย์วันที่'], ['t2d', 'd', 'นัดทำวันที่'], ['t2c', 'c', 'Creatinin Enz', true], ['t2t', 'c', 'ส่งทันตกรรม , ส่งกายภาพบำบัด-> วัน Sim+RT', true, '(เฉพาะ Ca Head+Neck)'], ...SO_NPO.map(([, k, l]) => [k, 'c', l, false, SO_NPO_DM]), ['t2o', 't', 'อื่นๆ']]],
   ['t3', '3. CT Sim non contrast case Emergency', [['t3m', 'd', 'พบแพทย์วันที่'], ['t3d', 'd', 'นัดทำวันที่'], ['t3c', 'c', 'CBC', true], ['t3e', 'c', 'Electrolyte', true, '(เฉพาะ Brain metas)']]],
   ['t4', '4. นัด HDR', [['t4h', 't', 'นัด HDR'], ['t4c', 'c', 'CBC', true]]],
   ['t5', '5. นัดพบแพทย์ประเมินอาการ', [['t5d', 'd', 'นัดพบแพทย์ประเมินอาการวันที่']]],
@@ -21420,13 +21430,15 @@ function soSheetHtml(x, old = soOldFmt) {
 function soBase(x) {
   const s0 = x.so || {}, au = x.ver ? x.ver.au || {} : soAuto(x.dq), lx = new Set(Array.isArray(s0.labx) ? s0.labx : []), o = { ...s0, ...au, lab: [...new Set([...(s0.lab || []), ...(au.lab || [])])].filter(k => !lx.has(k)), labo: [...new Set([au.labo, s0.labo].map(str).filter(Boolean))].join(' · ') }, dot = (v, w) => (v ? `<u class="so-v">${esc(v)}</u>` : `<span class="so-dots" style="width:${w}mm"></span>`), day = v => (isDay(v) ? thDate(v) : '');   // .77: 27 พฤศจิกายน 2569
   for (const sk of SO_ALWAYS) if (lx.has(SO_LINK[sk] || sk)) o[sk] = 0;   // 2026-12-11.5: Nurse เอาออก
+  const npo = soNpoVal(s0.npo), sat = str(x.ver ? x.ver.nurse || x.ver.at : x.dq && x.dq.nurse), npoOff = !npo && !!sat && sat < SO_NPO_FROM;   // NP1
+  for (const [k, sk] of SO_NPO) o[sk] = npo === k ? 1 : 0;
   const box = on => `<span class="so-cb">${on ? '√' : ''}</span>`, red = t => (t ? ` <span class="so-red">${esc(t)}</span>` : '');
   const docFull = x.ver && str(x.ver.docN) ? str(x.ver.docN) : x.doc ? docName(x.doc) || x.doc : '', at = x.at ? new Date(x.at) : new Date();
   const tm = `${String(at.getHours()).padStart(2, '0')}.${String(at.getMinutes()).padStart(2, '0')}`;
   const nz = x.dq && x.dq.nurse ? new Date(x.dq.nurse) : null, nOk = nz && !isNaN(nz), nName = nOk ? str(x.dq.nurseBy) : '';   // ลงชื่อพยาบาลรังสีรักษา = ผู้ยืนยันที่แถบ Nurse → Call center
   const nTm = nOk ? `${String(nz.getHours()).padStart(2, '0')}.${String(nz.getMinutes()).padStart(2, '0')}` : '';
   const sg = (h, k, who) => (x.dq && str(who) ? `<span class="so-sgw">${h}${esigSlot(k, who)}</span>` : h);   // .39: ลายเซ็น (รายการที่บันทึกแล้ว)
-  return { s0, o, dot, day, box, red, docFull, at, tm, nz, nOk, nName, nTm, sg, lx };
+  return { npoOff, s0, o, dot, day, box, red, docFull, at, tm, nz, nOk, nName, nTm, sg, lx };
 }
 // ช่องความเห็นแพทย์ + ลงชื่อ (ใบเดิม: พยาบาลรังสีรักษา / พยาบาล call center · ใบใหม่: พยาบาล / call center)
 // 2026-12-12.7: ลงชื่อแพทย์ = ชื่อแพทย์ วันที่ เวลา แบบบรรทัดพยาบาล (ไม่มีเส้นลงลายมือชื่อ / บรรทัดชื่อในวงเล็บ) ทั้งใบใหม่และใบเดิม
@@ -21451,6 +21463,7 @@ function soSheetNew(x, b, pick) {
   const item = k => {
     const [, l, subs] = SO_TYPES.find(t => t[0] === k), left = [], right = [];
     for (const [sk, t, sl, , r] of subs) {
+      if (b.npoOff && soNpoKey(sk)) continue;
       if (t === 'c') right.push(`<div class="so-line">${box(o[sk])} ${esc(sl)}${red(r)}</div>`);
       else if (sk === 't2o') continue;
       else if (sk === 't4h' && isDay(o.t4h)) { left.push([sl, dot(soHdrDays(o).txt, 45)], ['จำนวน', dot(soHdrCount(o), 25)]); continue; }   // HB3
@@ -21475,7 +21488,7 @@ function soSheetNew(x, b, pick) {
 // ใบรูปแบบเดิม (ทุกข้อ 1–5)
 function soSheetOld(x, b) {
   const { o, dot, day, box, red } = b;
-  const typ = k => { const [, l, subs] = SO_TYPES.find(t => t[0] === k); return `<div class="so-tt">${k === 't5' ? box(o[k]) + ' ' : ''}${esc(l).replace('case Emergency', '<span class="so-red so-ul">case Emergency</span>')}</div>${subs.map(([sk, t, sl, , r]) => t === 'c' ? `<div class="so-line">${box(o[sk])} ${esc(sl)}${red(r)}</div>` : sk === 't4h' && isDay(o.t4h) ? `<div class="so-line">${esc(sl)}${dot(soHdrDays(o).txt, 60)}</div><div class="so-line">จำนวน${dot(soHdrCount(o), 25)}</div>` : `<div class="so-line">${esc(sl)}${t === 'd' || isDay(o[sk]) ? dot(day(o[sk]), 60) : dot(o[sk], 60)}</div>`).join('')}`; };
+  const typ = k => { const [, l, subs] = SO_TYPES.find(t => t[0] === k); return `<div class="so-tt">${k === 't5' ? box(o[k]) + ' ' : ''}${esc(l).replace('case Emergency', '<span class="so-red so-ul">case Emergency</span>')}</div>${subs.filter(([sk]) => !(b.npoOff && soNpoKey(sk))).map(([sk, t, sl, , r]) => t === 'c' ? `<div class="so-line">${box(o[sk])} ${esc(sl)}${red(r)}</div>` : sk === 't4h' && isDay(o.t4h) ? `<div class="so-line">${esc(sl)}${dot(soHdrDays(o).txt, 60)}</div><div class="so-line">จำนวน${dot(soHdrCount(o), 25)}</div>` : `<div class="so-line">${esc(sl)}${t === 'd' || isDay(o[sk]) ? dot(day(o[sk]), 60) : dot(o[sk], 60)}</div>`).join('')}`; };
   return `<div class="cso-page so-page"><table class="so-t">
     <tr><th colspan="2" class="so-h1">Standing order สำหรับผู้ป่วยนัด case call center</th></tr>
     <tr><td colspan="2" class="so-id">ชื่อ-สกุล${dot(x.name, 55)} HN ${dot(x.hn, 35)} Dx ${dot(soDxText(x, o), 45)}</td></tr>
@@ -21619,6 +21632,7 @@ function soChgText(r) {
   if (str(v.doc) !== str(r.doc)) out.push(`แพทย์ ${str(v.doc)} → ${str(r.doc)}`);
   const f = (x, k) => JSON.stringify(soVerFlat({ v: x[k] }));
   if (f(o, 'lab') !== f(n, 'lab') || f(o, 'labo') !== f(n, 'labo') || ['lab', 'labx', 'labo'].some(k => f(so0, k) !== f(so1, k))) out.push('รายการตรวจ');
+  if (soNpoVal(so0.npo) !== soNpoVal(so1.npo)) out.push('งดน้ำและอาหาร');
   if (f(o, 'dop') !== f(n, 'dop') || f(so0, 'op') !== f(so1, 'op')) out.push('ความเห็นแพทย์');
   return out.join(' · ') || 'ข้อมูลในใบเปลี่ยน';
 }
@@ -21664,7 +21678,8 @@ function dqeSoObj() {
   const sr = soRead($('#dqe-so'));
   if (!sr) return null;
   const s0 = soParse((dqEditing || {}).so) || {};
-  for (const k of ['nBy', 'nAt', 'prio']) if (s0[k]) sr[k] = s0[k];   // EM3: prio = CT Order เดิมระบุ Emergency
+  for (const k of ['nBy', 'nAt', 'prio', 'npo', 'labx']) if (s0[k]) sr[k] = s0[k];   // NP1: npo / labx = พยาบาลเลือก (เดิมแก้ Diag แล้ว labx หาย)
+    // EM3: prio = CT Order เดิมระบุ Emergency
   if (s0.oBy && str(sr.op) === str(s0.op)) Object.assign(sr, { oBy: s0.oBy, oAt: s0.oAt });
   return sr;
 }
@@ -21688,11 +21703,11 @@ function soNfAuto(r) {
   if (pick.some(k => !SO_NOADD.includes(k))) for (const [, , k2] of SO_ADD) lab.add(k2);   // 2026-12-11.9: ข้อ 5 อย่างเดียว = ไม่มี UPT / EKG
   return { lab, subs };
 }
-const soNfFrom = r => { const s = soParse(r.so) || {}, doc = soNfDocLab(r); return { lab: (s.lab || []).filter(k => !doc.has(k) && SO_LAB.some(([x]) => x === k)), labx: (Array.isArray(s.labx) ? s.labx : []).filter(k => SO_NF_XKEYS.includes(k)), labo: str(s.labo), op: str(s.op) }; };
-const soNfPart = () => ({ lab: soNf.draft.lab.slice(), labx: (soNf.draft.labx || []).slice(), labo: str(soNf.draft.labo).slice(0, 120), op: str(soNf.draft.op).slice(0, 1000) });
+const soNfFrom = r => { const s = soParse(r.so) || {}, doc = soNfDocLab(r); return { lab: (s.lab || []).filter(k => !doc.has(k) && SO_LAB.some(([x]) => x === k)), labx: (Array.isArray(s.labx) ? s.labx : []).filter(k => SO_NF_XKEYS.includes(k)), labo: str(s.labo), op: str(s.op), npo: soNpoVal(s.npo) }; };
+const soNfPart = () => ({ lab: soNf.draft.lab.slice(), labx: (soNf.draft.labx || []).slice(), labo: str(soNf.draft.labo).slice(0, 120), op: str(soNf.draft.op).slice(0, 1000), npo: soNpoVal(soNf.draft.npo) });
 const soNfHm = v => { const d = new Date(v); return isNaN(d) ? '' : `${fmtDay(localDay(d.toISOString()))} ${pad(d.getHours())}.${pad(d.getMinutes())}`; };
 // สรุปในแถว Call center: สิ่งที่ Nurse กรอกแล้ว
-const soNfSum = r => { const s = soParse(r.so) || {}, n = (s.lab || []).length + (s.labo ? 1 : 0), nx = (s.labx || []).length; return [s.nBy && n ? `Lab ${n}` : '', s.nBy && nx ? `เอาออก ${nx}` : '', s.op && (s.nBy || s.oBy) ? 'ความเห็นแพทย์' : ''].filter(Boolean).join(' · '); };   // 2026-12-04.2: ความเห็นที่แพทย์เขียนจากห้องตรวจด้วย
+const soNfSum = r => { const s = soParse(r.so) || {}, n = (s.lab || []).length + (s.labo ? 1 : 0), nx = (s.labx || []).length; return [s.nBy && n ? `Lab ${n}` : '', s.nBy && nx ? `เอาออก ${nx}` : '', s.npo ? (s.npo === 'mn' ? 'งดอาหารหลังเที่ยงคืน' : 'งดอาหารหลัง 6.00 น.') : '', s.op && (s.nBy || s.oBy) ? 'ความเห็นแพทย์' : ''].filter(Boolean).join(' · '); };   // 2026-12-04.2: ความเห็นที่แพทย์เขียนจากห้องตรวจด้วย
 function soNfOpen(r) {
   soNf = { id: r.id, draft: soNfFrom(r), dirty: false };
   const d = soNfDrafts.get(r.id);
@@ -21715,8 +21730,11 @@ function soNfRender() {
     + (lock || soCrOn() ? '' : '<p class="so-nf-docl">ติ๊ก Creatinine ในแผงนี้ ต้องใช้ Code.gs รุ่น 2026-12-11.3 ขึ้นไป (แพทย์ติ๊กใน CT Order ได้เลย)</p>');   // 2026-12-11.10
   const head = re ? 'แก้แล้วกด ✓ ยืนยันฉบับใหม่ · ฉบับที่ยืนยันแล้วยังเก็บไว้' : r.nurse && canRe ? 'ยืนยัน order แล้ว · แก้ได้โดยออกฉบับใหม่ (ฉบับเดิมยังเก็บไว้)' : r.nurse ? `ยืนยัน order แล้ว · แก้ได้เมื่อกด ยกเลิก การยืนยันในรายการ Call center` : !soNfOn() ? SO_NF_OLD : !edit ? 'ดูอย่างเดียว' : 'พิมพ์แล้วเติมลงใบทันที · กดบันทึก (หรือกด ✓ ยืนยัน order = บันทึกแล้วยืนยัน)';
   const st = soNf.dirty ? 'ยังไม่บันทึก' : s0.nBy ? `บันทึกล่าสุด ${s0.nBy} ${whenText(s0.nAt)}` : 'ยังไม่มีข้อมูลที่ Nurse กรอก';
+  // NP1: งดน้ำและอาหาร (เฉพาะข้อ 2 CT Sim with contrast · ยังไม่มีประเภท = ใบเดิมทุกข้อ)
+  const pk = soPicked({ ...s0, ...au }), npoH = !pk.length || pk.includes('t2') ? `<fieldset class="so-nf-sec so-nf-npo"><legend>งดน้ำและอาหาร (ข้อ 2 CT ฉีดสี)</legend>${SO_NPO.map(([k, , l]) => `<label class="check"><input type="checkbox" data-nfnpo="${k}"${d.npo === k ? ' checked' : ''}${lock || !soNpoOn() ? ' disabled' : ''}> <span>${esc(l)}</span></label>`).join('')}
+      <p class="so-nf-docl">${esc(SO_NPO_DM)}</p>${!lock && !soNpoOn() ? '<p class="so-nf-docl">ต้องใช้ Code.gs รุ่น 2026-12-23.3 ขึ้นไป</p>' : ''}${lock || !soNpoOn() ? '' : `<p class="so-nf-npow"${d.npo ? ' hidden' : ''}>ยังไม่ได้เลือก</p>`}</fieldset>` : '';
   soNfBox.innerHTML = `<div class="so-nf-h"><b>Nurse กรอกเพิ่ม</b><small>${esc(head)}</small>${canRe && !re ? '<button type="button" class="btn sm" id="so-nf-re">แก้ไข · ออกฉบับใหม่</button>' : ''}${soChgTag(r)}</div>
-    <fieldset class="so-nf-sec"><legend>รายการสั่งตรวจเพิ่มเติม</legend><div class="so-nf-labs">${labs}</div>${lxNote}
+    ${npoH}<fieldset class="so-nf-sec"><legend>รายการสั่งตรวจเพิ่มเติม</legend><div class="so-nf-labs">${labs}</div>${lxNote}
       ${au.labo ? `<p class="so-nf-docl">แพทย์ระบุใน CT Order: ${esc(au.labo)}</p>` : ''}
       <label class="field so-sub"><span class="lbl">อื่นๆระบุ</span><input data-nf="labo" maxlength="120" value="${esc(d.labo)}"${lock ? ' disabled' : ''}></label></fieldset>
     <fieldset class="so-nf-sec"><legend>ความเห็นแพทย์</legend>${au.dop ? `<p class="so-nf-docl">แพทย์เขียนใน CT Order (ขอเอกสาร+ความเห็นแพทย์ · อยู่ในใบแล้ว): ${esc(au.dop)}</p>` : ''}${s0.oBy && s0.op ? `<p class="so-nf-docl">แพทย์เขียนจาก${esc(navLabel('consult'))}: ${esc(s0.oBy)} ${esc(soNfHm(s0.oAt))}</p>` : ''}<textarea data-nf="op" rows="5" maxlength="1000" placeholder="บันทึกตามที่แพทย์สั่ง หรือความเห็นของแพทย์"${lock ? ' disabled' : ''}>${esc(d.op)}</textarea>
@@ -21738,10 +21756,10 @@ function soNfPreview() {
     const x = soOfDq(r), p = soNfPart();
     const op0 = str(x.so.op);
     if (soNf.dirty && x.dq.nurse) x.dq = { ...x.dq, nurse: '', nurseBy: '' };   // SV2: ร่างฉบับใหม่ = ยังไม่ลงชื่อพยาบาล
-    x.so = { ...x.so, lab: p.lab, labx: p.labx, labo: p.labo, op: p.op, ...(soNf.dirty ? { nBy: state.user.name || '', nAt: nowISO() } : {}) };
+    x.so = { ...x.so, lab: p.lab, labx: p.labx, labo: p.labo, op: p.op, npo: p.npo, ...(soNf.dirty ? { nBy: state.user.name || '', nAt: nowISO() } : {}) };
     if (!x.so.labx.length) delete x.so.labx;
     if (p.op !== op0) { delete x.so.oBy; delete x.so.oAt; }   // 2026-12-04.2
-    for (const k of ['labo', 'op']) if (!x.so[k]) delete x.so[k];
+    for (const k of ['labo', 'op', 'npo']) if (!x.so[k]) delete x.so[k];
     const inner = $('#cso-prev-in');
     inner.innerHTML = soSheetHtml(x);
     esigFill(inner, 'so', esigDqId(x));
@@ -21767,6 +21785,11 @@ soNfBox.addEventListener('input', e => {
     else { d.labx = lx; d.lab = t.checked ? SO_LAB.map(([x]) => x).filter(x => x === k || l.includes(x)) : l; }
     const lb = t.closest('label');
     if (lb && b0) lb.classList.toggle('so-nf-off', !t.checked);
+  }
+  else if (t.dataset.nfnpo) {   // NP1: เลือกได้ข้อเดียว · กดซ้ำ = ไม่เลือก
+    soNf.draft.npo = t.checked ? t.dataset.nfnpo : '';
+    for (const el of $$('[data-nfnpo]', soNfBox)) el.checked = el.dataset.nfnpo === soNf.draft.npo;
+    const w = $('.so-nf-npow', soNfBox); if (w) w.hidden = !!soNf.draft.npo;
   }
   else if (t.dataset.nf) soNf.draft[t.dataset.nf] = t.value;
   else return;
@@ -24355,7 +24378,7 @@ function openApBack(id) {
   const dqs = apBackDqs(a);
   if (!dqs.length) return toast('นัดนี้ไม่ได้ลงจากแถบ Consult (ไม่มีการแจกงานแพทย์ที่รอลงนัด) · ส่งกลับไม่ได้', { err: true });
   const ncs = state.ncall.filter(r => r.ref === a.id), ntf = (state.notify || []).filter(n => str(n.id).startsWith('lk|') && str(n.id).endsWith('|' + a.id) && !n.cancelAt);
-  const lab = r => { const o = soParse(r.so) || {}; return !!(o.lab || o.labx || o.labo); }, so = dqs.some(r => r.nurse || lab(r)), dl = dqs.some(r => r.soDl);
+  const lab = r => { const o = soParse(r.so) || {}; return !!(o.lab || o.labx || o.labo || o.npo); }, so = dqs.some(r => r.nurse || lab(r)), dl = dqs.some(r => r.soDl);
   const items = [
     `ลบนัดนี้ (${apCtTxt(a)} · Start RT ${exSimTxt(a.sim)}${a.room ? ` · ห้อง ${roomLabel(a.room)}` : ''}) รวม CT Order${a.nurse ? ' และ Nurse ยืนยัน CT Order' : ''} ที่ลงไว้`,
     ncs.length ? `ลบรายการแจ้งพยาบาลของนัดนี้ ${ncs.length} รายการ (เลื่อนนัด / นัดวันนี้)` : '',
@@ -24537,7 +24560,7 @@ function undoEffects(kind, r, ex, id) {
   if (kind === 'nuap') return ['ยกเลิก Nurse ยืนยัน CT Order', `นัดกลับไปรอยืนยันที่ ${navLabel('nurse')} → CT Order`, nt([r.id], ['nu.ap'])];
   if (kind === 'ap') {
     const dqs = (ex.dqs || []).map(k => state.dq.find(x => x.id === k)).filter(Boolean), ncs = state.ncall.filter(x => x.ref === r.id);
-    const lab = d => { const o = soParse(d.so) || {}; return !!(o.lab || o.labx || o.labo); };
+    const lab = d => { const o = soParse(d.so) || {}; return !!(o.lab || o.labx || o.labo || o.npo); };
     return [`ลบนัด (${apCtTxt(r)} · Start RT ${exSimTxt(r.sim)}${r.room ? ` · ห้อง ${roomLabel(r.room)}` : ''}) รวม CT Order · ${T}`, ncs.length ? `ลบรายการแจ้งพยาบาลของนัดนี้ ${ncs.length} รายการ` : '',
       dqs.some(d => lab(d) || d.soDl) ? 'ล้างรายการตรวจที่พยาบาลเพิ่มใน Standing order และการดาวน์โหลดใบ (ความเห็นแพทย์ยังอยู่)' : '', nt([r.id]),
       dqs.length ? `ผู้ป่วยกลับไปรอลงนัดที่ ${C}` : `ไม่มีการแจกงานแพทย์ที่รอลงนัด (เกิน ${DQ_WAIT_DAYS} วัน หรือไม่ได้ลงจาก Consult) · ลงนัดใหม่ได้ที่ ${navLabel('appt')}`];
@@ -30920,7 +30943,7 @@ function fxSeeState(c, d, cs) {
   const cm = chemoAtt(all, d), cw = dec && dec.nurse && dec.rt !== 'hold' && (dec.cmtw === 'rc' || dec.cmtw === 'cr') ? dec.cmtw : '';   // 24 พ.ย.: CMT Today / นัดเคมีบำบัด
   if (cw) return { k: 'cmt', short: CMTW_LBL[cw], tip: `CMT Today · ${CMTW_TIP[cw]} · ${decText(dec)} · ${dec.by} · พยาบาลยืนยันแล้ว (${dec.nurseBy})` };
   if (cm && (dec ? dec.nurse && dec.rt !== 'hold' : !src.length)) return { k: 'cmt', short: CMTW_LBL[cm.status], tip: `นัดเคมีบำบัดวันนี้ · ${CMTW_TIP[cm.status]} · พยาบาลบันทึก (${cm.nBy})` };
-  // CW1 (2026-12-23.2): มีนัดเคมีบำบัดวันนี้ (CMT วันอื่น) แต่พยาบาลยังไม่เลือก RT→CMT / CMT→RT = แสดง รอ CMT (เดิมไม่แสดงอะไร) · บันทึก fraction ได้ตามเดิม
+  // CW1 (2026-12-23.2): มีนัดเคมีบำบัดวันนี้ (CMT วันอื่น) แต่พยาบาลยังไม่เลือก RT→CMT / CMT→RT = แสดง รอ CMT (เดิมไม่แสดงอะไร) · .3: ล็อกการบันทึก fraction จนพยาบาลเลือก (fxSeeGate)
   if (!src.length && !dec) {
     const w = chemoWaitOf(all, d);
     return w ? { k: 'cmtw', short: 'รอ CMT', tip: `มีนัดเคมีบำบัดวันนี้ (สั่ง ${fmtDay(w.date)}) · รอพยาบาลเลือก RT→CMT / CMT→RT ที่แถบ ${navLabel('nurse')} → นัดเคมีบำบัด · ถามพยาบาลก่อนฉาย` } : null;
@@ -30935,7 +30958,8 @@ function fxSeeState(c, d, cs) {
 function fxSeeGate(c, day, has) {
   if (!state.config.fxSee.gate || day !== today() || !r8On()) return '';
   const cs = state.cases.filter(x => hnKey(x.hn) === hnKey(c.hn)), s = fxSeeState(c, day, cs);
-  if (!s || s.k === 'ok' || s.k === 'cmt' || s.k === 'cmtw') return '';
+  if (!s || s.k === 'ok' || s.k === 'cmt') return '';
+  if (s.k === 'cmtw') return has ? '' : `HN ${c.hn}: มีนัดเคมีบำบัดวันนี้ · ยังบันทึกสถานะ fraction ไม่ได้ · รอพยาบาลเลือก RT→CMT / CMT→RT ที่แถบ ${navLabel('nurse')} → นัดเคมีบำบัด (ไม่ให้เคมีแล้ว = ยกเลิกนัด CMT)`;   // 2026-12-23.3
   // Hold RT ที่ยืนยันแล้ว: แก้ / ล้างที่ช่องนี้ไม่ได้ (เปลี่ยนได้เมื่อแพทย์สั่งใหม่ หรือพยาบาลยกเลิกการยืนยัน) · กำลังพบแพทย์: วันที่บันทึกไว้แล้ว (เช่น ฉายแล้ว + พบแพทย์) แก้ได้
   if (s.k === 'hold') return `HN ${c.hn}: แพทย์สั่ง Hold RT วันนี้ (พยาบาลยืนยันแล้ว) · บันทึกสถานะ fraction ไม่ได้ · ฉายต่อได้เมื่อแพทย์สั่ง Continue RT และพยาบาลยืนยัน`;
   return has ? '' : `HN ${c.hn}: กำลังพบแพทย์ · ยังบันทึกสถานะ fraction ไม่ได้ · ${s.tip.split(' · ').slice(1).join(' · ')}`;
@@ -36027,7 +36051,7 @@ function renderSettings() {
       <div class="table-wrap set-table pt-table"><table><thead><tr><th style="text-align:left">ช่อง</th><th>ในฟอร์ม</th></tr></thead><tbody>${PT_FIELDS.map(([k, l]) => `<tr><td style="text-align:left">${esc(l)}</td><td><select data-k="ptForm.${k}" aria-label="${esc(l)} ในฟอร์มเพิ่มผู้ป่วย">${PT_OPTS.map(([v, t]) => opt(v, t, d.ptForm[k])).join('')}</select></td></tr>`).join('')}</tbody></table></div>
       <h3 class="sub-h">ลบผู้ป่วยจากแถบห้องฉาย</h3>
       <label class="check"><input type="checkbox" data-k="delGuard"${d.delGuard ? ' checked' : ''}> ห้ามลบผู้ป่วยที่ยังรออยู่ในแถบอื่น (รอ CT-Sim · รอ Plan complete) · ต้องไปลบที่แถบที่ค้างสถานะนั้น (CT Order / CT-SIM / Planning)</label>
-      <label class="check"><input type="checkbox" data-k="fxSee.gate"${d.fxSee.gate ? ' checked' : ''}> <span>ผู้ป่วยพบแพทย์วันนั้น: ต้องรอพยาบาลยืนยันคำสั่งแพทย์ (แถบ Nurse → รับคำสั่งแพทย์) ก่อนจึงบันทึกสถานะ fraction ของวันนั้นได้ · ช่อง fraction แสดง กำลังพบแพทย์ / ฉายได้ / Hold RT <span class="muted">(ปิด = แสดงสถานะอย่างเดียว บันทึกได้เลย)</span></span></label></div>
+      <label class="check"><input type="checkbox" data-k="fxSee.gate"${d.fxSee.gate ? ' checked' : ''}> <span>ผู้ป่วยพบแพทย์วันนั้น: ต้องรอพยาบาลยืนยันคำสั่งแพทย์ (แถบ Nurse → รับคำสั่งแพทย์) ก่อนจึงบันทึกสถานะ fraction ของวันนั้นได้ · ช่อง fraction แสดง กำลังพบแพทย์ / ฉายได้ / Hold RT · มีนัดเคมีบำบัดวันนั้น: ต้องรอพยาบาลเลือก RT→CMT / CMT→RT (แสดง รอ CMT) <span class="muted">(ปิด = แสดงสถานะอย่างเดียว บันทึกได้เลย)</span></span></label></div>
     <div class="sec" data-sec="reg"><div class="sec-head"><h2>ลงทะเบียน (แถบ ${esc(navLabel('reg'))})</h2><p>ตัวเลือกคำนำหน้าและสิทธิการรักษา และช่องในฟอร์มลงทะเบียน · แถบลงนัดดึงข้อมูลผู้ป่วยไปใช้: พิมพ์ HN หรือชื่อในช่อง HN ของฟอร์มลงนัด หรือกดปุ่ม "+ ลงนัด" ในแถบลงทะเบียน (ชื่อ อายุ เพศ แพทย์ Diag) · ตำแหน่งที่บันทึกในแถบนี้ได้ ตั้งที่ แถบเมนู (ยังไม่ตั้ง = เท่าแถบลงนัด)</p></div>
       ${regOn() ? '' : '<p class="notice"><b>ต้องอัปเดต Code.gs</b><span>แถบลงทะเบียนต้องใช้ Code.gs รุ่น 2026-10-30.2 ขึ้นไป</span></p>'}
       <div class="form-grid" style="margin-bottom:12px">${REG_LISTS.map(([k, l]) => optEditor('reg.' + k, l)).join('')}</div>
