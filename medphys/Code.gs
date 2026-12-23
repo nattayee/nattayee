@@ -52,8 +52,9 @@ const LPCH_CHECK_SECONDS = 300;
 const PAGE_URL = 'https://raw.githubusercontent.com/nattayee/nattayee/refs/heads/claude/vigilant-bardeen-py5nxb/medphys/index.html';
 const PAGE_CACHE_SECONDS = 600;
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-22.1';
-const API_LEVEL = 225;   // 225 (LG2): ทุกประกาศของทุกอาชีพ + ข้อความส่วนตัว + ตารางเวร MP = สำเนาเข้ากลุ่ม Telegram log (tgLogNtf_ · tgLogDm_)
+const CODE_VERSION = '2026-12-23.1';
+const API_LEVEL = 226;   // 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
+// 225 (LG2): ทุกประกาศของทุกอาชีพ + ข้อความส่วนตัว + ตารางเวร MP = สำเนาเข้ากลุ่ม Telegram log (tgLogNtf_ · tgLogDm_)
 // 224 (RN1): Re-CT ต้องรอ Nurse ยืนยัน CT Order เหมือนเคสใหม่ (rectFree_ ปิด)
 // 223: bqUncancel = Undo ยกเลิกนัดใส่แร่ (Fx นี้ / ทั้งชุดที่ยกเลิกพร้อมกันของคอร์ส) · สิทธิ์เดียวกับ bqCancel + ใส่ PIN · สถานะกลับเป็นค่าก่อนยกเลิก · เรียงเลข Fx ตามวันนัด · 222: dqEdit ย้ายแพทย์เจ้าของไข้ของรายการ Emergency (how emer) = ยังเป็น Emergency ไม่นับคิว (เดิมกลายเป็น เลือกเอง · ป้าย Emergency หาย · แพทย์ใหม่ถูกข้าม 1 ครั้ง) · apptBack (ส่งกลับ Consult) ลบ CT Order ที่ระบุ Emergency = เก็บ so.prio = Emergency ในการแจกงานแพทย์ · 221: เวร S1 (dqDutySave) บันทึกได้ทั้งคนที่บันทึกแถบแจกงานแพทย์ได้ และผู้จัดเวรทีมแพทย์ในโปรแกรมตารางเวร (ตรวจกับเว็บตารางเวร ?api=s1right) · อ่านอย่างเดียว (รายการว่าง) = ทุกคนที่เข้าระบบ · 220: ข้อความเวร MP ประจำวัน · MP ที่มีวันลาใน RT Hub วันนั้น (ชีต Leaves · ไม่นับวันไม่รับเคส) = รหัส เวร (ลา) · 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
 // 209: ย้ายห้องฉาย (แก้ไขเคส · บริเวณเพิ่มเติม · ย้ายห้องในตารางวันฉาย · CT Order · CT-SIM) = ประกาศผู้ป่วย rm.mv (ค่าเริ่มต้น RTT, MP, RO) + Telegram + บรรทัด 🔀 ในกลุ่ม log · ผลติ๊ก QA ข้อที่ไม่ผ่านเก็บค่าที่วัดได้ ([รายการ, 2, ค่า] · ไม่เกิน 80 ตัวอักษร) · Daily QA (qc) มีข้อที่ไม่ผ่านใหม่ = ประกาศถึงอาชีพใน config.machine.qaNtf (ยังไม่ตั้ง = MP · ว่าง = ไม่ประกาศ) + Telegram · machineSet คืน ntf
@@ -285,6 +286,8 @@ TABLES.dq = {
     ['stOld', 'คำขอเอกสารที่ได้แล้ว'],
     // API 189 (10 ธ.ค.): แถบลงทะเบียน → Standing order · ดาวน์โหลดใบ (dqSoDl) · soDl = เวลาล่าสุด · soDlF = ชนิดไฟล์ที่เคยดาวน์โหลด (pdf,jpg)
     ['soDl', 'ดาวน์โหลด Standing order'], ['soDlBy', 'ดาวน์โหลดโดย'], ['soDlF', 'ไฟล์ที่ดาวน์โหลด'],
+    // API 226 (23 ธ.ค.): สำเนาใบ Standing order แยกฉบับ · JSON [{ n, k: doc | ok, at, by, nurse, nurseBy, doc, so, req, ap, au, dx, sex, age, docN, dz, off, offBy }] (soVerAdd_)
+    ['soVer', 'ฉบับ Standing order (JSON)'],
   ],
 };
 // API 86 (18 พ.ย.): พบแพทย์วันนี้ (แถบห้องฉาย) · id = วันที่|ห้อง · docs = รหัสแพทย์คั่นด้วยจุลภาค · เขียนผ่าน seeSave
@@ -4327,6 +4330,7 @@ function apptBack(id, dqs, pin, token) {
       try { const ao = JSON.parse(String(ap.order || '') || '{}'); emer = !!ao && ao.prio === 'Emergency'; } catch (e) { emer = false; }
       if (emer) o.prio = 'Emergency';   // API 222 (EM3): CT Order ที่ลบระบุ Emergency = จำไว้ในการแจกงานแพทย์ (ป้าย Emergency ยังอยู่ · ลงนัดใหม่เลือก Emergency ให้)
       const set = { nurse: '', nurseBy: '', so: Object.keys(o).length ? JSON.stringify(o) : '', soDl: '', soDlBy: '', soDlF: '', updated: dqNow_() };
+      if (String(x.cur.nurse || '')) set.soVer = soVerOff_(x.cur, 'ok', R8_WHO_(u));   // API 226
       writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(f => f[0] in set), set, x.vals);
       out.dq.push(Object.assign(x.cur, set));
     }
@@ -4430,7 +4434,7 @@ function undoStep(kind, id, extra, pin, token) {
       }
       if (!has_(r.nurse)) throw new Error('รายการนี้ยังไม่ได้ยืนยัน Standing order (อาจถูก Undo ไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
       if (has_(r.soDl)) throw undoLock_('ลงทะเบียนดาวน์โหลดใบ Standing order แล้ว', r.soDlBy, r.soDl, '{reg} → Standing order');
-      const set = { nurse: '', nurseBy: '', updated: dqNow_() };
+      const set = { nurse: '', nurseBy: '', soVer: soVerOff_(r, 'ok', R8_WHO_(u)), updated: dqNow_() };   // API 226
       writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(f => f[0] in set), set, x.vals);
       put('dq', Object.assign(r, set));
       undoNtfOff_(ss, [id], ['nu.dq'], by, out);
@@ -4725,6 +4729,8 @@ function rtdSave(rec, token) {
 function nurseMark(table, id, on, token) {
   if (['appt', 'dq', 'rtd'].indexOf(table) < 0) throw new Error('ไม่รู้จักรายการที่จะยืนยัน');
   const u = requireEdit_(token, EDIT_VIEWS.nurse);
+  const snap = on && typeof on === 'object' ? on.snap : null;   // API 226: on = { on: true, snap } (หน้าเว็บรุ่นเดิม = true / false)
+  if (on && typeof on === 'object') on = !!on.on;
   if (table === 'appt' && on) {   // API 172
     const cfg = readConfig_(ss_()) || {};
     if (!ctNurseOk_(cfg, u)) throw new Error('ยืนยัน CT Order ได้เฉพาะ ' + ctNurseRoles_(cfg).map(r => (r === 'Admin' ? 'แอดมินหลัก' : r === 'SubAdmin' ? 'แอดมินรอง' : r)).join(' / ') + ' (ตั้งค่า → ลงนัด)');
@@ -4734,6 +4740,8 @@ function nurseMark(table, id, on, token) {
     if (!x.row) throw new Error('ไม่พบรายการนี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
     const set = on ? { nurse: new Date().toISOString(), nurseBy: R8_WHO_(u) } : { nurse: '', nurseBy: '' };
     if (table === 'rtd') { set.cmtw = ''; set.cmtd = ''; }   // API 128: ยืนยันปกติ / ยกเลิก = ไม่มี CMT Today / วันอื่น (API 144: วันให้เคมี)
+    if (table === 'dq' && !on && String(x.cur.nurse || '')) set.soVer = soVerOff_(x.cur, 'ok', R8_WHO_(u));   // API 226
+    if (table === 'dq' && on && snap && !String(x.cur.desk || '')) set.soVer = soVerAdd_(Object.assign({}, x.cur, set), 'ok', snap, set.nurseBy, set.nurse);
     writeFields_(x.sh, x.row, x.header, TABLES[table].fields.filter(f => f[0] in set), set, x.vals);
     const out = Object.assign(x.cur, set);
     if (table === 'rtd') { const c = rtdHold_(ss, out, !!on); if (c) out.caseRow = c; }   // API 104: Hold RT ที่ยืนยัน = Hold ในตารางวันฉาย
@@ -4744,6 +4752,65 @@ function nurseMark(table, id, on, token) {
  * part = { lab: [คีย์รายการตรวจ], labo: อื่นๆระบุ, op: ความเห็นแพทย์ } · เขียนลงช่อง so (JSON) ของรายการแจก โดยเก็บช่องอื่นไว้ (dx, rn …) · nBy / nAt = ผู้บันทึก
  * lab = เฉพาะที่พยาบาลติ๊กเพิ่ม (ที่แพทย์สั่งใน CT Order อยู่ในนัดอยู่แล้ว) · สิทธิ์ = บันทึกแถบ Nurse ได้ · รายการ Call center เท่านั้น
  * Nurse ยืนยัน order แล้ว = แก้ไม่ได้ (ยกเลิกการยืนยันก่อน) · ประวัติการบันทึกผ่าน writeFields_ */
+/* ---------- API 226 (23 ธ.ค.): ใบ Standing order แยกฉบับ ----------
+ * ใบ Standing order คำนวณจากนัดล่าสุดทุกครั้งที่เปิด · จึงเก็บสำเนาตอน แพทย์ขอเอกสาร (k = doc) และ Nurse ยืนยัน (k = ok) ลงช่อง soVer ของรายการแจก
+ * snap (หน้าเว็บส่งมา) = ส่วนที่คำนวณจากนัด: { ap, au, dx, sex, age, docN, dz } · ส่วนที่อยู่ในรายการแจก (so แพทย์ คำขอเอกสาร) Code.gs เก็บเองจากแถวจริง
+ * เนื้อหาเหมือนฉบับล่าสุดชนิดเดียวกัน = ใช้เลขฉบับเดิม (เปลี่ยนผู้ยืนยัน / เวลา) · เกิน 12 ฉบับหรือยาวเกินช่องของ Sheet = ตัดฉบับเก่าสุด (ฉบับที่ยกเลิกก่อน) */
+const SO_VER_MAX_ = 12, SO_VER_LEN_ = 45000;
+function soVerList_(v) {
+  try { const a = JSON.parse(String(v || '') || '[]'); return Array.isArray(a) ? a.filter(d => d && typeof d === 'object' && +d.n > 0) : []; } catch (e) { return []; }
+}
+function soVerSnap_(s) {
+  s = s && typeof s === 'object' && !Array.isArray(s) ? s : {};
+  const cut = (v, n) => String(v == null ? '' : v).trim().slice(0, n), au = {}, src = s.au && typeof s.au === 'object' && !Array.isArray(s.au) ? s.au : {};
+  Object.keys(src).filter(k => /^[a-z][a-z0-9]{0,7}$/i.test(k)).slice(0, 40).forEach(k => {
+    const v = src[k];
+    if (Array.isArray(v)) au[k] = v.slice(0, 60).map(d => cut(d, 20)); else if (typeof v === 'number' || typeof v === 'boolean') au[k] = +v || 0; else if (v != null) au[k] = cut(v, 1000);
+  });
+  return { ap: cut(s.ap, 80), au: au, dx: cut(s.dx, 400), sex: cut(s.sex, 20), age: cut(s.age, 10), docN: cut(s.docN, 120), dz: cut(s.dz, 40) };
+}
+function soVerSo_(v) {
+  try { const o = JSON.parse(String(v || '') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
+}
+const soVerKey_ = d => {
+  const f = o => Object.keys(o || {}).filter(k => ['nBy', 'nAt', 'oBy', 'oAt', 'prio'].indexOf(k) < 0 && o[k] !== '' && o[k] != null && !(Array.isArray(o[k]) && !o[k].length)).sort().map(k => [k, o[k]]);
+  return JSON.stringify([d.k, d.doc, f(d.au), f(d.so), (d.req || []).map(q => [q.t, q.at])]);
+};
+function soVerAdd_(cur, k, snap, by, at) {
+  let a = soVerList_(cur.soVer);
+  const req = soVerReqs_(cur), d = Object.assign({ n: 0, k: k, at: at, by: by, doc: String(cur.doc || ''), so: soVerSo_(cur.so) }, soVerSnap_(snap));
+  if (req.length) d.req = req;
+  if (k === 'ok') { d.nurse = String(cur.nurse || ''); d.nurseBy = String(cur.nurseBy || ''); }
+  const last = a[a.length - 1];
+  if (last && soVerKey_(last) === soVerKey_(d)) { d.n = last.n; a[a.length - 1] = d; }
+  else { d.n = a.reduce((m, v) => Math.max(m, +v.n || 0), 0) + 1; a.push(d); }
+  return soVerStr_(a);
+}
+// คำขอเอกสารของรายการ ณ ตอนเก็บฉบับ (เหมือน soDocReqs ของหน้าเว็บ)
+function soVerReqs_(cur) {
+  let old = [];
+  try { const v = JSON.parse(String(cur.stOld || '') || '[]'); if (Array.isArray(v)) old = v.filter(d => d && typeof d === 'object' && d.t); } catch (e) { old = []; }
+  const out = old.map(d => ({ t: String(d.t), by: String(d.by || ''), at: String(d.at || ''), gAt: String(d.gAt || '') }));
+  if (String(cur.st || '') === 'doc' && String(cur.stNote || '').trim()) out.push({ t: String(cur.stNote).trim(), by: String(cur.stBy || ''), at: String(cur.stAt || ''), wait: 1 });
+  return out;
+}
+function soVerStr_(a) {
+  let s = JSON.stringify(a);
+  while (a.length > 1 && (a.length > SO_VER_MAX_ || s.length > SO_VER_LEN_)) {
+    const i = a.findIndex((d, j) => d.off && j < a.length - 1);
+    a.splice(i >= 0 ? i : 0, 1);
+    s = JSON.stringify(a);
+  }
+  if (s.length > SO_VER_LEN_) throw new Error('ข้อมูลใบ Standing order ยาวเกินไป');
+  return s;
+}
+// ยกเลิกการยืนยัน (k = ok) / ลบคำขอเอกสาร (k = doc) = ฉบับล่าสุดของชนิดนั้นมีป้ายยกเลิก (ยังเปิดดูได้)
+function soVerOff_(cur, k, by) {
+  const a = soVerList_(cur.soVer);
+  for (let i = a.length - 1; i >= 0; i--) if (a[i].k === k) { if (!a[i].off && (k !== 'ok' || a[i].nurse === String(cur.nurse || ''))) { a[i].off = dqNow_(); a[i].offBy = by; } break; }
+  return a.length ? soVerStr_(a) : '';
+}
+const soVerNow_ = cur => soVerList_(cur.soVer).some(d => d.k === 'ok' && !d.off && d.nurse === String(cur.nurse || ''));
 const SO_LAB_KEYS_ = ['cbc', 'bun', 'cr', 'elyte', 'lft', 'hiv', 'upt', 'ekg'];   // API 192: + cr (Creatinine)
 const SO_LABX_KEYS_ = SO_LAB_KEYS_.concat(['t1p', 't2c', 't2t']);   // API 191: รายการที่ Nurse เอาออก (รายการตรวจ + ช่องติ๊กของประเภทการนัดที่ไม่มีในรายการตรวจ)
 function soNurse(id, part, token) {
@@ -4757,7 +4824,15 @@ function soNurse(id, part, token) {
     const ss = ss_(), x = openRow_(ss, 'dq', null, cut(id, 80));
     if (!x.row) throw new Error('ไม่พบรายการนี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
     if (String(x.cur.desk || '')) throw new Error('Standing order ใช้กับรายการ Call center เท่านั้น');
-    if (String(x.cur.nurse || '')) throw new Error('ยืนยัน order แล้ว · กดยกเลิกการยืนยันในรายการก่อนแก้');
+    // API 226: part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่ · ฉบับที่ยืนยันอยู่ต้องมีสำเนาก่อน (ยืนยันก่อนรุ่นนี้ = เก็บสำเนาจาก part.snap ตอนนี้) · แก้แล้วต้องกดยืนยันฉบับใหม่
+    let ver = '';
+    if (String(x.cur.nurse || '')) {
+      if (!part.re) throw new Error('ยืนยัน order แล้ว · กดยกเลิกการยืนยันในรายการก่อนแก้');
+      if (!soVerNow_(x.cur)) {
+        if (!part.snap) throw new Error('ยังไม่มีสำเนาฉบับที่ยืนยันแล้ว · โหลดหน้าใหม่แล้วลองอีกครั้ง');
+        ver = soVerAdd_(x.cur, 'ok', part.snap, String(x.cur.nurseBy || ''), String(x.cur.nurse));
+      }
+    }
     let o = {};
     try { const v = JSON.parse(String(x.cur.so || '') || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) o = v; } catch (e) { o = {}; }
     if (lab.length) o.lab = lab; else delete o.lab;
@@ -4770,6 +4845,7 @@ function soNurse(id, part, token) {
     const so = JSON.stringify(o);
     if (so.length > 4000) throw new Error('ข้อความยาวเกินไป');
     const set = { so: so, updated: dqNow_() };
+    if (ver) set.soVer = ver;
     writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(f => f[0] in set), set, x.vals);
     return Object.assign(x.cur, set);
   });
@@ -7428,6 +7504,8 @@ function dqBack(id, on, token) {
 }
 function dqMark(id, st, text, token) {
   const u = requireEdit_(token, EDIT_VIEWS.dq.concat(['consult']));
+  const snap = text && typeof text === 'object' ? text.snap : null;   // API 226: text = { text, snap } เมื่อขอเอกสาร / ส่งกลับ
+  if (text && typeof text === 'object') text = text.text;
   const got = st === 'got';   // API 184: ได้เอกสารแล้ว · ส่งกลับ = เหมือน '' และเก็บคำขอเดิมลง stOld (Code.gs รุ่นก่อนถือว่า got = '')
   st = st === 'doc' || st === 'nort' || st === 'notx' || st === 'hdr' ? st : '';   // API 188: notx = No Treatment · API 197: hdr = ใส่แร่อย่างเดียว
   text = got ? '' : dqCut_(text, 500);
@@ -7439,6 +7517,14 @@ function dqMark(id, st, text, token) {
     const set = { st: st, stNote: text, stBy: String(u.name || u.username || u.me || ''), stAt: dqNow_(), stCm: '', updated: dqNow_() };
     if (String(cur.nurse || '') && (st !== String(cur.st || '') || text !== String(cur.stNote || ''))) { set.nurse = ''; set.nurseBy = ''; }   // API 208   // API 180: ขอใหม่ / ส่งกลับ = ล้างโน้ตของคำขอเดิม (ยังอยู่ในประวัติ)
     if (got && cur.st === 'doc' && String(cur.stNote || '').trim()) set.stOld = dqStOld_(cur, u);
+    // API 226: ล้างการยืนยัน / ลบคำขอเอกสาร = ฉบับนั้นมีป้ายยกเลิก · ขอเอกสาร = เก็บฉบับใหม่ (Call center)
+    let ver = String(cur.soVer || '');
+    if (set.nurse === '') ver = soVerOff_(cur, 'ok', R8_WHO_(u));
+    if (cur.st === 'doc' && !got && st !== 'doc') ver = soVerOff_(Object.assign({}, cur, { soVer: ver }), 'doc', R8_WHO_(u));
+    // ส่งกลับ (got) ของคำขอที่ยังไม่มีสำเนา (ขอก่อนรุ่นนี้) = เก็บจาก snap ก่อนส่งกลับ
+    if (got && cur.st === 'doc' && snap && !String(cur.desk || '') && !soVerList_(ver).some(d => d.k === 'doc' && !d.off && d.at === String(cur.stAt || ''))) ver = soVerAdd_(Object.assign({}, cur, { soVer: ver }), 'doc', snap, String(cur.stBy || ''), String(cur.stAt || ''));
+    if (st === 'doc' && snap && !String(cur.desk || '')) ver = soVerAdd_(Object.assign({}, cur, set, { soVer: ver }), 'doc', snap, R8_WHO_(u), set.stAt);
+    if (ver !== String(cur.soVer || '')) set.soVer = ver;
     writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(f => f[0] in set), set, x.vals);
     return Object.assign(cur, set);
   });
@@ -7480,7 +7566,11 @@ function dqDocNote(id, side, act, data, token) {
     if (String(x.cur.st || '') !== 'doc') throw new Error('รายการนี้ไม่ได้รอเอกสารแล้ว (อาจส่งกลับไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
     if (side === 'dq') dqDeskCheck_(u, readConfig_(ss) || {}, x.cur.desk);
     const who = R8_WHO_(u), now = dqNow_(), set = { updated: now };
-    if (act === 'req') set.stNote = text;
+    if (act === 'req') {
+      set.stNote = text;
+      const vs = soVerList_(x.cur.soVer), v = vs.filter(d => d.k === 'doc' && !d.off).pop(), q = v && (v.req || []).filter(d => d.wait).pop();   // API 226: แก้เอกสารที่ขอ = แก้ในฉบับขอเอกสารด้วย
+      if (q) { q.t = text; set.soVer = soVerStr_(vs); }
+    }
     else {
       const cm = dqCmList_(x.cur.stCm), i = cid ? cm.findIndex(c => String(c.id) === cid) : -1;
       if (act === 'add') {
@@ -10745,7 +10835,7 @@ let LOCKED_ = false;
  */
 const AUDIT_SHEET = 'AuditLog';
 const AUDIT_HEAD = ['เวลา', 'โดย', 'บัญชี', 'ตาราง', 'id', 'HN', 'การทำ', 'ฟังก์ชัน', 'รายละเอียด'];
-const AUDIT_SKIP = ['แก้ไขล่าสุด (ระบบ)', 'Updated', 'Created', 'ประวัติ Doctor Note (JSON)'];   // ประวัติ Doctor Note = ข้อความเดิมที่ประวัติการบันทึกมีอยู่แล้ว
+const AUDIT_SKIP = ['แก้ไขล่าสุด (ระบบ)', 'Updated', 'Created', 'ประวัติ Doctor Note (JSON)', 'ฉบับ Standing order (JSON)'];   // ประวัติ Doctor Note = ข้อความเดิมที่ประวัติการบันทึกมีอยู่แล้ว
 let AUDIT_U_ = null, AUDIT_BUF_ = [];
 const auditCut_ = v => { const s = String(v == null ? '' : v); return s.length > 600 ? s.slice(0, 600) + '…' : s; };
 // ตารางของชีต (ชื่อแท็บ → คีย์ใน TABLES)
