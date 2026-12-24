@@ -55,8 +55,8 @@ const PAGE_CACHE_SECONDS = 600;
 // หรือตั้ง Script property REPLAY_URL (ใช้ก่อนค่าในไฟล์ · ใส่ - = ปิด) · ว่างทั้งคู่ = ไม่บันทึก · ตรวจ: …/exec?ping=1 ต้องเห็น "replay": true
 const REPLAY_URL = '';
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-23.3';
-const API_LEVEL = 227;   // 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
+const CODE_VERSION = '2026-12-24.1';
+const API_LEVEL = 228;   // 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
 // 225 (LG2): ทุกประกาศของทุกอาชีพ + ข้อความส่วนตัว + ตารางเวร MP = สำเนาเข้ากลุ่ม Telegram log (tgLogNtf_ · tgLogDm_)
 // 224 (RN1): Re-CT ต้องรอ Nurse ยืนยัน CT Order เหมือนเคสใหม่ (rectFree_ ปิด)
 // 223: bqUncancel = Undo ยกเลิกนัดใส่แร่ (Fx นี้ / ทั้งชุดที่ยกเลิกพร้อมกันของคอร์ส) · สิทธิ์เดียวกับ bqCancel + ใส่ PIN · สถานะกลับเป็นค่าก่อนยกเลิก · เรียงเลข Fx ตามวันนัด · 222: dqEdit ย้ายแพทย์เจ้าของไข้ของรายการ Emergency (how emer) = ยังเป็น Emergency ไม่นับคิว (เดิมกลายเป็น เลือกเอง · ป้าย Emergency หาย · แพทย์ใหม่ถูกข้าม 1 ครั้ง) · apptBack (ส่งกลับ Consult) ลบ CT Order ที่ระบุ Emergency = เก็บ so.prio = Emergency ในการแจกงานแพทย์ · 221: เวร S1 (dqDutySave) บันทึกได้ทั้งคนที่บันทึกแถบแจกงานแพทย์ได้ และผู้จัดเวรทีมแพทย์ในโปรแกรมตารางเวร (ตรวจกับเว็บตารางเวร ?api=s1right) · อ่านอย่างเดียว (รายการว่าง) = ทุกคนที่เข้าระบบ · 220: ข้อความเวร MP ประจำวัน · MP ที่มีวันลาใน RT Hub วันนั้น (ชีต Leaves · ไม่นับวันไม่รับเคส) = รหัส เวร (ลา) · 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
@@ -2100,6 +2100,21 @@ function fxContBack_(ss, c, list, upto) {
   const k = hnKey_(hn);
   apply(dayList(REQ_.fxcAll.filter(r => String(r.case || '').trim() === id || (k && hnKey_(r.hn) === k))));
 }
+// API 228 (PS1): รายการของวันนั้นที่ต้องเปลี่ยนเมื่อบันทึก / ล้าง · คืน [] = เอาออก · [x] = คงไว้ (object เดิม = ไม่เปลี่ยน)
+// w = { date, lane, cover: [บริเวณ] | null (ทั้งผู้ป่วย), set: มีรายการใหม่ } · ตรงกับ fxKeep ในหน้าเว็บ
+function fxKeep_(x, w) {
+  if (!x) return [];
+  if (String(x.date).slice(0, 10) !== w.date) return [x];
+  if (!w.cover) return [];
+  const mark = x.act === 'given' || x.act === 'treat';
+  if (x.lane) return (w.lane ? String(x.lane) === w.lane : w.cover.indexOf(String(x.lane).split('.')[0]) >= 0) ? [] : [x];
+  if (!mark) return w.lane ? [x] : [];
+  if (!x.sites) return w.lane || !w.set ? [x] : [];
+  const was = String(x.sites).split(','), left = was.filter(k => w.cover.indexOf(k) < 0);
+  return left.length === was.length ? [x] : left.length ? [Object.assign({}, x, { sites: left.join(',') })] : [];
+}
+const FX_SITES_RE_ = /^(x|\d{1,2}(,\d{1,2}){0,11})$/;   // บริเวณที่เปลี่ยนแผน "1" / "0,2" · x = เคสอื่นของผู้ป่วยที่หยุดฉายด้วยกันแต่ไม่ได้เปลี่ยนแผน
+const sitesApart_ = (a, b) => !!a && !!b && !String(a).split(',').some(k => String(b).split(',').indexOf(k) >= 0);
 function fractionCase(id, date, ev, pin, token) {
   const u = requireEdit_(token, EDIT_VIEWS.course);
   const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -2110,6 +2125,9 @@ function fractionCase(id, date, ev, pin, token) {
   // ev = { lane, clear: true } = ล้างฉายแล้วของแถวนั้น · ไม่มี lane = ทั้งผู้ป่วย (แทนทุกแถวของวันนั้น)
   const lane = ev && ev.lane != null && ev.lane !== '' ? cut(ev.lane, 8) : '';
   if (lane && !/^\d{1,2}(\.\d)?$/.test(lane)) throw new Error('แถวของบริเวณไม่ถูกต้อง');
+  const only = !lane && ev && ev.sites != null ? cut(ev.sites, 40) : '';   // API 228: เฉพาะบริเวณ
+  if (only && !FX_SITES_RE_.test(only)) throw new Error('บริเวณไม่ถูกต้อง');
+  const rest = only && ev && ev.rest && Array.isArray(ev.rest.lanes) ? { lanes: ev.rest.lanes.map(x => cut(x, 8)).filter(x => /^\d{1,2}(\.\d)?$/.test(x)).slice(0, 20), type: cut(ev.rest.type, 40) || 'given', label: cut(ev.rest.label, 40) || 'Complete Fraction' } : null;
   if (ev && ev.clear) ev = null;
   let rec = null;
   if (ev) {
@@ -2122,6 +2140,7 @@ function fractionCase(id, date, ev, pin, token) {
     if (!rec.type || !rec.label) throw new Error('เลือกสถานะ');
     if (FX_ACTS.indexOf(rec.act) < 0) throw new Error('สถานะนี้ไม่ถูกต้อง');
     if (rec.act !== 'skip') rec.back = '';
+    if (only && ['skip', 'treat', 'given'].indexOf(rec.act) >= 0 && (only !== 'x' || rec.act === 'skip')) rec.sites = only;
     if (rec.back && (!isDate(rec.back) || rec.back <= date)) throw new Error('วันกลับมาฉายต้องหลังวันที่ ' + date);
     if (rec.act === 'shift') {   // API 169: เลื่อน fraction ของวันนั้นไปฉายวันอื่น (fraction ถัดไปนับต่อตามความถี่จากวันนั้น · หน้าเว็บคำนวณตาราง)
       rec.to = cut(ev.to, 10);
@@ -2129,11 +2148,16 @@ function fractionCase(id, date, ev, pin, token) {
       if (Math.abs(Date.parse(rec.to + 'T00:00:00Z') - Date.parse(date + 'T00:00:00Z')) > 60 * 864e5) throw new Error('เลื่อน fraction ได้ไม่เกิน 60 วัน');
     }
   }
-  const same = x => x && String(x.date).slice(0, 10) === date && (!lane || String(x.lane || '') === lane);
+  const mark = !!rec && (rec.act === 'given' || rec.act === 'treat');
+  const w = { date: date, lane: lane, set: !!rec, cover: lane ? [lane.split('.')[0]] : only && only !== 'x' && (!rec || mark) ? only.split(',') : null };
+  const same = x => { if (!x) return false; const k = fxKeep_(x, w); return !k.length || k[0] !== x; };
   return caseEdit_(u, id, pin, c0 => !ev || jsonList_((c0 || {}).fxlog).some(same), (c0, ss) => {
     if (rec && FX_NOW_ACTS.indexOf(rec.act) >= 0 && date > today_(ss)) throw new Error('ยังไม่ถึงวันที่ ' + date + ' บันทึก' + (rec.act === 'given' ? 'ฉายแล้ว' : ' ' + rec.label + ' ') + 'ล่วงหน้าไม่ได้');
     let list = jsonList_(c0.fxlog);
-    list = list.filter(x => x && !same(x));   // ทั้งผู้ป่วย = ทุกรายการของวันนั้น (รวมแถวย่อย) · แถวย่อย = เฉพาะแถวนั้น
+    // เดิมบันทึกทั้งผู้ป่วย แล้วแก้เป็นเฉพาะบางบริเวณ: บริเวณที่เหลือ = ฉายแล้ว (ผู้บันทึกและเวลาเดิม)
+    const was = rest && mark ? list.filter(x => x && !x.lane && !x.sites && (x.act === 'given' || x.act === 'treat') && String(x.date).slice(0, 10) === date)[0] : null;
+    list = [].concat.apply([], list.map(x => fxKeep_(x, w)));   // ทั้งผู้ป่วย = ทุกรายการของวันนั้น (รวมแถวย่อย) · แถวย่อย / เฉพาะบริเวณ = เฉพาะส่วนนั้น
+    if (was) rest.lanes.forEach(l => { if (w.cover.indexOf(l.split('.')[0]) < 0 && !list.some(x => String(x.date).slice(0, 10) === date && String(x.lane || '') === l)) list.push({ date: date, type: rest.type, label: rest.label, act: 'given', back: '', reason: '', note: '', lane: l, by: was.by || '', at: was.at || '' }); });
     if (rec) {
       fxContBack_(ss, c0, list, date);   // API 163: Continue RT ที่ยืนยันแล้ว = จบ Hold ที่วันที่สั่ง
       const inside = list.filter(x => !x.lane && x.act === 'skip' && x.date < date && (!x.back || date < x.back))[0];
@@ -2231,6 +2255,7 @@ function tagCase(id, tags, pin, token) {
  * งานวางแผนใหม่ให้ MP คนเดิม (บันทึก Re-CT, ย้ายห้อง ฯลฯ ในตารางวันฉาย) ยืนยันด้วยรหัส PIN
  * เคสใหม่คัดลอกข้อมูลผู้ป่วยและเทคนิคจากเคสเดิม · prescription = fraction ที่เหลือ (หน้าเว็บคำนวณ) · In = วันนี้ · ขั้นตอนเริ่มใหม่ทั้งหมด
  * หนึ่งงานต่อเคสเดิมต่อวัน (บันทึกซ้ำ = แก้สาเหตุ วันเริ่มฉาย ห้อง) · rp = null: ลบงานของวันนั้นถ้ายังไม่เริ่ม (ยังไม่มีขั้นตอนที่บันทึก)
+ * API 228: only = บริเวณที่เปลี่ยนแผน ("1") · main = บริเวณหลักของงาน (sid · '0' = บริเวณที่ 1) · rp = { clear: true, only } = ลบเฉพาะงานของบริเวณนั้น
  * rp = { kind, label, reason, room, sim, ct, dpf, fx, area, sites: [...], mp } · mp ว่าง = MP ของเคสเดิม (บันทึกซ้ำ = คนที่รับงานอยู่) · ระบุ = ส่งให้คนนั้น
  */
 function replanCase(id, date, rp, pin, token) {
@@ -2239,10 +2264,14 @@ function replanCase(id, date, rp, pin, token) {
   const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v);
   date = cut(date, 10);
   if (!isDate(date)) throw new Error('วันที่ไม่ถูกต้อง');
+  const only = rp && rp.only != null ? cut(rp.only, 40) : '';
+  if (only && (only === 'x' || !FX_SITES_RE_.test(only))) throw new Error('บริเวณไม่ถูกต้อง');
+  if (rp && rp.clear) rp = null;
   let rec = null;
   if (rp) {
     rec = { kind: cut(rp.kind, 40), label: cut(rp.label, 40), reason: cut(rp.reason, 80), room: cut(rp.room, 40), sim: cut(rp.sim, 10), ct: cut(rp.ct, 10),
-      dpf: cut(rp.dpf, 20), fx: cut(rp.fx, 4), area: cut(rp.area, 200), mp: cut(rp.mp, 20).toUpperCase() };
+      dpf: cut(rp.dpf, 20), fx: cut(rp.fx, 4), area: cut(rp.area, 200), mp: cut(rp.mp, 20).toUpperCase(),
+      freq: cut(rp.freq, 40), main: /^[A-Za-z0-9_-]{1,24}$/.test(String(rp.main || '')) ? String(rp.main) : '', cat: cut(rp.cat, 40) };
     if (!rec.kind || !rec.label) throw new Error('ไม่ทราบสาเหตุของงานวางแผนใหม่');
     if ((rec.sim && !isDate(rec.sim)) || (rec.ct && !isDate(rec.ct))) throw new Error('วันที่ของงานวางแผนใหม่ไม่ถูกต้อง');
     if (rec.fx && !/^\d{1,3}$/.test(rec.fx)) throw new Error('จำนวน fraction ไม่ถูกต้อง');
@@ -2265,8 +2294,10 @@ function replanCase(id, date, rp, pin, token) {
       const staff = Array.isArray(cfg && cfg.staff) && cfg.staff.length ? cfg.staff : DEFAULT_STAFF.map(code => ({ code: code }));
       if (!staff.some(x => String(x.code).toUpperCase() === rec.mp)) throw new Error('ไม่พบรหัสนักฟิสิกส์ ' + rec.mp);
     }
+    const cat = rec && rec.cat && Array.isArray((cfg || {}).cats) && cfg.cats.some(k => k && k.id === rec.cat && k.kind !== 'simple') ? rec.cat : parent.cat;   // เทคนิคของบริเวณนั้น (ไม่ได้ระบุ = ของเคสเดิม)
     const metaOf = c => { try { const m = JSON.parse(c.replan || 'null'); return m && typeof m === 'object' ? m : null; } catch (e) { return null; } };
-    const oldRef = rows.filter(c => { const m = metaOf(c); return m && m.of === id && m.date === date; })[0];
+    const refs = rows.filter(c => { const m = metaOf(c); return m && m.of === id && m.date === date && !sitesApart_(m.only, only); });
+    const oldRef = refs.filter(c => String(metaOf(c).only || '') === only)[0] || refs[0];
     const ox = oldRef ? openRow_(ss, 'cases', cfg, oldRef.id) : null, old = ox ? ox.cur : null;
     if (!rec) {
       if (!old) return { id: '', removed: false };
@@ -2274,22 +2305,33 @@ function replanCase(id, date, rp, pin, token) {
       if (ox.row) delRow_(ox.sh, ox.row, ox.header, ox.vals);
       return { id: old.id, removed: true };
     }
-    const meta = JSON.stringify({ of: id, date: date, kind: rec.kind, label: rec.label, reason: rec.reason });
+    const metaObj = { of: id, date: date, kind: rec.kind, label: rec.label, reason: rec.reason };
+    if (only) metaObj.only = only;
+    if (rec.main) metaObj.main = rec.main;
+    let redo = false;
+    if (old) {   // เปลี่ยนบริเวณ: ยังไม่เริ่ม = ปรับ prescription ตามบริเวณใหม่ · เริ่มแล้ว = คงบริเวณเดิมของงาน
+      const om = metaOf(old) || {}, moved = String(om.only || '') !== only;
+      if (moved && !['fin', 'eval', 'mu', 'd0', 'd4', 'mc', 'pc'].some(k => String(old[k] || ''))) redo = true;
+      else ['only', 'main'].forEach(k => { if (om[k]) metaObj[k] = om[k]; else delete metaObj[k]; });
+    }
+    const meta = JSON.stringify(metaObj);
     if (old) {   // แก้: สาเหตุ วันเริ่มฉาย ห้อง (prescription และขั้นตอนที่ MP ทำไปแล้วคงไว้)
       const set = { replan: meta, sim: rec.sim, room: rec.room || old.room };
       if (rec.mp) set.mp = rec.mp;
+      if (redo) Object.assign(set, { dpf: rec.dpf || parent.dpf, fx: rec.fx, rx: '', area: rec.area || parent.area, sites: rec.sites, freq: rec.freq || parent.freq });
       return saveRow_(ox, fields, set);
     }
     // API 71: ผู้ป่วยนี้มีงานเทคนิคเดียวกันที่ยังไม่ Plan complete อยู่แล้ว (อีกเคสของ HN เดียวกัน · คนอื่นเพิ่งบันทึกจากอีกเครื่อง) = ไม่สร้างซ้ำ
-    const dup = openJobs_(rows, cfg, parent.hn, parent.cat, parent.id, true);
+    const dup = openJobs_(rows, cfg, parent.hn, cat, parent.id, true)
+      .filter(c => { const m = metaOf(c); return !(m && m.of === id && sitesApart_(m.only, only)); });   // API 228: งานของบริเวณอื่นของเคสนี้ = ไม่ซ้ำ
     if (dup.length) return { id: '', dup: dup.map(c => ({ id: c.id, hn: c.hn, cat: c.cat, mp: c.mp, in: c['in'], replan: c.replan })) };
     const out = {};
     fields.forEach(f => { out[f[0]] = parent[f[0]]; });
     STAMP_FIELDS.forEach(k => { out[k] = ''; });
     Object.assign(out, {
-      id: Utilities.getUuid(), how: 'replan', batch: '', note: '', replan: meta, mp: rec.mp || parent.mp,
+      id: Utilities.getUuid(), cat: cat, how: 'replan', batch: '', note: '', replan: meta, mp: rec.mp || parent.mp,
       in: Utilities.formatDate(new Date(), tz_(ss), 'yyyy-MM-dd'), created: new Date().toISOString(), updated: '',
-      sim: rec.sim, ct: rec.ct || parent.ct, room: rec.room || parent.room, dpf: rec.dpf || parent.dpf, fx: rec.fx, rx: '', area: rec.area || parent.area, sites: rec.sites,
+      sim: rec.sim, ct: rec.ct || parent.ct, room: rec.room || parent.room, dpf: rec.dpf || parent.dpf, fx: rec.fx, rx: '', area: rec.area || parent.area, sites: rec.sites, freq: rec.freq || parent.freq,
     });
     writeFields_(sh, sh.getLastRow() + 1, header, fields, out, null);
     return out;
@@ -2305,18 +2347,24 @@ function addFxCase(id, date, add, pin, token) {
   const cut = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
   date = cut(date, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('วันที่ไม่ถูกต้อง');
+  // API 228: site = บริเวณ (0 = บริเวณที่ 1 · 1.. = บริเวณเพิ่มเติม / boost) · ไม่มี = แบบเดิม · add = { clear: true, site } = ล้างของบริเวณนั้น
+  const site = add && add.site != null ? cut(add.site, 2) : '';
+  if (site && !/^\d{1,2}$/.test(site)) throw new Error('บริเวณไม่ถูกต้อง');
+  if (add && add.clear) add = null;
   let rec = null;
   if (add) {
     // API 58: ลบ fraction = ค่าติดลบ (−30 ถึง −1) · ตำแหน่งที่ทำได้ตาม config.fxAdj.roles (เริ่มต้น MP · แอดมินทำได้เสมอ)
     rec = { date: date, n: Math.trunc(+add.n), reason: cut(add.reason, 200) };
     if (!(rec.n >= -30 && rec.n <= 30 && rec.n)) throw new Error('จำนวน fraction ที่เพิ่ม / ลบต้องเป็น 1–30');
     if (!rec.reason) throw new Error('ใส่เหตุผลที่เพิ่ม / ลบ fraction');
+    if (site) rec.site = site;
   }
   const fa = (readConfig_(ss_()) || {}).fxAdj, roles = fa && Array.isArray(fa.roles) ? fa.roles.map(String) : ['MP'];
   if (u.via === 'lpch' && !u.isAdmin && roles.indexOf(String(u.role || '')) < 0) throw new Error('ตำแหน่ง ' + (u.role || '-') + ' เพิ่ม / ลบ fraction ไม่ได้ (ตั้งค่า → สถานะ fraction)');
-  return caseEdit_(u, id, pin, c0 => !add || jsonList_((c0 || {}).fxadd).some(x => x && String(x.date).slice(0, 10) === date), (c0, ss) => {
+  const same = x => x && String(x.date).slice(0, 10) === date && String(x.site == null ? '' : x.site) === site;
+  return caseEdit_(u, id, pin, c0 => !add || jsonList_((c0 || {}).fxadd).some(same), (c0, ss) => {
     let list = jsonList_(c0.fxadd);
-    list = list.filter(x => x && x.date !== date);
+    list = list.filter(x => x && !same(x));
     if (rec) {
       rec.by = String(u.name || u.username || u.me || '');
       rec.at = Utilities.formatDate(new Date(), tz_(ss), 'yyyy-MM-dd HH:mm');
