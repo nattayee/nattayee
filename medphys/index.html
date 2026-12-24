@@ -12321,7 +12321,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-23.4';
+const PAGE_VERSION = '2026-12-24.1';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -19552,7 +19552,21 @@ const apNewPart = a => !!a && str(a.note).includes(NEWPART) && !apReCt(a);
 // RN1 (2026-12-21.3): Re-CT กลับมาต้องให้ Nurse ยืนยัน CT Order ก่อนลง CT-SIM เหมือนเคสใหม่ (เลิกข้ามตาม 2026-12-09.7) · ธง rect ในใบสั่งยังใช้เป็นป้าย Re-CT
 const RECT_NURSE_FROM = '2026-12-21T08:54';   // CT Order ที่สร้างตั้งแต่เวลานี้ (UTC) = ต้องยืนยัน · ก่อนหน้านี้ใช้กติกาเดิม (ไม่ต้องยืนยัน)
 const apRectFree = a => { if (!a || !rectFreeOn() || apNewPart(a) || str(a.created) >= RECT_NURSE_FROM) return false; const o = parseOrder(a.order); return !!(o.rect || o.ns || apReCt(a)); };
-const apReCtLbl = a => apReCt(a) || (a && !apNewPart(a) && (o => o.rect || o.ns)(parseOrder(a.order)) ? 'RE-CT' : '');
+// RN2 (2026-12-24.1): ป้าย Re-CT พร้อมครั้งที่ ในใบ CT Order (และรายการที่ Nurse ยืนยัน) · Note ระบุ #ครั้งที่ไว้ = ใช้ตามนั้น
+// ไม่ระบุ = ลำดับของ Re-CT ที่นัดนี้ทำให้ · รวมกรณีแพทย์กรอก CT Order ก่อน แล้วฟิสิกส์ / ห้องฉายค่อยบันทึก Re-CT · คำนวณตอนเปิดใบ (ไม่ต้องบันทึกนัดซ้ำ)
+function apReCtLbl(a) {
+  if (!a || apNewPart(a)) return '';
+  const nt = apReCt(a);
+  if (nt.includes('#')) return nt;
+  const made = str(a.created) || (isDay(a.date) && a.date < today() ? a.date : new Date().toISOString()), day = localDay(made), from = plusDays(day, -60);
+  const prior = byHn(state.cases, a.hn).some(c => str(c.created) && Date.parse(c.created) < Date.parse(made)) || byHn(state.ct, a.hn).some(x => isDay(x.date) && x.date < day);
+  const evs = reCtAll(a.hn), after = e => (str(e.at) ? Date.parse(e.at) > Date.parse(made) : e.date > day);
+  // บันทึก Re-CT หลังลงนัด: นัดต้องยังไม่ได้ทำ CT ตอนนั้น (วันนัดไม่ก่อนวัน Re-CT) และผู้ป่วยมีงานเดิมก่อนลงนัด
+  const hit = e => (after(e) ? prior && (a.date === 'on call' || (isDay(a.date) && a.date >= e.date)) && !(str(a.tookAt) && (str(e.at) ? Date.parse(a.tookAt) < Date.parse(e.at) : cxDay(a.tookAt) < e.date)) : e.date >= from);
+  const i = evs.reduce((m, e, k) => (hit(e) ? k : m), -1), o = parseOrder(a.order);
+  if (i >= 0) return `RE-CT #${i + 1}`;
+  return nt || o.rect || o.ns || (prior && /\bre\s+ct\b/i.test(str(a.note))) ? `RE-CT #${evs.filter(e => !after(e)).length + 1}` : '';
+}
 const apNurseOk = a => !!a && (!!a.nurse || apRectFree(a));
 const apNoNurse = a => !!a && nurseGateOn() && !apNurseOk(a);
 // ติดธง rect ในใบสั่งตอนบันทึก (นัดใหม่ = วันนี้ · แก้นัดเดิม = วันที่ลงนัดเดิม) · ใบสั่งว่างแต่เป็น Re-CT = {"rect":1}
@@ -34840,7 +34854,7 @@ function csoSheetHtml(a) {
   return `<div class="cso-page">
   <div class="cso-banner"><img data-cso="banner" alt=""></div><div class="cso-dept">DEPARTMENT OF RADIATION ONCOLOGY</div><div class="cso-logo"><img data-cso="logo" alt=""></div>
   <table class="cso-info"><colgroup><col style="width:20.69mm"><col style="width:69.71mm"><col style="width:27.89mm"><col style="width:62.52mm"></colgroup>
-    <tr><td colspan="4" class="cso-title">CT Simulation Order Form${apEmerg(a) ? '<span class="cso-emerg">EMERGENCY</span>' : ''}${apReCt(a) ? `<span class="cso-emerg cso-rect">${esc(apReCt(a))}</span>${parseOrder(a.order).ns ? '<span class="cso-emerg cso-rect">ไม่พบแพทย์</span>' : ''}` : ''}${apNewPart(a) ? '<span class="cso-emerg cso-rect">NEW PART</span>' : ''}</td></tr>
+    <tr><td colspan="4" class="cso-title">CT Simulation Order Form${apEmerg(a) ? '<span class="cso-emerg">EMERGENCY</span>' : ''}${apReCtLbl(a) ? `<span class="cso-emerg cso-rect">${esc(apReCtLbl(a))}</span>${parseOrder(a.order).ns ? '<span class="cso-emerg cso-rect">ไม่พบแพทย์</span>' : ''}` : ''}${apNewPart(a) ? '<span class="cso-emerg cso-rect">NEW PART</span>' : ''}</td></tr>
     <tr><th>Name</th><td>${v(a.name)}</td><th>Diagnosis</th><td>${v(dxValue(dxOf(a)))}</td></tr>
     <tr><th>HN</th><td>${v(a.hn)}</td><th>Oncologist</th><td>${v(doc)}</td></tr>
     <tr><th>Age</th><td>${v(ptAge(a.hn, a.date, o.age))}</td><th>CT Room</th><td>${v(a.ct ? ctLabel(a.ct) : '')}</td></tr>
@@ -34991,7 +35005,7 @@ function openCsoPreview(a, ctx = '') {
   $('#so-dl-pdf').hidden = $('#so-dl-jpg').hidden = true;
   syncCsoNurse();
   $('#cso-pdf-btn').hidden = ctx === 'pchart';   // .56: ดูจาก Patient chart = ไม่มี PDF (ไม่มีลายน้ำ)
-  $('#cso-title').textContent = `ใบสั่ง CT Simulation${a.hn ? ' · ' + a.hn : ''}${apEmerg(a) ? ' · Emergency' : ''}${ctx === 'pchart' ? ' · ดูจาก Patient chart' : ''}`;
+  $('#cso-title').textContent = `ใบสั่ง CT Simulation${a.hn ? ' · ' + a.hn : ''}${apEmerg(a) ? ' · Emergency' : ''}${apReCtLbl(a) ? ` · ${apReCtLbl(a)}` : ''}${ctx === 'pchart' ? ' · ดูจาก Patient chart' : ''}`;
   const inner = $('#cso-prev-in');
   inner.innerHTML = csoSheetHtml(a);
   if (ctx === 'pchart') csoWm(inner);
