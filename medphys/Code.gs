@@ -55,8 +55,8 @@ const PAGE_CACHE_SECONDS = 600;
 // หรือตั้ง Script property REPLAY_URL (ใช้ก่อนค่าในไฟล์ · ใส่ - = ปิด) · ว่างทั้งคู่ = ไม่บันทึก · ตรวจ: …/exec?ping=1 ต้องเห็น "replay": true
 const REPLAY_URL = '';
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-24.4';
-const API_LEVEL = 231;   // 231 (PR1): แถบทะเบียนประวัติผู้ป่วย · แอดมินขอแก้ข้อมูล แอดมินอีกคนอนุมัติ (ptreqSave / ptreqDecide · ชีต PatientRequests) · reg.alert = ข้อควรระวัง · 230 (SI1): Hold / ไม่ได้ฉาย / เลื่อน fraction เฉพาะบริเวณ (sites) · CP พักรอแผนใหม่ (wait) · 229 (PL1): จำนวนแผนแยกบริเวณ (cases.sites np / jn / br) · replanCase n / ext = เฉพาะแผนที่ทำใหม่ · 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
+const CODE_VERSION = '2026-12-24.5';
+const API_LEVEL = 232;   // 232 (RF1): ตำแหน่ง Refer ที่บันทึกแถบแจกงานแพทย์ได้ ยืนยัน / กรอก Standing order ของ Call center ได้เหมือน Nurse (soEdit_) · 231 (PR1): แถบทะเบียนประวัติผู้ป่วย · แอดมินขอแก้ข้อมูล แอดมินอีกคนอนุมัติ (ptreqSave / ptreqDecide · ชีต PatientRequests) · reg.alert = ข้อควรระวัง · 230 (SI1): Hold / ไม่ได้ฉาย / เลื่อน fraction เฉพาะบริเวณ (sites) · CP พักรอแผนใหม่ (wait) · 229 (PL1): จำนวนแผนแยกบริเวณ (cases.sites np / jn / br) · replanCase n / ext = เฉพาะแผนที่ทำใหม่ · 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
 // 225 (LG2): ทุกประกาศของทุกอาชีพ + ข้อความส่วนตัว + ตารางเวร MP = สำเนาเข้ากลุ่ม Telegram log (tgLogNtf_ · tgLogDm_)
 // 224 (RN1): Re-CT ต้องรอ Nurse ยืนยัน CT Order เหมือนเคสใหม่ (rectFree_ ปิด)
 // 223: bqUncancel = Undo ยกเลิกนัดใส่แร่ (Fx นี้ / ทั้งชุดที่ยกเลิกพร้อมกันของคอร์ส) · สิทธิ์เดียวกับ bqCancel + ใส่ PIN · สถานะกลับเป็นค่าก่อนยกเลิก · เรียงเลข Fx ตามวันนัด · 222: dqEdit ย้ายแพทย์เจ้าของไข้ของรายการ Emergency (how emer) = ยังเป็น Emergency ไม่นับคิว (เดิมกลายเป็น เลือกเอง · ป้าย Emergency หาย · แพทย์ใหม่ถูกข้าม 1 ครั้ง) · apptBack (ส่งกลับ Consult) ลบ CT Order ที่ระบุ Emergency = เก็บ so.prio = Emergency ในการแจกงานแพทย์ · 221: เวร S1 (dqDutySave) บันทึกได้ทั้งคนที่บันทึกแถบแจกงานแพทย์ได้ และผู้จัดเวรทีมแพทย์ในโปรแกรมตารางเวร (ตรวจกับเว็บตารางเวร ?api=s1right) · อ่านอย่างเดียว (รายการว่าง) = ทุกคนที่เข้าระบบ · 220: ข้อความเวร MP ประจำวัน · MP ที่มีวันลาใน RT Hub วันนั้น (ชีต Leaves · ไม่นับวันไม่รับเคส) = รหัส เวร (ลา) · 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
@@ -4849,10 +4849,20 @@ function rtdSave(rec, token) {
     return r;
   });
 }
+/** API 232 (RF1): สิทธิ์ยืนยัน / กรอก Standing order (Call center) = บันทึกแถบ Nurse ได้ หรือ ตำแหน่ง Refer ที่บันทึกแถบแจกงานแพทย์ได้
+ * (แถบย่อย ยืนยัน Standing order / ยืนยันแล้ว ของแถบแจกงานแพทย์) · CT Order และคำสั่งแพทย์ระหว่างฉาย = Nurse เท่านั้นเหมือนเดิม */
+function soEdit_(token) {
+  const cfg = readConfig_(ss_()) || {}, u = who_(token, ss_(), cfg);
+  if (u && u.via !== 'google' && String(u.role || '').toUpperCase() === 'REFER' && userAccess_(cfg, 'dq', u) === 'edit') {
+    const ro = (cfg.subRo && typeof cfg.subRo === 'object' ? cfg.subRo['dq.cc'] : null) || [];
+    if (u.isAdmin || !Array.isArray(ro) || ro.indexOf(u.role) < 0) return u;
+  }
+  return requireEdit_(token, EDIT_VIEWS.nurse);
+}
 /** แถบ Nurse: ยืนยัน (on) / ยกเลิก · table = appt (CT Order) | dq (order จาก Call center) | rtd (คำสั่งแพทย์ระหว่างฉาย) */
 function nurseMark(table, id, on, token) {
   if (['appt', 'dq', 'rtd'].indexOf(table) < 0) throw new Error('ไม่รู้จักรายการที่จะยืนยัน');
-  const u = requireEdit_(token, EDIT_VIEWS.nurse);
+  const u = table === 'dq' ? soEdit_(token) : requireEdit_(token, EDIT_VIEWS.nurse);   // API 232
   const snap = on && typeof on === 'object' ? on.snap : null;   // API 226: on = { on: true, snap } (หน้าเว็บรุ่นเดิม = true / false)
   if (on && typeof on === 'object') on = !!on.on;
   if (table === 'appt' && on) {   // API 172
@@ -4938,7 +4948,7 @@ const soVerNow_ = cur => soVerList_(cur.soVer).some(d => d.k === 'ok' && !d.off 
 const SO_LAB_KEYS_ = ['cbc', 'bun', 'cr', 'elyte', 'lft', 'hiv', 'upt', 'ekg'];   // API 192: + cr (Creatinine)
 const SO_LABX_KEYS_ = SO_LAB_KEYS_.concat(['t1p', 't2c', 't2t']);   // API 191: รายการที่ Nurse เอาออก (รายการตรวจ + ช่องติ๊กของประเภทการนัดที่ไม่มีในรายการตรวจ)
 function soNurse(id, part, token) {
-  const u = requireEdit_(token, EDIT_VIEWS.nurse);
+  const u = soEdit_(token);   // API 232
   part = part && typeof part === 'object' && !Array.isArray(part) ? part : {};
   const cut = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
   const lab = (Array.isArray(part.lab) ? part.lab : []).map(String).filter((k, i, a) => SO_LAB_KEYS_.indexOf(k) >= 0 && a.indexOf(k) === i);
@@ -6936,7 +6946,7 @@ function ntfLink(key, ctx, token) {
   key = String(key || '');
   const cd = NTF_LINK_[key] ? null : lkCond_(key), def = ntfDef_(cd ? cd.base : key);   // API 133: คีย์เงื่อนไข (ปุ่ม|ช่อง=ค่า) · สิทธิ์ = แถบของปุ่ม · API 138: sv. = แถบใดก็ได้ที่บันทึกได้
   if (!def || def.srv) throw new Error('ไม่รู้จักลิงก์ประกาศนี้');
-  const u = requireEdit_(token, def.views);
+  const u = (cd ? cd.base : key) === 'nu.dq' ? soEdit_(token) : requireEdit_(token, def.views);   // API 232: Refer ยืนยัน Standing order = ประกาศได้
   ctx = ctx && typeof ctx === 'object' ? ctx : {};
   const cut = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
   const ref = cut(ctx.ref, 80);

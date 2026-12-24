@@ -11040,6 +11040,10 @@ function subCtxRo(view) {
 }
 // งานของ Nurse ที่ทำจากแถบอื่นได้ด้วย (แจกงานแพทย์ → ยืนยัน Standing order / ยืนยันแล้ว) · บันทึกได้ = แถบหลัก Nurse บันทึกได้ + แถบย่อย Nurse นั้นไม่ได้ตั้งดูได้ + แถบย่อยที่เปิดอยู่ของแถบนั้นไม่ได้ตั้งดูได้
 const nurseSubEdit = k => accessMain('nurse') === 'edit' && !subRoOf('nurse', k) && !(state.view !== 'nurse' && subCtxRo(state.view)) && !(state.view === 'nurse' && subCtxRo('nurse'));
+// RF1 (2026-12-24.9 · Code.gs API 232): ตำแหน่ง Refer ที่บันทึกแถบแจกงานแพทย์ได้ ยืนยัน / กรอก Standing order ในแถบนั้นได้เหมือน Nurse (ตรงกับ soEdit_)
+const RF_API = 232;
+const soRefer = () => state.view === 'dq' && str(state.user.role).toUpperCase() === 'REFER' && accessMain('dq') === 'edit' && !subRoOf('dq', 'cc') && !subCtxRo('dq') && (store.mode !== 'sheet' || serverHas(RF_API));
+const soCanEdit = () => nurseSubEdit('cc') || soRefer();
 // ระดับของแถบย่อยสำหรับตำแหน่งนี้: '' ไม่เห็น · view · edit (ไม่เกินแถบหลัก)
 const subAccess = (view, k) => { const a = accessMain(view); return !a || !subVisible(view).includes(k) ? '' : a === 'edit' && subRoOf(view, k) ? 'view' : a; };
 function accessOf0(view, asSet) {
@@ -12391,7 +12395,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-24.8';
+const PAGE_VERSION = '2026-12-24.9';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -21856,7 +21860,7 @@ function soNfClose() { soNf = null; soNfBox.hidden = true; soNfBox.innerHTML = '
 function soNfRender() {
   const r = soNf && state.dq.find(y => y.id === soNf.id);
   if (!r) return soNfClose();
-  const edit = nurseSubEdit('cc') && soNfOn(), canRe = !!r.nurse && edit && soVerOn() && !r.desk && soStillDue(r), re = canRe && (soNf.re || soChanged(r)), lock = (!!r.nurse && !re) || !edit, d = soNf.draft, au = soAuto(r), doc = soNfDocLab(r), a = dqAppt(r), note = a ? str(a.note) : '', s0 = soParse(r.so) || {};
+  const edit = soCanEdit() && soNfOn(), canRe = !!r.nurse && edit && soVerOn() && !r.desk && soStillDue(r), re = canRe && (soNf.re || soChanged(r)), lock = (!!r.nurse && !re) || !edit, d = soNf.draft, au = soAuto(r), doc = soNfDocLab(r), a = dqAppt(r), note = a ? str(a.note) : '', s0 = soParse(r.so) || {};
   // 2026-12-11.5: ติ๊ก = อยู่ในใบ (แพทย์สั่ง · ติ๊กไว้ในใบ · Nurse เพิ่ม) · ติ๊กออก = เอาออกจากใบ (labx) · Code.gs ก่อน API 191 = รายการที่ติ๊กไว้เอาออกไม่ได้
   const ax = soNfAuto(r), lx = d.labx || [], lxOn = soLabxOn(), isBase = k => doc.has(k) || ax.lab.has(k) || !SO_LAB.some(([x]) => x === k);
   const AUTO_TAG = ' <em class="so-nf-tag auto" title="ติ๊กไว้ในใบตามประเภทการนัด · ติ๊กออก = เอาออกจากใบ">ในใบ</em>';
@@ -21946,7 +21950,7 @@ soNfBox.addEventListener('click', e => {
 async function soNfSave(btn) {
   const r = soNf && state.dq.find(y => y.id === soNf.id);
   if (!r) return false;
-  if (!nurseSubEdit('cc')) { toast(RO_MSG, { err: true }); return false; }
+  if (!soCanEdit()) { toast(RO_MSG, { err: true }); return false; }
   if (!soNfOn()) { toast(SO_NF_OLD, { err: true }); return false; }
   if (btn) btn.disabled = true;
   try {
@@ -22352,7 +22356,7 @@ function dqVTabsHtml(view, nDesk) {
 // 2026-12-09.4: ยืนยันแล้ว = Call center 60 วันล่าสุดที่พยาบาลกดยืนยัน order แล้ว · จัดกลุ่มตามวันที่ยืนยัน (ล่าสุดก่อน) · ยกเลิก = กลับไปรอยืนยัน
 let dqOkDoc = '';
 function renderDqCcOk() {
-  const edit = nurseSubEdit('cc') && r8On(), words = tabWords('dq'), td = today();
+  const edit = soCanEdit() && r8On(), words = tabWords('dq'), td = today();
   const hit = r => !words.length || wordsIn(words, `${r.hn} ${r.name} ${r.doc} ${docName(r.doc)} ${str(r.nurseBy)}`.toLowerCase());
   const all = nurseCcRows().filter(r => r.nurse && !soChanged(r)), order = dqAllDocs(), at = c => (order.includes(c) ? order.indexOf(c) : 999);
   const docs = [...new Set(all.map(r => str(r.doc).toUpperCase()).filter(Boolean))].sort((a, b) => at(a) - at(b) || a.localeCompare(b));
@@ -25302,7 +25306,7 @@ function renderNurse() {
 // 2026-12-09.1: รายการรอยืนยันของ Nurse แบบทั่วไป (CT Order / Call center) · ใช้ใน Nurse และแถบแจกงานแพทย์ → Nurse · Call center (สำเนา · ตัวเลือกจัดกลุ่ม / เรียง / แพทย์ ใช้ร่วมกัน)
 // pre = คำนำหน้า id ของช่องเรียง / แพทย์ (nurse-sort · dqcc-sort) · note = ข้อความต่อท้ายคำอธิบาย
 function nurseListPane(cur, words, ordHtml, pre, note = '', data = nurseData()) {
-  const edit = nurseSubEdit(cur) && r8On(), me = myDoctor();
+  const edit = (cur === 'cc' ? soCanEdit() : nurseSubEdit(cur)) && r8On(), me = myDoctor();
   const hit = r => !words.length || wordsIn(words, `${r.hn} ${r.name} ${r.doc} ${docName(r.doc)}`.toLowerCase());
   const docSel = nurseDocPick(), docF = nurseDocUse(words), byDoc = r => !docF || str(r.doc).toUpperCase() === docF;
   const d = data[cur], sort = pref.get('nurseSort.' + cur, NURSE_SORT0[cur]), group = pref.get('nurseGroup', 'doc') !== 'none';
@@ -28322,7 +28326,7 @@ $('#dqcc-ctl').addEventListener('click', e => { if (e.target.closest('[data-nurs
 $('#dq-pane-ccok').addEventListener('change', e => { if (e.target.id === 'dqok-doc') { dqOkDoc = e.target.value; renderDq(); } });
 $('#rg-pane-so').addEventListener('change', e => { if (e.target.id === 'rgso-doc') { rgSoDoc = e.target.value; renderReg(); } });   // 2026-12-10.2
 async function nurseMark(table, id, on, btn) {
-  if (accessOf('nurse') !== 'edit') return toast(RO_MSG, { err: true });
+  if (accessOf('nurse') !== 'edit' && !(table === 'dq' && soRefer())) return toast(RO_MSG, { err: true });
   if (!on && (table === 'appt' || table === 'dq') && undoOn()) return undoClick(table === 'appt' ? 'nuap' : 'nudq', id);   // UN1: ยกเลิกการยืนยัน = Undo (PIN)
   if (!on && table === 'rtd' && undo2On()) return undoClick('nurt', id);   // UN1 รอบ 2
   if (!r8On()) return toast(R8_OLD, { err: true });
@@ -35338,7 +35342,7 @@ function syncCsoNurse() {
   b.dataset.csonurse = b.dataset.csonursedq = n.dataset.csonext = n.dataset.csonextdq = '';
   b.title = '';
   if (csoRec && csoRec.__so) {   // Standing order (Call center)
-    const r = csoRec.__so.dq && state.dq.find(y => y.id === csoRec.__so.dq.id), show = csoCtx === 'nurse' && !!r && !csoRec.__so.ver && accessOf('nurse') === 'edit' && r8On();
+    const r = csoRec.__so.dq && state.dq.find(y => y.id === csoRec.__so.dq.id), show = csoCtx === 'nurse' && !!r && !csoRec.__so.ver && (accessOf('nurse') === 'edit' || soRefer()) && r8On();
     b.hidden = n.hidden = !show;
     if (!show) return;
     const okk = !!r.nurse && !soChanged(r) && !(soNf && soNf.id === r.id && soNf.re && soNf.dirty);   // SV2: เปลี่ยนหลังยืนยัน = ยืนยันฉบับใหม่ได้
