@@ -12341,7 +12341,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-24.6';
+const PAGE_VERSION = '2026-12-24.7';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -30512,6 +30512,20 @@ const fxGiven = (sc, td) => { let n = 0; if (sc) for (const [d, l] of sc.fx) if 
 // 2026-12-22.4: จำนวนที่ฉายแล้ว ณ วันนั้น · วันนั้นบันทึกว่าฉายแล้ว (Complete Fraction / Complete Fraction and Re-CT ฯลฯ) = นับรวมทันที ไม่รอวันถัดไป
 // 2026-12-22.5: ผู้ป่วยหลายแถว (หลายบริเวณ / รอบ BID) ที่กด ฉายแล้ว ทีละแถว = นับเฉพาะแถวที่บันทึกแล้ว
 const fxGivenNow = (c, sc, td) => (fxDoneOn(c, td) ? fxGiven(sc, nextDate(td)) : fxGiven(sc, td) + laneGiven(c, sc, td).reduce((t, x) => t + x.n, 0));
+// SF1: ผู้ป่วยหลายบริเวณ = ฉายแล้ว / ทั้งหมด ของแต่ละแถว (รอบ BID ของบริเวณเดียวกัน = นับรวมที่แถวแรกของบริเวณ)
+const laneSites = lanes => [...new Set(lanes.map(l => l.split('.')[0]))];
+const lanePlanned = (sc, lane) => (sc && lane && laneSites(fxLanes(sc)).length > 1 ? sc.siteN.get(lane.split('.')[0]) || 0 : sc ? sc.planned : 0);
+function laneCount(c, sc, lane, td) {
+  const k = lane.split('.')[0], all = fxDoneOn(c, td), evs = all ? [] : laneMarks(c, td);
+  let n = 0;
+  for (const [d, l] of sc.fx) {
+    if (d > td) continue;
+    const mine = l.filter(v => String(fxLaneSite(v)) === k);
+    if (d < td || all) n += mine.reduce((t, v) => t + Math.max(0, v.to - v.from + 1), 0);
+    else for (const x of fxLanes(sc)) if (x.split('.')[0] === k && laneHit(evs, x)) n += (laneList(l, x) || []).reduce((t, v) => t + Math.max(0, v.to - v.from + 1), 0);
+  }
+  return { n, of: lanePlanned(sc, lane) };
+}
 function renderCourse() {
   const all = [...state.cases.filter(inCourse), ...ctCourseRows(), ...apCourseRows()], rooms = dashRooms();
   if (!rooms.includes(NO_ROOM) && all.some(c => preRow(c) && !c.room)) rooms.push(NO_ROOM);   // นัด/รายการ CT ที่ยังไม่ระบุห้องฉาย
@@ -30801,8 +30815,8 @@ function fxGridRow(g, days, hol, td, edit, room = '') {
       return edit && courseOn() ? `<button type="button" class="${cls}" data-course="complete" data-id="${esc(c.id)}" title="${esc(tip + ' · กดเพื่อแก้วันที่ หรือล้าง (กดผิด)')}">${txt}</button>`
         : `<span class="${cls}" title="${esc(tip)}">${txt}</span>`;
     })()
-    : sc.hold ? `<span class="fx-prog fx-warn" title="${esc(`${fxTip(sc.hold)} · เหลือ ${sc.pending} fx · หยุดมาแล้ว ${holdN} วัน (จำนวนวันดูในช่องของตาราง)`)}">${given}/${sc.planned || '?'}</span>`
-    : `<span class="fx-prog" title="${esc(`ผ่านมาแล้ว ${given} จาก ${sc.planned || '?'} fx${sc.end ? ` · ครบ ${fmtDay(sc.end)}` : ''}`)}">${given}/${sc.planned || '?'}</span>`;
+    : sc.hold ? `<span class="fx-prog fx-warn" data-fxn title="${esc(`${fxTip(sc.hold)} · เหลือ ${sc.pending} fx · หยุดมาแล้ว ${holdN} วัน (จำนวนวันดูในช่องของตาราง)`)}">${given}/${sc.planned || '?'}</span>`
+    : `<span class="fx-prog" data-fxn title="${esc(`ผ่านมาแล้ว ${given} จาก ${sc.planned || '?'} fx${sc.end ? ` · ครบ ${fmtDay(sc.end)}` : ''}`)}">${given}/${sc.planned || '?'}</span>`;
   const meta = (cls, v, t) => (v ? `<span class="fxg-meta ${cls}" title="${esc(t || v)}">${esc(v)}</span>` : '');
   const parts = {
     mqt: mqBox, hn, name: mpnName(c, cs), doc: docs.map(docChip).join(''),
@@ -30854,7 +30868,7 @@ function fxGridRow(g, days, hol, td, edit, room = '') {
       if (pend) cls.push('pend');
       if (sc.boost.has(d)) cls.push('boost');
       body = fxNumHtml(num);
-      tip = `Fx ${num}${sc.planned ? '/' + sc.planned : ''}${sc.boost.has(d) ? ' · Boost' : ''} · ${dayTxt}${pend ? ` · ${pendLbl} (ยังบันทึกสถานะไม่ได้)` : ''}`;
+      tip = `Fx ${num}${sc.planned ? '/' + lanePlanned(sc, lane) : ''}${sc.boost.has(d) ? ' · Boost' : ''} · ${dayTxt}${pend ? ` · ${pendLbl} (ยังบันทึกสถานะไม่ได้)` : ''}`;
       // 23 พ.ย. (.22): Verify image ตามแนวทาง IGRT ของห้อง (หรือจำนวนที่บันทึกใน fraction วันนั้น)
       const imgRec = (le && le.img) || (e && e.date === d && e.img) || '', imgPl = !imgRec && d > today() ? imgPlanAt(c, d) : '';   // .98: Verify image ล่วงหน้า
       const ig = igrtAt(c, num, fxRooms(list)[0] || roomOf(c)), imgEv = imgRec || imgPl, im = igrtImg(ig, imgEv);
@@ -30894,8 +30908,14 @@ function fxGridRow(g, days, hol, td, edit, room = '') {
   if (lanes.length < 2) return `<div class="fxg-row${rowCls}" role="row"><div class="fxg-c0" role="rowheader">${fxgPartOrder().map(k => parts[k] || '').join('')}</div>${cellsFor('')}</div>`;
   // ฉายหลายบริเวณ / BID: แถวละบริเวณ (หรือรอบ) กดบันทึก ฉายแล้ว แยกกัน · แถวแรกมีข้อมูลผู้ป่วย
   const tag = l => `<span class="fxg-lane" title="${esc(`${fxLaneLabel(c, sc, l)} · กดช่องของแถวนี้เพื่อบันทึก ฉายแล้ว เฉพาะแถวนี้ · ${fx3On() ? 'Hold · เลื่อน · CP · Re-CT เลือกบริเวณได้ (ค่าเริ่มต้น = แถวที่กด) · Off RT / ย้ายห้อง ใช้กับทุกแถว' : `${fxSiteOn() ? 'CP / Re-CT เลือกบริเวณได้ · ' : ''}สถานะอื่นใช้กับทุกแถวของผู้ป่วย`}`)}">${esc(fxLaneLabel(c, sc, l))}</span>`;
+  const multi = laneSites(lanes).length > 1, cnt = l => {   // SF1
+    const x = laneCount(c, sc, l, td);
+    return `<span class="fx-prog${sc.hold ? ' fx-warn' : ''}" data-fxn title="${esc(`${fxLaneLabel(c, sc, l)}: ฉายแล้ว ${x.n} จาก ${x.of || '?'} fx · รวมทุกบริเวณ ${given}/${sc.planned || '?'}${sc.hold ? ` · ${fxTip(sc.hold)}` : ''}`)}">${x.n}/${x.of || '?'}</span>`;
+  };
+  if (multi && parts.prog.includes(' data-fxn ')) parts.prog = parts.prog.replace(/<span class="fx-prog[^"]*" data-fxn .*?<\/span>/, () => cnt(lanes[0]));
+  const subN = (l, i) => (multi && !pend && !lanes.slice(0, i + 1).some(x => x.split('.')[0] === l.split('.')[0]) ? cnt(l) : '');
   return `<div class="fxg-row lanes${rowCls}" role="row"><div class="fxg-c0" role="rowheader">${fxgPartOrder().map(k => parts[k] || '').join('')}${tag(lanes[0])}</div>${cellsFor(lanes[0])}</div>`
-    + lanes.slice(1).map(l => `<div class="fxg-row lane-sub" role="row"><div class="fxg-c0" role="rowheader">↳ ${tag(l)}</div>${cellsFor(l)}</div>`).join('');
+    + lanes.slice(1).map((l, i) => `<div class="fxg-row lane-sub" role="row"><div class="fxg-c0" role="rowheader">↳ ${subN(l, i)}${tag(l)}</div>${cellsFor(l)}</div>`).join('');
 }
 // แถบวันฉายของเคสที่จบแล้ว (Complete course · Cancel RT · Off RT): วันที่ + เลข fraction · วันที่บันทึกสถานะแสดงชื่อสถานะ
 function courseRow(c, sc, td) {
@@ -31059,7 +31079,7 @@ function openFx(id, day, away, lane = '') {
   $('#pin-title').textContent = `${num ? `Fx ${num} · ` : ''}${laneLbl ? laneLbl + ' · ' : ''}${fmtDay(date)} · ${c.hn || ''}`;
   $('#pin-what').innerHTML = cur
     ? `บันทึกแล้ว <b>${esc(cur.label)}</b>${cur.reason ? ` (${esc(cur.reason)})` : ''} ${esc(LONG_DAY_FMT.format(parseISO(cur.date)))} โดย <b>${esc(cur.by || '—')}</b> ${esc(fmtStamp(cur.at) || '')}<br>แก้แล้วบันทึกใหม่ หรือกด "ล้างสถานะ" ให้ fraction กลับมาตามเดิม`
-    : `${esc(LONG_DAY_FMT.format(parseISO(date)))}${num ? ` · <b>Fx ${esc(num)}${sc.planned ? '/' + sc.planned : ''}</b>` : ''} · ${esc(catOf(c.cat).label)}${c.name ? ` · ${esc(c.name)}` : ''}`;
+    : `${esc(LONG_DAY_FMT.format(parseISO(date)))}${num ? ` · <b>Fx ${esc(num)}${sc.planned ? '/' + lanePlanned(sc, lane) : ''}</b>` : ''} · ${esc(catOf(c.cat).label)}${c.name ? ` · ${esc(c.name)}` : ''}`;
   if (cpw) $('#pin-what').innerHTML += `<br><span class="fx-auto">${esc(cpw.note)} · วันนี้ไม่มี fraction${laneLbl ? `ของ${esc(laneLbl)}` : ''} · แผนใหม่พร้อมฉายแล้ว บันทึก <b>Complete Fraction</b> = กลับมาฉายตั้งแต่วันนี้</span>`;
   if (ret) {
     $('#pin-title').textContent = `${retNum ? `Fx ${retNum} · ` : ''}${laneLbl ? laneLbl + ' · ' : ''}${fmtDay(day)} · ${c.hn || ''}`;
@@ -37396,6 +37416,7 @@ function caseSchedule0(c, hol, evs) {
   const t1 = nOf(c.fx, c.freq, 0), frq = (f, k) => (plus(k) > 0 && /single/i.test(f) ? '' : f), first = treatDays(c.sim, plus(0) ? t1 : c.fx, frq(c.freq, 0), hol, blk0);
   const got1 = add(first, 0, 0, false, c.room || '', plus(0) > 0 ? t1 - plus(0) : 0), done1 = first.length > 0 && got1 >= t1, last1 = done1 ? first[first.length - 1].date : '';
   if (got1 < t1) open.push({ k: '0', start: c.sim, n: fxPerDay(c.freq) });
+  const siteN = new Map([['0', t1]]), addN = (k, n) => siteN.set(k, (siteN.get(k) || 0) + n);   // SF1: fx ทั้งหมดของแต่ละแถว (boost รวมกับบริเวณที่ 1)
   let planned = t1, given = Math.min(got1, t1), chain = t1, seqEnd = last1;
   parseSites(c).forEach((x, i) => {
     const freq = x.freq || (x.start === 'boost' ? c.freq : ''), t = nOf(x.fx, freq, i + 1), pl = plus(i + 1);
@@ -37405,7 +37426,7 @@ function caseSchedule0(c, hol, evs) {
     else if (x.start === 'afterfx') { const hit = first.find(d => d.upto >= (+x.startFx || 0)) || (done1 ? first[first.length - 1] : null); start = hit ? nextDate(hit.date) : ''; }
     const list = start ? treatDays(start, pl ? t : x.fx, frq(freq, i + 1), hol, blockOf(i + 1, x.start === 'boost')) : [];
     const got = add(list, i + 1, x.start === 'boost' ? chain : 0, x.start === 'boost', x.room || c.room || '', pl > 0 ? t - pl : 0);
-    planned += t; given += Math.min(got, t);
+    planned += t; given += Math.min(got, t); addN(x.start === 'boost' ? '0' : String(i + 1), t);
     if (got < t) open.push({ k: x.start === 'boost' ? '0' : String(i + 1), start, n: fxPerDay(freq) });
     if (x.start === 'boost') { chain += t; seqEnd = list.length && got >= t ? list[list.length - 1].date : ''; }
   });
@@ -37426,7 +37447,7 @@ function caseSchedule0(c, hol, evs) {
       }
       given += Math.min(prev, extra);
     }
-    planned += extra;
+    planned += extra; addN(e ? String(fxLaneSite(e)) : '0', extra);
   }
   // ย้ายห้อง: fraction ของวันที่ย้ายไปอยู่ห้องใหม่ (base = ห้องตามบริเวณ ก่อนย้าย)
   const moves = parseMoves(c);
@@ -37444,7 +37465,7 @@ function caseSchedule0(c, hol, evs) {
     }
   }
   return { days: new Set(list), start: list[0] || c.sim, end: pending ? '' : lastDay, last: lastDay, boost, fx, evs, planned, pending,
-    hold, wait: parts ? open : [], off: evs.find(e => e.act === 'off') || null };
+    hold, siteN, wait: hold || parts ? open : [], off: evs.find(e => e.act === 'off') || null };
 }
 // หยุดฉาย (Hold, HV, Re-CT ที่บันทึกเอง · ไม่นับวันใส่แร่อัตโนมัติ): จำนวนวันตามปฏิทินของแต่ละช่วง
 // ใส่วันกลับมาแล้ว = ถึงก่อนวันกลับมา · ยังไม่กลับมา = นับถึงวันนี้ · ช่วงที่ยังไม่เริ่มไม่นับ
