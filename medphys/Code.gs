@@ -55,8 +55,8 @@ const PAGE_CACHE_SECONDS = 600;
 // หรือตั้ง Script property REPLAY_URL (ใช้ก่อนค่าในไฟล์ · ใส่ - = ปิด) · ว่างทั้งคู่ = ไม่บันทึก · ตรวจ: …/exec?ping=1 ต้องเห็น "replay": true
 const REPLAY_URL = '';
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-24.1';
-const API_LEVEL = 228;   // 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
+const CODE_VERSION = '2026-12-24.2';
+const API_LEVEL = 229;   // 229 (PL1): จำนวนแผนแยกบริเวณ (cases.sites np / jn / br) · replanCase n / ext = เฉพาะแผนที่ทำใหม่ · 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
 // 225 (LG2): ทุกประกาศของทุกอาชีพ + ข้อความส่วนตัว + ตารางเวร MP = สำเนาเข้ากลุ่ม Telegram log (tgLogNtf_ · tgLogDm_)
 // 224 (RN1): Re-CT ต้องรอ Nurse ยืนยัน CT Order เหมือนเคสใหม่ (rectFree_ ปิด)
 // 223: bqUncancel = Undo ยกเลิกนัดใส่แร่ (Fx นี้ / ทั้งชุดที่ยกเลิกพร้อมกันของคอร์ส) · สิทธิ์เดียวกับ bqCancel + ใส่ PIN · สถานะกลับเป็นค่าก่อนยกเลิก · เรียงเลข Fx ตามวันนัด · 222: dqEdit ย้ายแพทย์เจ้าของไข้ของรายการ Emergency (how emer) = ยังเป็น Emergency ไม่นับคิว (เดิมกลายเป็น เลือกเอง · ป้าย Emergency หาย · แพทย์ใหม่ถูกข้าม 1 ครั้ง) · apptBack (ส่งกลับ Consult) ลบ CT Order ที่ระบุ Emergency = เก็บ so.prio = Emergency ในการแจกงานแพทย์ · 221: เวร S1 (dqDutySave) บันทึกได้ทั้งคนที่บันทึกแถบแจกงานแพทย์ได้ และผู้จัดเวรทีมแพทย์ในโปรแกรมตารางเวร (ตรวจกับเว็บตารางเวร ?api=s1right) · อ่านอย่างเดียว (รายการว่าง) = ทุกคนที่เข้าระบบ · 220: ข้อความเวร MP ประจำวัน · MP ที่มีวันลาใน RT Hub วันนั้น (ชีต Leaves · ไม่นับวันไม่รับเคส) = รหัส เวร (ลา) · 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
@@ -2256,6 +2256,7 @@ function tagCase(id, tags, pin, token) {
  * เคสใหม่คัดลอกข้อมูลผู้ป่วยและเทคนิคจากเคสเดิม · prescription = fraction ที่เหลือ (หน้าเว็บคำนวณ) · In = วันนี้ · ขั้นตอนเริ่มใหม่ทั้งหมด
  * หนึ่งงานต่อเคสเดิมต่อวัน (บันทึกซ้ำ = แก้สาเหตุ วันเริ่มฉาย ห้อง) · rp = null: ลบงานของวันนั้นถ้ายังไม่เริ่ม (ยังไม่มีขั้นตอนที่บันทึก)
  * API 228: only = บริเวณที่เปลี่ยนแผน ("1") · main = บริเวณหลักของงาน (sid · '0' = บริเวณที่ 1) · rp = { clear: true, only } = ลบเฉพาะงานของบริเวณนั้น
+ * API 229: n = จำนวนแผนที่ทำใหม่ (ว่าง = ของเคสเดิม) · ext = { x_…: ค่า } หัวข้อเพิ่มเติมของงาน (การหายใจของแผนที่ทำใหม่)
  * rp = { kind, label, reason, room, sim, ct, dpf, fx, area, sites: [...], mp } · mp ว่าง = MP ของเคสเดิม (บันทึกซ้ำ = คนที่รับงานอยู่) · ระบุ = ส่งให้คนนั้น
  */
 function replanCase(id, date, rp, pin, token) {
@@ -2277,10 +2278,17 @@ function replanCase(id, date, rp, pin, token) {
     if (rec.fx && !/^\d{1,3}$/.test(rec.fx)) throw new Error('จำนวน fraction ไม่ถูกต้อง');
     const sites = Array.isArray(rp.sites) ? rp.sites.slice(0, 10).filter(x => x && typeof x === 'object').map(x => {
       const o = {};
-      ['area', 'dpf', 'fx', 'rx', 'freq', 'start', 'startFx', 'sid', 'room'].forEach(k => { if (x[k] != null && x[k] !== '') o[k] = cut(x[k], 120); });
+      ['area', 'dpf', 'fx', 'rx', 'freq', 'start', 'startFx', 'sid', 'room', 'np', 'br'].forEach(k => { if (x[k] != null && x[k] !== '') o[k] = cut(x[k], 120); });
       return o;
     }) : [];
     rec.sites = sites.length ? JSON.stringify(sites) : '';
+    if (rp.n != null && String(rp.n) !== '') {
+      const n = +rp.n;
+      if (!(n >= 1 && n <= 50 && Math.floor(n) === n)) throw new Error('จำนวนแผนไม่ถูกต้อง');
+      rec.n = n > 1 ? String(n) : '';
+    }
+    rec.ext = {};
+    if (rp.ext && typeof rp.ext === 'object') Object.keys(rp.ext).slice(0, 5).forEach(k => { if (/^x_[\w-]{1,40}$/.test(k)) rec.ext[k] = cut(rp.ext[k], 200); });
   }
   pinChange_(u, pin, !rp);
   return withLock_(() => {
@@ -2314,11 +2322,13 @@ function replanCase(id, date, rp, pin, token) {
       if (moved && !['fin', 'eval', 'mu', 'd0', 'd4', 'mc', 'pc'].some(k => String(old[k] || ''))) redo = true;
       else ['only', 'main'].forEach(k => { if (om[k]) metaObj[k] = om[k]; else delete metaObj[k]; });
     }
-    const meta = JSON.stringify(metaObj);
+    const meta = JSON.stringify(metaObj), pl = {};   // API 229: แผนที่ทำใหม่
+    if (rec.n !== undefined) pl.n = rec.n;
+    Object.keys(rec.ext).forEach(k => { if (fields.some(f => f[0] === k)) pl[k] = rec.ext[k]; });
     if (old) {   // แก้: สาเหตุ วันเริ่มฉาย ห้อง (prescription และขั้นตอนที่ MP ทำไปแล้วคงไว้)
       const set = { replan: meta, sim: rec.sim, room: rec.room || old.room };
       if (rec.mp) set.mp = rec.mp;
-      if (redo) Object.assign(set, { dpf: rec.dpf || parent.dpf, fx: rec.fx, rx: '', area: rec.area || parent.area, sites: rec.sites, freq: rec.freq || parent.freq });
+      if (redo) Object.assign(set, pl, { dpf: rec.dpf || parent.dpf, fx: rec.fx, rx: '', area: rec.area || parent.area, sites: rec.sites, freq: rec.freq || parent.freq });
       return saveRow_(ox, fields, set);
     }
     // API 71: ผู้ป่วยนี้มีงานเทคนิคเดียวกันที่ยังไม่ Plan complete อยู่แล้ว (อีกเคสของ HN เดียวกัน · คนอื่นเพิ่งบันทึกจากอีกเครื่อง) = ไม่สร้างซ้ำ
@@ -2332,7 +2342,7 @@ function replanCase(id, date, rp, pin, token) {
       id: Utilities.getUuid(), cat: cat, how: 'replan', batch: '', note: '', replan: meta, mp: rec.mp || parent.mp,
       in: Utilities.formatDate(new Date(), tz_(ss), 'yyyy-MM-dd'), created: new Date().toISOString(), updated: '',
       sim: rec.sim, ct: rec.ct || parent.ct, room: rec.room || parent.room, dpf: rec.dpf || parent.dpf, fx: rec.fx, rx: '', area: rec.area || parent.area, sites: rec.sites, freq: rec.freq || parent.freq,
-    });
+    }, pl);
     writeFields_(sh, sh.getLastRow() + 1, header, fields, out, null);
     return out;
   });
@@ -2445,7 +2455,11 @@ function courseAdd(rec, pin, token) {
     const planned = !!row && String(x.cur.how).trim() !== 'direct';
     const set = {};
     DIRECT_FIELDS.concat(fields.map(f => f[0]).filter(k => /^x_/.test(k))).forEach(k => { set[k] = cut(rec[k], k === 'sites' ? 5000 : k === 'dx' || k === 'note' ? 2000 : 200); });
-    if (planned) delete set.cat;   // เคสที่แจกงาน: หมวดเป็นส่วนของ MP (แต้มและคิว)
+    if (planned) {
+      delete set.cat;   // เคสที่แจกงาน: หมวดเป็นส่วนของ MP (แต้มและคิว)
+      const d = siteNp_(set.sites) - siteNp_(x.cur.sites);   // API 229: เพิ่ม / ลบบริเวณที่นับแผนแยก = จำนวนแผนรวมปรับตาม
+      if (d) { const n = Math.max(1, (Math.floor(+x.cur.n) || 1) + d); set.n = n > 1 ? String(n) : ''; }
+    }
     set.sim = sim;
     if (row) ptLock_(u, x.cur, set);   // API 213 (HA1)
     const now = new Date().toISOString();
@@ -2454,6 +2468,9 @@ function courseAdd(rec, pin, token) {
     return saveRow_(x, fields, set);
   });
 }
+
+// API 229: จำนวนแผนของบริเวณเพิ่มเติมที่วางแผนในงานเดียวกัน (np ของแต่ละบริเวณ · ไม่รวม Sequential boost)
+function siteNp_(sites) { return jsonList_(sites).reduce((t, x) => t + (x && x.start !== 'boost' ? Math.min(50, Math.max(0, Math.floor(+x.np) || 0)) : 0), 0); }
 
 // ลบผู้ป่วยที่เพิ่มในแถบห้องฉาย (เฉพาะ how = 'direct') ยืนยันด้วยรหัส PIN · คืน true เมื่อลบแล้ว
 function courseRemove(id, pin, token) {
@@ -2747,7 +2764,8 @@ function evalMsg_(cfg, who, c, sid, note, act) {
   const s = (Array.isArray(cfg.staff) ? cfg.staff : []).filter(x => x && String(x.code || '').trim().toUpperCase() === String(c.mp || '').trim().toUpperCase())[0];
   const acc = s ? String(s.user || '').trim().toLowerCase() : '';
   if (!acc || !/^[a-z0-9._@+-]+$/.test(acc)) return '';
-  const plan = sid ? (/^p\d+$/.test(sid) ? 'Plan ' + sid.slice(1) : 'Boost') : '';
+  const at = jsonList_(c.sites).map(x => x && x.start !== 'boost' ? String(x.sid || '') : '').indexOf(String(sid || '').replace(/-p\d+$/, ''));   // API 229: แผนของบริเวณเพิ่มเติม
+  const plan = sid ? (/^p\d+$/.test(sid) ? 'Plan ' + sid.slice(1) : at >= 0 ? 'บริเวณที่ ' + (at + 2) : 'Boost') : '';
   const ok = act === 'ok', text = 'HN ' + c.hn + (plan ? ' · ' + plan : '') + ' · แพทย์ ' + (c.doc || '-') + (ok ? ' Approved แผน · หมายเหตุ: ' : ' ให้แก้แผน: ') + note + ' · ' + who;
   inboxPost_(cfg, { acc: '', name: 'Evaluation · ' + who }, [{ acc: acc, name: String(s.name || s.code || acc) }], 'msg', ok ? 'แพทย์ Approved แผน (มีหมายเหตุ)' : 'แพทย์ให้แก้แผน (Evaluation)', text, 'ev|' + c.id + '|' + sid, (cfg.msg || {}).mail !== false, []);
   return acc;
