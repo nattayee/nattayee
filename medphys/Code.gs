@@ -55,8 +55,8 @@ const PAGE_CACHE_SECONDS = 600;
 // หรือตั้ง Script property REPLAY_URL (ใช้ก่อนค่าในไฟล์ · ใส่ - = ปิด) · ว่างทั้งคู่ = ไม่บันทึก · ตรวจ: …/exec?ping=1 ต้องเห็น "replay": true
 const REPLAY_URL = '';
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-24.3';
-const API_LEVEL = 230;   // 230 (SI1): Hold / ไม่ได้ฉาย / เลื่อน fraction เฉพาะบริเวณ (sites) · CP พักรอแผนใหม่ (wait) · 229 (PL1): จำนวนแผนแยกบริเวณ (cases.sites np / jn / br) · replanCase n / ext = เฉพาะแผนที่ทำใหม่ · 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
+const CODE_VERSION = '2026-12-24.4';
+const API_LEVEL = 231;   // 231 (PR1): แถบทะเบียนประวัติผู้ป่วย · แอดมินขอแก้ข้อมูล แอดมินอีกคนอนุมัติ (ptreqSave / ptreqDecide · ชีต PatientRequests) · reg.alert = ข้อควรระวัง · 230 (SI1): Hold / ไม่ได้ฉาย / เลื่อน fraction เฉพาะบริเวณ (sites) · CP พักรอแผนใหม่ (wait) · 229 (PL1): จำนวนแผนแยกบริเวณ (cases.sites np / jn / br) · replanCase n / ext = เฉพาะแผนที่ทำใหม่ · 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
 // 225 (LG2): ทุกประกาศของทุกอาชีพ + ข้อความส่วนตัว + ตารางเวร MP = สำเนาเข้ากลุ่ม Telegram log (tgLogNtf_ · tgLogDm_)
 // 224 (RN1): Re-CT ต้องรอ Nurse ยืนยัน CT Order เหมือนเคสใหม่ (rectFree_ ปิด)
 // 223: bqUncancel = Undo ยกเลิกนัดใส่แร่ (Fx นี้ / ทั้งชุดที่ยกเลิกพร้อมกันของคอร์ส) · สิทธิ์เดียวกับ bqCancel + ใส่ PIN · สถานะกลับเป็นค่าก่อนยกเลิก · เรียงเลข Fx ตามวันนัด · 222: dqEdit ย้ายแพทย์เจ้าของไข้ของรายการ Emergency (how emer) = ยังเป็น Emergency ไม่นับคิว (เดิมกลายเป็น เลือกเอง · ป้าย Emergency หาย · แพทย์ใหม่ถูกข้าม 1 ครั้ง) · apptBack (ส่งกลับ Consult) ลบ CT Order ที่ระบุ Emergency = เก็บ so.prio = Emergency ในการแจกงานแพทย์ · 221: เวร S1 (dqDutySave) บันทึกได้ทั้งคนที่บันทึกแถบแจกงานแพทย์ได้ และผู้จัดเวรทีมแพทย์ในโปรแกรมตารางเวร (ตรวจกับเว็บตารางเวร ?api=s1right) · อ่านอย่างเดียว (รายการว่าง) = ทุกคนที่เข้าระบบ · 220: ข้อความเวร MP ประจำวัน · MP ที่มีวันลาใน RT Hub วันนั้น (ชีต Leaves · ไม่นับวันไม่รับเคส) = รหัส เวร (ลา) · 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
@@ -193,6 +193,7 @@ const TABLES = {
       // API 63 (ตามรายงาน Consult จาก HIS): วันที่รับ Consult · วันที่นัดมา (YYYY-MM-DD) · ช่องทาง · ส่งตัวจาก (โรงพยาบาลต้นทาง) · ICD-10 อื่น (รหัสที่เหลือ คั่นด้วย , ) · ชีตเดิม: เพิ่มคอลัมน์ท้ายให้เอง
       ['consult', 'วันที่รับ Consult'], ['visit', 'วันที่นัดมา'], ['chan', 'ช่องทาง'], ['refer', 'ส่งตัวจาก'], ['icds', 'ICD-10 อื่น'],
       ['prov', 'จังหวัด'], ['provNote', 'ประเทศ / หมายเหตุ (ต่างชาติ)'],   // API 211 (PV1): จังหวัดที่อยู่ · ต่างชาติ = ประเทศ / หมายเหตุ · ชีตเดิม: เพิ่มคอลัมน์ท้ายให้เอง
+      ['alert', 'ข้อควรระวัง'],   // API 231 (PR1): เขียนผ่าน ptreqDecide เท่านั้น (ฟอร์มลงทะเบียนไม่แตะ)
       ['rev', 'แก้ไขล่าสุด (ระบบ)'],   // = REV_HEAD (รุ่น 2026-11-10.3): ลงทะเบียน/แก้แล้วหน้าเว็บอื่นรับเฉพาะแถวนั้น ไม่โหลดผู้ป่วยทั้งหมดใหม่
     ],
   },
@@ -367,6 +368,14 @@ TABLES.cck = {
   sheet: 'ChartChecks',
   fields: [['id', 'id'], ['case', 'เคส'], ['hn', 'HN'], ['name', 'Name'], ['type', 'ช่วงที่ตรวจ'], ['fx', 'Fx ที่ตรวจ'], ['total', 'Fx ทั้งหมด'], ['items', 'รายการตรวจ'],
     ['issues', 'พบปัญหา (ข้อ)'], ['note', 'หมายเหตุ'], ['by', 'ตรวจโดย'], ['user', 'บัญชี'], ['at', 'ตรวจเมื่อ'], ['undo', 'ยกเลิกเมื่อ'], ['undoBy', 'ยกเลิกโดย']],
+};
+// API 231 (PR1 · 24 ธ.ค.): คำขอแก้ข้อมูลในแถบทะเบียนประวัติผู้ป่วย · kind base (ประวัติพื้นฐาน · ref = id ในแถบลงทะเบียน) | co (คอร์สฉายรังสี · ref = id เคส)
+// | bq (คอร์สใส่แร่ · ref = course) | ext (ประวัติการรักษาจากที่อื่น · อนุมัติแล้ว = แสดงในประวัติการรักษา) · changes = JSON [{ k, from, to, was }]
+// status pending | approved | rejected | cancelled · เขียนผ่าน ptreqSave / ptreqDecide เท่านั้น
+TABLES.ptreq = {
+  sheet: 'PatientRequests',
+  fields: [['id', 'id'], ['hn', 'HN'], ['name', 'Name'], ['kind', 'ประเภท'], ['ref', 'รายการที่แก้ (id)'], ['title', 'หัวข้อ'], ['changes', 'การแก้ไข (JSON)'], ['why', 'เหตุผล'],
+    ['by', 'ผู้ขอ'], ['byUser', 'บัญชีผู้ขอ'], ['at', 'ขอเมื่อ'], ['status', 'สถานะ'], ['decBy', 'ผู้ตรวจ'], ['decUser', 'บัญชีผู้ตรวจ'], ['decAt', 'ตรวจเมื่อ'], ['decWhy', 'เหตุผลของผู้ตรวจ']],
 };
 // API 178 (5 ธ.ค.): Doctor Note ต่อผู้ป่วย · id = HN (ไม่สนช่องว่างและตัวพิมพ์) · เขียนผ่าน dnoteSave เท่านั้น
 // ลบ = ข้อความว่าง (แถวยังอยู่) · hist = ข้อความก่อนหน้า [{ t, by, at }] (JSON · ล่าสุดก่อน · เก็บ 10 รายการ)
@@ -806,7 +815,7 @@ const DELTA_TABLES = ['cases', 'logs', 'dq', 'reg'];   // ตารางให�
 const DELTA_MAX = 500;                    // แถวที่แก้เกินนี้ = ส่งทั้งตาราง
 const DELTA_MARGIN_MS = 5 * 60000;        // ส่งแถวที่แก้ก่อนครั้งก่อนเผื่อไว้ (บันทึกที่ค้างระหว่างอ่าน)
 // ข้อมูลที่ส่ง → ตารางที่ใช้ · windowed = ช่วงวันที่ขึ้นกับวันนี้ (วันใหม่ = รุ่นใหม่)
-const OUT_TABLES = { cases: ['cases'], logs: ['logs'], leaves: ['leaves'], duty: ['duty'], ctsim: ['ctsim'], appt: ['appt'], reg: ['reg'], bq: ['bq', 'cases'], jobs: ['jobs'], vac: ['vac'], spq: ['spq'], dq: ['dq'], dqLeave: ['dqLeave'], dqDuty: ['dqDuty'], events: ['events'], jobLeaves: ['jobs'], see: ['see'], rtd: ['rtd'], visit: ['visit'], roJobs: ['roJobs'], ncall: ['ncall'], mlog: ['mlog'], notify: ['notify'], lvack: ['lvack'], cck: ['cck'], txo: ['txo'], hdro: ['hdro'], dnote: ['dnote'] };   // lvack (API 116): รับทราบใบลา   // jobLeaves (API 79) = วันลาในแบบฟอร์ม RTT/RA Jobs ของทุกคน (ปฏิทินแผนก)
+const OUT_TABLES = { cases: ['cases'], logs: ['logs'], leaves: ['leaves'], duty: ['duty'], ctsim: ['ctsim'], appt: ['appt'], reg: ['reg'], bq: ['bq', 'cases'], jobs: ['jobs'], vac: ['vac'], spq: ['spq'], dq: ['dq'], dqLeave: ['dqLeave'], dqDuty: ['dqDuty'], events: ['events'], jobLeaves: ['jobs'], see: ['see'], rtd: ['rtd'], visit: ['visit'], roJobs: ['roJobs'], ncall: ['ncall'], mlog: ['mlog'], notify: ['notify'], lvack: ['lvack'], cck: ['cck'], txo: ['txo'], hdro: ['hdro'], dnote: ['dnote'], ptreq: ['ptreq'] };   // lvack (API 116): รับทราบใบลา   // jobLeaves (API 79) = วันลาในแบบฟอร์ม RTT/RA Jobs ของทุกคน (ปฏิทินแผนก)
 const OUT_WINDOWED = ['duty', 'ctsim', 'appt', 'bq', 'jobs', 'roJobs', 'txo', 'hdro'];
 let DIRTY_ = null;
 // ตารางที่บันทึกในคำขอนี้ · นอกล็อก = เก็บรุ่นใหม่ทันที
@@ -895,7 +904,7 @@ const idsHash_ = ids => strHash_(ids.slice().sort().join('|'));
  * อ่านชีตเต็มใหม่เมื่อสำเนาเก่ากว่า 1 ชั่วโมง / วันใหม่ / มีแถวถูกลบ (แก้ในชีตด้วยมือยังเห็นภายใน 1 ชั่วโมง เหมือนเดิม)
  * แคชเต็มหรือหาย = อ่านชีตตามเดิม (ผลเหมือนกัน แค่ช้ากว่า) */
 const SNAP_TTL = 21600, SNAP_FULL_MS = 60 * 60000, SNAP_PIECE = 95000, SNAP_MAX = 3000000;   // ชิ้นละไม่เกิน 100KB (base64 ของข้อมูลที่บีบอัด) · ใหญ่เกิน = ไม่เก็บ (อ่านชีตเหมือนเดิม)
-const SNAP_SKIP = ['jobs', 'roJobs'];   // ภาระงาน: ของแต่ละคน (หัวหน้าทีม · แอดมิน = ทุกคน)
+const SNAP_SKIP = ['jobs', 'roJobs', 'ptreq'];   // ภาระงาน: ของแต่ละคน (หัวหน้าทีม · แอดมิน = ทุกคน)
 // อ่านสำเนาหลายตารางในครั้งเดียว (คำขอละ 2 ครั้ง: หัวข้อ แล้วชิ้นข้อมูล) · want(key, meta) = จะใช้สำเนานี้ไหม · เก็บไว้ที่ REQ_.snap
 function snapPreload_(keys, want) {
   const pre = REQ_.snap = {}, all = REQ_.snapMeta = {};   // snapMeta (API 159) = หัวข้อของทุกสำเนาที่อ่าน (ตารางที่รุ่นเดิมด้วย)
@@ -1041,8 +1050,9 @@ function tablesFor_(ss, config, user, need, have) {
     txo: () => recentTxo_(ss),   // API 146
     hdro: () => recentHdro_(ss),   // API 148
     dnote: () => readTable_(ss, 'dnote'),   // API 178
+    ptreq: () => ptreqFor_(ss, user, config),   // API 231
   };
-  const want = { cases: need.cases, logs: need.logs, leaves: need.leaves, duty: need.duty, ctsim: need.ctsim, appt: need.appt, reg: need.reg, bq: need.bq, jobs: need.jobs, vac: need.vac, spq: need.appt || need.ctsim || need.cases, dq: need.dq, dqLeave: need.dqLeave, dqDuty: need.dqLeave, events: need.events, jobLeaves: need.jobLeaves, see: need.see, rtd: need.rtd, visit: need.visit, roJobs: need.roJobs, ncall: need.ncall, mlog: need.mlog, notify: need.notify, lvack: need.lvack, cck: need.cck, txo: need.txo, hdro: need.hdro, dnote: need.dnote };
+  const want = { cases: need.cases, logs: need.logs, leaves: need.leaves, duty: need.duty, ctsim: need.ctsim, appt: need.appt, reg: need.reg, bq: need.bq, jobs: need.jobs, vac: need.vac, spq: need.appt || need.ctsim || need.cases, dq: need.dq, dqLeave: need.dqLeave, dqDuty: need.dqLeave, events: need.events, jobLeaves: need.jobLeaves, see: need.see, rtd: need.rtd, visit: need.visit, roJobs: need.roJobs, ncall: need.ncall, mlog: need.mlog, notify: need.notify, lvack: need.lvack, cck: need.cck, txo: need.txo, hdro: need.hdro, dnote: need.dnote, ptreq: need.ptreq };
   Object.keys(want).forEach(k => {
     if (!want[k]) { out[k] = []; return; }
     const v = verOf(k);
@@ -1137,6 +1147,9 @@ GUEST_TABLES.notify = ['notify'];   // API 110: ประกาศ = ตำแ�
 // API 139: Patient chart (ไอคอนข้าง HN · RT Workflow) รวมทุกอย่างของผู้ป่วย = ตารางของผู้ป่วยทุกตาราง (ประกาศตามสิทธิ์ประกาศเดิม)
 ['cases', 'ctsim', 'appt', 'reg', 'bq', 'dq', 'rtd', 'visit', 'ncall'].forEach(t => { if (GUEST_TABLES[t].indexOf('pchart') < 0) GUEST_TABLES[t].push('pchart'); });
 ['dq', 'ctsim'].forEach(t => { if (GUEST_TABLES[t].indexOf('reg') < 0) GUEST_TABLES[t].push('reg'); });   // API 189: แถบลงทะเบียน → Standing order (Call center ที่พยาบาลยืนยันแล้ว · CT-SIM ใช้ตัดเคสที่ยกเลิก Course)
+// API 231 (PR1): แถบทะเบียนประวัติผู้ป่วย รวมประวัติและเอกสารของผู้ป่วย (ยังไม่ตั้ง = แอดมินเท่านั้น)
+['cases', 'ctsim', 'appt', 'reg', 'bq', 'dq', 'txo', 'hdro'].forEach(t => { if (GUEST_TABLES[t].indexOf('ptreg') < 0) GUEST_TABLES[t].push('ptreg'); });
+GUEST_TABLES.ptreq = ['ptreg'];
 function guestNeeds_(user, config) {
   const out = {};
   const seen = Object.keys(GUEST_TABLES).reduce((a, t) => a.concat(GUEST_TABLES[t]), []).filter(v => user.via === 'google' || userAccess_(config, v, user));
@@ -1155,7 +1168,7 @@ function navAccess_(config, view, role, base) {
   const nav = config && Array.isArray(config.nav) ? config.nav : [];
   const find = v => nav.filter(x => x && x.view === v)[0];
   let x = find(view);
-  if (view === CCK_VIEW) {   // API 145: Chart check (ทดลองใช้) · ยังไม่ตั้ง = แอดมินเท่านั้น · แอดมินรองที่ยังไม่ตั้ง = ตามตำแหน่ง
+  if (view === CCK_VIEW || view === PREG_VIEW) {   // API 145: Chart check (ทดลองใช้) · ยังไม่ตั้ง = แอดมินเท่านั้น · แอดมินรองที่ยังไม่ตั้ง = ตามตำแหน่ง
     const ca = x && x.access && typeof x.access === 'object' ? x.access : null;
     const set = r => !!ca && Object.prototype.hasOwnProperty.call(ca, r) && ['edit', 'view', ''].indexOf(ca[r]) >= 0;
     if (role === SUB_ROLE && !set(SUB_ROLE)) return base ? navAccess_(config, view, base) : '';
@@ -1177,7 +1190,7 @@ const EDIT_VIEWS = { see: ['nurse'], rtd: ['consult'], nurse: ['nurse'], visit: 
   cases: ['work', 'pend', 'queue'], logs: ['logs', 'work', 'pend'], leaves: ['work', 'queue', 'mpleave'], course: ['course'], ctsim: ['ctsim'], appt: ['appt', 'consult'], jobs: ['jobs'], reg: ['reg'], bq: ['bq'], vac: ['jobs', 'ctsim'], dq: ['dq'], events: ['deptcal'] };   // consult (API 69): ลงนัด CT+RT
 
 // ตารางที่เขียนผ่านฟังก์ชันของตัวเองเท่านั้น (ตรวจ PIN และสถานะการลง/แจก) ไม่ผ่าน saveRecord / deleteRecord
-const OWN_WRITERS = ['inbox', 'ctsim', 'duty', 'appt', 'jobs', 'reg', 'bq', 'vac', 'spq', 'regArch', 'dq', 'dqLeave', 'dqDuty', 'see', 'rtd', 'visit', 'roJobs', 'ncall', 'mlog', 'notify', 'lvack', 'cck', 'txo', 'hdro', 'dnote'];
+const OWN_WRITERS = ['inbox', 'ctsim', 'duty', 'appt', 'jobs', 'reg', 'bq', 'vac', 'spq', 'regArch', 'dq', 'dqLeave', 'dqDuty', 'see', 'rtd', 'visit', 'roJobs', 'ncall', 'mlog', 'notify', 'lvack', 'cck', 'txo', 'hdro', 'dnote', 'ptreq'];
 function saveRecord(table, rec, token) { return saveRecord_(table, rec, token, null); }
 // edit = { pin }: แก้รายการที่มีอยู่ต้องยืนยัน PIN (ตรวจหลังอ่านแถวภายใต้ล็อก · เดิมอ่านคอลัมน์ id ก่อนล็อกอีกรอบ)
 function saveRecord_(table, rec, token, edit) {
@@ -3881,7 +3894,7 @@ const timeOf_ = v => (Object.prototype.toString.call(v) === '[object Date]' ? (i
 //   at: เวลาแรกสุดที่พบในแถบอื่นที่ไม่ใช่ลงทะเบียน (Created หรือวันที่ของรายการ · ไม่มีทั้งคู่ = '' = เก่าสุด · ไม่พบในแถบอื่น = null) }
 // อ่านเฉพาะคอลัมน์ HN, Created และวันที่ของแต่ละชีต
 function hnSeen_(ss) {
-  const out = {}, order = ['reg'].concat(Object.keys(TABLES).filter(t => t !== 'reg' && t !== 'spq' && t !== 'dq'));   // นัดเทคนิคพิเศษที่นำเข้าไม่นับ (นำเข้าเพราะ HN มีในแถบอื่นอยู่แล้ว) · แจกงานแพทย์ไม่นับ (ยังดึงลงทะเบียนจาก Google Drive ได้)
+  const out = {}, order = ['reg'].concat(Object.keys(TABLES).filter(t => t !== 'reg' && t !== 'spq' && t !== 'dq' && t !== 'ptreq'));   // นัดเทคนิคพิเศษที่นำเข้าไม่นับ (นำเข้าเพราะ HN มีในแถบอื่นอยู่แล้ว) · แจกงานแพทย์ไม่นับ (ยังดึงลงทะเบียนจาก Google Drive ได้)
   order.forEach(t => {
     const def = TABLES[t], head = k => (def.fields.filter(x => x[0] === k)[0] || [])[1];
     const sh = head('hn') ? sheet_(ss, def.sheet) : null;
@@ -4142,7 +4155,7 @@ const regArchDriveMonths_ = cfg => { const m = cfg && cfg.reg && cfg.reg.archive
 function regArchStatus_() { try { return JSON.parse(propRead_(pk_(REG_ARCH_PROP)) || 'null'); } catch (e) { return null; } }
 // HN → วันล่าสุดที่มีรายการในแถบอื่น (yyyy-MM-dd · วันที่ของรายการ / Start RT / วันทำ CT / Created)
 function hnLatest_(ss) {
-  const out = {}, skip = ['reg', 'regArch', 'spq'];
+  const out = {}, skip = ['reg', 'regArch', 'spq', 'ptreq'];
   Object.keys(TABLES).filter(t => skip.indexOf(t) < 0).forEach(t => {
     const def = TABLES[t], head = k => (def.fields.filter(x => x[0] === k)[0] || [])[1];
     if (!head('hn')) return;
@@ -6321,7 +6334,7 @@ function chgRoom_(table, header, cells, old) {
 const LOG_TAB_ = { cases: 'Planning / ห้องฉาย', logs: 'บันทึกกิจกรรม', leaves: 'วันลา', events: 'กิจกรรมหน่วยงาน', duty: 'เวร', ctsim: 'CT-SIM', reg: 'ลงทะเบียน', bq: 'Brachytherapy',
   appt: 'CT Order', jobs: 'RTT/RA Jobs', cfgreq: 'คำขอแก้ตั้งค่า', spq: 'คิวเทคนิคพิเศษ', vac: 'Vac-Lok', dq: 'แจกงานแพทย์', see: 'พบแพทย์วันนี้', roJobs: 'RO Jobs', visit: 'ห้องตรวจ',
   ncall: 'Nurse', mlog: 'สถานะเครื่อง', notify: 'ประกาศ', inbox: 'ข้อความส่วนตัว', lvack: 'รับทราบใบลา', hdro: 'HDR Order', txo: 'Treatment Order', cck: 'Chart check', rtd: 'คำสั่งแพทย์', dnote: 'Doctor Note',
-  dqLeave: 'วันลาแพทย์', dqDuty: 'เวร S1', regArch: 'ลงทะเบียน (ที่เก็บ)', sig: 'ลายเซ็น', txspub: 'Treatment Summary', config: 'ตั้งค่า' };
+  dqLeave: 'วันลาแพทย์', dqDuty: 'เวร S1', regArch: 'ลงทะเบียน (ที่เก็บ)', sig: 'ลายเซ็น', txspub: 'Treatment Summary', ptreq: 'ทะเบียนประวัติผู้ป่วย (คำขอ)', config: 'ตั้งค่า' };
 const LOG_ACT_ = { add: '➕ เพิ่ม', edit: '✏️ แก้ไข', del: '🗑️ ลบ' };
 // กดรับทราบประกาศ / อ่านข้อความส่วนตัว / สถานะส่งของระบบ = ไม่ใช่การแก้ข้อมูล (ไม่ส่ง)
 const LOG_QUIET_ = { notify: ['รับทราบ (JSON)', 'ส่ง Telegram (ตั้งเวลา)'], inbox: ['อ่านเมื่อ', 'อีเมล'] };
@@ -9985,6 +9998,200 @@ function dnoteSave(req, token) {
     if (old) hist.unshift({ t: old, by: String(cur.by || ''), at: String(cur.at || '') });
     return saveRow_(x, TABLES.dnote.fields, { id: id, hn: hn, text: text, by: me, user: acct, at: new Date().toISOString(), hist: JSON.stringify(hist.slice(0, DNOTE_HIST)) });
   });
+}
+/* ---------- API 231 (PR1 · 24 ธ.ค.): แถบทะเบียนประวัติผู้ป่วย ----------
+ * แอดมิน (แอดมินหลัก / แอดมินรอง) ที่บันทึกในแถบนี้ได้ ส่งคำขอแก้ → ข้อมูลเดิมยังไม่เปลี่ยน → แอดมินอีกคนอนุมัติ / ไม่อนุมัติ (ใส่ PIN)
+ * ผู้ขอตัดสินคำขอของตัวเองไม่ได้ (ยกเลิกได้) · อนุมัติแล้วเขียนลงตารางจริง ทุกแถบจึงเห็นค่าเดียวกัน · fraction ที่ฉายแล้วแก้ที่นี่ไม่ได้ */
+const PREG_VIEW = 'ptreg', PREG_EXT = ['when', 'place', 'area', 'tech', 'dose', 'note'];
+const PREG_BASE = ['title', 'name', 'sex', 'birth', 'phone', 'prov', 'provNote', 'right', 'doc', 'icd', 'dx', 'refer', 'alert'];
+const pregT_ = v => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+const pregMe_ = u => String(u.username || u.me || '').trim().toLowerCase();
+const pregFx_ = v => (/^\d{1,3}$/.test(String(v)) ? +v : 0);
+function pregSites_(c) { try { const a = JSON.parse(c.sites || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+// ผู้ที่ไม่ใช่แอดมินได้เฉพาะประวัติจากที่อื่นที่อนุมัติแล้ว (ไม่เห็นคำขอ / เหตุผล)
+function ptreqFor_(ss, u, cfg) {
+  const rows = readTable_(ss, 'ptreq');
+  if (u && (u.via === 'google' || (ptAdmin_(u) && userAccess_(cfg, PREG_VIEW, u) === 'edit'))) return rows;
+  return rows.filter(r => r.kind === 'ext' && r.status === 'approved').map(r => Object.assign({}, r, { why: '', byUser: '', decUser: '', decWhy: '' }));
+}
+function pregUser_(token) {
+  const u = requireEdit_(token, [PREG_VIEW]);
+  if (!ptAdmin_(u)) throw new Error('แก้ทะเบียนประวัติผู้ป่วยได้เฉพาะแอดมิน');
+  if (!pregMe_(u)) throw new Error('ไม่ทราบบัญชีผู้ใช้ · เข้าสู่ระบบใหม่แล้วลองอีกครั้ง');
+  return u;
+}
+// ค่าปัจจุบันของช่อง k (คอร์ส: area.1 = ช่อง area ของบริเวณเพิ่มเติมลำดับ 1)
+function pregCur_(rec, k) {
+  const m = /^(area|dpf|fx)\.(\d{1,2})$/.exec(k);
+  if (!m) return pregT_(rec[k]);
+  const x = pregSites_(rec)[+m[2] - 1];
+  return x && typeof x === 'object' ? pregT_(x[m[1]]) : null;
+}
+// รายการที่คำขออ้างถึง: { x: แถวที่เปิดไว้ (base / co), cur, rows (bq) }
+function pregOpen_(ss, cfg, kind, ref, hn) {
+  if (kind === 'base') {
+    let sh = tableSheet_(ss, 'reg'), look = regLookup_(sh, headerOf_(sh), '', hnLoose_(hn));
+    if (!look.dupRow && regArchHas_(ss, hnLoose_(hn))) { regMoveBack_(ss, r => hnLoose_(r.hn) === hnLoose_(hn)); sh = tableSheet_(ss, 'reg'); look = regLookup_(sh, headerOf_(sh), '', hnLoose_(hn)); }
+    if (!look.dupRow) throw new Error('HN นี้ยังไม่มีในแถบลงทะเบียน · ลงทะเบียนผู้ป่วยก่อน');
+    const x = openRow_(ss, 'reg', null, regRowAt_(ss, sh, headerOf_(sh), look.dupRow).id);
+    return { x: x, cur: x.cur };
+  }
+  if (kind === 'co') {
+    const x = openRow_(ss, 'cases', cfg, ref);
+    if (!x.row || hnKey_(x.cur.hn) !== hnKey_(hn)) throw new Error('ไม่พบคอร์สนี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+    return { x: x, cur: x.cur };
+  }
+  const rows = rowsOfHn_(ss, 'bq', hn).filter(r => (r.course || r.id) === ref).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  if (!rows.length) throw new Error('ไม่พบคอร์สใส่แร่นี้ โหลดหน้าใหม่แล้วลองอีกครั้ง');
+  return { rows: rows, cur: rows[0] };
+}
+function pregCheck_(kind, cur, k, to, given) {
+  const f = k.split('.')[0];
+  if (kind === 'base') {
+    if (k === 'name' && !to) throw new Error('ชื่อ-สกุลต้องไม่ว่าง');
+    if (k === 'birth' && !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new Error(to ? 'วันเดือนปีเกิดไม่ถูกต้อง' : 'วันเดือนปีเกิดต้องไม่ว่าง');
+  } else if (f === 'dpf') {
+    if (!(+to > 0) || +to > 50) throw new Error('cGy ต่อ fraction ต้องมากกว่า 0 และไม่เกิน 5000');
+  } else if (f === 'fx') {
+    const n = pregFx_(to);
+    if (n < 1 || n > 100) throw new Error('จำนวน fraction ต้องเป็นเลขจำนวนเต็ม 1–100');
+    let min = pregFx_((given || {})[k.split('.')[1] || '0']);
+    if (!pregSites_(cur).length && !String(cur.fxadd || '').replace(/[\[\]\s]/g, '')) { let l = []; try { l = JSON.parse(cur.fxlog || '[]'); } catch (e) { l = []; } min = Math.max(min, (Array.isArray(l) ? l : []).filter(e => e && e.act === 'given').length); }
+    if (n < min) throw new Error('จำนวน fraction ต้องไม่น้อยกว่าที่ให้แล้ว (' + min + ')');
+  } else if (kind === 'bq' && k === 'tech' && !to) throw new Error('รูปแบบการใส่ต้องไม่ว่าง');
+}
+/**
+ * ส่งคำขอ · req = { kind, hn, name, ref, title, vals: { ช่อง: ค่าใหม่ }, was: { ช่อง: ค่าที่หน้าเว็บแสดง }, why, given: { บริเวณ: fraction ที่ให้แล้ว } }
+ * ค่าเดิม (from) อ่านจากชีตเอง · หนึ่งส่วน / หนึ่งคอร์ส มีคำขอรออนุมัติได้ครั้งละหนึ่งคำขอ · คืนคำขอ
+ */
+function ptreqSave(req, token) {
+  req = req && typeof req === 'object' ? req : {};
+  const u = pregUser_(token), kind = String(req.kind || ''), hn = pregT_(req.hn).slice(0, 40), ref = String(req.ref || '').slice(0, 120), why = pregT_(req.why).slice(0, 500);
+  const vals = req.vals && typeof req.vals === 'object' ? req.vals : {}, was = req.was && typeof req.was === 'object' ? req.was : {};
+  if (['base', 'co', 'bq', 'ext'].indexOf(kind) < 0 || !hnKey_(hn)) throw new Error('คำขอไม่ถูกต้อง');
+  if (!why) throw new Error('ใส่เหตุผลที่แก้');
+  const okKey = k => (kind === 'base' ? PREG_BASE.indexOf(k) >= 0 : kind === 'ext' ? PREG_EXT.indexOf(k) >= 0 : kind === 'bq' ? k === 'tech' || k === 'note' : /^(area|tech|note|dpf|fx|(area|dpf|fx)\.\d{1,2})$/.test(k));
+  const keys = Object.keys(vals);
+  if (keys.some(k => !okKey(k))) throw new Error('มีช่องที่แก้จากแถบนี้ไม่ได้');
+  return withLock_(() => {
+    const ss = ss_(), cfg = readConfig_(ss) || {}, o = kind === 'ext' ? null : pregOpen_(ss, cfg, kind, ref, hn), changes = [];
+    keys.forEach(k => {
+      const to = pregT_(vals[k]).slice(0, k === 'note' || k === 'dx' ? 2000 : 300), from = o ? pregCur_(o.cur, k) : '';
+      if (from === null) throw new Error('ไม่พบบริเวณนี้ในคอร์สแล้ว โหลดหน้าใหม่แล้วลองอีกครั้ง');
+      if (from === to) return;
+      if (o) pregCheck_(kind, o.cur, k, to, req.given);
+      const c = { k: k, from: from, to: to }, w = pregT_(was[k]).slice(0, 2000);
+      if (w && w !== from) c.was = w;
+      changes.push(c);
+    });
+    if (!changes.length) throw new Error('ยังไม่มีข้อมูลที่เปลี่ยน');
+    if (kind === 'ext' && !(pregT_(vals.when) && pregT_(vals.area))) throw new Error('ใส่ช่วงเวลาและบริเวณ');
+    const rid = kind === 'base' ? o.cur.id : kind === 'ext' ? '' : ref;
+    if (kind !== 'ext' && readTable_(ss, 'ptreq').some(r => r.status === 'pending' && r.kind === kind && hnKey_(r.hn) === hnKey_(hn) && (kind === 'base' || r.ref === rid))) throw new Error('รายการนี้มีคำขอรออนุมัติอยู่แล้ว');
+    const js = JSON.stringify(changes);
+    if (js.length > 20000) throw new Error('ข้อมูลยาวเกินไป');
+    return saveRow_(openRow_(ss, 'ptreq', null, ''), TABLES.ptreq.fields, { id: Utilities.getUuid(), hn: kind === 'base' ? o.cur.hn : hn, name: kind === 'base' ? regName_(o.cur) : pregT_(req.name).slice(0, 200), kind: kind, ref: rid,
+      title: pregT_(req.title).slice(0, 200), changes: js, why: why, by: String(u.name || u.username || u.me || ''), byUser: pregMe_(u), at: new Date().toISOString(), status: 'pending', decBy: '', decUser: '', decAt: '', decWhy: '' });
+  });
+}
+// ชื่อ (ทุกรายการของ HN ที่เขียนชื่อเดิม) · แพทย์ และ Diag (เฉพาะรายการที่ยังไม่จบ ที่ใช้ค่าเดิม) ตามทะเบียนที่แก้ · คิวแจกงานแพทย์และคอร์สที่จบแล้วไม่เปลี่ยน
+function pregSpread_(ss, cfg, hn, o, n, was) {
+  const td = today_(ss), sq = v => String(v || '').replace(/\s+/g, ''), names = {}, oF = regName_(o), nF = regName_(n), on = k => o[k] !== n[k], old = k => was[k] || o[k];
+  if (oF !== nF) { if (sq(o.name)) names[sq(o.name)] = n.name; if (sq(oF)) names[sq(oF)] = nF; }
+  const live = {
+    cases: r => !r.rt, ctsim: r => String(r.date) >= td, bq: r => r.status === BQ_BOOKED && String(r.date) >= td,
+    appt: r => !r.took && (r.date === 'on call' || r.date === 'no ct' || String(r.date) >= td),
+  };
+  Object.keys(TABLES).forEach(t => {
+    if (['reg', 'regArch', 'ptreq', 'spq'].indexOf(t) >= 0) return;
+    const has = {}, sets = {};
+    TABLES[t].fields.forEach(f => { has[f[0]] = true; });
+    if (!has.hn || !((has.name && oF !== nF) || (live[t] && (on('doc') || on('icd') || on('dx'))))) return;
+    rowsOfHn_(ss, t, hn).forEach(r => {
+      const set = {}, nm = has.name ? names[sq(r.name)] : undefined;
+      if (nm !== undefined && nm !== r.name) set.name = nm;
+      if (live[t] && live[t](r)) {
+        if (has.doc && on('doc') && old('doc') && r.doc === old('doc')) set.doc = n.doc;
+        if (has.icd && has.dx && (r.icd || r.dx) && r.icd === old('icd')) {
+          if (on('icd')) set.icd = n.icd;
+          if (on('dx') && (on('icd') || r.dx === old('dx'))) set.dx = n.dx;
+        }
+      }
+      if (Object.keys(set).length) sets[r.id] = set;
+    });
+    if (!Object.keys(sets).length) return;
+    const X = openRows_(ss, t, t === 'cases' ? cfg : null, id => Object.prototype.hasOwnProperty.call(sets, id));
+    Object.keys(sets).forEach(id => { const a = X.at[id]; if (a) saveRow_({ sh: X.sh, header: X.header, row: a.row, vals: a.vals, cv: X.cv }, TABLES[t].fields, sets[id]); });
+  });
+}
+// Prescription รวมหลังแก้: ว่าง = ว่าง (คำนวณจาก Dose/fx × Fx) · มีค่า = เดิม − ส่วนเดิม + ส่วนใหม่ (คอร์สที่เคยเปลี่ยนแผนกลางทาง รวมไม่เท่า Dose/fx × Fx ก็ยังถูก)
+function pregRx_(rx, d0, f0, d1, f1) {
+  if (!(+rx > 0)) return String(rx == null ? '' : rx);
+  const v = +rx - (+d0 || 0) * (+f0 || 0) + (+d1 || 0) * (+f1 || 0);
+  return v > 0 ? String(+v.toFixed(6)) : '';
+}
+function pregApply_(ss, cfg, r, changes) {
+  const o = pregOpen_(ss, cfg, r.kind, r.ref, r.hn), ch = {}, was = {};
+  changes.forEach(c => {
+    const now = pregCur_(o.cur, c.k);
+    if (now !== c.from && now !== c.to) throw new Error('ข้อมูลเปลี่ยนไปหลังส่งคำขอนี้ (มีคนแก้จากแถบอื่น) · ไม่อนุมัติ แล้วให้ผู้ขอส่งคำขอใหม่');
+    ch[c.k] = c.to;
+    if (c.was) was[c.k] = c.was;
+  });
+  if (r.kind === 'base') {
+    const old = Object.assign({}, o.cur), set = Object.assign({}, ch, { updated: new Date().toISOString() });
+    Object.keys(ch).forEach(k => pregCheck_('base', old, k, ch[k]));
+    saveRow_(o.x, TABLES.reg.fields, set);
+    pregSpread_(ss, cfg, old.hn, old, Object.assign({}, old, ch), was);
+  } else if (r.kind === 'bq') {
+    const X = openRows_(ss, 'bq', null, id => o.rows.some(b => b.id === id));
+    o.rows.forEach(b => {
+      const a = X.at[b.id], set = {};
+      changes.forEach(c => { if (pregT_(b[c.k]) === c.from) set[c.k] = c.to; });
+      if (a && Object.keys(set).length) saveRow_({ sh: X.sh, header: X.header, row: a.row, vals: a.vals, cv: X.cv }, TABLES.bq.fields, set);
+    });
+  } else {
+    const c = o.cur, set = {}, sites = pregSites_(c), given = {};
+    Object.keys(ch).forEach(k => pregCheck_('co', c, k, ch[k], given));
+    ['area', 'tech', 'note', 'dpf', 'fx'].forEach(k => { if (k in ch) set[k] = ch[k]; });
+    if ('dpf' in ch || 'fx' in ch) set.rx = pregRx_(c.rx, c.dpf, c.fx, 'dpf' in ch ? ch.dpf : c.dpf, 'fx' in ch ? ch.fx : c.fx);
+    let more = false;
+    sites.forEach((x, i) => {
+      const g = k => (k + '.' + (i + 1) in ch ? ch[k + '.' + (i + 1)] : x[k]), n = { area: g('area'), dpf: g('dpf'), fx: g('fx') };
+      if (n.area === x.area && n.dpf === x.dpf && n.fx === x.fx) return;
+      more = true;
+      if (n.dpf !== x.dpf || n.fx !== x.fx) n.rx = pregRx_(x.rx, x.dpf, x.fx, n.dpf, n.fx);
+      if (n.rx === '' && !x.rx) delete n.rx;
+      Object.assign(x, n);
+    });
+    if (more) set.sites = JSON.stringify(sites);
+    saveRow_(o.x, TABLES.cases.fields, set);
+  }
+}
+/** ตัดสินคำขอ · req = { id, act: ok | no | cancel, why, given, pin } · อนุมัติ / ไม่อนุมัติ = แอดมินคนอื่น · ยกเลิก = ผู้ขอ · คืนคำขอหลังตัดสิน */
+function ptreqDecide(req, token) {
+  req = req && typeof req === 'object' ? req : {};
+  const u = pregUser_(token), act = String(req.act || ''), why = pregT_(req.why).slice(0, 500);
+  if (['ok', 'no', 'cancel'].indexOf(act) < 0) throw new Error('คำขอไม่ถูกต้อง');
+  let kind = '';
+  const out = withLock_(() => {
+    const ss = ss_(), cfg = readConfig_(ss) || {}, x = openRow_(ss, 'ptreq', null, String(req.id || '')), r = x.cur;
+    if (!r) throw new Error('ไม่พบคำขอนี้');
+    if (r.status !== 'pending') throw new Error('คำขอนี้ตัดสินไปแล้ว');
+    const mine = String(r.byUser).toLowerCase() === pregMe_(u);
+    if (act === 'cancel' ? !mine : mine) throw new Error(mine ? 'อนุมัติคำขอของตัวเองไม่ได้ · รอแอดมินคนอื่นอนุมัติ' : 'ยกเลิกได้เฉพาะผู้ขอ');
+    if (act === 'no' && !why) throw new Error('ใส่เหตุผลที่ไม่อนุมัติ');
+    pinChange_(u, req.pin, true);
+    if (act === 'ok' && r.kind !== 'ext') {
+      const changes = JSON.parse(r.changes || '[]');
+      if (r.kind === 'co') { const c = pregOpen_(ss, cfg, 'co', r.ref, r.hn).cur; changes.forEach(v => { if (/^fx/.test(v.k)) pregCheck_('co', c, v.k, v.to, req.given); }); }
+      pregApply_(ss, cfg, r, changes);
+      kind = r.kind;
+    }
+    return saveRow_(x, TABLES.ptreq.fields, { status: act === 'ok' ? 'approved' : act === 'no' ? 'rejected' : 'cancelled', decBy: String(u.name || u.username || u.me || ''), decUser: pregMe_(u), decAt: new Date().toISOString(), decWhy: why });
+  });
+  if (kind === 'bq') bqStats_();
+  return out;
 }
 /* ---------- API 146 (26 พ.ย.): Treatment Order ของรังสีระยะไกล (เริ่มที่แถบ Contouring) ----------
  * act: save / sign = แพทย์ (บันทึกได้ในแถบ Evaluation) · mp = นักฟิสิกส์ใส่ค่าที่ได้จากแผน + ข้อมูลแผน (บันทึกได้ในแถบงาน / งานรอ / ตารางแจกเคส)
