@@ -1835,6 +1835,7 @@ button.fx-prog{padding:0;border:0;background:none;font-family:inherit;cursor:poi
 .fxc.fx.pend.boost{box-shadow:inset 0 0 0 1px var(--line-strong),inset 0 -3px 0 var(--warn)}
 .fxc.fx.pend.today{box-shadow:inset 0 0 0 2px var(--accent);color:var(--accent)}
 .fxc.noted .fxl{color:var(--accent)}
+.fxc.given.noted .fxl{color:inherit}
 .fxc .fxl.rct{color:var(--late);font-weight:700}
 /* หยุดฉาย: จำนวนวันใต้ป้าย Hold และลำดับวันในช่วงหยุด · 3 fx สุดท้ายที่ต้องคำนวณ decay · BID 2 fraction ในช่องเดียว */
 .gap-n{color:var(--warn);font-size:14px;font-weight:700;line-height:1}
@@ -12325,7 +12326,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-24.2';
+const PAGE_VERSION = '2026-12-24.3';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -30828,7 +30829,7 @@ function fxGridRow(g, days, hol, td, edit, room = '') {
       away = true;
     }
     else if (num) {
-      const gv = (!!e && e.date === d && e.act === 'given') || !!le || (c.rt === 'complete' && c.rtDate === d);   // Complete course วันนั้น = ฉายครั้งสุดท้ายแล้ว · แถวย่อย = ฉายแล้วของแถวนั้น
+      const cpd = !!e && e.date === d && e.act === 'treat' && !le && !(c.rt === 'complete' && c.rtDate === d), gv = (!!e && e.date === d && FX_MARKS.includes(e.act)) || !!le || (c.rt === 'complete' && c.rtDate === d);   // Complete course วันนั้น = ฉายครั้งสุดท้ายแล้ว · แถวย่อย = ฉายแล้วของแถวนั้น
       cls.push('fx', gv ? 'given' : d < td ? 'done' : d === td ? 'today' : 'next');
       const savingNow = fxOpt.length > 0 && gv && cs.some(x => fxSaving(x.id, d, lane));
       if (savingNow) cls.push('saving');
@@ -30861,8 +30862,8 @@ function fxGridRow(g, days, hol, td, edit, room = '') {
       if (mv) tip += ` · ${mv.scope === 'on' ? `ย้ายมาจาก ${mv.from || 'ห้องเดิม'} ตั้งแต่ ${fmtDay(mv.date)}` : `ย้ายมาจาก ${mv.from || 'ห้องเดิม'} เฉพาะวันนี้`}`;
       if (room && !rs.includes(room)) cls.push('oroom');
       if (savingNow) tip += ' · กำลังบันทึก…';
-      if (gv) { body += '<i class="fx-ok" aria-hidden="true">✓</i>'; tip += ' · ' + (le ? `${fxTip(le)} (เฉพาะแถวนี้)` : e && e.date === d && e.act === 'given' ? fxTip(e) : `Complete course (ฉายครั้งสุดท้าย) · ย้ายไปแถบ Complete course วันถัดไป`); }
-      else if (e && e.date === d) { cls.push('noted'); body += `<span class="fxl">${esc(e.label)}</span>`; tip += ' · ' + fxTip(e); }
+      if (gv && !cpd) { body += '<i class="fx-ok" aria-hidden="true">✓</i>'; tip += ' · ' + (le ? `${fxTip(le)} (เฉพาะแถวนี้)` : e && e.date === d && e.act === 'given' ? fxTip(e) : `Complete course (ฉายครั้งสุดท้าย) · ย้ายไปแถบ Complete course วันถัดไป`); }
+      else if (e && e.date === d) { cls.push('noted'); body += `<span class="fxl">${cpd ? '✓ ' : ''}${esc(e.label)}</span>`; tip += `${cpd ? ' · ฉายแล้ว' : ''} · ${fxTip(e)}`; }   // CP (ฉายวันนั้น) = ช่องทึบเหมือน ฉายแล้ว + ชื่อป้าย
       if (d === td && (!lane || lane === lanes[0])) { const ss = fxSeeState(c, d, cs); if (ss) { cls.push('see-' + ss.k); body += `<span class="fxl see ${ss.k}">${esc(ss.short)}</span>`; tip += ' · ' + ss.tip; } }   // 20 พ.ย.: พบแพทย์วันนี้
       const rb = backAt.get(d), rl = rounds.filter(r => r.date < d).pop();
       if (rb) { cls.push('reback'); body += `<span class="fxl rct">${esc(roundName(rb))}</span>`; tip += ` · กลับมาฉายหลัง ${rb.label} ครั้งที่ ${rb.n} (แผนใหม่)`; }
@@ -30892,8 +30893,8 @@ function courseRow(c, sc, td) {
       const rn = rounds.find(r => r.date === e.date), lbl = rn ? roundName(rn) : e.label, tip = `${LONG_DAY_FMT.format(dt)} · ${fxTip(e)}${rn ? ` · ครั้งที่ ${rn.n}` : ''}`;
       return fxCanEdit() ? `<button type="button" class="cd ev ${e.act}" data-fxc="${esc(c.id)}" data-day="${d}" title="${esc(tip + ' · กดเพื่อแก้หรือล้าง')}">${when}<b>${esc(lbl)}</b></button>` : `<span class="cd ev ${e.act}" title="${esc(tip)}">${when}<b>${esc(lbl)}</b></span>`;
     }
-    const st = stateOf(d), num = fxNum(list), bst = sc.boost.has(d), gv = !!e && e.act === 'given';
-    return `<span class="cd ${st}${gv ? ' given' : ''}${bst ? ' boost' : ''}${e && !gv ? ' noted' : ''}" title="Fx ${esc(num)}${nFx ? '/' + nFx : ''}${bst ? ' · Boost' : ''} · ${esc(LONG_DAY_FMT.format(dt))}${st === 'stop' ? (c.rt === 'complete' ? ' · ไม่ได้ฉาย (หลังวัน Complete course)' : ' · ยกเลิก') : st === 'done' ? ' · ฉายแล้ว' : st === 'today' ? ' · วันนี้' : ''}${e ? ' · ' + esc(fxTip(e)) : ''}">${when}${fxNumHtml(num)}</span>`;
+    const st = stateOf(d), num = fxNum(list), bst = sc.boost.has(d), gv = !!e && FX_MARKS.includes(e.act);
+    return `<span class="cd ${st}${gv ? ' given' : ''}${bst ? ' boost' : ''}${e && e.act !== 'given' ? ' noted' : ''}" title="Fx ${esc(num)}${nFx ? '/' + nFx : ''}${bst ? ' · Boost' : ''} · ${esc(LONG_DAY_FMT.format(dt))}${st === 'stop' ? (c.rt === 'complete' ? ' · ไม่ได้ฉาย (หลังวัน Complete course)' : ' · ยกเลิก') : st === 'done' ? ' · ฉายแล้ว' : st === 'today' ? ' · วันนี้' : ''}${e ? ' · ' + esc(fxTip(e)) : ''}">${when}${fxNumHtml(num)}</span>`;
   }).join('');
   const nDone = days.filter(d => sc && sc.days.has(d) && stateOf(d) === 'done').length;
   const hn = `<button type="button" class="hn hn-btn" data-edit="${esc(c.id)}" title="${edit ? 'แก้ไขเคส' : 'ดูเคส (ดูอย่างเดียว)'}">${esc(c.hn || '—')}</button>`;
