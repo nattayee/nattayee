@@ -55,8 +55,8 @@ const PAGE_CACHE_SECONDS = 600;
 // หรือตั้ง Script property REPLAY_URL (ใช้ก่อนค่าในไฟล์ · ใส่ - = ปิด) · ว่างทั้งคู่ = ไม่บันทึก · ตรวจ: …/exec?ping=1 ต้องเห็น "replay": true
 const REPLAY_URL = '';
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-24.5';
-const API_LEVEL = 232;   // 232 (RF1): ตำแหน่ง Refer ที่บันทึกแถบแจกงานแพทย์ได้ ยืนยัน / กรอก Standing order ของ Call center ได้เหมือน Nurse (soEdit_) · 231 (PR1): แถบทะเบียนประวัติผู้ป่วย · แอดมินขอแก้ข้อมูล แอดมินอีกคนอนุมัติ (ptreqSave / ptreqDecide · ชีต PatientRequests) · reg.alert = ข้อควรระวัง · 230 (SI1): Hold / ไม่ได้ฉาย / เลื่อน fraction เฉพาะบริเวณ (sites) · CP พักรอแผนใหม่ (wait) · 229 (PL1): จำนวนแผนแยกบริเวณ (cases.sites np / jn / br) · replanCase n / ext = เฉพาะแผนที่ทำใหม่ · 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
+const CODE_VERSION = '2026-12-28.1';
+const API_LEVEL = 233;   // 233 (QM1): เลื่อนนัด (exMove / ncallNsTell) รับแพทย์ที่ให้ยืมโควตา qct / qrt เก็บในใบสั่งของนัด · 232 (RF1): ตำแหน่ง Refer ที่บันทึกแถบแจกงานแพทย์ได้ ยืนยัน / กรอก Standing order ของ Call center ได้เหมือน Nurse (soEdit_) · 231 (PR1): แถบทะเบียนประวัติผู้ป่วย · แอดมินขอแก้ข้อมูล แอดมินอีกคนอนุมัติ (ptreqSave / ptreqDecide · ชีต PatientRequests) · reg.alert = ข้อควรระวัง · 230 (SI1): Hold / ไม่ได้ฉาย / เลื่อน fraction เฉพาะบริเวณ (sites) · CP พักรอแผนใหม่ (wait) · 229 (PL1): จำนวนแผนแยกบริเวณ (cases.sites np / jn / br) · replanCase n / ext = เฉพาะแผนที่ทำใหม่ · 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
 // 225 (LG2): ทุกประกาศของทุกอาชีพ + ข้อความส่วนตัว + ตารางเวร MP = สำเนาเข้ากลุ่ม Telegram log (tgLogNtf_ · tgLogDm_)
 // 224 (RN1): Re-CT ต้องรอ Nurse ยืนยัน CT Order เหมือนเคสใหม่ (rectFree_ ปิด)
 // 223: bqUncancel = Undo ยกเลิกนัดใส่แร่ (Fx นี้ / ทั้งชุดที่ยกเลิกพร้อมกันของคอร์ส) · สิทธิ์เดียวกับ bqCancel + ใส่ PIN · สถานะกลับเป็นค่าก่อนยกเลิก · เรียงเลข Fx ตามวันนัด · 222: dqEdit ย้ายแพทย์เจ้าของไข้ของรายการ Emergency (how emer) = ยังเป็น Emergency ไม่นับคิว (เดิมกลายเป็น เลือกเอง · ป้าย Emergency หาย · แพทย์ใหม่ถูกข้าม 1 ครั้ง) · apptBack (ส่งกลับ Consult) ลบ CT Order ที่ระบุ Emergency = เก็บ so.prio = Emergency ในการแจกงานแพทย์ · 221: เวร S1 (dqDutySave) บันทึกได้ทั้งคนที่บันทึกแถบแจกงานแพทย์ได้ และผู้จัดเวรทีมแพทย์ในโปรแกรมตารางเวร (ตรวจกับเว็บตารางเวร ?api=s1right) · อ่านอย่างเดียว (รายการว่าง) = ทุกคนที่เข้าระบบ · 220: ข้อความเวร MP ประจำวัน · MP ที่มีวันลาใน RT Hub วันนั้น (ชีต Leaves · ไม่นับวันไม่รับเคส) = รหัส เวร (ลา) · 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
@@ -6530,7 +6530,7 @@ function ncallNsTell(id, rec, token) {
     if (mv) {
       const w = String(x.cur.what || ''), ref = String(x.cur.ref || ''), cut = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
       if (w !== 'ct' && w !== 'sim') throw new Error('นัดนี้เลื่อนวันในระบบไม่ได้ (เฉพาะนัด CT-Sim / Start RT วันแรก)');
-      const m = { kind: w, act: 'move', to: date, sim: w === 'ct' && oc ? 'on call' : '', ap: cut(mv.ap, 80), ct: w === 'sim' ? cut(mv.ct, 80) : '', cs: w === 'sim' && Array.isArray(mv.cs) ? mv.cs : [], note: '', via: 'nurse' };   // API 183: นัด CT-Sim On call = Start RT on call ด้วย
+      const m = { kind: w, act: 'move', to: date, sim: w === 'ct' && oc ? 'on call' : '', ap: cut(mv.ap, 80), ct: w === 'sim' ? cut(mv.ct, 80) : '', cs: w === 'sim' && Array.isArray(mv.cs) ? mv.cs : [], note: '', via: 'nurse', qct: mv.qct, qrt: mv.qrt };   // API 183: นัด CT-Sim On call = Start RT on call ด้วย
       moved = exMoveRun_(u, m, rec.pin, { ns: String(x.cur.date || '').slice(0, 10), unskip: w === 'ct' && m.ap === ref ? ref : '', hn: hnKey_(x.cur.hn) });
     }
     const n = Math.max(0, Math.floor(+x.cur.tries || 0)), who = R8_WHO_(u), now = new Date().toISOString();
@@ -6642,6 +6642,19 @@ function exMoveRun_(u, rec, pin, opt) {
   if (act === 'cancel' && !note) throw new Error('ใส่สาเหตุที่ยกเลิก');
   if (kind === 'ct' && !apId) throw new Error('ไม่มีนัด CT-Sim');
   if (kind === 'sim' && !apId && !ctId && !cs.length) throw new Error('ไม่มีนัด Start RT');
+  // API 233 (QM1): ใช้โควตาของแพทย์อื่น · rec.qct (CT-Sim) / rec.qrt (Start RT) = รหัสแพทย์ที่ให้ยืม · ว่าง = ไม่ยืม · ไม่ส่ง = คงเดิม · เก็บในใบสั่งของนัด (order) เหมือนฟอร์มลงนัด
+  const ql = {};
+  if (act === 'move') ['qct', 'qrt'].forEach(k => { if (rec[k] == null) return; const v = cut(rec[k], 20).toUpperCase(); if (v && !/^[A-Z0-9_.-]{1,10}$/.test(v)) throw new Error('รหัสแพทย์ที่ให้ยืมโควตาไม่ถูกต้อง'); ql[k] = v; });
+  const ordQ = (set, cur) => {
+    if (!Object.keys(ql).length) return set;
+    const raw = String(cur.order || '') || '{}';
+    let o = {};
+    try { o = JSON.parse(raw); } catch (e) { return set; }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return set;
+    Object.keys(ql).forEach(k => { if (ql[k]) o[k] = ql[k]; else delete o[k]; });
+    set.order = Object.keys(o).length ? JSON.stringify(o) : '';
+    return set;
+  };
   return withLock_(() => {
     const ss = ss_(), cfg = readConfig_(ss), td = today_(ss), who = R8_WHO_(u), iso = new Date().toISOString(), now = Utilities.formatDate(new Date(), tz_(ss), 'yyyy-MM-dd HH:mm');
     const gone = 'ไม่พบรายการนี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง';
@@ -6667,14 +6680,14 @@ function exMoveRun_(u, rec, pin, opt) {
     const out = { appt: [], ctsim: [], cases: [] };
     const apSet = set => { set.updated = iso; writeFields_(ax.sh, ax.row, ax.header, TABLES.appt.fields.filter(f => f[0] in set), set, ax.vals); out.appt.push(Object.assign(ax.cur, set)); };
     if (kind === 'ct') {
-      if (act === 'move') { const set = { date: to }; if (sim) set.sim = sim; if (unskip) { set.took = ''; set.tookBy = ''; set.tookAt = ''; } apSet(set); }
+      if (act === 'move') { const set = { date: to }; if (sim) set.sim = sim; if (unskip) { set.took = ''; set.tookBy = ''; set.tookAt = ''; } apSet(ordQ(set, ax.cur)); }
       else apSet({ took: 'skip', tookBy: who + ' · ยกเลิกนัด (' + (rec.via === 'nurse' ? 'Nurse' : 'ห้องตรวจ') + '): ' + note, tookAt: iso });
       return out;
     }
     if (act === 'move') {
       kx.forEach(x => out.cases.push(saveRow_(x, TABLES.cases.fields, { sim: to })));
       if (cx) out.ctsim.push(saveRow_(cx, TABLES.ctsim.fields, { sim: to }));
-      if (ax) apSet({ sim: to });
+      if (ax) apSet(ordQ({ sim: to }, ax.cur));
       return out;
     }
     // API 185: ป้าย (Nurse · ยกเลิก Course) / (ห้องตรวจ · ยกเลิก Course) = แถบ Nurse → ยกเลิก Course รู้ว่ายกเลิกจากแถบไหน และส่งกลับงานเดิมได้
