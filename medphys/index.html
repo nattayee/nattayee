@@ -3630,6 +3630,11 @@ tr.col-head > th[draggable="true"]{cursor:grab}
 .plan-dose.card{align-self:flex-start;margin:5px 4px 0 0;font-size:12.5px}
 .ev-plan .plan-dose{margin-left:4px;font-size:12.5px;color:var(--muted)}
 .boost-tag.plan{background:var(--sunken);color:var(--muted)}
+/* BC1 (2026-12-28.2): สีการหายใจ ใช้ชุดเดียวทุกแถบ · FB เขียว · DIBH น้ำเงิน · EEBH ชมพู */
+.br-fb.br-fb{background:var(--p5s);color:var(--p5)}
+.br-dibh.br-dibh{background:var(--p2s);color:var(--p2)}
+.br-eebh.br-eebh{background:var(--p3s);color:var(--p3)}
+.ptag.bh.br-dibh,.ptag.bh.br-eebh{box-shadow:inset 0 0 0 1px currentColor}
 .rp-tag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;background:var(--late-soft);color:var(--late);font-size:11.5px;font-weight:600;line-height:19px;white-space:nowrap;vertical-align:1px}
 /* NP1: New part */
 .rp-tag.np,.sp-tag.np-tag{background:var(--accent-soft);color:var(--accent);font-weight:700}
@@ -12396,7 +12401,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-28.1';
+const PAGE_VERSION = '2026-12-28.2';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -13801,6 +13806,8 @@ function localStore() {
         const open = db.appt.filter(x => hnKey(x.hn) === hnKey(set.hn) && !x.took), sel = rec.apptFrom && rec.apptFrom !== '-' ? open.find(x => x.id === rec.apptFrom) : null;
         if (sel ? !apNurseOk(sel) : open.length > 0 && !open.some(apNurseOk)) throw new Error(ngateMsg(set.hn));   // 2026-12-09.7: Re-CT ไม่ต้องยืนยัน
       }
+      const dup = ctDupOf({ ...set, id: rec.id, apptFrom: rec.apptFrom, dupOk: rec.dupOk }, db.ctsim, db.appt);   // CD3
+      if (dup) throw new Error(dup.hard ? ctDupApMsg(set.hn, dup.hard) : ctDupMsg(set.hn, dup.ask));
       const c = { ...set, id: rec.id || uid(), took: '', tookBy: '', tookAt: '', by: state.user.name || 'ผู้ใช้ตัวอย่าง', created: nowISO(), updated: '' };
       db.ctsim.push(c);
       const ap = rec.apptFrom && db.appt.find(x => x.id === rec.apptFrom && hnKey(x.hn) === hnKey(c.hn) && !x.took);   // ลงจากนัด: นัดนี้ลง CT-SIM แล้ว (HN ตรงกันเท่านั้น)
@@ -17150,7 +17157,24 @@ function submitCt(e) {
     if (!rec.apptFrom) delete rec.apptFrom;
   }
   if (!state.ct.some(x => x.id === rec.id) && !rec.hdr && !rec.research && ngateBlock(rec.hn, rec.apptFrom && rec.apptFrom !== '-' ? rec.apptFrom : '')) return toast(ngateMsg(rec.hn), { err: true });   // .95
+  const dup = ctDupOf(rec, state.ct, state.appt);   // CD3
+  if (dup && dup.hard) return toast(ctDupApMsg(rec.hn, dup.hard), { err: true });
+  if (dup) { if (!confirm(`${ctDupMsg(rec.hn, dup.ask)}\n\nลงซ้ำอีกรายการ?`)) return; rec.dupOk = '1'; }
   openCtPin('ctsave', rec);
+}
+/* CD3 (2026-12-28.2 · Code.gs API 234): กันลง CT-SIM ซ้ำ · นัดที่ลง CT-SIM แล้ว = ลงอีกไม่ได้ · HN + วันเดียวกันมีรายการอยู่แล้ว = ถามยืนยัน (dupOk)
+ * ไม่นับ: ตัดดูภาพ · รายการที่ส่ง Re-CT / Cancel Treatment แล้ว · Code.gs ตรวจซ้ำจากชีตจริง (หน้าจออาจยังไม่รีเฟรช) */
+const CT_DUP_ASK = 'ถ้าทำ CT อีกครั้งจริง กดยืนยันลงซ้ำ';
+const ctDupLine = r => `${ctLabel(r.ct)} ${fmtDay(r.date)}${r.organ ? ` · ${r.organ}` : ''}${r.by ? ` · โดย ${r.by}` : ''}`;
+const ctDupApMsg = (hn, r) => `นัดนี้ลง CT-SIM แล้ว (HN ${hn} · ${ctDupLine(r)}) · ไม่บันทึกซ้ำ · แก้ไขรายการเดิมในแถบ ${navLabel('ctsim')}`;
+const ctDupMsg = (hn, r) => `HN ${hn} มีรายการ CT-SIM ของวันเดียวกันแล้ว (${ctDupLine(r)}) · ${CT_DUP_ASK}`;
+function ctDupOf(rec, cts, aps) {
+  if (yesV(rec.img) || cts.some(x => x.id === rec.id)) return null;
+  const a = rec.apptFrom && rec.apptFrom !== '-' ? aps.find(x => x.id === rec.apptFrom) : null;
+  const t = a && hnKey(a.hn) === hnKey(rec.hn) && str(a.took) && a.took !== 'skip' ? cts.find(x => x.id === a.took) : null;
+  if (t) return { hard: t };
+  const d = rec.dupOk ? null : cts.find(x => hnKey(x.hn) === hnKey(rec.hn) && x.date === rec.date && !yesV(x.img) && !str(x.cnAct));
+  return d ? { ask: d } : null;
 }
 // ค่าในฟอร์ม CT-SIM เป็นรายการ (ใช้ตอนบันทึก และดูก่อนพิมพ์ของรายการที่กำลังกรอก)
 function ctFormRec() {
@@ -19605,7 +19629,7 @@ function spLk() {   // ตัวเชื่อมของการวาดร
 // skip = เทคนิคที่แถวนั้นแสดงอยู่แล้ว (เช่น คอลัมน์เทคนิคพิเศษ)
 function spTagsOf(bh, pre, skip) {
   const ts = Object.keys(bh || {}).filter(t => bh[t].length && !(skip || []).some(x => str(x).toLowerCase() === t.toLowerCase()));
-  return ts.length ? `${pre ? '' : ' '}${ts.map(t => `<span class="sp-tag sp-auto" title="${esc(`เทคนิคพิเศษ ${t} · ${bhSrc(bh[t])}`)}">${esc(t)}</span>`).join('')}${pre ? ' ' : ''}` : '';
+  return ts.length ? `${pre ? '' : ' '}${ts.map(t => `<span class="sp-tag sp-auto${brCls(t)}" title="${esc(`เทคนิคพิเศษ ${t} · ${bhSrc(bh[t])}`)}">${esc(t)}</span>`).join('')}${pre ? ' ' : ''}` : '';
 }
 // CT-SIM → เคสที่ผูก + นัด CT + Treatment Order
 function recSpOf(rec) {
@@ -19721,7 +19745,7 @@ function ngateBlock(hn, apId) {
   const open = apWaiting().filter(x => hnKey(x.hn) === hnKey(hn));
   return open.length && !open.some(apNurseOk) ? open[0] : null;
 }
-const spTags = list => list.map(x => `<span class="sp-tag">${esc(x)}</span>`).join('');
+const spTags = list => list.map(x => `<span class="sp-tag${brCls(x)}">${esc(x)}</span>`).join('');
 const apSimText = r => (r.sim === 'on call' ? 'on call' : r.sim ? fmtDay(r.sim) : '');
 function apStateChip(r) {
   const st = apState(r), c = st === 'took' && state.ct.find(x => x.id === r.took);
@@ -30987,7 +31011,7 @@ function fxGridRow(g, days, hol, td, edit, room = '') {
   const hn = preBtn ? `<button type="button" class="hn hn-btn${qc}${dr}" ${preBtn} title="${esc(info + pendTip + (c.apId ? ' · กดเพื่อเปิดนัดในแถบลงนัด (แก้ / ลบ / ไม่มาทำ CT)' : ' · กดเพื่อเปิดรายการในแถบ CT-SIM (แก้ / ลบ)'))}">${esc(c.hn || '—')}</button>`
     : !ctRow ? `<button type="button" class="hn hn-btn${qc}${dr}" data-edit="${esc(c.id)}" title="${esc(info + drTip + pendTip + (hnCanEdit(c) ? ' · กดเพื่อแก้ไข' : ' · กดเพื่อดู (ดูอย่างเดียว)'))}">${esc(c.hn || '—')}</button>` : `<span class="hn${qc}${dr}" title="${esc(info + drTip + pendTip)}">${esc(c.hn || '—')}</span>`;
   const bh = (bhNow || bhLinker())(cs), bhX = bhAutoOf(bh, ti.plain), bhTip = bhX.map(t => `${t} (${bhSrc(bh[t])})`);   // PT1 + SP3: เทคนิคพิเศษ (DIBH / EEBH / SRS …) ที่เลือกไว้จุดอื่นของเคส
-  const chips = ti.plain.map(t => `<span class="ptag">${esc(t)}</span>`).join('') + bhX.map(t => `<span class="ptag bh" title="${esc(`${t} · ${bhSrc(bh[t])} · ทำไม่ได้ = กดเพื่อเอาออก (รายละเอียดผู้ป่วย)`)}">${esc(t)}</span>`).join('');
+  const chips = ti.plain.map(t => `<span class="ptag${brCls(t)}">${esc(t)}</span>`).join('') + bhX.map(t => `<span class="ptag bh${brCls(t)}" title="${esc(`${t} · ${bhSrc(bh[t])} · ทำไม่ได้ = กดเพื่อเอาออก (รายละเอียดผู้ป่วย)`)}">${esc(t)}</span>`).join('');
   // คิว = สีพื้นหลัง HN · เวลา BD protocol ต่อจากรหัสแพทย์และ MP
   const bdChip = ti.bd && ti.bd.time ? `<span class="bd-time" title="${esc(`${ti.bd.name} ${ti.bd.time}`)}">BD ${esc(ti.bd.time)}</span>` : '';
   // Mosaiq Time หน้า HN (ไม่มีหัวคอลัมน์) · พิมพ์แล้ว Enter = บันทึกด้วย PIN ให้ทุกเคสของผู้ป่วยนี้
@@ -31146,7 +31170,7 @@ function courseRow(c, sc, td) {
   const hn = `<button type="button" class="hn hn-btn" data-edit="${esc(c.id)}" title="${edit ? 'แก้ไขเคส' : 'ดูเคส (ดูอย่างเดียว)'}">${esc(c.hn || '—')}</button>`;
   const boosts = sitesOf(c).filter(x => x.start === 'boost').map(x => `<span class="cr-boost" title="Sequential boost: วันที่มีขีดสีส้มใต้แถบ">+ Boost <span class="mono">${esc([doseText(x), x.sum > 0 ? `รวม ${cGyText(x.sum)}/${x.sumFx} fx` : ''].filter(Boolean).join(' · ') || '—')}</span></span>`);
   const ti = tagInfo(splitList(c.ptags));
-  const meta = [c.doc && docChip(c.doc), av(mpNow(c)), ti.q && `<span class="ptag ${ti.q.id}">คิว ${esc(ti.q.label)}</span>`, ...ti.plain.map(t => `<span class="ptag">${esc(ti.bd && t === ti.bd.name && ti.bd.time ? `${t} ${ti.bd.time}` : t)}</span>`), c.room && `<span>${esc(c.room)}</span>`, doseText(c) && `<span class="mono">${esc(doseText(c))}</span>`, ...boosts,
+  const meta = [c.doc && docChip(c.doc), av(mpNow(c)), ti.q && `<span class="ptag ${ti.q.id}">คิว ${esc(ti.q.label)}</span>`, ...ti.plain.map(t => `<span class="ptag${brCls(t)}">${esc(ti.bd && t === ti.bd.name && ti.bd.time ? `${t} ${ti.bd.time}` : t)}</span>`), c.room && `<span>${esc(c.room)}</span>`, doseText(c) && `<span class="mono">${esc(doseText(c))}</span>`, ...boosts,
     sc && `<span>Start RT <b>${esc(fmtDay(sc.start))}</b> → ครบ <b>${esc(sc.end ? fmtDay(sc.end) : '—')}</b></span>`].filter(Boolean).join('');
   let acts = '';
   if (c.rt) {
@@ -32626,6 +32650,9 @@ const mainN = c => Math.max(1, unitsOf(c) - siteSum(c));   // แผนของ
 const brField = () => extraList().find(f => f.type === 'multi' && (f.options || []).some(o => /\bDIBH\b/i.test(o))) || null;
 const brKey = () => { const f = brField(); return f ? 'x_' + f.id : ''; };
 const mainBr = c => { const k = brKey(); return k ? splitList(c[k]) : []; };
+// BC1: คลาสสีของป้ายที่มีการหายใจอย่างเดียว (FB / DIBH / EEBH) · หลายอย่างในป้ายเดียว / ไม่มี = ไม่ใส่สี
+const BR_CLS = [[/\bFB\b/i, ' br-fb'], [/\bDIBH\b/i, ' br-dibh'], [/\bEEBH\b/i, ' br-eebh']];
+const brCls = t => { const l = BR_CLS.filter(([re]) => re.test(str(t))); return l.length === 1 ? l[0][1] : ''; };
 // ชื่อการหายใจของแผนที่ i (0 = แผนแรก): เลือกครบเท่าจำนวนแผน = ตามลำดับ · อย่างเดียว = ทุกแผน · อื่นๆ = ไม่รู้
 const brAt = (list, n, i) => (list.length === n ? list[i] || '' : list.length === 1 ? list[0] : '');
 // เลขบริเวณตามเคสในห้องฉาย (งานวางแผนใหม่เฉพาะบริเวณที่ 2 = "บริเวณที่ 2")
@@ -32645,7 +32672,7 @@ function plan1Lbl(c) {
   return siteSum(c) || (m && m.only && m.main) ? partLbl(partNo(c), br, n, 0) : n > 1 && mainBr(c).length === n ? br : '';
 }
 // .5: เคสแผนเดียว / เลือกการหายใจไม่เท่าจำนวนแผน = แสดงการหายใจที่เลือกไว้ของเคส
-const plan1Tag = c => { const l = plan1Lbl(c) || (isSimple(c) ? '' : mainBr(c).join(', ')); return l ? `<span class="boost-tag plan" title="แผนที่ 1 จาก ${unitsOf(c)}">${esc(l)}</span>` : ''; };
+const plan1Tag = c => { const l = plan1Lbl(c), ls = l ? [l] : isSimple(c) ? [] : mainBr(c); return ls.map(v => `<span class="boost-tag plan${brCls(v)}" title="แผนที่ 1 จาก ${unitsOf(c)}">${esc(v)}</span>`).join(''); };
 // แผนของบริเวณหนึ่ง (ใช้เลือกแผนที่ทำใหม่ตอนแจกงาน) [ชื่อ] · เคสเดิมที่ยังไม่แยก = ใช้การหายใจ / จำนวนของบริเวณที่ 1
 function partPlans(c, sid) {
   const x = sid && sid !== '0' ? parseSites(c).find(v => v.sid === sid) : null, own = x && (x.np || x.jn || x.br);
@@ -32865,7 +32892,7 @@ const subPlans0 = c => [
   ...Array.from({ length: mainN(c) - 1 }, (_, i) => ({ sid: 'p' + (i + 2), name: planKName(c, i + 1), tip: `แผนที่ ${i + 2} จาก ${unitsOf(c)} (${catOf(c.cat).label} ×${unitsOf(c)})`, plan: true })),
   ...inSites(c).flatMap(x => Array.from({ length: x.k }, (_, i) => ({ sid: i ? `${x.sid}-p${i + 1}` : x.sid, name: partLbl(partNo(c, x.sid), brAt(splitList(x.br), x.k, i), x.k, i), tip: `${siteText(x)} · แผนที่ ${i + 1} จาก ${x.k} ของบริเวณนี้`, plan: true }))),   // PL1
   ...boostList(c).flatMap(b => { const bx = boostX(c); return Array.from({ length: bx }, (_, i) => ({ sid: i ? `${b.sid}-p${i + 1}` : b.sid, name: boostName(c, b, bx > 1 ? i + 1 : 0), tip: siteText(b) + (bx > 1 ? ` · แผน boost ที่ ${i + 1} จาก ${bx} (×${bx})` : ''), plan: false })); })];
-const subTag = p => `<span class="boost-tag${p.plan ? ' plan' : ''}" title="${esc(p.tip)}">↳ ${esc(p.name)}</span>`;
+const subTag = p => `<span class="boost-tag${p.plan ? ' plan' : ''}${brCls(p.name)}" title="${esc(p.tip)}">↳ ${esc(p.name)}</span>`;
 // .90: Prescription ของแต่ละแผน · แผนแรกและ Plan 2…n (×n) = ของเคส · Sequential boost (และ Boost Plan 2…) = ของบริเวณ boost นั้น (Fx นับต่อจากแผนก่อนหน้า)
 const planBoost = (c, sid = '') => { const base = str(sid).replace(/-p\d+$/, ''); return base && !/^p\d+$/.test(base) ? boostList(c).find(x => x.sid === base) || null : null; };
 // .91: บริเวณที่ฉายของแผน (ชิปหน้าชื่อแผน) · แผนแรก / Plan 2… = บริเวณของเคส · Sequential boost = บริเวณของ boost นั้น
@@ -40697,6 +40724,14 @@ async function submitPin(e, clear) {
       syncPinForm();
       pinErr(m.replace(/^Error:\s{0,}/, '').replace('PINNEED|', ''));
       const f = firstPinInput(); if (f) f.focus();
+      return;
+    }
+    if (ctx.mode === 'ctsave' && (m.includes(CT_DUP_ASK) || m.includes('นัดนี้ลง CT-SIM แล้ว'))) {   // CD3: เซิร์ฟเวอร์พบรายการซ้ำที่หน้าจอนี้ยังไม่เห็น
+      const t = m.replace(/^Error:\s{0,}/, '');
+      if (m.includes(CT_DUP_ASK) && !ctx.rec.dupOk && confirm(`${t}\n\nลงซ้ำอีกรายการ?`)) { ctx.rec.dupOk = '1'; setTimeout(() => { if (pinCtx === ctx) submitPin(null); }, 0); return; }
+      if (pinDlg.open) pinDlg.close();
+      toast(`ไม่ได้บันทึก · ${t}`, { err: true });
+      if (store.mode === 'sheet') refresh(true);
       return;
     }
     if (!pinDlg.open) { toast(m.replace(/^Error:\s{0,}/, '').replace('PIN|', ''), { err: true }); return; }   // บันทึกเลยโดยไม่เปิดหน้าต่าง
