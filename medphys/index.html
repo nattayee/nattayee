@@ -12410,7 +12410,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-29.2';
+const PAGE_VERSION = '2026-12-29.3';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -21231,6 +21231,7 @@ function ptNameOf(hn) {
   }
   return ptNameMemo.get(k) || '';
 }
+const ptNameFor = r => (ptNameOk(r.name) ? str(r.name) : ptNameOf(r.hn));   // 2026-12-29.3: ชื่อของรายการ · ไม่มี = ของ HN เดียวกันที่อื่น
 function ptNameAsk(hns, done) {
   if (!archOn() || !(state.regArch && state.regArch.total)) return;
   const want = [];
@@ -37971,7 +37972,7 @@ const STL_KINDS = {
 function stlRows(spec) {
   const K = STL_KINDS[spec.kind] || STL_KINDS.case, it = K.it || (x => x);
   return [...spec.rows].sort((a, b) => { const x = K.key(a), y = K.key(b); return typeof x === 'number' ? x - y : str(x).localeCompare(str(y)); })
-    .map(x => ({ hn: str(it(x).hn), name: str(it(x).name), vals: K.row(x).map(str) }));
+    .map(x => ({ hn: str(it(x).hn), name: ptNameFor(it(x)), vals: K.row(x).map(str) }));
 }
 const stlCols = spec => (STL_KINDS[spec.kind] || STL_KINDS.case).cols(spec);
 const stlPts = rows => new Set(rows.map(r => hnKey(r.hn) || r.name)).size;
@@ -38072,7 +38073,7 @@ function openCalDay(d) {
   const groups = [...by].sort((a, b) => (kind === 'ct' ? rank(a[0]) - rank(b[0]) : roomCmp(a[0], b[0]))).map(([g, ws]) => ({ h: calGrp(g, kind), unit: 'คน', cols, rows: ws.map(w => {
     const m = w[2] || { x: {}, src: '', sp: [], cb: false, doc: '' }, x = m.x || {}, det = cdayDet(kind, m), sl = CDAY_SRC[m.src] || '';
     const qd = m.qd || (kind === 'sim' ? qlOf('sim', m.src, x) : ''), qt = qd ? `<span class="ql-tag" title="${esc(m.qd ? `นัดนี้ใช้โควตาของแพทย์ ${qd} (แพทย์ ${m.doc} เต็มวันนั้น)` : `ยืมโควตา Start RT ของแพทย์ ${qd} (นับเป็นของ ${qd} เฉพาะวันที่แพทย์ ${m.doc} เต็ม)`)}">↪ ${esc(qd)}</span>` : '';   // QL2
-    return { hn: str(x.hn), name: str(x.name), tag: cdayEmer(m), vals: [str(m.doc), det.text, sl], cells: [cdayDoc(m.doc) + qt, det.html, `<span class="cday-src">${esc(sl)}</span>`] };
+    return { hn: str(x.hn), name: ptNameFor(x), tag: cdayEmer(m), vals: [str(m.doc), det.text, sl], cells: [cdayDoc(m.doc) + qt, det.html, `<span class="cday-src">${esc(sl)}</span>`] };
   }) }));
   cday = { mode: 'cal', d, title: `${kind === 'ct' ? 'ปฏิทินนัดทำ CT-Sim' : 'ปฏิทิน Start RT'} · ${LONG_DAY_FMT.format(parseISO(d))}`, sub: calRoom ? `ห้อง ${roomLabel(calRoom)}` : kind === 'ct' ? 'ทุกเครื่อง CT' : 'ทุกห้อง', sum: calInfo(d, true), groups };
   showCday();
@@ -38083,7 +38084,7 @@ function dashPopOf(ds, hol, room, groups) {
   const row = (c, fx) => {
     const tech = `${catOf(c.cat).label}${str(c.tech) ? ` · ${c.tech}` : ''}${unitsOf(c) > 1 ? ` ×${unitsOf(c)}` : ''}`;
     const vals = [str(c.doc), tech, ...(fx ? [fxOf(c)] : [roomLabel(roomOf(c))]), stlDay(c.sim), str(c.mp), [c.aim, c.type].filter(Boolean).join(' · ')].map(str);
-    return { hn: str(c.hn), name: str(c.name), edit: c.id, tag: caseEmerTag(c), vals, cells: [cdayDoc(str(c.doc))] };
+    return { hn: str(c.hn), name: ptNameFor(c), edit: c.id, tag: caseEmerTag(c), vals, cells: [cdayDoc(str(c.doc))] };
   };
   const out = groups.map(g => ({ h: g.h, unit: PER_CASE.includes(g.key) ? 'รายการ' : 'คน', cols: ['แพทย์', 'เทคนิค', g.fx ? 'Fx วันนั้น' : 'ห้อง', 'Start RT', 'MP', 'Aim / Type'], rows: g.rows.map(c => row(c, g.fx)) }));
   const sum = [`<b>${esc(WD_FMT.format(parseISO(ds)))} ${esc(fmtDay(ds))}</b>`, hol[ds] ? `<span class="cal-hol">${esc(hol[ds])}</span>` : !isWorkday(ds, hol) ? '<span class="muted">ไม่มีการฉาย</span>' : '', room ? `ห้อง ${esc(roomLabel(room))}` : 'ทุกห้อง', ...out.map(g => `${esc(g.h)} <b>${g.rows.length}</b>`)].filter(Boolean).join(' · ');
