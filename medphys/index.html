@@ -12416,7 +12416,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-29.8';
+const PAGE_VERSION = '2026-12-29.9';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -12706,6 +12706,20 @@ function localStore() {
     db.cfghist = Array.isArray(db.cfghist) ? db.cfghist : [];
     keys.forEach(k => db.cfghist.push({ at, chg, by: str(u.name), byUser: str(u.username), how, key: k, before: j(old[k]), after: j(nw[k]) }));
     if (db.cfghist.length > 300) db.cfghist.splice(0, db.cfghist.length - 300);
+  };
+  // SB3: ใบของคอร์สใส่แร่ (bso_…) ในโหมดตัวอย่าง = ใช้คำสั่งเดียวกับรายการแจก แล้วเก็บผลที่นัดแรกของคอร์ส (เหมือน soOpen_ ใน Code.gs) · null = กำลังทำอยู่
+  const demoBso = async (id, fn) => {
+    if (db.dq.some(x => x.id === id)) return null;
+    const a = db.bq.find(x => BSO + x.id === id && x.sod);
+    if (!a) throw new Error('ไม่พบรายการนี้ (อาจถูกลบไปแล้ว)');
+    const r = bsoRow(a);
+    db.dq.push(r);
+    let out;
+    try { out = await fn(); } finally { db.dq = db.dq.filter(x => x !== r); }
+    a.sod = JSON.stringify({ v: 1, nurse: r.nurse, nurseBy: r.nurseBy, so: r.so, soDl: r.soDl, soDlBy: r.soDlBy, soDlF: r.soDlF });
+    a.soVer = str(r.soVer);
+    persist();
+    return out && out.up ? { ...out, up: { bq: [clone(a)] } } : clone(a);
   };
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* โหมดส่วนตัว: เก็บในหน่วยความจำ */ } };
   const old = db.cases.filter(c => c && MOVED_CATS.includes(c.cat));
@@ -13499,7 +13513,7 @@ function localStore() {
         const a = (db.lvack || []).find(x => x.id === id);
         if (a && a.at) want.ack = { who: str(a.user), user: str(a.user).toLowerCase(), name: str(a.by) };
       } else if (kind === 'so' || kind === 'ct') {
-        const x = (kind === 'so' ? db.dq || [] : db.appt || []).find(y => y.id === id);
+        const bs = kind === 'so' && str(id).startsWith(BSO) ? db.bq.find(y => BSO + y.id === id && y.sod) : null, x = bs ? bsoRow(bs) : (kind === 'so' ? db.dq || [] : db.appt || []).find(y => y.id === id);
         if (!x) throw new Error('ไม่พบรายการของฟอร์มนี้ (อาจถูกลบไปแล้ว)');
         want.doc = person('ro', x.doc);
         if (kind === 'so') { if (x.nurse) want.rn = person('name', x.nurseBy); want.cc = person('name', str((soParse(x.so) || {}).rn) || x.by); }
@@ -13907,7 +13921,7 @@ function localStore() {
       demoCheckPin(pin);
       const course = 'BT' + uid(), now = nowISO(), by = state.user.name || 'ผู้ใช้ตัวอย่าง';
       const recs = dates.slice().sort().map((date, i, all) => ({ id: course + '-' + (i + 1), course, date, hn: str(p.hn), name: str(p.name), doc: str(p.doc), tech: str(p.tech), fx: String(i + 1), total: String(all.length),
-        note: str(p.note), status: BQ_ST.booked, rtt: str(p.rtt), mp: '', rc: '', hist: '', src: str(p.src) === 'ontx' ? 'ontx' : '', by, created: now, editedBy: '', updated: '' }));
+        note: str(p.note), status: BQ_ST.booked, rtt: str(p.rtt), mp: '', rc: '', hist: '', src: str(p.src) === 'ontx' ? 'ontx' : '', by, created: now, editedBy: '', updated: '', sod: i ? '' : '{"v":1}' }));
       db.bq.push(...recs);
       persist();
       return clone(recs);
@@ -14276,6 +14290,7 @@ function localStore() {
     },
     // UN1: เหมือน undoStep ใน Code.gs (API 215) · Undo ทีละจุด · ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = UNDOLOCK|
     undoStep: async (kind, id, extra, pin) => {
+      if (str(id).startsWith(BSO)) { const o = await demoBso(id, () => store.undoStep(kind, id, extra, pin)); if (o) return o; }   // SB3
       if (!UNDO_DEF[kind]) throw new Error('ไม่รู้จักจุดที่จะ Undo');
       if (!UNDO_DEF[kind].v.some(v => accessOf(v) === 'edit')) throw new Error('ตำแหน่งนี้บันทึกในแถบนี้ไม่ได้');
       if (!undoAdm()) throw new Error(UNDO_ADM_MSG);
@@ -14518,6 +14533,7 @@ function localStore() {
       return clone(x);
     },
     nurseMark: async (table, id, on) => {
+      if (table === 'dq' && str(id).startsWith(BSO)) { const o = await demoBso(id, () => store.nurseMark(table, id, on)); if (o) return o; }   // SB3
       if (table === 'appt' && on && !ctNurseCan()) throw new Error(ctNurseDeny());   // เหมือน Code.gs API 172
       const list = table === 'appt' ? db.appt : table === 'dq' ? db.dq : table === 'rtd' ? db.rtd : null, x = list && list.find(y => y.id === id);
       if (!x) throw new Error('ไม่พบรายการนี้ (อาจถูกลบไปแล้ว)');
@@ -14660,6 +14676,7 @@ function localStore() {
       return out;
     },
     soNurse: async (id, part) => {   // .68: Nurse กรอก Standing order (เหมือน soNurse ใน Code.gs)
+      if (str(id).startsWith(BSO)) { const o = await demoBso(id, () => store.soNurse(id, part)); if (o) return o; }   // SB3
       const r = db.dq.find(x => x.id === id);
       if (!r) throw new Error('ไม่พบรายการนี้ (อาจถูกลบไปแล้ว)');
       part = part && typeof part === 'object' ? part : {};
@@ -14791,6 +14808,7 @@ function localStore() {
       return clone(r);
     },
     dqSoDl: async (id, fmt) => {   // 2026-12-10.2: เหมือน dqSoDl ใน Code.gs (API 189)
+      if (str(id).startsWith(BSO)) { const o = await demoBso(id, () => store.dqSoDl(id, fmt)); if (o) return o; }   // SB3
       const r = db.dq.find(x => x.id === id);
       if (!r) throw new Error('ไม่พบรายการนี้ (อาจถูกลบไปแล้ว)');
       if (!str(r.nurse)) throw new Error('Nurse ยังไม่ยืนยัน Standing order ของรายการนี้');
@@ -20711,7 +20729,7 @@ const rgSoDlChip = r => {
 };
 function rgSoRow(r) {
   const a = dqAppt(r), busy = rgSoBusy.has(r.id), chg = soChanged(r), dis = busy || chg ? ' disabled' : '';   // SV2: ⚠ = รอพยาบาลยืนยันฉบับใหม่ก่อนดาวน์โหลด
-  const ap = a ? ` · ${apNoCt(a) ? NOCT_LBL : `CT-Sim ${a.date === 'on call' ? 'On call' : esc(fmtDay(a.date))}`}${str(a.sim) ? ` · Start RT ${esc(exSimTxt(a.sim))}` : ''}` : dqEvalDay(r) ? ` · นัดพบแพทย์ประเมินอาการ ${esc(fmtDay(dqEvalDay(r)))}` : '';   // 2026-12-11.8
+  const ap = a ? ` · ${apNoCt(a) ? NOCT_LBL : `CT-Sim ${a.date === 'on call' ? 'On call' : esc(fmtDay(a.date))}`}${str(a.sim) ? ` · Start RT ${esc(exSimTxt(a.sim))}` : ''}` : dqEvalDay(r) ? ` · นัดพบแพทย์ประเมินอาการ ${esc(fmtDay(dqEvalDay(r)))}` : r.bqc ? bsoTag(r) : '';   // 2026-12-11.8
   return `<li class="rgso-row${rgSoDone(r) ? ' done' : ''}" data-rgsoid="${esc(r.id)}"><span class="nurse-who"><b class="hn">${esc(r.hn)}</b> ${r.doc ? docChip(r.doc) + ' ' : ''}${pnmH(r)} ${dqEmerTag(r)}<small>ยืนยันโดย ${esc(str(r.nurseBy))} ${esc(whenText(r.nurse))}${ap}</small>${soVerTag(r)}</span>${chg ? soChgTag(r) : ''}${rgSoDlChip(r)}<span class="rgso-acts"><button type="button" class="btn ghost sm" data-rgsoprev="${esc(r.id)}" title="ดูตัวอย่างใบ Standing order">Preview</button><button type="button" class="btn ghost sm" data-rgsodl="${esc(r.id)}" data-fmt="pdf"${dis} title="${chg ? 'รอพยาบาลยืนยันฉบับใหม่ก่อน · ฉบับเดิมดาวน์โหลดได้ใน Preview' : 'ดาวน์โหลดเป็น PDF (A4)'}">PDF</button><button type="button" class="btn ghost sm" data-rgsodl="${esc(r.id)}" data-fmt="jpg"${dis} title="${chg ? 'รอพยาบาลยืนยันฉบับใหม่ก่อน · ฉบับเดิมดาวน์โหลดได้ใน Preview' : 'ดาวน์โหลดเป็นรูป JPEG'}">JPEG</button></span></li>`;
 }
 function renderRgSo() {
@@ -20763,7 +20781,7 @@ async function soDownload(x, fmt, old = false) {
 }
 // ดาวน์โหลดจากแถว (ใบรูปแบบใหม่) หรือจากหน้าต่าง Preview (ใบที่แสดงอยู่ · old = ใบรูปแบบเดิม) แล้วบันทึกว่าดาวน์โหลดแล้ว
 async function rgSoDl(id, fmt, btn, old = false, x = null) {   // SV2: x = ใบที่แสดงอยู่ (ฉบับก่อนหน้า = ไม่บันทึกว่าดาวน์โหลดแล้ว)
-  const r = state.dq.find(x => x.id === id);
+  const r = soRowOf(id);
   if (!r) return toast('ไม่พบรายการนี้แล้ว', { err: true });
   if (rgSoBusy.has(id)) return;
   const cur = soCurVer(r), past = !!(x && x.ver && !(cur && cur.n === x.ver.n && !soChanged(r)));
@@ -20777,9 +20795,7 @@ async function rgSoDl(id, fmt, btn, old = false, x = null) {   // SV2: x = ใ�
     let note = '';
     if (!past && r.nurse && csoDlCtx() && soDlOn() && subAccess('reg', 'so') === 'edit') {
       try {
-        const rec = normDq(await store.dqSoDl(id, fmt)), i = state.dq.findIndex(x => x.id === rec.id);
-        if (i >= 0) state.dq[i] = rec; else state.dq.push(rec);
-        dqMemo = null;
+        soPut(await store.dqSoDl(id, fmt));
       } catch (e) { note = ` · บันทึกว่าดาวน์โหลดแล้วไม่สำเร็จ: ${errMsg(e)}`; }
     }
     toast(`ดาวน์โหลด Standing order ${r.hn}${past ? ` ฉบับที่ ${x.ver.n}` : ''} (${ft}) แล้ว${note}`, note ? { err: true } : undefined);
@@ -21547,10 +21563,33 @@ const dqEvalDay = r => { const m = r && r.st === 'nort' ? /นัดพบแพ
 const dqEvalOn = (r, td = today()) => { const d = dqEvalDay(r); return !!d && d <= td; };
 const dqEvalDue = (r, td = today()) => dqEvalOn(r, td) && !dqAppt(r) && !dqCxOf(r);
 const NC_EV_LBL = 'นัดพบแพทย์ประเมินอาการ';
+/* ---------- 29 ธ.ค. (2026-12-29.9 · SB3 · Code.gs API 237): ใบ Standing order ของคอร์สใส่แร่ที่ไม่ผ่านแจกงานแพทย์ ----------
+ * ลงนัดใส่แร่ของผู้ป่วยที่ไม่มีรายการแจกงานแพทย์ (60 วันก่อนวันลงนัดเป็นต้นมา) = 1 คอร์ส 1 ใบ ที่ รับ Order / Nurse → Call center / ลงทะเบียน → Standing order
+ * ไม่สร้างรายการแจกงานแพทย์ (ไม่นับคิวแพทย์ / สถิติ / รอลงนัด) · ข้อมูลใบเก็บที่นัดแรกของคอร์ส: bq.sod (JSON) + bq.soVer · Code.gs ใส่ sod ตอนลงนัด = เฉพาะคอร์สที่ลงหลัง Deploy
+ * แถวจำลองใช้ช่องเดียวกับรายการแจก + bqc = รหัสคอร์ส · id = bso_<id ของนัดแรก> */
+const BSO = 'bso_';
+const bqCourseOf = a => str(a.course) || a.id;
+function bsoRow(a) {
+  const s = soParse(a.sod) || {}, t = k => str(s[k]);
+  return Object.assign(normDq({ id: BSO + a.id, hn: a.hn, name: a.name, doc: docCodeOf(a.doc) || a.doc, how: 'manual', date: localDay(a.created), created: a.created, by: a.by,
+    so: t('so'), nurse: t('nurse'), nurseBy: t('nurseBy'), soDl: t('soDl'), soDlBy: t('soDlBy'), soDlF: t('soDlF'), soVer: a.soVer }), { bqc: bqCourseOf(a) });
+}
+const soRowOf = id => { id = str(id); if (!id) return null; if (!id.startsWith(BSO)) return state.dq.find(x => x.id === id) || null; const a = state.bq.find(x => x.id === id.slice(BSO.length) && x.sod); return a ? bsoRow(a) : null; };
+// รายการที่ Code.gs ส่งกลับ (แถวแจกงานแพทย์ หรือแถวนัดใส่แร่) → เก็บลง state แล้วคืนแถวของใบ
+function soPut(raw) {
+  if (raw && raw.sod) { const a = normBq(raw); bqMerge([a]); return bsoRow(a); }
+  const r = normDq(raw), i = state.dq.findIndex(x => x.id === r.id);
+  if (i >= 0) state.dq[i] = r; else state.dq.push(r);
+  dqMemo = null;
+  return r;
+}
+// มีรายการแจกงานแพทย์ของ HN นี้ (ตั้งแต่ 60 วันก่อนวันลงนัด) = ใช้ใบของรายการนั้น · ยืนยันไปแล้ว = คงอยู่ · ยกเลิก / เลื่อนไม่มีกำหนดทั้งคอร์ส = ไม่แสดง
+const bsoRows = td => rmemo('bsoRows|' + td, () => state.bq.filter(a => a.sod && localDay(a.created) >= plusDays(td, -60)).map(bsoRow)
+  .filter(r => dqHdr(r) && (r.nurse || !byHn(state.dq, r.hn).some(q => q.date >= plusDays(r.date, -60)))));
 const dqById = id => (id ? state.dq.find(d => d.id === id) || null : null);
 // 2026-12-05.6: ดัชนี HN → นัดใส่แร่ที่นับเป็นเคส (ลำดับเดิม) จำไว้ระหว่างวาดหนึ่งรอบ · นัดแรกตั้งแต่วันแจก = วันน้อยสุด (วันเท่ากัน = ตัวแรก เหมือน sort เดิม)
 const bqLiveIdx = () => rmemo('bqLiveIdx', () => { const m = new Map(); for (const a of state.bq) { if (!isDay(a.date) || !bqLive(a)) continue; const k = hnKey(a.hn), l = m.get(k); if (l) l.push(a); else m.set(k, [a]); } return m; });
-const dqHdr = r => { let best = null; for (const a of bqLiveIdx().get(hnKey(r.hn)) || []) if (a.date >= r.date && (!best || a.date.localeCompare(best.date) < 0)) best = a; return best; };
+const dqHdr = r => { let best = null; for (const a of bqLiveIdx().get(hnKey(r.hn)) || []) if ((r.bqc ? bqCourseOf(a) === r.bqc : a.date >= r.date) && (!best || a.date.localeCompare(best.date) < 0)) best = a; return best; };
 function soAuto(dq) {
   const o = {};
   for (const k of SO_ALWAYS) o[k] = 1;
@@ -21602,7 +21641,7 @@ let soOldFmt = false;
 const soPicked = o => SO_TYPES.filter(([k, , subs]) => o[k] || str(o[k + 's']) || subs.some(([sk, t]) => t !== 'c' && str(o[sk]))).map(t => t[0]);
 function soSexAge(x) {
   if (x.ver) return { sex: str(x.ver.sex), age: str(x.ver.age) };   // SV2
-  const rg = byHn(state.reg, x.hn)[0], a = x.dq ? dqAppt(x.dq) : null, ord = a ? parseOrder(a.order) : {}, d = x.at ? new Date(x.at) : null, on = d && !isNaN(d) ? localDay(d.toISOString()) : today();
+  const rg = byHn(state.reg, x.hn)[0], a = !x.dq ? null : x.dq.bqc ? byHn(state.appt, x.hn).filter(q => q.order).sort((p, q) => str(q.created).localeCompare(str(p.created)))[0] : dqAppt(x.dq), ord = a ? parseOrder(a.order) : {}, d = x.at ? new Date(x.at) : null, on = d && !isNaN(d) ? localDay(d.toISOString()) : today();
   return { sex: str(ord.sex) || str(rg && rg.sex), age: (rg ? ageOn(rg.birth, on) : '') || str(ord.age) };   // 2026-12-14.3 (BD1): อายุจากวันเกิด (แถบลงทะเบียน) ก่อน · ยังไม่มี = CT Order
 }
 function soSheetHtml(x, old = soOldFmt) {
@@ -21631,12 +21670,13 @@ function soDocAt(dq) {
   return z && !isNaN(z) ? z : null;
 }
 const soHm = z => `${String(z.getHours()).padStart(2, '0')}.${String(z.getMinutes()).padStart(2, '0')}`;
+const soHead = x => (x.dq && x.dq.bqc ? 'Standing order สำหรับผู้ป่วยนัดใส่แร่ (HDR)' : 'Standing order สำหรับผู้ป่วยนัด case call center');   // SB3
 function soOpHtml(x, b, neu) {
   const { s0, o, dot, day, docFull, at, tm, nz, nOk, nName, nTm, sg } = b, cs = neu ? '' : ' colspan="2"', dz = x.ver ? (z => (z && !isNaN(z) ? z : null))(x.ver.dz ? new Date(x.ver.dz) : null) : soDocAt(x.dq);
   return `<tr class="so-op-r"><td${cs} class="so-op"><div class="so-op-t">${o.dop ? `<span class="so-op-ct">${esc(o.dop)}<small>ขอเอกสาร+ความเห็นแพทย์ · แพทย์เขียนใน CT Order</small></span>` : ''}${esc(o.op || '')}${o.op && (s0.oBy || s0.nBy) ? `<small class="so-op-by">บันทึกโดย ${esc(s0.oBy || s0.nBy)}${(s0.oBy ? s0.oAt : s0.nAt) ? ' ' + esc(soNfHm(s0.oBy ? s0.oAt : s0.nAt)) : ''}</small>` : ''}${x.ver ? soDocReqHtml(null, x.ver.req || []) : soDocReqHtml(x.dq)}</div><div class="so-sign">
       <div>ลงชื่อแพทย์${sg(dot(docFull, 28), 'doc', x.doc)}วันที่${dot(dz ? day(localDay(dz.toISOString())) : '', 18)}เวลา${dot(dz ? soHm(dz) : '', 14)}</div>
       <div>${neu ? 'ลงชื่อพยาบาล' : 'ลงชื่อพยาบาลรังสีรักษา'}${sg(dot(nName, 28), 'rn', nName)}วันที่${dot(nOk ? day(localDay(nz.toISOString())) : '', 18)}เวลา${dot(nTm, 14)}</div>
-      <div>${neu ? 'ลงชื่อ call center' : 'ลงชื่อพยาบาล call center'}${sg(dot(o.rn || x.by, 28), 'cc', o.rn || x.by)}วันที่${dot(day(localDay(at.toISOString())), 18)}เวลา${dot(tm, 14)}</div></div></td></tr>`;
+      <div>${x.dq && x.dq.bqc ? 'ลงชื่อผู้ลงนัดใส่แร่' : neu ? 'ลงชื่อ call center' : 'ลงชื่อพยาบาล call center'}${sg(dot(o.rn || x.by, 28), 'cc', o.rn || x.by)}วันที่${dot(day(localDay(at.toISOString())), 18)}เวลา${dot(tm, 14)}</div></div></td></tr>`;
 }
 const soLabsHtml = (b, cs) => `<tr><td${cs} class="so-labs-p"><div>${SO_LAB.map(([k, l]) => `<span>${b.box((b.o.lab || []).includes(k))} ${esc(l)}</span>`).join('')}<span>${b.box(!!b.o.labo)} อื่นๆระบุ${b.dot(b.o.labo, 50)}</span></div></td></tr>`;
 // ใบรูปแบบใหม่: แถวละหนึ่งข้อที่เลือก · ซ้าย = วันที่ · ขวา = ช่องติ๊ก
@@ -21657,7 +21697,7 @@ function soSheetNew(x, b, pick) {
     return `<div class="so-tt">${esc(l).replace('case Emergency', '<span class="so-red so-ul">case Emergency</span>')}</div><div class="so-cols"><div><table class="so-dl">${left.map(([l2, v]) => `<tr class="so-line"><th>${esc(l2)}</th><td>${v}</td></tr>`).join('')}</table></div><div>${right.join('')}</div></div>`;   // 2026-12-10.4: หัวข้อวันที่ตัวหนา · วันที่ตรงกันทุกบรรทัด
   };
   return `<div class="cso-page so-page so-new"><table class="so-t">
-    <tr><th class="so-h1">Standing order สำหรับผู้ป่วยนัด case call center</th></tr>
+    <tr><th class="so-h1">${soHead(x)}</th></tr>
     <tr><td class="so-id">ชื่อ-สกุล${dot(x.name, 55)} <span class="so-kv">HN ${dot(x.hn, 35)}</span> <span class="so-kv">เพศ ${dot(sa.sex, 14)}</span> <span class="so-kv">อายุ ${dot(sa.age, 9)} ปี</span><div class="so-dx">Dx ${dot(soDxText(x, o), 150)}</div></td></tr>
     <tr><th class="so-h2">ประเภทการนัด</th></tr>
     ${pick.map(k => `<tr><td class="so-it">${item(k)}</td></tr>`).join('')}
@@ -21672,7 +21712,7 @@ function soSheetOld(x, b) {
   const { o, dot, day, box, red } = b;
   const typ = k => { const [, l, subs] = SO_TYPES.find(t => t[0] === k); return `<div class="so-tt">${k === 't5' ? box(o[k]) + ' ' : ''}${esc(l).replace('case Emergency', '<span class="so-red so-ul">case Emergency</span>')}</div>${subs.filter(([sk]) => !(b.npoOff && soNpoKey(sk))).map(([sk, t, sl, , r]) => t === 'c' ? `<div class="so-line">${box(o[sk])} ${esc(sl)}${red(r)}</div>` : sk === 't4h' && isDay(o.t4h) ? `<div class="so-line">${esc(sl)}${dot(soHdrDays(o).txt, 60)}</div><div class="so-line">จำนวน${dot(soHdrCount(o), 25)}</div>` : `<div class="so-line">${esc(sl)}${t === 'd' || isDay(o[sk]) ? dot(day(o[sk]), 60) : dot(o[sk], 60)}</div>`).join('')}`; };
   return `<div class="cso-page so-page"><table class="so-t">
-    <tr><th colspan="2" class="so-h1">Standing order สำหรับผู้ป่วยนัด case call center</th></tr>
+    <tr><th colspan="2" class="so-h1">${soHead(x)}</th></tr>
     <tr><td colspan="2" class="so-id">ชื่อ-สกุล${dot(x.name, 55)} HN ${dot(x.hn, 35)} Dx ${dot(soDxText(x, o), 45)}</td></tr>
     <tr><th class="so-h2">ประเภทการนัด</th><th class="so-h2">ประเภทการนัด</th></tr>
     <tr><td>${typ('t1')}</td><td>${typ('t2')}</td></tr>
@@ -21688,7 +21728,7 @@ function soSheetOld(x, b) {
 let csoLive = null;
 const csoDlCtx = () => state.view === 'reg';
 function soVersSync() {
-  const x = csoRec && csoRec.__so, r = x && x.dq && state.dq.find(y => y.id === x.dq.id), vs = r ? soVers(r) : [], el = $('#so-vers');
+  const x = csoRec && csoRec.__so, r = x && x.dq && soRowOf(x.dq.id), vs = r ? soVers(r) : [], el = $('#so-vers');
   el.hidden = !vs.length;
   const cur = r ? soCurVer(r) : null, same = !!cur && !soDiffer(r), on = x && x.ver ? x.ver.n : same ? cur.n : 0;
   el.innerHTML = !vs.length ? '' : vs.map(v => { const live = same && v.n === cur.n; return `<button type="button" class="so-ver${v.off ? ' off' : ''}" data-sover="${live ? 0 : v.n}" aria-pressed="${v.n === on}" title="${esc(v.k === 'doc' ? `ขอเอกสารโดย ${str(v.by)}` : `ยืนยันโดย ${str(v.nurseBy)}${v.off ? ` · ยกเลิกการยืนยัน ${soNfHm(v.off)}${v.offBy ? ` โดย ${v.offBy}` : ''}` : ''}`)}"><b>ฉบับที่ ${v.n} ${esc(soVerWhat(v))}</b><small>${esc(v.k === 'doc' ? soNfHm(v.at) : `${str(v.nurseBy)} ${soNfHm(v.nurse)}`)}${v.off ? ` · ${v.k === 'doc' ? 'ยกเลิกคำขอ' : 'ยกเลิกยืนยัน'}` : ''}</small></button>`; }).join('')
@@ -21697,7 +21737,7 @@ function soVersSync() {
   $('#so-dl-pdf').hidden = $('#so-dl-jpg').hidden = csoCtx === 'pchart' || !x || !(x.ver || (csoCtx === 'reg' && !(r && soChanged(r))));
 }
 $('#so-vers').addEventListener('click', e => {
-  const b = e.target.closest('[data-sover]'), x = csoRec && csoRec.__so, r = b && x && x.dq && state.dq.find(y => y.id === x.dq.id);
+  const b = e.target.closest('[data-sover]'), x = csoRec && csoRec.__so, r = b && x && x.dq && soRowOf(x.dq.id);
   if (!r) return;
   const v = soVers(r).find(y => y.n === +b.dataset.sover), live = csoLive;
   if (!v && csoCtx === 'nurse') return openSoNurse(r.id);
@@ -21771,7 +21811,7 @@ const soVerKey = v => JSON.stringify([str(v.doc), soVerFlat(v.au), soVerFlat(v.s
 // ส่วนของใบที่คำนวณจากนัด (ส่งไปเก็บ) · ส่วนที่อยู่ในรายการแจก Code.gs เก็บเอง
 function soSnap(r) {
   const x = { hn: r.hn, name: r.name, doc: r.doc, by: r.by, at: r.created, so: soParse(r.so) || {}, dq: r }, a = dqAppt(r), au = soAuto(r), sa = soSexAge(x), dz = soDocAt(r);
-  return { ap: a ? a.id : '', au, dx: soDxText(x, { ...x.so, ...au }), sex: sa.sex, age: sa.age, docN: docName(r.doc) || '', dz: dz ? dz.toISOString() : '' };
+  return { ap: a ? a.id : '', au, dx: soDxText(x, { ...x.so, ...au }), sex: sa.sex, age: sa.age, docN: docName(r.doc) || '', dz: dz ? dz.toISOString() : '', ...(r.bqc ? { doc: str(r.doc) } : {}) };
 }
 // โหมดตัวอย่าง: เหมือน soVerAdd_ / soVerOff_ ใน Code.gs
 function soVerStr(a) {
@@ -21847,7 +21887,7 @@ const dqReqNTag = r => { const n = dqGotN(r); return n ? ` <span class="cs-dq-sr
 const soDocReqs = r => (r ? [...dqStOld(r).map(d => ({ t: str(d.t), by: str(d.by), at: str(d.at), gAt: str(d.gAt) })), ...(r.st === 'doc' && str(r.stNote) ? [{ t: str(r.stNote), by: str(r.stBy), at: str(r.stAt), wait: true }] : [])] : []);
 const soDocReqHtml = (r, list = soDocReqs(r)) => list.filter(d => !d.t.startsWith(DQ_OPREQ)).map(d => `<span class="so-op-dr">ขอเอกสารเพิ่ม: ${esc(d.t)}<small>${d.by ? ` · โดย ${esc(d.by)}` : ''}${d.at ? ` ${esc(soNfHm(d.at))}` : ''}${d.wait ? ' · รอเอกสาร' : d.gAt ? ` · ได้เอกสารแล้ว ${esc(soNfHm(d.gAt))}` : ''}</small></span>`).join('');
 function openSoNurse(id) {
-  const r = state.dq.find(x => x.id === id);
+  const r = soRowOf(id);
   if (!r) return toast('ไม่พบรายการนี้แล้ว', { err: true });
   openSoPreview(soOfDq(r), 'nurse');
   soNfOpen(r);   // .68: Nurse กรอกเพิ่ม
@@ -21900,7 +21940,7 @@ function soNfOpen(r) {
 }
 function soNfClose() { soNf = null; soNfBox.hidden = true; soNfBox.innerHTML = ''; csoDlg.classList.remove('so-fill'); }
 function soNfRender() {
-  const r = soNf && state.dq.find(y => y.id === soNf.id);
+  const r = soNf && soRowOf(soNf.id);
   if (!r) return soNfClose();
   const edit = soCanEdit() && soNfOn(), canRe = !!r.nurse && edit && soVerOn() && !r.desk && soStillDue(r), re = canRe && (soNf.re || soChanged(r)), lock = (!!r.nurse && !re) || !edit, d = soNf.draft, au = soAuto(r), doc = soNfDocLab(r), a = dqAppt(r), note = a ? str(a.note) : '', s0 = soParse(r.so) || {};
   // 2026-12-11.5: ติ๊ก = อยู่ในใบ (แพทย์สั่ง · ติ๊กไว้ในใบ · Nurse เพิ่ม) · ติ๊กออก = เอาออกจากใบ (labx) · Code.gs ก่อน API 191 = รายการที่ติ๊กไว้เอาออกไม่ได้
@@ -21924,7 +21964,7 @@ function soNfRender() {
     <fieldset class="so-nf-sec so-nf-sg"><legend>ลงชื่อในใบ (อัตโนมัติ)</legend>
       <div><span>แพทย์</span><b>${esc(docName(r.doc) || r.doc || '—')}</b></div>
       <div><span>พยาบาล</span>${r.nurse && !re ? `<b>${esc(r.nurseBy)}</b><small>${esc(soNfHm(r.nurse))}</small>` : `<small>ลงชื่อเมื่อกด ✓ ยืนยัน order${state.user.name ? ` (${esc(state.user.name)})` : ''}</small>`}</div>
-      <div><span>call center</span><b>${esc(str(s0.rn) || r.by || '—')}</b>${r.created ? `<small>${esc(soNfHm(r.created))}</small>` : ''}</div></fieldset>
+      <div><span>${r.bqc ? 'ผู้ลงนัดใส่แร่' : 'call center'}</span><b>${esc(str(s0.rn) || r.by || '—')}</b>${r.created ? `<small>${esc(soNfHm(r.created))}</small>` : ''}</div></fieldset>
     ${lock ? '' : `<div class="so-nf-acts"><button type="button" class="btn primary sm" id="so-nf-save"${soNf.dirty ? '' : ' disabled'}>บันทึก</button><span class="so-nf-st${soNf.dirty ? ' dirty' : ''}">${esc(st)}</span></div>`}`;
   soNfBox.hidden = false;
 }
@@ -21933,7 +21973,7 @@ let soNfTimer = 0;
 function soNfPreview() {
   clearTimeout(soNfTimer);
   soNfTimer = setTimeout(() => {
-    const r = soNf && state.dq.find(y => y.id === soNf.id);
+    const r = soNf && soRowOf(soNf.id);
     if (!r || !csoRec || !csoRec.__so) return;
     const x = soOfDq(r), p = soNfPart();
     const op0 = str(x.so.op);
@@ -21961,7 +22001,7 @@ soNfBox.addEventListener('input', e => {
   if (!soNf) return;
   const t = e.target;
   if (t.dataset.nflab) {   // 2026-12-11.5: รายการที่อยู่ในใบอยู่แล้ว (แพทย์สั่ง / ติ๊กไว้ในใบ) ติ๊กออก = labx · รายการอื่น = lab (Nurse เพิ่ม)
-    const k = t.dataset.nflab, r = state.dq.find(y => y.id === soNf.id), d = soNf.draft, l = d.lab.filter(x => x !== k), lx = (d.labx || []).filter(x => x !== k);
+    const k = t.dataset.nflab, r = soRowOf(soNf.id), d = soNf.draft, l = d.lab.filter(x => x !== k), lx = (d.labx || []).filter(x => x !== k);
     const b0 = !SO_LAB.some(([x]) => x === k) || (!!r && (soNfDocLab(r).has(k) || soNfAuto(r).lab.has(k)));
     if (b0) { d.lab = l; d.labx = t.checked ? lx : SO_NF_XKEYS.filter(x => x === k || lx.includes(x)); }
     else { d.labx = lx; d.lab = t.checked ? SO_LAB.map(([x]) => x).filter(x => x === k || l.includes(x)) : l; }
@@ -21982,7 +22022,7 @@ soNfBox.addEventListener('click', e => {
   if (e.target.closest('#so-nf-re')) { soNf.re = true; return soNfRender(); }   // SV2
   if (e.target.closest('#so-nf-save')) return soNfSave(e.target.closest('#so-nf-save'));
   if (e.target.closest('[data-nfnote]')) {
-    const r = state.dq.find(y => y.id === soNf.id), a = r && dqAppt(r), note = a ? str(a.note) : '', ta = soNfBox.querySelector('[data-nf="op"]');
+    const r = soRowOf(soNf.id), a = r && dqAppt(r), note = a ? str(a.note) : '', ta = soNfBox.querySelector('[data-nf="op"]');
     if (!note || !ta) return;
     ta.value = soNf.draft.op = [str(ta.value), note].filter(Boolean).join('\n').slice(0, 1000);
     soNfDirty();
@@ -21990,15 +22030,13 @@ soNfBox.addEventListener('click', e => {
   }
 });
 async function soNfSave(btn) {
-  const r = soNf && state.dq.find(y => y.id === soNf.id);
+  const r = soNf && soRowOf(soNf.id);
   if (!r) return false;
   if (!soCanEdit()) { toast(RO_MSG, { err: true }); return false; }
   if (!soNfOn()) { toast(SO_NF_OLD, { err: true }); return false; }
   if (btn) btn.disabled = true;
   try {
-    const row = normDq(await store.soNurse(r.id, r.nurse && soVerOn() ? { ...soNfPart(), re: 1, ...(soCurVer(r) ? {} : { snap: soSnap(r) }) } : soNfPart())), i = state.dq.findIndex(y => y.id === row.id);
-    if (i >= 0) state.dq[i] = row;
-    dqMemo = null;
+    const row = soPut(await store.soNurse(r.id, r.nurse && soVerOn() ? { ...soNfPart(), re: 1, ...(soCurVer(r) ? {} : { snap: soSnap(r) }) } : soNfPart()));
     soNfDrafts.delete(row.id);
     soNf.dirty = false;
     toast(`บันทึก Standing order แล้ว · HN ${row.hn}${soChanged(row) ? ' · กด ✓ ยืนยันฉบับใหม่ เพื่อออกฉบับใหม่' : ''}`);
@@ -22253,6 +22291,7 @@ function apDqLink(a) {
   return v.d;
 }
 function dqAppt(r) {
+  if (r.bqc) return null;   // SB3: ใบของคอร์สใส่แร่ที่ไม่ผ่านแจกงานแพทย์ ไม่ผูกกับนัด CT+RT
   const all = byHn(state.appt, r.hn), ln = all.find(a => apDqLink(a) === r.id && apState(a) !== 'skip');
   if (ln) return ln;   // RL1
   const nx = dqNextAt(r), cut = dqCxBefore(r, nx);
@@ -22272,6 +22311,7 @@ const dqRlNote = (r, a) => { const l = apDqLink(a); if (!l) return ''; if (l ===
 // 2026-12-09.9: การแจกที่นัดถูกยกเลิก Course (นัด CT-Sim ยกเลิก · หรือ CT-SIM ของนัดนั้น Cancel Treatment) = cx · ไม่กลับไปรอลงนัด
 // AU2 (ข้อ 17): รายการ CT-SIM ของนัดแจกเป็นเคสแล้ว และทุกเคสยกเลิก Course ที่นัด Start RT (Nurse / ห้องตรวจ) = cx ด้วย
 function dqCxOf(r) {
+  if (r.bqc) return null;   // SB3
   const a = dqAppt(r);
   if (a) {
     const c = a.took && a.took !== 'skip' ? state.ct.find(x => x.id === a.took) : null;
@@ -23002,7 +23042,7 @@ async function dqHdrOnly(r, booked) {
 }
 // 2026-12-14.8 (HB2): ลงนัด CT+RT (ปุ่ม ลงนัด CT+RT / HDR + ลงนัด CT + ลงนัด RT) ของแถวที่มีนัดใส่แร่แล้ว = แจ้งเตือน มีนัดใส่แร่แล้ว (วันนัด) ก่อนไปฟอร์มลงนัด CT+RT
 // ลงนัดใส่แร่จากปุ่ม HDR + ลงนัด CT + ลงนัด RT แล้วเปิดฟอร์ม CT+RT ต่อ = ไม่แจ้งซ้ำ (เพิ่งลงนัด)
-const dqBqList = r => (bqLiveIdx().get(hnKey(r.hn)) || []).filter(a => a.date >= r.date).sort((a, b) => a.date.localeCompare(b.date) || (+a.fx || 0) - (+b.fx || 0));
+const dqBqList = r => (bqLiveIdx().get(hnKey(r.hn)) || []).filter(a => (r.bqc ? bqCourseOf(a) === r.bqc : a.date >= r.date)).sort((a, b) => a.date.localeCompare(b.date) || (+a.fx || 0) - (+b.fx || 0));
 let dqBqGo = '';
 // RL1: มีนัดเดิมที่ยังไม่ลง CT-SIM = เปิดนัดเดิม (บันทึกแล้วใช้กับการแจกนี้) แทนฟอร์มลงนัดใหม่ (ลงนัดซ้ำไม่ได้)
 function dqApGo(id) {
@@ -24631,7 +24671,7 @@ const undoMsg = m => undoV(str(m).replace(/^Error:\s{0,}/, '').replace(/^UNDOLOC
 const undoL = (what, by, at, where) => { const w = [str(by), str(at).replace('T', ' ').slice(0, 16)].filter(Boolean).join(' · '); return undoMsg(`UNDOLOCK|${what}${w ? ` (${w})` : ''}${where ? ` · ให้ ${where} กด Undo ก่อน` : ''}`); };
 const undoDayOf = v => (/^\d{4}-\d{2}-\d{2}T/.test(str(v)) ? localDay(v) : str(v).slice(0, 10));
 const UNDO_GONE = 'ไม่พบรายการนี้แล้ว (อาจถูก Undo หรือลบไปแล้ว) · โหลดหน้าใหม่';
-const undoRec = (kind, id) => (kind === 'st' || kind === 'ev' ? state.cases.find(x => x.id === undoStepKey(kind, id).cid)
+const undoRec = (kind, id) => (kind === 'nudq' ? soRowOf(id) : kind === 'st' || kind === 'ev' ? state.cases.find(x => x.id === undoStepKey(kind, id).cid)
   : (['dq', 'dqst', 'nudq'].includes(kind) ? state.dq : kind === 'ap' || kind === 'nuap' ? state.appt : kind === 'ct' || kind === 'cn' ? state.ct : kind === 'att' ? state.ncall : kind === 'rtd' || kind === 'nurt' ? state.rtd : state.cases).find(x => x.id === id)) || null;
 // as: เคสทั้งหมดของการแจกครั้งนั้น (ชุดเดียวกัน · ดึงจากรายการ CT-SIM เดียวกัน)
 function undoAsIds(c) {
@@ -24789,7 +24829,7 @@ function openUndo(kind, id, after) {
   const f = firstPinInput(); if (f) f.focus();
 }
 // ผลจาก undoStep: { up: { ตาราง: [รายการ] }, del: { ตาราง: [id] }, notify: [id ประกาศที่ยกเลิก], vacAll? }
-const UNDO_TBL = { dq: ['dq', normDq], appt: ['appt', normAppt], ctsim: ['ct', normCt], cases: ['cases', normCase], ncall: ['ncall', normNcall], rtd: ['rtd', normRtd], visit: ['visit', normVisit] };
+const UNDO_TBL = { dq: ['dq', normDq], bq: ['bq', o => normBq(o)], appt: ['appt', normAppt], ctsim: ['ct', normCt], cases: ['cases', normCase], ncall: ['ncall', normNcall], rtd: ['rtd', normRtd], visit: ['visit', normVisit] };
 function undoApply(out, ctx) {
   const o = out || {}, nt = new Set(o.notify || []);
   let gone = 0;
@@ -25358,8 +25398,8 @@ const nurseCcEval = r => r.st === 'nort' && !!dqEvalDay(r) && !dqCxOf(r);
 const nurseCcHdr = r => r.st === 'hdr' && !dqAppt(r) && !dqCxOf(r) && (!!r.nurse || !!dqHdr(r));
 // 2026-12-29.8 (SB2): ลงนัดใส่แร่แยก (แถบใส่แร่ · ห้องตรวจ → ระหว่างฉาย) ของการแจกที่ยังรอลงนัด CT+RT = ไปรอยืนยัน Standing order (ข้อ 4 นัด HDR) เลย ไม่ต้องรอใครกด ใส่แร่อย่างเดียว
 // นับเฉพาะนัดที่ลงตั้งแต่วันแจก (คอร์สใส่แร่เดิมที่ลงไว้ก่อนแจก = ไม่ใช่คำสั่งของการแจกนี้) · ยังอยู่ในรายการรอลงนัด CT+RT ของแพทย์ · ลงนัด CT+RT ภายหลัง = ใบเปลี่ยน รอยืนยันฉบับใหม่
-const nurseCcHdrW = r => dqState(r) === 'wait' && (dqBqList(r).some(a => { const z = new Date(a.created || ''); return !isNaN(z) && localDay(z.toISOString()) >= r.date; }) || (!!r.nurse && isDay(((soCurVer(r) || {}).au || {}).t4h)));
-const nurseCcRows = (td = today()) => state.dq.filter(r => !r.desk && r.date >= plusDays(td, -60) && (nurseCcEval(r) || nurseCcHdr(r) || nurseCcHdrW(r) || (dqState(r) === 'done' && (r.nurse || !apNoCt(dqAppt(r))))));   // 2026-12-11.3: ไม่ทำ CT-Sim = ไม่ส่งไป Nurse
+const nurseCcHdrW = r => !r.bqc && dqState(r) === 'wait' && (dqBqList(r).some(a => { const z = new Date(a.created || ''); return !isNaN(z) && localDay(z.toISOString()) >= r.date; }) || (!!r.nurse && isDay(((soCurVer(r) || {}).au || {}).t4h)));
+const nurseCcRows = (td = today()) => state.dq.filter(r => !r.desk && r.date >= plusDays(td, -60) && (nurseCcEval(r) || nurseCcHdr(r) || nurseCcHdrW(r) || (dqState(r) === 'done' && (r.nurse || !apNoCt(dqAppt(r)))))).concat(bsoRows(td));   // SB3 · 2026-12-11.3: ไม่ทำ CT-Sim = ไม่ส่งไป Nurse
 // 2026-12-09.1: ป้าย Emergency ของรายการ Call center = แจกแบบ Emergency (เวร S1) หรือ CT Order ที่ลงนัดระบุ Emergency
 function dqEmerTag(r, pre) {   // EG1: pre = ป้ายหน้า HN (ตาราง)
   const a = dqAppt(r), e = r.how === 'emer', o = !!a && apEmerg(a), so = !a && dqSoEmer(r);   // EM3
@@ -25380,6 +25420,7 @@ function nurseData() {
       wait: cc.filter(r => !r.nurse || soChanged(r)), ok: cc.filter(r => r.nurse && !soChanged(r) && localDay(r.nurse) === td), key: r => `${r.date} ${r.created}` },
   };
 }
+const bsoTag = r => (b => ` · <b class="dq-evtag hdr" title="ลงนัดใส่แร่โดยไม่มีรายการในแจกงานแพทย์ · ไม่นับในคิวแพทย์">${b ? `HDR ${esc(fmtDay(b.date))} · ` : ''}ไม่ผ่านแจกงานแพทย์</b>`)(dqHdr(r));   // SB3
 function nurseRow(k, r, ok, edit) {
   const deny = edit && k === 'ct' && !ok && !ctNurseCan();   // .03.9: ตำแหน่งที่ยืนยัน CT Order ไม่ได้ = ปุ่มกดไม่ได้
   const btn = edit && ok && k !== 'rtd' && undoOn() ? undoBtn(k === 'ct' ? 'nuap' : 'nudq', r.id) : edit ? `<button type="button" class="btn ${ok ? 'ghost' : 'primary'} sm" data-nurse="${k === 'ct' ? 'appt' : k === 'rtd' ? 'rtd' : 'dq'}|${esc(r.id)}" data-on="${ok ? '' : 1}"${deny ? ` disabled title="${esc(ctNurseDeny())}"` : ''}>${ok ? 'ยกเลิก' : k === 'cc' && soChanged(r) ? 'ยืนยันฉบับใหม่' : 'ยืนยัน'}</button>` : '';
@@ -25389,7 +25430,7 @@ function nurseRow(k, r, ok, edit) {
   if (k === 'ct') return `<li><span class="nurse-who">${who}${apReCtLbl(r) ? ` <span class="sp-tag rect-tag" title="นัด Re-CT (ส่งมาจากห้องฉาย / ห้องตรวจ / ส่งแก้แผน)">${esc(apReCtLbl(r))}</span>` : ''}${emergTag(r)}<small>นัด CT ${r.date === 'on call' ? 'On Call' : esc(fmtDay(r.date))}${r.ct ? ` · ${esc(ctLabel(r.ct))}` : ''}${r.sim && r.sim !== 'on call' ? ` · Start RT ${esc(fmtDay(r.sim))}` : ''}${r.by ? ` · ลงนัดโดย ${esc(r.by)}` : ''}</small>${apDocOpHtml(r)}</span>${okTxt}<button type="button" class="btn ghost sm" data-appdf="${esc(r.id)}" data-nurseprev="1" title="ดูใบสั่ง · ยืนยันได้ในหน้าต่างใบสั่ง">ใบสั่ง</button>${btn}</li>`;
   if (k === 'rtd') return `<li><span class="nurse-who">${who}<b class="st ${decCls(r)}">${esc(decText(r))}</b><small>${esc(fmtDay(r.date))} · ห้อง ${roomName(r.room)}${r.note ? ` · ${esc(r.note)}` : ''} · สั่งโดย ${esc(r.by)} ${esc(whenText(r.at))}</small></span>${okTxt}${btn}</li>`;
   const a = dqAppt(r);
-  return `<li><span class="nurse-who">${who}${dqEmerTag(r)}<small>แจก ${esc(fmtDay(r.date))}${a ? ` · ${apNoCt(a) ? NOCT_LBL : `ลงนัด CT ${a.date === 'on call' ? 'On Call' : esc(fmtDay(a.date))}`}` : dqEvalDay(r) ? ` · <b class="dq-evtag">นัดพบแพทย์ประเมินอาการ ${esc(fmtDay(dqEvalDay(r)))}</b>` : r.st === 'hdr' ? (b => ` · <b class="dq-evtag hdr">ใส่แร่อย่างเดียว${b ? ` · HDR ${esc(fmtDay(b.date))}` : ''}</b>`)(dqHdr(r)) : nurseCcHdrW(r) ? (b => ` · <b class="dq-evtag hdr" title="ลงนัดใส่แร่แล้ว แต่แพทย์ยังไม่ได้ลงนัด CT+RT หรือเลือก ใส่แร่อย่างเดียว · ลงนัด CT+RT ภายหลัง = รอยืนยันฉบับใหม่">${b ? `ลงนัดใส่แร่แล้ว · HDR ${esc(fmtDay(b.date))}` : 'นัดใส่แร่ถูกยกเลิก'} · ยังไม่ลงนัด CT+RT</b>`)(dqHdr(r)) : ''}${r.note ? ` · ${esc(r.note)}` : ''}</small>${soNfSum(r) ? `<span class="so-nf-chip" title="กรอกใน Standing order แล้ว">${esc(soNfSum(r))}</span>` : ''}${soVerTag(r)}${ok ? '' : soChgTag(r)}</span>${okTxt}<button type="button" class="btn ghost sm" data-ccso="${esc(r.id)}" title="ดู Standing order · ยืนยันได้ในหน้าต่างนั้น">Standing order</button>${btn}</li>`;
+  return `<li><span class="nurse-who">${who}${dqEmerTag(r)}<small>${r.bqc ? `ลงนัดใส่แร่ ${esc(fmtDay(r.date))}${bsoTag(r)}` : `แจก ${esc(fmtDay(r.date))}`}${a ? ` · ${apNoCt(a) ? NOCT_LBL : `ลงนัด CT ${a.date === 'on call' ? 'On Call' : esc(fmtDay(a.date))}`}` : dqEvalDay(r) ? ` · <b class="dq-evtag">นัดพบแพทย์ประเมินอาการ ${esc(fmtDay(dqEvalDay(r)))}</b>` : r.st === 'hdr' ? (b => ` · <b class="dq-evtag hdr">ใส่แร่อย่างเดียว${b ? ` · HDR ${esc(fmtDay(b.date))}` : ''}</b>`)(dqHdr(r)) : nurseCcHdrW(r) ? (b => ` · <b class="dq-evtag hdr" title="ลงนัดใส่แร่แล้ว แต่แพทย์ยังไม่ได้ลงนัด CT+RT หรือเลือก ใส่แร่อย่างเดียว · ลงนัด CT+RT ภายหลัง = รอยืนยันฉบับใหม่">${b ? `ลงนัดใส่แร่แล้ว · HDR ${esc(fmtDay(b.date))}` : 'นัดใส่แร่ถูกยกเลิก'} · ยังไม่ลงนัด CT+RT</b>`)(dqHdr(r)) : ''}${r.note ? ` · ${esc(r.note)}` : ''}</small>${soNfSum(r) ? `<span class="so-nf-chip" title="กรอกใน Standing order แล้ว">${esc(soNfSum(r))}</span>` : ''}${soVerTag(r)}${ok ? '' : soChgTag(r)}</span>${okTxt}<button type="button" class="btn ghost sm" data-ccso="${esc(r.id)}" title="ดู Standing order · ยืนยันได้ในหน้าต่างนั้น">Standing order</button>${btn}</li>`;
 }
 function renderNurse() {
   syncTabQ('nurse');
@@ -28487,9 +28528,9 @@ async function nurseMark(table, id, on, btn) {
   if (table === 'appt' && on && !ctNurseCan()) return toast(ctNurseDeny(), { err: true });   // .03.9
   if (btn) btn.disabled = true;
   try {
-    const q = table === 'dq' && on && soVerOn() ? state.dq.find(x => x.id === id) : null;   // SV2: ยืนยัน = เก็บใบตอนนี้เป็นฉบับ
-    const raw = await store.nurseMark(table, id, q && !q.desk ? { on: true, snap: soSnap(q) } : on), norm = table === 'appt' ? normAppt : table === 'dq' ? normDq : normRtd, list = table === 'appt' ? state.appt : table === 'dq' ? state.dq : state.rtd;
-    const r = norm(raw), i = list.findIndex(x => x.id === r.id);
+    const q = table === 'dq' && on && soVerOn() ? soRowOf(id) : null;   // SV2: ยืนยัน = เก็บใบตอนนี้เป็นฉบับ
+    const raw = await store.nurseMark(table, id, q && !q.desk ? { on: true, snap: soSnap(q) } : on), norm = table === 'appt' ? normAppt : normRtd, list = table === 'appt' ? state.appt : state.rtd;
+    const r = table === 'dq' ? soPut(raw) : norm(raw), i = table === 'dq' ? -1 : list.findIndex(x => x.id === r.id);
     if (i >= 0) list[i] = r;
     if (table === 'appt' || table === 'dq') ntfFire(table === 'appt' ? 'nu.ap' : 'nu.dq', { ref: r.id, hn: r.hn, name: r.name, date: table === 'appt' && isDay(r.date) ? r.date : '', doc: r.doc, room: r.room, off: !on });   // .40: ลิงก์ประกาศ
     if (table === 'dq') dqMemo = null;
@@ -28525,7 +28566,7 @@ function clearAdvance(cases, td = today()) {
   return n;
 }
 const bqNsOn = () => serverHas(BQ_NS_API);
-const BQ_KEYS = ['id', 'course', 'date', 'hn', 'name', 'doc', 'tech', 'fx', 'total', 'note', 'status', 'rtt', 'mp', 'rc', 'hist', 'src', 'by', 'created', 'editedBy', 'updated', 'ct', 'ctRoom', 'us', 'rtRoom', 'chk', 'chkBy', 'cn', 'ev'];   // .72 (API 148): cn / ev = HDR ใน Contouring / Evaluation
+const BQ_KEYS = ['id', 'course', 'date', 'hn', 'name', 'doc', 'tech', 'fx', 'total', 'note', 'status', 'rtt', 'mp', 'rc', 'hist', 'src', 'by', 'created', 'editedBy', 'updated', 'ct', 'ctRoom', 'us', 'rtRoom', 'chk', 'chkBy', 'cn', 'ev', 'sod', 'soVer'];   // .72 (API 148): cn / ev = HDR ใน Contouring / Evaluation
 const BQ_EDIT = ['date', 'doc', 'tech', 'note', 'status', 'rtt', 'mp', 'rc', 'ct', 'ctRoom', 'us'];
 const BQ_FIELD = { chk: 'ตรวจสอบ', date: 'วันที่', doc: 'แพทย์', tech: 'รูปแบบการใส่', note: 'หมายเหตุ', status: 'สถานะ', rtt: 'RTT', mp: 'MP', rc: 'RC', ct: 'CT', ctRoom: 'ห้อง CT', us: 'US' };
 // CT ของนัดใส่แร่ (CT / Re-CT + ห้อง CT ที่ทำ → นับคะแนนห้อง CT ในแถบ RTT/RA Jobs) · US = Ultrasound (บันทึกไว้ ยังไม่นับคะแนน)
@@ -35499,7 +35540,7 @@ function syncCsoNurse() {
   b.dataset.csonurse = b.dataset.csonursedq = n.dataset.csonext = n.dataset.csonextdq = '';
   b.title = '';
   if (csoRec && csoRec.__so) {   // Standing order (Call center)
-    const r = csoRec.__so.dq && state.dq.find(y => y.id === csoRec.__so.dq.id), show = csoCtx === 'nurse' && !!r && !csoRec.__so.ver && (accessOf('nurse') === 'edit' || soRefer()) && r8On();
+    const r = csoRec.__so.dq && soRowOf(csoRec.__so.dq.id), show = csoCtx === 'nurse' && !!r && !csoRec.__so.ver && (accessOf('nurse') === 'edit' || soRefer()) && r8On();
     b.hidden = n.hidden = !show;
     if (!show) return;
     const okk = !!r.nurse && !soChanged(r) && !(soNf && soNf.id === r.id && soNf.re && soNf.dirty);   // SV2: เปลี่ยนหลังยืนยัน = ยืนยันฉบับใหม่ได้
@@ -42891,7 +42932,7 @@ document.addEventListener('click', e => {
   if (t.id === 'dqe-del') return dqDelete();
   if (ds.rgv) { pref.set('rgTab', ds.rgv); renderReg(); return window.scrollY > 200 ? $('#rg-vtabs').scrollIntoView({ block: 'nearest' }) : undefined; }   // 2026-12-10.2
   if (ds.rgsof) { rgSoF = ds.rgsof; return renderReg(); }
-  if (ds.rgsoprev) { const r = state.dq.find(x => x.id === ds.rgsoprev); return r ? openSoPreview(soView(r), 'reg') : toast('ไม่พบรายการนี้แล้ว', { err: true }); }
+  if (ds.rgsoprev) { const r = soRowOf(ds.rgsoprev); return r ? openSoPreview(soView(r), 'reg') : toast('ไม่พบรายการนี้แล้ว', { err: true }); }
   if (ds.rgsodl) return rgSoDl(ds.rgsodl, ds.fmt, t);
   if (ds.rgap) { const r = state.reg.find(x => x.id === ds.rgap); return r && openApForm('', r); }
   if (ds.rgarchap) return restoreArch(ds.rgarchap, r => openApForm('', r));
@@ -43045,7 +43086,7 @@ document.addEventListener('click', e => {
   if (ds.holdcancelno) { holdUi.cancel = ''; return renderNurse(); }
   if (ds.holdcancelok) return holdCancelDo(ds.holdcancelok, t);
   if (ds.holdnotesave) return holdNoteDo(ds.holdnotesave, t);
-  if (ds.sovers) { const r = state.dq.find(x => x.id === ds.sovers); return r ? openSoPreview(r.st === 'doc' ? soOfDq(r) : soView(r)) : toast('ไม่พบรายการนี้แล้ว', { err: true }); }   // SV2
+  if (ds.sovers) { const r = soRowOf(ds.sovers); return r ? openSoPreview(r.st === 'doc' ? soOfDq(r) : soView(r)) : toast('ไม่พบรายการนี้แล้ว', { err: true }); }   // SV2
   if (ds.ccso) return openSoNurse(ds.ccso);   // Call center: Standing order + ยืนยัน
   if (ds.csonursedq) { const id = ds.csonursedq; return (soNf && soNf.dirty && soNf.id === id ? soNfSave() : Promise.resolve(true)).then(okk => (okk ? nurseMark('dq', id, true, t).then(() => openSoNurse(id)) : null)); }   // .68: มีร่างที่ยังไม่บันทึก = บันทึกก่อนแล้วยืนยัน
   if (ds.csonextdq) { if (soNf && soNf.dirty) toast('ร่างของใบนี้ยังไม่บันทึก · เก็บไว้ให้ในเครื่องนี้ กลับมาเปิดแล้วกดบันทึก'); return openSoNurse(ds.csonextdq); }
@@ -46584,6 +46625,7 @@ function pcDocItems(k, ap) {
   for (const a of ap) add('cso', a.id, 'CT Order', `ใบสั่ง CT Simulation · ${fmtDay(str(a.created).slice(0, 10))} · แพทย์ ${a.doc || '-'}`, 'appt');
   for (const c of state.ct.filter(x => pcHas(x, k))) add('ctf', c.id, 'CT Simulation Order Form', [fmtDay(c.date), ctLabel(c.ct)].filter(Boolean).join(' · '), 'ctsim');
   for (const x of state.dq.filter(r => pcHas(r, k) && r.so)) add('so', x.id, 'Standing order', fmtDay(x.date), 'dq');
+  for (const x of bsoRows(today()).filter(r => pcHas(r, k))) add('so', x.id, 'Standing order (ใส่แร่)', fmtDay(x.date), 'dq');   // SB3
   if (txoSee()) for (const o of (state.txo || []).filter(x => hnKey(x.hn) === k)) add('txo', o.id, 'Treatment Order', `CT ${fmtDay(o.ctDate)} · ${txoState(o)}`, '');   // ไม่มีปุ่มเปิดหน้าต่างแก้ไขใบสั่งจากตรงนี้ (ทุกอย่างที่เปิดจาก Patient chart มีลายน้ำ) · แก้ไขที่แถบงาน
   if (hdroSee()) for (const o of (state.hdro || []).filter(x => hnKey(x.hn) === k)) { const a = (state.bq || []).find(x => x.id === o.id) || {}; add('hdro', o.id, 'HDR Order', [fmtDay(str(a.date || o.date)), o.doc ? 'แพทย์ ' + o.doc : ''].filter(Boolean).join(' · '), 'bq'); }
   if (txsMe().ok) for (const d of txsDocs().filter(x => hnKey(x.hn) === k)) add('txs', d.key, d.kind === 'bq' ? 'Brachytherapy Summary' : 'Treatment Summary', `${txsStName(d)}${d.from ? ` · ${fmtDay(d.from)}${d.to ? ' – ' + fmtDay(d.to) : ''}` : ''}`, TXS_VIEW);
@@ -46628,7 +46670,7 @@ function pcDocOpen(key) {
     $('#cso-title').textContent = `CT Simulation Order Form · ${r.hn} · ดูจาก Patient chart`;
     return;
   }
-  if (t === 'so') { const r = state.dq.find(x => x.id === id); return r ? openSoPreview(soView(r), 'pchart') : miss(); }
+  if (t === 'so') { const r = soRowOf(id); return r ? openSoPreview(soView(r), 'pchart') : miss(); }
   if (t === 'txs') return openTxsDoc(id, true);
   return pcdOpen([{ t, id }]);
 }
@@ -47102,7 +47144,7 @@ async function pcdBuild(items, mode) {
         const r = it.t === 'ctf' ? state.ct.find(x => x.id === it.id) : null, a = it.t === 'cso' ? state.appt.find(x => x.id === it.id) : r ? ctCsoRec(r) : null;
         if (a) out.push({ key, cls: 'pcd-z pcd-s', html: csoSheetHtml(a), form: PCD_FORM[it.t], sig: ['ct', esigApptId(a)] });
       } else if (it.t === 'so') {
-        const r = state.dq.find(x => x.id === it.id);
+        const r = soRowOf(it.id);
         if (r) { const x = soView(r); out.push({ key, cls: 'pcd-z pcd-s', html: soSheetHtml(x), form: PCD_FORM.so, sig: ['so', esigDqId(x)] }); }
       } else if (it.t === 'txo') {
         const o = txoOf(it.id);
@@ -48161,7 +48203,7 @@ async function esigFill(root, kind, id) {
   return n;
 }
 const esigApptId = a => (a && a.id && state.appt.some(x => x.id === a.id) ? a.id : '');   // ใบสั่ง CT Simulation ของนัดที่บันทึกแล้ว
-const esigDqId = x => (x && x.dq && x.dq.id && state.dq.some(y => y.id === x.dq.id) ? x.dq.id : '');   // Standing order ของรายการที่บันทึกแล้ว
+const esigDqId = x => (x && x.dq && x.dq.id && soRowOf(x.dq.id) ? x.dq.id : '');   // Standing order ของรายการที่บันทึกแล้ว
 function acctSigHtml() {
   const s = acctUi.sig, cur = s && s.img, nw = acctUi.sigNew, busy = !!acctUi.sigBusy;
   const head = '<fieldset class="acct-hub acct-sig"><legend>ลายเซ็นอิเล็กทรอนิกส์</legend>';

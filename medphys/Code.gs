@@ -55,8 +55,8 @@ const PAGE_CACHE_SECONDS = 600;
 // หรือตั้ง Script property REPLAY_URL (ใช้ก่อนค่าในไฟล์ · ใส่ - = ปิด) · ว่างทั้งคู่ = ไม่บันทึก · ตรวจ: …/exec?ping=1 ต้องเห็น "replay": true
 const REPLAY_URL = '';
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-29.2';
-const API_LEVEL = 236;   // 236 (MD4): เครื่องกลับมาใช้ได้ / ใช้ได้บางส่วน หลังเสีย = ประกาศเข้า Telegram ทุกกลุ่ม · 235 (MD3): เครื่องเสีย / กำลังซ่อม = ประกาศเข้า Telegram ทุกกลุ่ม · 234 (CD3): ctSave กันลง CT-SIM ซ้ำ (นัดที่ลงแล้ว = ไม่รับ · HN + วันเดียวกัน = ต้องส่ง dupOk) · 233 (QM1): เลื่อนนัด (exMove / ncallNsTell) รับแพทย์ที่ให้ยืมโควตา qct / qrt เก็บในใบสั่งของนัด · 232 (RF1): ตำแหน่ง Refer ที่บันทึกแถบแจกงานแพทย์ได้ ยืนยัน / กรอก Standing order ของ Call center ได้เหมือน Nurse (soEdit_) · 231 (PR1): แถบทะเบียนประวัติผู้ป่วย · แอดมินขอแก้ข้อมูล แอดมินอีกคนอนุมัติ (ptreqSave / ptreqDecide · ชีต PatientRequests) · reg.alert = ข้อควรระวัง · 230 (SI1): Hold / ไม่ได้ฉาย / เลื่อน fraction เฉพาะบริเวณ (sites) · CP พักรอแผนใหม่ (wait) · 229 (PL1): จำนวนแผนแยกบริเวณ (cases.sites np / jn / br) · replanCase n / ext = เฉพาะแผนที่ทำใหม่ · 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
+const CODE_VERSION = '2026-12-29.3';
+const API_LEVEL = 237;   // 237 (SB3): Standing order ของคอร์สใส่แร่ที่ไม่ผ่านแจกงานแพทย์ (bso_<id นัดแรก> · bq.sod + bq.soVer) · 236 (MD4): เครื่องกลับมาใช้ได้ / ใช้ได้บางส่วน หลังเสีย = ประกาศเข้า Telegram ทุกกลุ่ม · 235 (MD3): เครื่องเสีย / กำลังซ่อม = ประกาศเข้า Telegram ทุกกลุ่ม · 234 (CD3): ctSave กันลง CT-SIM ซ้ำ (นัดที่ลงแล้ว = ไม่รับ · HN + วันเดียวกัน = ต้องส่ง dupOk) · 233 (QM1): เลื่อนนัด (exMove / ncallNsTell) รับแพทย์ที่ให้ยืมโควตา qct / qrt เก็บในใบสั่งของนัด · 232 (RF1): ตำแหน่ง Refer ที่บันทึกแถบแจกงานแพทย์ได้ ยืนยัน / กรอก Standing order ของ Call center ได้เหมือน Nurse (soEdit_) · 231 (PR1): แถบทะเบียนประวัติผู้ป่วย · แอดมินขอแก้ข้อมูล แอดมินอีกคนอนุมัติ (ptreqSave / ptreqDecide · ชีต PatientRequests) · reg.alert = ข้อควรระวัง · 230 (SI1): Hold / ไม่ได้ฉาย / เลื่อน fraction เฉพาะบริเวณ (sites) · CP พักรอแผนใหม่ (wait) · 229 (PL1): จำนวนแผนแยกบริเวณ (cases.sites np / jn / br) · replanCase n / ext = เฉพาะแผนที่ทำใหม่ · 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
 // 225 (LG2): ทุกประกาศของทุกอาชีพ + ข้อความส่วนตัว + ตารางเวร MP = สำเนาเข้ากลุ่ม Telegram log (tgLogNtf_ · tgLogDm_)
 // 224 (RN1): Re-CT ต้องรอ Nurse ยืนยัน CT Order เหมือนเคสใหม่ (rectFree_ ปิด)
 // 223: bqUncancel = Undo ยกเลิกนัดใส่แร่ (Fx นี้ / ทั้งชุดที่ยกเลิกพร้อมกันของคอร์ส) · สิทธิ์เดียวกับ bqCancel + ใส่ PIN · สถานะกลับเป็นค่าก่อนยกเลิก · เรียงเลข Fx ตามวันนัด · 222: dqEdit ย้ายแพทย์เจ้าของไข้ของรายการ Emergency (how emer) = ยังเป็น Emergency ไม่นับคิว (เดิมกลายเป็น เลือกเอง · ป้าย Emergency หาย · แพทย์ใหม่ถูกข้าม 1 ครั้ง) · apptBack (ส่งกลับ Consult) ลบ CT Order ที่ระบุ Emergency = เก็บ so.prio = Emergency ในการแจกงานแพทย์ · 221: เวร S1 (dqDutySave) บันทึกได้ทั้งคนที่บันทึกแถบแจกงานแพทย์ได้ และผู้จัดเวรทีมแพทย์ในโปรแกรมตารางเวร (ตรวจกับเว็บตารางเวร ?api=s1right) · อ่านอย่างเดียว (รายการว่าง) = ทุกคนที่เข้าระบบ · 220: ข้อความเวร MP ประจำวัน · MP ที่มีวันลาใน RT Hub วันนั้น (ชีต Leaves · ไม่นับวันไม่รับเคส) = รหัส เวร (ลา) · 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
@@ -208,6 +208,7 @@ const TABLES = {
       ['ct', 'CT'], ['ctRoom', 'ห้อง CT'], ['us', 'Ultrasound'],
       ['chk', 'ตรวจสอบแล้ว'], ['chkBy', 'ตรวจสอบโดย'],   // API 75: ปุ่มตรวจสอบแล้ว (bqCheck)
       ['cn', 'Contour HDR (JSON)'], ['ev', 'ประเมินแผน HDR (JSON)'],   // API 148: bqHdr
+      ['sod', 'Standing order (JSON)'], ['soVer', 'ฉบับ Standing order (JSON)'],   // API 237: เฉพาะนัดแรกของคอร์สที่ลงตั้งแต่รุ่นนี้ (soOpen_)
     ],
   },
   // แถบลงนัด: นัดทำ CT-Sim (date) และ Start RT ของผู้ป่วย · CT = CM / Non-CM · special = เทคนิคพิเศษ (SRS, SRT, SBRT, DIBH คั่นด้วยจุลภาค)
@@ -1149,6 +1150,7 @@ GUEST_TABLES.notify = ['notify'];   // API 110: ประกาศ = ตำแ�
 ['dq', 'ctsim'].forEach(t => { if (GUEST_TABLES[t].indexOf('reg') < 0) GUEST_TABLES[t].push('reg'); });   // API 189: แถบลงทะเบียน → Standing order (Call center ที่พยาบาลยืนยันแล้ว · CT-SIM ใช้ตัดเคสที่ยกเลิก Course)
 // API 231 (PR1): แถบทะเบียนประวัติผู้ป่วย รวมประวัติและเอกสารของผู้ป่วย (ยังไม่ตั้ง = แอดมินเท่านั้น)
 ['cases', 'ctsim', 'appt', 'reg', 'bq', 'dq', 'txo', 'hdro'].forEach(t => { if (GUEST_TABLES[t].indexOf('ptreg') < 0) GUEST_TABLES[t].push('ptreg'); });
+['nurse', 'dq', 'reg'].forEach(v => { if (GUEST_TABLES.bq.indexOf(v) < 0) GUEST_TABLES.bq.push(v); });   // API 237: ใบ Standing order ข้อ 4 นัด HDR (รับ Order · Nurse → Call center · ลงทะเบียน → Standing order)
 GUEST_TABLES.ptreq = ['ptreg'];
 function guestNeeds_(user, config) {
   const out = {};
@@ -2933,7 +2935,7 @@ function bqCreate(p, pin, token) {
   const made = withLock_(() => {
     const ss = ss_(), sh = tableSheet_(ss, 'bq'), header = headerOf_(sh), now = new Date().toISOString(), sorted = dates.slice().sort();
     const recs = sorted.map((d, i) => ({ id: Utilities.getUuid(), course: course, date: d, hn: hn, name: name, doc: bqCut_(p.doc, 200), tech: tech,
-      fx: String(i + 1), total: String(sorted.length), note: bqCut_(p.note, 2000), status: BQ_BOOKED, rtt: bqCut_(p.rtt, 100), mp: '', rc: '', hist: '', src: ontx ? BQ_ONTX : '', by: bqWho_(u), created: now, editedBy: '', updated: '' }));
+      fx: String(i + 1), total: String(sorted.length), note: bqCut_(p.note, 2000), status: BQ_BOOKED, rtt: bqCut_(p.rtt, 100), mp: '', rc: '', hist: '', src: ontx ? BQ_ONTX : '', by: bqWho_(u), created: now, editedBy: '', updated: '', sod: i ? '' : '{"v":1}' }));   // API 237: sod = คอร์สนี้มีใบ Standing order ได้
     bqAppend_(sh, header, recs);
     recs.forEach(rec => auditAdd_('bq', rec, TABLES.bq.fields));
     // นัดที่เพิ่งลง ในรูปเดียวกับที่อ่านจากชีต (เดิมอ่านทั้งตารางนัดกลับมา)
@@ -4543,7 +4545,7 @@ function undoStep(kind, id, extra, pin, token) {
     const ss = ss_(), cfg = readConfig_(ss), tz = tz_(ss), by = R8_WHO_(u), out = { kind: kind, id: id, up: {}, del: {}, notify: [] };
     const put = (t, r) => { (out.up[t] = out.up[t] || []).push(r); }, gone = (t, k) => { (out.del[t] = out.del[t] || []).push(String(k)); };
     if (kind === 'dq' || kind === 'dqst' || kind === 'nudq') {
-      const x = openRow_(ss, 'dq', cfg, id), r = x.cur || {};
+      const x = kind === 'nudq' ? soOpen_(ss, id) : openRow_(ss, 'dq', cfg, id), r = x.cur || {};   // API 237
       if (!x.row) throw new Error(UNDO_GONE_);
       if (kind === 'dq') {
         if (String(r.how || '') === 'import') throw new Error('รายการจากรายงาน HIS ไม่ได้แจกจากแถบนี้ · Undo ไม่ได้');
@@ -4567,8 +4569,7 @@ function undoStep(kind, id, extra, pin, token) {
       if (!has_(r.nurse)) throw new Error('รายการนี้ยังไม่ได้ยืนยัน Standing order (อาจถูก Undo ไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
       if (has_(r.soDl)) throw undoLock_('ลงทะเบียนดาวน์โหลดใบ Standing order แล้ว', r.soDlBy, r.soDl, '{reg} → Standing order');
       const set = { nurse: '', nurseBy: '', soVer: soVerOff_(r, 'ok', R8_WHO_(u)), updated: dqNow_() };   // API 226
-      writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(f => f[0] in set), set, x.vals);
-      put('dq', Object.assign(r, set));
+      put(bsoId_(id) ? 'bq' : 'dq', x.save(set));
       undoNtfOff_(ss, [id], ['nu.dq'], by, out);
       return out;
     }
@@ -4867,6 +4868,32 @@ function soEdit_(token) {
   }
   return requireEdit_(token, EDIT_VIEWS.nurse);
 }
+/* ---------- API 237 (29 ธ.ค.): Standing order ของคอร์สใส่แร่ที่ไม่ผ่านแจกงานแพทย์ ----------
+ * id = bso_<id ของนัดแรกในคอร์ส> → แถวในแท็บนัดใส่แร่ · sod (JSON) = { nurse, nurseBy, so, soDl, soDlBy, soDlF } · soVer = ฉบับของใบ
+ * id อื่น = แถวแจกงานแพทย์เหมือนเดิม · cur = ช่องแบบรายการแจก · save(set) เขียนแล้วคืนแถวจริง (นัดใส่แร่ / รายการแจก) ให้หน้าเว็บ */
+const BSO_ = 'bso_', BSO_KEYS_ = ['nurse', 'nurseBy', 'so', 'soDl', 'soDlBy', 'soDlF'];
+const bsoId_ = id => String(id || '').indexOf(BSO_) === 0;
+function soOpen_(ss, id, snap) {
+  if (!bsoId_(id)) {
+    const x = openRow_(ss, 'dq', null, id);
+    x.save = set => { writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(f => f[0] in set), set, x.vals); return Object.assign(x.cur, set); };
+    return x;
+  }
+  const x = openRow_(ss, 'bq', null, String(id).slice(BSO_.length)), b = x.cur || {}, p = soVerSo_(b.sod);
+  if (!String(b.sod || '')) x.row = 0;   // ลงนัดก่อนรุ่นนี้ / ไม่ใช่นัดแรก = ไม่มีใบ
+  // แพทย์ของนัดใส่แร่อาจเก็บเป็นชื่อ · หน้าเว็บส่งรหัสแพทย์มากับ snap (ใช้เทียบฉบับ)
+  x.cur = { id: String(id), hn: b.hn, name: b.name, doc: String((snap && typeof snap === 'object' && snap.doc) || b.doc || '').trim().slice(0, 200), by: b.by, created: b.created, desk: '', st: '', soVer: String(b.soVer || '') };
+  BSO_KEYS_.forEach(k => { x.cur[k] = String(p[k] || ''); });
+  x.save = set => {
+    Object.assign(x.cur, set);
+    const o = { v: 1 };
+    BSO_KEYS_.forEach(k => { if (x.cur[k]) o[k] = x.cur[k]; });
+    const s = { sod: JSON.stringify(o), soVer: x.cur.soVer };
+    writeFields_(x.sh, x.row, x.header, TABLES.bq.fields.filter(f => f[0] in s), s, x.vals);
+    return Object.assign(b, s);
+  };
+  return x;
+}
 /** แถบ Nurse: ยืนยัน (on) / ยกเลิก · table = appt (CT Order) | dq (order จาก Call center) | rtd (คำสั่งแพทย์ระหว่างฉาย) */
 function nurseMark(table, id, on, token) {
   if (['appt', 'dq', 'rtd'].indexOf(table) < 0) throw new Error('ไม่รู้จักรายการที่จะยืนยัน');
@@ -4878,12 +4905,13 @@ function nurseMark(table, id, on, token) {
     if (!ctNurseOk_(cfg, u)) throw new Error('ยืนยัน CT Order ได้เฉพาะ ' + ctNurseRoles_(cfg).map(r => (r === 'Admin' ? 'แอดมินหลัก' : r === 'SubAdmin' ? 'แอดมินรอง' : r)).join(' / ') + ' (ตั้งค่า → ลงนัด)');
   }
   return withLock_(() => {
-    const ss = ss_(), x = openRow_(ss, table, null, id);
+    const ss = ss_(), x = table === 'dq' ? soOpen_(ss, id, snap) : openRow_(ss, table, null, id);   // API 237
     if (!x.row) throw new Error('ไม่พบรายการนี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
     const set = on ? { nurse: new Date().toISOString(), nurseBy: R8_WHO_(u) } : { nurse: '', nurseBy: '' };
     if (table === 'rtd') { set.cmtw = ''; set.cmtd = ''; }   // API 128: ยืนยันปกติ / ยกเลิก = ไม่มี CMT Today / วันอื่น (API 144: วันให้เคมี)
     if (table === 'dq' && !on && String(x.cur.nurse || '')) set.soVer = soVerOff_(x.cur, 'ok', R8_WHO_(u));   // API 226
     if (table === 'dq' && on && snap && !String(x.cur.desk || '')) set.soVer = soVerAdd_(Object.assign({}, x.cur, set), 'ok', snap, set.nurseBy, set.nurse);
+    if (table === 'dq') return x.save(set);
     writeFields_(x.sh, x.row, x.header, TABLES[table].fields.filter(f => f[0] in set), set, x.vals);
     const out = Object.assign(x.cur, set);
     if (table === 'rtd') { const c = rtdHold_(ss, out, !!on); if (c) out.caseRow = c; }   // API 104: Hold RT ที่ยืนยัน = Hold ในตารางวันฉาย
@@ -4963,7 +4991,7 @@ function soNurse(id, part, token) {
   const labo = cut(part.labo, 120), op = cut(part.op, 1000);
   const labx = (Array.isArray(part.labx) ? part.labx : []).map(String).filter((k, i, a) => SO_LABX_KEYS_.indexOf(k) >= 0 && a.indexOf(k) === i);   // API 191
   return withLock_(() => {
-    const ss = ss_(), x = openRow_(ss, 'dq', null, cut(id, 80));
+    const ss = ss_(), x = soOpen_(ss, cut(id, 80), part.snap);   // API 237
     if (!x.row) throw new Error('ไม่พบรายการนี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
     if (String(x.cur.desk || '')) throw new Error('Standing order ใช้กับรายการ Call center เท่านั้น');
     // API 226: part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่ · ฉบับที่ยืนยันอยู่ต้องมีสำเนาก่อน (ยืนยันก่อนรุ่นนี้ = เก็บสำเนาจาก part.snap ตอนนี้) · แก้แล้วต้องกดยืนยันฉบับใหม่
@@ -4989,8 +5017,7 @@ function soNurse(id, part, token) {
     if (so.length > 4000) throw new Error('ข้อความยาวเกินไป');
     const set = { so: so, updated: dqNow_() };
     if (ver) set.soVer = ver;
-    writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(f => f[0] in set), set, x.vals);
-    return Object.assign(x.cur, set);
+    return x.save(set);
   });
 }
 /* ---------- API 175 (4 ธ.ค.): ห้องตรวจ → Consult · ปุ่มความเห็นแพทย์ ----------
@@ -5024,14 +5051,13 @@ function dqSoDl(id, fmt, token) {
   fmt = fmt === 'jpg' || fmt === 'pdf' ? fmt : '';
   if (!fmt) throw new Error('ชนิดไฟล์ไม่ถูกต้อง (PDF / JPEG)');
   return withLock_(() => {
-    const ss = ss_(), x = openRow_(ss, 'dq', null, dqCut_(id, 80));
+    const ss = ss_(), x = soOpen_(ss, dqCut_(id, 80));   // API 237
     if (!x.row) throw new Error('ไม่พบรายการนี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
     if (!String(x.cur.nurse || '')) throw new Error('Nurse ยังไม่ยืนยัน Standing order ของรายการนี้');
     const f = String(x.cur.soDlF || '').split(',').filter(v => v === 'pdf' || v === 'jpg');
     if (f.indexOf(fmt) < 0) f.push(fmt);
     const set = { soDl: dqNow_(), soDlBy: R8_WHO_(u), soDlF: f.join(',') };
-    writeFields_(x.sh, x.row, x.header, TABLES.dq.fields.filter(d => d[0] in set), set, x.vals);
-    return Object.assign(x.cur, set);
+    return x.save(set);
   });
 }
 /* ---------- API 94 (19 พ.ย.): แถบ Nurse → รับคำสั่งแพทย์ ----------
@@ -9845,8 +9871,12 @@ function sigForm(kind, id, token) {
     if (a.row && String(a.cur.at || '')) want.ack = { who: String(a.cur.user || ''), user: String(a.cur.user || '').trim().toLowerCase(), name: String(a.cur.by || '') };
   } else {
     if (!sees) throw new Error('ไม่มีสิทธิ์ดูฟอร์มนี้');
-    const x = openRow_(ss, kind === 'so' ? 'dq' : 'appt', null, id);
+    const x = kind === 'so' ? soOpen_(ss, id) : openRow_(ss, 'appt', null, id);   // API 237
     if (!x.row) throw new Error('ไม่พบรายการของฟอร์มนี้ (อาจถูกลบไปแล้ว)');
+    if (kind === 'so' && bsoId_(id)) {   // API 237: แพทย์ของนัดใส่แร่เก็บเป็นชื่อได้ → รหัส (ช่องลงชื่อในใบใช้รหัส)
+      const d = (Array.isArray(cfg.doctors) ? cfg.doctors : []).filter(v => v && String(v.name || '').trim() && nameKey_(v.name) === nameKey_(x.cur.doc))[0];
+      if (d) x.cur.doc = String(d.code || '');
+    }
     want.doc = sigPerson_(cfg, 'ro', x.cur.doc);
     if (kind === 'so') {
       if (String(x.cur.nurse || '')) want.rn = sigPerson_(cfg, 'name', x.cur.nurseBy);
