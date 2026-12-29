@@ -12416,7 +12416,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-29.6';
+const PAGE_VERSION = '2026-12-29.7';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -27790,7 +27790,7 @@ async function txsPubDo(key, st, btn) {
 const txsErr = e => errMsg(e).replace(/^TXS_DENY\|/, '');
 const txsStaff = v => { const k = str(v).toUpperCase(), x = (state.config.staff || []).find(m => m.code === k); return x ? str(x.name) || x.code : str(v); };
 const txsDoctor = v => { const k = docCodeOf(v) || str(v).toUpperCase(); return docName(k) || str(v); };
-const cgy = v => Math.round((+v || 0) * 100);
+const cgy = v => Math.round((+v || 0) * 1e4) / 100;   // 2026-12-29.7: เก็บทศนิยม 2 ตำแหน่ง (เดิมปัดเต็มก่อนคูณ: 201.6 → 202 × 25 = 5,050 ไม่ตรงกับ 5,040)
 const TXS_DAY = new Intl.DateTimeFormat('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric' });
 const txsDay = s => (isDay(s) ? TXS_DAY.format(parseISO(s)) : '–');
 const txsRange = (a, b) => { if (!isDay(a)) return '–'; if (!isDay(b) || a === b) return fmtDay(a); return a.slice(0, 7) === b.slice(0, 7) ? `${parseISO(a).getDate()} – ${fmtDay(b)}` : `${fmtDay(a)} – ${fmtDay(b)}`; };
@@ -27962,10 +27962,10 @@ function txsRtHtml(d, name) {
   const cards = txsCards([['แพทย์รังสีรักษา', txsDoctor(c.doc)], ['นักฟิสิกส์ (MP)', txsStaff(c.mp)], ['ห้องฉาย', rooms], ['CT-Sim', txsDay(c.ct)], ['วันเริ่มฉาย', txsDay(k.first)], [d.st === 'complete' ? 'วันฉายครบ' : d.st === 'cancel' ? 'วันที่หยุดฉาย' : 'กำหนดฉายครบ', endTxt, d.st === 'complete' ? 'Complete course' : d.st === 'cancel' ? 'Cancel RT' : d.hold ? `On treatment · ${d.hold.label}` : 'On treatment']]);
   const left = Math.max(0, k.plannedMain - k.doneMain);
   const stats = `<div class="txs-stats">${txsStat(`${k.doneMain} / ${k.plannedMain}`, 'ครั้ง', d.st === 'cancel' ? `หยุดการรักษา (Cancel RT) · แผน ${k.plannedMain} ครั้ง` : d.st === 'complete' ? (left ? `จบการรักษาก่อนครบแผน (แผน ${k.plannedMain} ครั้ง)` : 'ฉายครบตามแผน') : `เหลืออีก ${left} ครั้ง`)}
-    ${txsStat(num(cgy(c.dpf), 0), 'cGy', 'ปริมาณรังสีต่อครั้ง')}
+    ${txsStat(num(cgy(c.dpf), 2), 'cGy', 'ปริมาณรังสีต่อครั้ง')}
     ${txsStat(num(cgy(k.dose), 0), 'cGy', d.st === 'cancel' ? `ปริมาณรังสีที่ได้รับ (${num(k.dose, 2)} Gy) · แผน ${num(cgy(k.planDose), 0)} cGy` : d.st === 'complete' ? `ปริมาณรังสีรวม (${num(k.dose, 2)} Gy)` : `สะสมถึงวันนี้ · แผน ${num(cgy(k.planDose), 0)} cGy`)}
     ${txsStat(String(k.span), 'วัน', `ระยะเวลารวม ${txsRange(k.first, txsFin(d.st) ? k.end : k.lastG > today() ? k.lastG : today())}`)}</div>`;
-  const rx = (dpf, fx) => (+dpf && +fx ? `${num(cgy(dpf), 0)} cGy × ${Math.floor(+fx)} fx = ${num(cgy(dpf) * Math.floor(+fx), 0)} cGy` : '–');
+  const rx = (dpf, fx) => (+dpf && +fx ? `${num(cgy(dpf), 2)} cGy × ${Math.floor(+fx)} fx = ${num(cgy(dpf) * Math.floor(+fx), 0)} cGy` : '–');
   const siteRows = k.sites.map((x, i) => `<div class="txs-site txs-kv"><div><small>บริเวณที่ ${i + 2}${x.start === 'boost' ? ' (Sequential boost)' : x.start === 'after' ? ' (ต่อจากบริเวณแรก)' : ''}</small><b>${esc(x.area || '–')}</b></div><div><small>Prescription</small><b>${esc(rx(x.dpf || c.dpf, x.fx))}</b></div><div><small>ความถี่</small><b>${esc(x.freq || c.freq || '–')}</b></div><div><small>ห้องฉาย</small><b>${esc(roomLabel(x.room || c.room || NO_ROOM))}</b></div></div>`).join('');
   const plan = `<div class="txs-plan"><div class="txs-plan-h"><b>แผนการฉาย · ${esc(catOf(c.cat).label)}</b>${txsChip(d)}<span class="when">${esc(txsRange(k.first, txsFin(d.st) ? k.end : sc.last))}</span></div>
     <div class="txs-kv"><div><small>ตำแหน่งที่ฉาย</small><b>${esc(c.area || '–')}</b></div><div><small>Prescription</small><b>${esc(rx(c.dpf, c.fx))}</b></div><div><small>ความถี่</small><b>${esc(c.freq || '–')}</b></div><div><small>${br ? 'การหายใจ' : 'Technique'}</small><b>${esc(br || c.tech || catOf(c.cat).label)}</b></div></div>${siteRows}${d.st === 'cancel' ? `<p class="txs-stopn"><b>Cancel RT ${esc(txsDay(c.rtDate))}</b> · หยุดฉายตั้งแต่วันนี้${c.rtNote ? ` · สาเหตุ: ${esc(c.rtNote)}` : ''}</p>` : ''}</div>`;
@@ -27994,7 +27994,7 @@ function txsBqHtml(d, name) {
   const ebrt = cs.filter(c => !preRow(c) && inCourse(c) && planReady(c)).map(c => ({ c, sc: txsSched(c, hol) })).filter(x => x.sc && x.sc.fx.size && x.sc.start <= td && x.sc.start <= plusDays(first, 60))
     .map(({ c, sc }) => { const st = c.rt === 'complete' || c.rt === 'cancel' ? c.rt : 'on', k = txsRtCalc(c, sc, st); return { c, sc, k, st }; });
   const eb = ebrt.length ? ebrt.map(({ c, k, st }) => `<div class="txs-plan"><div class="txs-plan-h"><b>External beam · ${esc(roomsOf(c).filter(x => x !== NO_ROOM).map(roomLabel).join(', ') || '–')}</b><span class="txs-chip${st === 'on' ? ' on' : st === 'cancel' ? ' bad' : ''}">${st === 'complete' ? `Complete course ${esc(thDate(k.end))}` : st === 'cancel' ? `Cancel RT ${esc(thDate(c.rtDate))}` : 'On treatment'}</span><span class="when">${esc(txsRange(k.first, txsFin(st) ? k.end : k.lastG || today()))}</span></div>
-    <div class="txs-kv"><div><small>จำนวนครั้งที่ฉาย</small><b>${k.doneMain} / ${k.plannedMain} ครั้ง</b></div><div><small>Prescription</small><b>${esc(+c.dpf && +c.fx ? `${num(cgy(c.dpf), 0)} cGy × ${Math.floor(+c.fx)}` : '–')}</b></div><div><small>${txsFin(st) ? 'Total' : 'สะสม'}</small><b>${num(cgy(k.dose), 0)} cGy</b></div><div><small>เทคนิค</small><b>${esc(catOf(c.cat).label)}</b></div></div></div>`).join('')
+    <div class="txs-kv"><div><small>จำนวนครั้งที่ฉาย</small><b>${k.doneMain} / ${k.plannedMain} ครั้ง</b></div><div><small>Prescription</small><b>${esc(+c.dpf && +c.fx ? `${num(cgy(c.dpf), 2)} cGy × ${Math.floor(+c.fx)}` : '–')}</b></div><div><small>${txsFin(st) ? 'Total' : 'สะสม'}</small><b>${num(cgy(k.dose), 0)} cGy</b></div><div><small>เทคนิค</small><b>${esc(catOf(c.cat).label)}</b></div></div></div>`).join('')
     : `<p style="margin:0;color:#8a929e">${esc(state.config.appName)} ไม่มีข้อมูลการฉายรังสีภายนอกของผู้ป่วยนี้</p>`;
   return `<div class="txs-page">${txsWm()}${txsHead(d, name, 'BRACHYTHERAPY SUMMARY · สรุปข้อมูลการใส่แร่', sub)}<div class="txs-bd">${cards}
     <div class="txs-h"><span>1</span>ภาพรวม</div>${stats}
