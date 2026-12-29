@@ -55,8 +55,8 @@ const PAGE_CACHE_SECONDS = 600;
 // หรือตั้ง Script property REPLAY_URL (ใช้ก่อนค่าในไฟล์ · ใส่ - = ปิด) · ว่างทั้งคู่ = ไม่บันทึก · ตรวจ: …/exec?ping=1 ต้องเห็น "replay": true
 const REPLAY_URL = '';
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-28.2';
-const API_LEVEL = 234;   // 234 (CD3): ctSave กันลง CT-SIM ซ้ำ (นัดที่ลงแล้ว = ไม่รับ · HN + วันเดียวกัน = ต้องส่ง dupOk) · 233 (QM1): เลื่อนนัด (exMove / ncallNsTell) รับแพทย์ที่ให้ยืมโควตา qct / qrt เก็บในใบสั่งของนัด · 232 (RF1): ตำแหน่ง Refer ที่บันทึกแถบแจกงานแพทย์ได้ ยืนยัน / กรอก Standing order ของ Call center ได้เหมือน Nurse (soEdit_) · 231 (PR1): แถบทะเบียนประวัติผู้ป่วย · แอดมินขอแก้ข้อมูล แอดมินอีกคนอนุมัติ (ptreqSave / ptreqDecide · ชีต PatientRequests) · reg.alert = ข้อควรระวัง · 230 (SI1): Hold / ไม่ได้ฉาย / เลื่อน fraction เฉพาะบริเวณ (sites) · CP พักรอแผนใหม่ (wait) · 229 (PL1): จำนวนแผนแยกบริเวณ (cases.sites np / jn / br) · replanCase n / ext = เฉพาะแผนที่ทำใหม่ · 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
+const CODE_VERSION = '2026-12-29.1';
+const API_LEVEL = 235;   // 235 (MD3): เครื่องเสีย / กำลังซ่อม = ประกาศเข้า Telegram ทุกกลุ่ม · 234 (CD3): ctSave กันลง CT-SIM ซ้ำ (นัดที่ลงแล้ว = ไม่รับ · HN + วันเดียวกัน = ต้องส่ง dupOk) · 233 (QM1): เลื่อนนัด (exMove / ncallNsTell) รับแพทย์ที่ให้ยืมโควตา qct / qrt เก็บในใบสั่งของนัด · 232 (RF1): ตำแหน่ง Refer ที่บันทึกแถบแจกงานแพทย์ได้ ยืนยัน / กรอก Standing order ของ Call center ได้เหมือน Nurse (soEdit_) · 231 (PR1): แถบทะเบียนประวัติผู้ป่วย · แอดมินขอแก้ข้อมูล แอดมินอีกคนอนุมัติ (ptreqSave / ptreqDecide · ชีต PatientRequests) · reg.alert = ข้อควรระวัง · 230 (SI1): Hold / ไม่ได้ฉาย / เลื่อน fraction เฉพาะบริเวณ (sites) · CP พักรอแผนใหม่ (wait) · 229 (PL1): จำนวนแผนแยกบริเวณ (cases.sites np / jn / br) · replanCase n / ext = เฉพาะแผนที่ทำใหม่ · 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
 // 225 (LG2): ทุกประกาศของทุกอาชีพ + ข้อความส่วนตัว + ตารางเวร MP = สำเนาเข้ากลุ่ม Telegram log (tgLogNtf_ · tgLogDm_)
 // 224 (RN1): Re-CT ต้องรอ Nurse ยืนยัน CT Order เหมือนเคสใหม่ (rectFree_ ปิด)
 // 223: bqUncancel = Undo ยกเลิกนัดใส่แร่ (Fx นี้ / ทั้งชุดที่ยกเลิกพร้อมกันของคอร์ส) · สิทธิ์เดียวกับ bqCancel + ใส่ PIN · สถานะกลับเป็นค่าก่อนยกเลิก · เรียงเลข Fx ตามวันนัด · 222: dqEdit ย้ายแพทย์เจ้าของไข้ของรายการ Emergency (how emer) = ยังเป็น Emergency ไม่นับคิว (เดิมกลายเป็น เลือกเอง · ป้าย Emergency หาย · แพทย์ใหม่ถูกข้าม 1 ครั้ง) · apptBack (ส่งกลับ Consult) ลบ CT Order ที่ระบุ Emergency = เก็บ so.prio = Emergency ในการแจกงานแพทย์ · 221: เวร S1 (dqDutySave) บันทึกได้ทั้งคนที่บันทึกแถบแจกงานแพทย์ได้ และผู้จัดเวรทีมแพทย์ในโปรแกรมตารางเวร (ตรวจกับเว็บตารางเวร ?api=s1right) · อ่านอย่างเดียว (รายการว่าง) = ทุกคนที่เข้าระบบ · 220: ข้อความเวร MP ประจำวัน · MP ที่มีวันลาใน RT Hub วันนั้น (ชีต Leaves · ไม่นับวันไม่รับเคส) = รหัส เวร (ลา) · 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
@@ -5153,6 +5153,19 @@ function mstQaNtf_(ss, cfg, u, machine, prev, cur, status) {
     return [r];
   } catch (e) { console.log('mstQaNtf ' + e); return []; }
 }
+// API 235 (MD3 · 29 ธ.ค.): เครื่องเสีย → Telegram ทุกกลุ่ม (ทุกอาชีพที่เลือกกลุ่มไว้ + กลุ่มรวม + กลุ่ม log · กลุ่มเดียวกันส่งครั้งเดียว)
+// ส่งเมื่อเริ่มเสีย: เปลี่ยนจากสถานะอื่นเป็น เครื่องเสีย หรือ กำลังซ่อม · เสีย ↔ ซ่อม / ทดสอบหลังซ่อม → ซ่อม / แก้รายละเอียด = ไม่ส่งซ้ำ · ทดสอบหลังซ่อม → เครื่องเสีย = ส่ง
+// เฉพาะ Telegram (หน้าเว็บมีแถบเตือนสถานะเครื่องอยู่แล้ว) · ตัด HN ในหมายเหตุ · คืน { sent, ok } หรือ null = ไม่ได้ส่ง
+const mstDownNew_ = (from, to) => (to === 'down' ? from !== 'down' && from !== 'repair' : to === 'repair' ? ['down', 'repair', 'test'].indexOf(from) < 0 : false);
+function mstDownTg_(cfg, tz, r) {
+  try {
+    const list = cfg && cfg.machine && Array.isArray(cfg.machine.list) ? cfg.machine.list : [], m = list.filter(y => y && String(y.id) === r.machine)[0];
+    const label = String((m && m.label) || r.machine).replace(/^CT:/, 'CT '), t = v => Utilities.formatDate(new Date(v), tz, 'dd/MM HH:mm') + ' น.';
+    const cut = v => String(v || '').replace(/HN\s*[:.]?\s*[0-9][0-9A-Za-z-]*/gi, 'HN (ไม่แสดง)');
+    const text = ['เครื่องเสีย: ' + label + (r.status === 'repair' ? ' (กำลังซ่อม)' : ' ใช้งานไม่ได้') + ' ตั้งแต่ ' + t(r.from), r.cat ? 'อาการ: ' + cut(r.cat) : '', r.note ? 'หมายเหตุ: ' + cut(r.note) : '', r.eta ? 'คาดว่าเสร็จ: ' + t(r.eta) : ''].filter(Boolean).join('\n');
+    return tgNotify_(cfg, [{ kind: 'general', level: 'urgent', text: text, roles: Object.keys(tgCfg_(cfg).chats).join(', '), by: r.by, force: true }]) || null;
+  } catch (e) { console.log('mstDownTg ' + e); return null; }
+}
 function mstRoles_(cfg) {
   const r = cfg && cfg.machine && Array.isArray(cfg.machine.roles) ? cfg.machine.roles.map(x => String(x || '').trim()).filter(x => /^[\w -]{1,20}$/.test(x)) : null;
   return r && r.length ? r : MST_ROLES.slice();
@@ -5203,6 +5216,7 @@ function machineSet(rec, token) {
       return { rows: [r] };
     });
   }
+  let down = null;
   const res = withLock_(() => {
     const ss = ss_();
     let ntf = [];   // API 209: Daily QA ไม่ผ่าน · API 210: ทุกรอบ QA
@@ -5240,9 +5254,11 @@ function machineSet(rec, token) {
     writeFields_(x.sh, x.sh.getLastRow() + 1, x.header, TABLES.mlog.fields, r, null);
     out.push(r);
     if (MST_QA_NTF[status] && r.qa) ntf = ntf.concat(mstQaNtf_(ss, cfg, u, machine, '', r.qa, status));   // API 209: ตั้ง Daily QA พร้อมผล · 210: ทุกรอบ QA
+    if (mstDownNew_(open ? open.status : 'ready', status)) down = { r: r, tz: tz_(ss) };   // API 235
     return { rows: out, ntf: ntf };
   });
   if (res.ntf && res.ntf.length) tgNotify_(cfg, res.ntf);   // API 209: Telegram หลังปล่อยล็อก (210: ทุกรอบ QA)
+  if (down) { const t = mstDownTg_(cfg, down.tz, down.r); if (t) res.tg = t; }   // API 235: ผลการส่ง (หน้าเว็บบอกผู้ตั้ง)
   return res;
 }
 /**
@@ -5609,7 +5625,7 @@ function tgNotify_(cfg, rows) {
     const reqs = [], to = [], logs = [];
     const chatOf = r => { const k = Object.keys(c.chats).filter(x => x.toLowerCase() === String(r).toLowerCase())[0]; return k ? c.chats[k] : ''; };
     rows.forEach(n => {
-      if (c.kinds.indexOf(tgKind_(n)) < 0) { if (c.log) logs.push(tgLogNtf_(n, c, cfg)); return; }   // API 225: ประเภทที่ไม่ส่งเข้ากลุ่มอาชีพ = กลุ่ม log ยังได้
+      if (!n.force && c.kinds.indexOf(tgKind_(n)) < 0) { if (c.log) logs.push(tgLogNtf_(n, c, cfg)); return; }   // API 225: ประเภทที่ไม่ส่งเข้ากลุ่มอาชีพ = กลุ่ม log ยังได้
       const ids = [];
       ntfRoles_(n.roles).forEach(r => { const id = chatOf(r); if (id && ids.indexOf(id) < 0) ids.push(id); });
       if (c.all && ids.indexOf(c.all) < 0) ids.push(c.all);
@@ -5631,7 +5647,8 @@ function tgNotify_(cfg, rows) {
     });
     if (again.length) UrlFetchApp.fetchAll(again).forEach((x, i) => { const j = tgParse_(x); if (!j.ok) bad.push(againTo[i] + ': ' + tgClean_(j.description || ('HTTP ' + x.getResponseCode()), token)); });
     tgLast_({ sent: reqs.length, ok: reqs.length - bad.length, err: bad.slice(0, 3).join(' · ') });
-  } catch (e) { tgLast_({ sent: 0, ok: 0, err: tgClean_(e && e.message, token) }); }
+    return { sent: reqs.length, ok: reqs.length - bad.length };
+  } catch (e) { tgLast_({ sent: 0, ok: 0, err: tgClean_(e && e.message, token) }); return { sent: 0, ok: 0 }; }
 }
 // แอดมิน: หลัก / รอง / บัญชี Google (ดูสถานะ ค้นหากลุ่ม ทดสอบ) · ตั้ง token = แอดมินหลัก / บัญชี Google
 function tgAdmin_(token, main) {
@@ -10809,7 +10826,7 @@ function lpchDrop_(token) {
  */
 // ฟังก์ชันของไฟล์นี้ที่ถูกไฟล์ .gs อื่นในโปรเจกต์ประกาศทับ (เช่นโค้ดรุ่นเก่าที่ยังค้างอยู่) ไฟล์ที่โหลดทีหลังชนะ
 function oldCode_() {
-  return [['doGet', doGet, 'page_('], ['getData', getData, 'API_LEVEL'], ['saveRecord', saveRecord, 'requireEdit_'],
+  return [['doGet', doGet, 'page_('], ['getData', getData, 'API_LEVEL'], ['saveRecord', saveRecord, 'saveRecord_('],
     ['addCases', addCases, 'requireEdit_'], ['openApp', openApp, 'page_(']]
     .filter(x => typeof x[1] !== 'function' || String(x[1]).indexOf(x[2]) < 0).map(x => x[0]);
 }
