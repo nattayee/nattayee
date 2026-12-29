@@ -12416,7 +12416,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-29.9';
+const PAGE_VERSION = '2026-12-29.10';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -21584,8 +21584,27 @@ function soPut(raw) {
   return r;
 }
 // มีรายการแจกงานแพทย์ของ HN นี้ (ตั้งแต่ 60 วันก่อนวันลงนัด) = ใช้ใบของรายการนั้น · ยืนยันไปแล้ว = คงอยู่ · ยกเลิก / เลื่อนไม่มีกำหนดทั้งคอร์ส = ไม่แสดง
+/* 2026-12-29.10 (SB4): รายการแจกที่ทำ CT ไปแล้ว (ลง CT-SIM แล้ว / ไม่ทำ CT-Sim · ทุกจุดรับเคส) ออกใบฉบับใหม่ไม่ได้ = คอร์สใส่แร่ที่ลงทีหลังได้ใบแยก
+ * ใบเดิมยังเป็นของคอร์สนี้ (bsoCover) = ยังไม่ทำ CT · หรือ Nurse ยังไม่ยืนยันใบเดิม · หรือฉบับที่ยืนยันมีวันใส่แร่ของคอร์สนี้อยู่แล้ว */
+function bsoCover(q, r, td = today()) {
+  const a = dqAppt(q), st = a ? apState(a) : '';
+  if (!a || q.st === 'doc') return true;
+  const v = soCurVer(q);
+  if ((st === 'wait' || st === 'dup') && !(v && soOtherAp(q, v))) return true;   // นัดอื่น (เช่น Re-CT) ที่ไม่ใช่ของใบเดิม = ใบเดิมออกฉบับใหม่ไม่ได้
+  if (q.desk) return false;
+  if (!q.nurse) return !apNoCt(a) && q.date >= plusDays(td, -60);
+  if (!v) return str(q.nurse) >= str(r.created);   // ยืนยันก่อนรุ่นที่เก็บสำเนา
+  const au = v.au || {}, had = [...(Array.isArray(au.t4hs) ? au.t4hs : []), str(au.t4h)];
+  return (bqLiveIdx().get(hnKey(r.hn)) || []).some(x => bqCourseOf(x) === r.bqc && had.includes(x.date));
+}
+const bsoDqs = r => byHn(state.dq, r.hn).filter(q => q.date >= plusDays(r.date, -60));
+// การแจกที่ทำ CT แล้วของใบแยกนี้ (ไม่มี = คอร์สที่ไม่ผ่านแจกงานแพทย์ / ใช้ใบเดิม)
+const bsoSepDq = r => { const l = bsoDqs(r); return l.length && !l.some(q => bsoCover(q, r)) ? l[l.length - 1] : null; };
 const bsoRows = td => rmemo('bsoRows|' + td, () => state.bq.filter(a => a.sod && localDay(a.created) >= plusDays(td, -60)).map(bsoRow)
-  .filter(r => dqHdr(r) && (r.nurse || !byHn(state.dq, r.hn).some(q => q.date >= plusDays(r.date, -60)))));
+  .filter(r => dqHdr(r) && (r.nurse || !bsoDqs(r).length || bsoSepDq(r))));
+// คอร์สที่มีใบแยกแล้ว = ไม่อยู่ในใบของการแจก (ใบเดิมที่ยืนยันไว้ไม่เปลี่ยน)
+const bsoSepSet = () => rmemo('bsoSepSet', () => new Set(state.bq.filter(a => a.sod).map(bsoRow).filter(bsoSepDq).map(r => r.bqc)));
+const soHdrOf = dq => (dq.bqc ? dqHdr(dq) : (l => l.find(a => !bsoSepSet().has(bqCourseOf(a))) || null)(dqBqList(dq)));
 const dqById = id => (id ? state.dq.find(d => d.id === id) || null : null);
 // 2026-12-05.6: ดัชนี HN → นัดใส่แร่ที่นับเป็นเคส (ลำดับเดิม) จำไว้ระหว่างวาดหนึ่งรอบ · นัดแรกตั้งแต่วันแจก = วันน้อยสุด (วันเท่ากัน = ตัวแรก เหมือน sort เดิม)
 const bqLiveIdx = () => rmemo('bqLiveIdx', () => { const m = new Map(); for (const a of state.bq) { if (!isDay(a.date) || !bqLive(a)) continue; const k = hnKey(a.hn), l = m.get(k); if (l) l.push(a); else m.set(k, [a]); } return m; });
@@ -21604,7 +21623,7 @@ function soAuto(dq) {
   if (Array.isArray(ord.labs)) o.lab = ord.labs.filter(k => SO_LAB.some(([x]) => x === k));
   if (str(ord.labo)) o.labo = str(ord.labo);
   if (str(ord.docop)) o.dop = str(ord.docop);   // 2026-12-11.6: CT Order → ขอเอกสาร+ความเห็นแพทย์ (ช่องความเห็นแพทย์)
-  const h = dqHdr(dq);
+  const h = soHdrOf(dq);   // SB4
   if (h) {
     o.t4h = h.date;
     // 2026-12-14.10 (HB3): ทุก fraction ของคอร์สเดียวกับนัดแรก (ไม่นับยกเลิก / ไม่มา / เลื่อน) · t4n = จำนวน Fx ของคอร์ส (ช่อง จำนวน Fx ของนัดใส่แร่)
@@ -25420,7 +25439,7 @@ function nurseData() {
       wait: cc.filter(r => !r.nurse || soChanged(r)), ok: cc.filter(r => r.nurse && !soChanged(r) && localDay(r.nurse) === td), key: r => `${r.date} ${r.created}` },
   };
 }
-const bsoTag = r => (b => ` · <b class="dq-evtag hdr" title="ลงนัดใส่แร่โดยไม่มีรายการในแจกงานแพทย์ · ไม่นับในคิวแพทย์">${b ? `HDR ${esc(fmtDay(b.date))} · ` : ''}ไม่ผ่านแจกงานแพทย์</b>`)(dqHdr(r));   // SB3
+const bsoTag = r => ((b, q) => ` · <b class="dq-evtag hdr" title="${q ? 'ลงนัดใส่แร่หลังทำ CT แล้ว · ใบเดิมที่ยืนยันไว้ไม่เปลี่ยน' : 'ลงนัดใส่แร่โดยไม่มีรายการในแจกงานแพทย์'} · ไม่นับในคิวแพทย์">${b ? `HDR ${esc(fmtDay(b.date))} · ` : ''}${q ? (apNoCt(dqAppt(q)) ? 'ไม่ทำ CT-Sim · ใบแยก' : 'ทำ CT แล้ว · ใบแยก') : bsoDqs(r).length ? 'ใบแยก' : 'ไม่ผ่านแจกงานแพทย์'}</b>`)(dqHdr(r), bsoSepDq(r));   // SB3 · SB4
 function nurseRow(k, r, ok, edit) {
   const deny = edit && k === 'ct' && !ok && !ctNurseCan();   // .03.9: ตำแหน่งที่ยืนยัน CT Order ไม่ได้ = ปุ่มกดไม่ได้
   const btn = edit && ok && k !== 'rtd' && undoOn() ? undoBtn(k === 'ct' ? 'nuap' : 'nudq', r.id) : edit ? `<button type="button" class="btn ${ok ? 'ghost' : 'primary'} sm" data-nurse="${k === 'ct' ? 'appt' : k === 'rtd' ? 'rtd' : 'dq'}|${esc(r.id)}" data-on="${ok ? '' : 1}"${deny ? ` disabled title="${esc(ctNurseDeny())}"` : ''}>${ok ? 'ยกเลิก' : k === 'cc' && soChanged(r) ? 'ยืนยันฉบับใหม่' : 'ยืนยัน'}</button>` : '';
