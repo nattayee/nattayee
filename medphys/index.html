@@ -12489,7 +12489,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-30.9';
+const PAGE_VERSION = '2026-12-30.10';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -46854,8 +46854,9 @@ function pfNow(v, g, cx) {
   else if (s.on) { set('กำลังฉาย', '', 'course'); o.a = `กำลังฉาย ${t.all ? `${t.n}/${t.all}` : ''}`.trim(); o.days = -1; o.sub = [roomLabel(roomOf(g.tx)) && `ห้อง ${roomLabel(roomOf(g.tx))}`, t.end && t.end >= td && `จบ ${fmtDay(t.end)}`].filter(Boolean).join(' · '); }
   else { set('รอเริ่มฉาย', 'RTT', 'course'); o.days = -1; }
   if (human) {
-    if (v.since && pfWork(v.since, td, hol) > PF_LATE) o.late = true;
-    if (k === 'co' && ap && isDay(ap.date) && ap.date <= nextWorkday(nextDate(td), hol)) { o.late = true; o.hot = ap.date < td ? 'เลยวันนัด CT' : ap.date === td ? 'CT วันนี้' : `CT ${fmtDay(ap.date)}`; }
+    const ctD = k === 'co' && ap && isDay(ap.date) ? ap.date : '';   // .10: CT Order ที่มีวันนัด CT = ดูจากวันนัด (เหลือไม่เกิน PF_LATE วันทำการ / เลยวันนัด) ไม่ใช่จำนวนวันที่รอ
+    if (!ctD && v.since && pfWork(v.since, td, hol) > PF_LATE) o.late = true;
+    if (ctD && pfWork(td, ctD, hol) <= PF_LATE) { o.late = true; o.hot = ap.date < td ? 'เลยวันนัด CT' : ap.date === td ? 'CT วันนี้' : `CT ${fmtDay(ap.date)}`; }
     if (['cn', 'plan', 'eval', 'pc'].includes(k) && !re && isDay(sim) && urgency(sim) === 'late') { o.late = true; o.hot = `Start RT ${fmtDay(sim)}`; }
   }
   if (!o.sub) o.sub = [o.days >= 0 ? `${o.dl ? 'พัก' : o.late && human ? 'ค้าง' : 'รอ'} ${o.days} วัน` : '', o.hot || (!re && isDay(sim) && o.el === 'Start RT' ? `Start RT ${fmtDay(sim)}` : re ? o.e : '')].filter(Boolean).join(' · ');
@@ -46926,7 +46927,7 @@ function fwJourneyView(main, shown, list) {
     return `<article class="pf${on ? ' open' : ''}${fwXc(x).replace(' late', '')}${late ? ' late' : ''}" data-pf="${esc(x.hn)}"><button type="button" class="pf-h" data-fwproc="${esc(k)}" aria-expanded="${on}" title="${on ? 'ย่อ' : 'ดูทุกขั้นตอนของเคสนี้'}">${fwChip(x.doc)}<span class="pf-nm"><b class="hn">${esc(x.hn)}</b><span>${esc(x.name)}</span></span>${on && p ? `<span class="pf-tags">${pfTags(p)}</span>` : mini}<span class="pf-r"><b>${esc(t1)}${fwNowTag(x.col)}</b><span${late ? ' class="late"' : ''}>${esc(t2)}</span></span><span class="pf-ar" aria-hidden="true">▾</span></button>`
       + (on ? `<div class="pf-b">${fw.cur ? '' : '<p class="pf-past">ขั้นตอนด้านล่าง = ข้อมูลถึงตอนนี้ (ไม่ใช่ของวันที่เลือกดู)</p>'}${p ? pfOpen(x, p) : '<p class="muted">ยังไม่มีข้อมูลขั้นตอนของเคสนี้</p>'}</div>` : '') + '</article>';
   };
-  return `<div class="pfw"><div class="pf-lg"><b>ผู้ป่วย ${rows.length} คน</b><span><i class="d"></i>เสร็จแล้ว</span><span><i class="n"></i>อยู่ขั้นนี้</span><span><i class="w"></i>พักฉาย / Re-CT / แก้แผน</span><span title="รอเกิน ${PF_LATE} วันทำการ หรือใกล้ถึงวันนัดแล้วขั้นก่อนหน้ายังไม่เสร็จ"><i class="l"></i>ค้างนาน / ใกล้วันนัด</span><span><i class="f"></i>ยังไม่ถึง</span><span class="muted">กดที่แถวเพื่อดูทุกขั้นตอน</span></div>`
+  return `<div class="pfw"><div class="pf-lg"><b>ผู้ป่วย ${rows.length} คน</b><span><i class="d"></i>เสร็จแล้ว</span><span><i class="n"></i>อยู่ขั้นนี้</span><span><i class="w"></i>พักฉาย / Re-CT / แก้แผน</span><span title="รอเกิน ${PF_LATE} วันทำการ หรือใกล้ถึงวันนัดแล้วขั้นก่อนหน้ายังไม่เสร็จ · CT Order = เหลือไม่เกิน ${PF_LATE} วันทำการก่อนวัน CT หรือเลยวันนัด"><i class="l"></i>ค้างนาน / ใกล้วันนัด</span><span><i class="f"></i>ยังไม่ถึง</span><span class="muted">กดที่แถวเพื่อดูทุกขั้นตอน</span></div>`
     + `${rows.slice(0, fw.more).map(row).join('')}${rows.length > fw.more ? `<button type="button" class="btn ghost fw-more" data-fwmore>แสดงอีก ${Math.min(40, rows.length - fw.more)} คน (เหลือ ${rows.length - fw.more})</button>` : ''}${rows.length ? '' : '<p class="muted">ไม่มีผู้ป่วย</p>'}</div>`;
 }
 // D Kanban: คอลัมน์ละขั้นตอน การ์ดผู้ป่วย (ด่วนบนสุด)
