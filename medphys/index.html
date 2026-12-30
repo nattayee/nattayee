@@ -4200,6 +4200,12 @@ button.lchk:hover{border-color:var(--accent);color:var(--accent)}
 .vb-lbl.two small{display:block;margin-left:0;line-height:1.35}
 .viz-note{margin:-6px 0 12px;font-size:12.5px;color:var(--muted)}
 .viz-note b{color:var(--fg);font-weight:600}
+.viz.nc{grid-column:1/-1}   /* NC1 */
+.nc-t th.nc-r{text-align:center;color:var(--fg);font-weight:600}
+.nc-t .nc-n,.nc-t th.nc-r{border-left:1px solid var(--line)}
+.nc-t thead tr+tr th:first-child{text-align:right}
+.nc-t .nc-s{font-weight:600}
+.nc-t tfoot td{font-weight:600}
 .vb-bars{display:grid;gap:2px;border-left:1px solid var(--line-strong)}
 .vb-track{display:flex;align-items:center;gap:6px;min-height:16px}
 .vb-track i{flex:none;height:14px;min-width:2px;border-radius:0 4px 4px 0}
@@ -12425,7 +12431,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-30.2';
+const PAGE_VERSION = '2026-12-30.3';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -38143,6 +38149,8 @@ const stlDay = v => (isDay(str(v).slice(0, 10)) ? fmtDay(str(v).slice(0, 10)) : 
 const STL_KINDS = {
   case: { cols: () => ['เทคนิค', 'แพทย์', 'ห้อง', 'In', 'Start RT', 'MP', 'Aim / Type'],
     row: c => [`${catOf(c.cat).label}${str(c.tech) ? ` · ${c.tech}` : ''}${unitsOf(c) > 1 ? ` ×${unitsOf(c)}` : ''}`, c.doc, c.room, stlDay(c.in), stlDay(c.sim), c.mp, [c.aim, c.type].filter(Boolean).join(' · ')], key: c => c.in },
+  newc: { cols: () => ['เริ่มฉาย', 'ห้อง', 'แพทย์', 'ประเภท', 'เทคนิค', 'Type'],   // NC1
+    row: x => [stlDay(x.d), roomLabel(x.room), x.c.doc, x.em ? 'Emergency' : 'Normal', `${catOf(x.c.cat).label}${str(x.c.tech) ? ` · ${x.c.tech}` : ''}`, x.c.type], key: x => x.d, it: x => x.c },
   ct: { cols: () => ['วัน CT', 'เครื่อง CT', 'แพทย์', 'CM', 'เทคนิคพิเศษ', 'HDR'], row: r => [stlDay(r.date), r.ct ? ctLabel(r.ct) : '', r.doc, r.cm, r.special, r.hdr], key: r => r.date },
   ap: { cols: () => ['วันนัด CT', 'แพทย์', 'Examination Part', 'เทคนิคพิเศษ', 'สถานะ'],   // EX2
     row: x => [isDay(x.r.date) ? fmtDay(x.r.date) : `On Call (ลง ${stlDay(apExDay(x.r))})`, ctDocText(x.r.doc) || x.r.doc, apExText(x.p) || EX_NONE, x.r.special, apState(x.r) === 'took' ? 'ลง CT-SIM แล้ว' : 'รอลง CT-SIM'], key: x => apExDay(x.r), it: x => x.r },
@@ -38714,6 +38722,42 @@ function vizTable(rows, series, extra = [], foot = '') {
     <tbody>${rows.map(r => `<tr tabindex="0"${stlAttr(r)}><td>${esc(r.label)}${sub(r) ? ` <span class="muted">${esc(sub(r))}</span>` : ''}</td>${r.vals.map(v => `<td>${v}</td>`).join('')}${series.length === 1 ? `<td>${vizPct(r.vals[0], tot[0])}</td>` : ''}${extra.map((x, k) => `<td class="vt-x">${(r.extra || [])[k] || 0}</td>`).join('')}</tr>`).join('')}</tbody>
     <tfoot><tr><td>${foot ? esc(foot) : `รวม${series.length > 1 ? ' (ราย = ผู้ป่วยไม่ซ้ำในแต่ละแถว)' : ''}`}</td>${tot.map(t => `<td>${t}</td>`).join('')}${series.length === 1 ? '<td>100%</td>' : ''}${xtot.map(t => `<td class="vt-x">${t}</td>`).join('')}</tr></tfoot></table></div>`;
 }
+/* NC1 (2026-12-30.3): New case ที่เริ่มฉายจริง (ใช้คิดค่า OT) · 1 คอร์ส = 1 เคส ตามวันที่ฉายครั้งแรก
+ * คอร์ส = เคสวางแผนที่ไม่ใช่งานวางแผนใหม่ (Re-CT / Adaptive / CP / New part / ย้าย / เพิ่ม F.S.) · fraction ที่บันทึกในงานวางแผนใหม่นับเป็นของคอร์สนั้น
+ * วันเริ่ม = ฉายแล้ว วันแรก · ไม่มีบันทึก ฉายแล้ว แต่ Complete course = วัน Start RT · ไม่ได้ฉายเลย = ไม่นับ · Emergency = Type ขึ้นต้น Emer · ห้อง = ห้องที่ฉายวันนั้น */
+const NC_NOT = /^(re-?plan|re-?ct|adap|cp\b|ย้าย|เพิ่ม)/i, ncEmer = c => /^emer/i.test(str(c.type).trim());
+function newStarts() {
+  const by = new Map(), out = [];
+  for (const c of state.cases) { if (catOf(c.cat).kind === 'simple' && !isDirect(c)) continue; const k = hnKey(c.hn) || c.id; (by.get(k) || by.set(k, []).get(k)).push(c); }
+  for (const cs of by.values()) {
+    const mains = cs.filter(c => !isDirect(c) && !c.replan && isDay(c.sim) && !NC_NOT.test(str(c.type).trim())).sort((a, b) => a.sim.localeCompare(b.sim));
+    if (!mains.length) continue;
+    const first = new Map();
+    for (const c of cs) {
+      const d = parseFx(c, true).filter(e => FX_MARKS.includes(e.act)).map(e => e.date).sort()[0] || (mains.includes(c) && c.rt === 'complete' && isDay(c.rtDate) ? (c.sim < c.rtDate ? c.sim : c.rtDate) : '');
+      if (!d) continue;
+      const m = mains.includes(c) ? c : mains.filter(x => x.sim <= d).pop() || mains[0], cur = first.get(m);
+      if (!cur || d < cur.d) first.set(m, { d, at: c });
+    }
+    const days = new Set();
+    for (const m of mains) { const f = first.get(m); if (!f || days.has(f.d)) continue; days.add(f.d); out.push({ c: m, d: f.d, room: roomOnDay(f.at, f.d), em: ncEmer(m) }); }
+  }
+  return out;
+}
+function newCaseCard(b) {
+  const list = newStarts().filter(x => inBounds(x.d, b)), NOD = 'ไม่ระบุแพทย์';
+  const rooms = [...state.config.rooms, ...[...new Set(list.map(x => x.room))].filter(r => !state.config.rooms.includes(r))].filter(r => state.config.rooms.includes(r) || list.some(x => x.room === r));
+  const dk = x => str(x.c.doc) || NOD, codes = docCodes(), docs = [...codes, ...[...new Set(list.map(dk))].filter(d => !codes.includes(d) && d !== NOD).sort(), ...(list.some(x => dk(x) === NOD) ? [NOD] : [])];
+  const cell = (what, xs) => stlBtn(xs.length, { title: `New case · ${what}`, sub: `เริ่มฉาย ${b.label}`, kind: 'newc', rows: xs });
+  const three = (what, xs, cls = '') => `<td class="nc-n${cls}">${cell(`${what} · Normal`, xs.filter(x => !x.em))}</td><td class="nc-e">${cell(`${what} · Emergency`, xs.filter(x => x.em))}</td><td class="nc-s">${cell(what, xs)}</td>`;
+  const row = (head, what, xs) => `<tr><td>${head}</td>${rooms.map(r => three(`${what} · ${roomLabel(r)}`, xs.filter(x => x.room === r))).join('')}${three(`${what} · ทุกห้อง`, xs)}</tr>`;
+  const H = [...rooms.map(roomLabel), 'รวมทุกห้อง'];
+  const kpi = (l, what, xs) => `<div class="viz-kpi"><small>${l}</small><b>${cell(what, xs)}</b></div>`;
+  return `<figure class="viz nc" data-vizid="newcase"><div class="viz-head"><h3>New case ที่เริ่มฉาย · แต่ละห้อง แต่ละแพทย์</h3><p class="viz-sub">นับตามวันที่ฉายครั้งแรกจริง · 1 คอร์ส = 1 เคส · ไม่นับ Re-CT / Adaptive / แก้แผน และเคสที่ยังไม่ได้ฉาย · กดตัวเลขเพื่อดูรายชื่อและพิมพ์</p></div>
+    <div class="viz-kpis">${kpi('New case ทั้งหมด', 'ทั้งหมด', list)}${kpi('Normal', 'Normal', list.filter(x => !x.em))}${kpi('Emergency', 'Emergency', list.filter(x => x.em))}</div>
+    ${list.length ? `<div class="table-wrap"><table class="vt nc-t"><thead><tr><th rowspan="2" scope="col">แพทย์</th>${H.map(h => `<th colspan="3" scope="colgroup" class="nc-r">${esc(h)}</th>`).join('')}</tr><tr>${H.map(() => '<th class="nc-n">Normal</th><th class="nc-e">Emer</th><th class="nc-s">รวม</th>').join('')}</tr></thead>
+      <tbody>${docs.map(d => row(`${esc(d)}${docName(d) ? ` <span class="muted">${esc(docName(d))}</span>` : ''}`, d === NOD ? d : `แพทย์ ${d}`, list.filter(x => dk(x) === d))).join('')}</tbody><tfoot>${row('รวม', 'ทุกแพทย์', list)}</tfoot></table></div>` : '<p class="viz-empty">ไม่มี New case ที่เริ่มฉายในช่วงนี้</p>'}</figure>`;
+}
 function renderDashCharts() {
   const box = $('#dash-charts');
   if (!box) return;
@@ -38721,7 +38765,7 @@ function renderDashCharts() {
   $('#chart-period').innerHTML = DASH_PERIODS.map(([v, l]) => `<button type="button" data-dperiod="${v}" aria-pressed="${b.p === v}">${l}</button>`).join('');
   rangeBoxes('chart', b.p);
   $('#chart-count').innerHTML = [['case', 'เคส'], ['pt', 'ผู้ป่วย']].map(([v, l]) => `<button type="button" data-vcount="${v}" aria-pressed="${by === v}">${l}</button>`).join('');
-  $('#dash-chart-note').textContent = `${b.label} · เคสตามวัน In · CT-SIM ตามวันทำ CT · Examination Part ตามวันนัด CT ของ CT Order · Brachytherapy ตามวันนัดในแถบนัดคิวใส่แร่ · กดแท่ง / แถว / ตัวเลขเพื่อดูรายชื่อ (HN) และพิมพ์`;
+  $('#dash-chart-note').textContent = `${b.label} · New case ตามวันที่ฉายครั้งแรก · เคสตามวัน In · CT-SIM ตามวันทำ CT · Examination Part ตามวันนัด CT ของ CT Order · Brachytherapy ตามวันนัดในแถบนัดคิวใส่แร่ · กดแท่ง / แถว / ตัวเลขเพื่อดูรายชื่อ (HN) และพิมพ์`;
   const cases = planCases().filter(c => inBounds(c.in, b) && catOf(c.cat).kind !== 'simple');
   const count = cs => (by === 'pt' ? uniq(cs).length : cs.length), unit = by === 'pt' ? 'คน' : 'เคส', series = [{ name: by === 'pt' ? 'ผู้ป่วย' : 'เคส', unit }];
   // ห้องฉาย (ห้องของบริเวณที่ 1) · แพทย์ (ลำดับตามตั้งค่า) · ไม่ระบุไว้ท้าย
@@ -38807,8 +38851,9 @@ function renderDashCharts() {
   const exTop = `<div class="viz-kpis"><div class="viz-kpi"><small>ผู้ป่วย (ราย)</small><b>${stlBtn(pts(exXs(exAll)), exst('ทั้งหมด', exAll))}</b></div><div class="viz-kpi"><small>ใบสั่ง (ครั้ง)</small><b>${stlBtn(exAll.length, exst('ทั้งหมด', exAll))}</b></div>${exTopPart && exTopPart[1].length ? `<div class="viz-kpi"><small>มากสุด · ${esc(exTopPart[0])}</small><b>${stlBtn(exTopPart[1].length, exst(exTopPart[0], exTopPart[1]))}</b></div>` : ''}</div>
     <div class="viz-legend" style="margin-top:-4px">แยกตาม <span class="seg-mini" role="group" aria-label="แยกตาม">${[['part', 'ส่วนที่ตรวจ'], ['opt', 'ตัวเลือกย่อย'], ['doc', 'แพทย์'], ['month', 'เดือน']].map(([v, l]) => `<button type="button" data-vexby="${v}" aria-pressed="${exBy === v}">${l}</button>`).join('')}</span></div>`;
   box.innerHTML = [
-    vizCard('room', `${by === 'pt' ? 'ผู้ป่วย' : 'เคส'}รวมแต่ละห้อง`, 'ห้องของบริเวณที่ 1 · เคสวางแผน (ไม่นับกิจกรรมแบบง่าย)', roomRows, series),
-    vizCard('doc', `${by === 'pt' ? 'ผู้ป่วย' : 'เคส'}รวมแต่ละแพทย์`, '', docRows, series),
+    newCaseCard(b),
+    vizCard('room', `${by === 'pt' ? 'ผู้ป่วย' : 'เคส'}รวมแต่ละห้อง`, 'เคสวางแผนที่แจกงาน (วัน In) ในช่วงนี้ รวมที่ยังไม่ได้ฉาย · ห้องของบริเวณที่ 1 · ไม่นับกิจกรรมแบบง่าย', roomRows, series),
+    vizCard('doc', `${by === 'pt' ? 'ผู้ป่วย' : 'เคส'}รวมแต่ละแพทย์`, 'เคสวางแผนที่แจกงาน (วัน In) ในช่วงนี้ รวมที่ยังไม่ได้ฉาย', docRows, series),
     vizCard('tech', 'Technique', `ช่อง Technique ของเคส${techCats.length ? ` (หมวด ${techCats.join(', ')})` : ''} · ตามวัน In · นับเป็น${by === 'pt' ? 'ผู้ป่วย' : 'เคส'} · ระบุ Technique ${count(techCs)} ${unit}`, techVizRows, series,
       { extra: ['Curative', 'Palliative'], empty: 'ไม่มีเคสที่ระบุ Technique ในช่วงนี้' }),
     vizCard('icd', 'ICD-10 10 อันดับ', `นับเป็น${by === 'pt' ? 'ผู้ป่วย' : 'เคส'} · เฉพาะเคสที่มีรหัส ICD-10`, icdRows, series, { empty: 'ไม่มีเคสที่มีรหัส ICD-10 ในช่วงนี้' }),
