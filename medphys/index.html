@@ -12416,7 +12416,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-29.11';
+const PAGE_VERSION = '2026-12-30.1';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -16982,7 +16982,11 @@ const ctMode = k => (k === 'dose' ? (DOSE_SET.some(x => (state.config.ct.form[x]
 const ctState = r => (r.took === 'skip' ? 'skip' : r.took ? 'took' : r.send ? 'wait' : 'none');
 // 20 พ.ย.: ส่งแถบงานแล้ว (รอ MP แจก) แต่ MP แจกเคสของ HN นี้แบบกรอกเอง (ไม่ได้ดึงจากรายการนี้) = ถือว่าแจกแล้ว
 // เคสวางแผน (ไม่ใช่กิจกรรม) ของ HN เดียวกันที่แจกหลังบันทึกรายการ CT-SIM หรือ In ตั้งแต่วันทำ CT · เดิมค้างเป็นแถว "รอ Plan complete" ในตารางวันฉาย 60 วัน
-const ctAfterOk = (r, c) => !isSimple(c) && !preRow(c) && ((str(c.created) && str(c.created) >= str(r.created)) || (isDay(c.in) && c.in >= r.date));
+/* 2026-12-30.1 (RC2): งาน Re-CT ที่แจกฟิสิกส์ไว้ล่วงหน้า (ก่อนผู้ป่วยมาทำ CT ใหม่) แล้ว Finish หลังลง CT-SIM = ใช้ CT นี้ทำแผนแล้ว
+ * เดิมเทียบแค่วันแจก รายการ CT ใหม่จึงค้างที่ Contouring / รอ MP แจก ทั้งที่ผู้ป่วยฉายแผนใหม่แล้ว · ยังไม่ Finish = ยังอยู่ให้แพทย์ contour · New part = งานคนละส่วน ไม่นับ */
+const ctFinAfter = (r, c) => { const f = str(c.fin) || str(c.pc), z = new Date(r.created || ''); if (!isDay(f.slice(0, 10)) || f.slice(0, 10) < r.date) return false; const t = f.length > 10 ? new Date(f.replace(' ', 'T')) : null; return !t || isNaN(t) || isNaN(z) || t >= z; };
+const ctReUsed = (r, c) => { const p = rpOf(c); return !!p && p.kind !== 'site' && p.kind !== '__move' && /re-?ct/i.test(`${str(p.label)} ${str(p.reason)}`) && !npRec(r) && ctFinAfter(r, c); };
+const ctAfterOk = (r, c) => !isSimple(c) && !preRow(c) && ((str(c.created) && str(c.created) >= str(r.created)) || (isDay(c.in) && c.in >= r.date) || ctReUsed(r, c));
 const ctCaseAfter = r => (ctState(r) === 'wait' ? byHn(state.cases, r.hn).find(c => ctAfterOk(r, c)) || null : null);
 const ctWaitOpen = r => ctState(r) === 'wait' && !ctCaseAfter(r);
 const ctCases = r => (ctState(r) === 'took' ? splitList(r.took).map(id => state.cases.find(c => c.id === id)).filter(Boolean) : []);
