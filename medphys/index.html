@@ -1134,6 +1134,8 @@ dialog.txo-dlg{width:min(1180px,calc(100vw - 16px))}
 .dq-st.leave{background:var(--warn-soft);color:var(--warn)}
 .dq-st.off,.dq-st.back{background:var(--sunken);color:var(--muted)}
 .dq-st.s1{background:var(--accent-soft);color:var(--accent)}
+.re-wait{display:inline-block;margin-left:4px;padding:0 7px;border-radius:999px;background:var(--warn-soft,#fff0cc);color:var(--warn,#6d4a00);font-size:11.5px;font-weight:600;line-height:1.6;white-space:nowrap}   /* RC3: งาน Re-CT รอ CT ใหม่ */
+.re-btn{margin-left:4px}.re-opt{display:flex;gap:10px;align-items:center;min-height:44px;padding:8px 12px;margin-top:8px;border:1px solid var(--line);border-radius:10px;cursor:pointer}.re-opt input{flex:none;width:18px;height:18px}
 .rp-tag.rev-done{background:var(--sunken);color:var(--muted)}   /* งานเดิมที่ส่งแก้แผนแล้ว */
 /* 20 พ.ย.: สถานะเครื่อง · แถวโลโก้ (เต็ม) · แถวเมนูที่ค้างเมื่อเลื่อนหน้า (ย่อ) · สี + เครื่องหมายมุมขวา = สถานะ */
 .mstat{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;min-width:0;max-width:100%}
@@ -7013,6 +7015,13 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); max-width: 80
     </footer>
   </form>
 </dialog>
+<dialog id="re-dlg" aria-labelledby="re-title">
+  <form class="dlg" id="re-form" novalidate autocomplete="off">
+    <header class="dlg-head"><h2 id="re-title">CT นี้ใช้กับงานไหน</h2><button type="button" class="icon-btn" data-close aria-label="ปิด">×</button></header>
+    <div class="dlg-body"><p id="re-what" style="margin:0"></p><div id="re-list" role="radiogroup" aria-labelledby="re-title"></div></div>
+    <footer class="dlg-foot"><span class="spacer"></span><button type="button" class="btn" data-close>ยกเลิก</button><button type="submit" class="btn primary" id="re-save">ใช้งานนี้</button></footer>
+  </form>
+</dialog>
 <dialog id="rev-dlg" aria-labelledby="rev-title">
   <form class="dlg" id="rev-form" novalidate autocomplete="off">
     <header class="dlg-head"><h2 id="rev-title">ส่งแก้แผน</h2><button type="button" class="icon-btn" data-close aria-label="ปิด">×</button></header>
@@ -12416,7 +12425,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2026-12-30.1';
+const PAGE_VERSION = '2026-12-30.2';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -12543,6 +12552,7 @@ const sheetStore = {
   ctSave: (rec, pin, base) => call('ctSave', withBase(rec, base), pin),
   ctRemove: (id, pin) => call('ctRemove', id, pin),
   ctMark: (id, mark) => call('ctMark', id, mark),
+  ctReLink: (id, cid, pin) => call('ctReLink', id, cid, pin),   // RC3 (API 238)
   ctDraft: (id, rec) => call('ctDraft', id, rec),
   ctContour: (id, on) => call('ctContour', id, !!on),
   evalAct: (id, sid, act, note) => call('evalAct', id, sid || '', act, note || ''),   // .46 (API 136): แถบ Evaluation
@@ -13754,7 +13764,7 @@ function localStore() {
         return { id: old.id, removed: true };
       }
       const om = old ? rpOf(old) : null, redo = !!old && str(om.only) !== only && !['fin', 'eval', 'mu', 'd0', 'd4', 'mc', 'pc'].some(k => old[k]), kp = old && !redo ? om : { only, main: rp.main };
-      const meta = JSON.stringify({ of: id, date, kind: rp.kind, label: rp.label, reason: rp.reason || '', ...(kp.only ? { only: kp.only } : {}), ...(kp.main ? { main: kp.main } : {}) });
+      const meta = JSON.stringify(((m) => { for (const k of ['ctn', 'ct0', 'noct']) if (om && om[k]) m[k] = om[k]; return m; })({ of: id, date, kind: rp.kind, label: rp.label, reason: rp.reason || '', ...(kp.only ? { only: kp.only } : {}), ...(kp.main ? { main: kp.main } : {}) }));
       if (old) { Object.assign(old, { replan: meta, sim: rp.sim || '', room: rp.room || old.room }, rp.mp ? { mp: rp.mp } : {}, redo ? { ...(rp.ext || {}), ...(rp.n ? { n: +rp.n > 1 ? String(rp.n) : '' } : {}), dpf: rp.dpf || p.dpf, fx: rp.fx || '', rx: '', area: rp.area || p.area, freq: rp.freq || p.freq, sites: rp.sites && rp.sites.length ? JSON.stringify(rp.sites) : '' } : {}); persist(); return clone(old); }
       const c = { ...p };
       for (const k of ['fin', 'finBy', 'eval', 'evalBy', 'mu', 'muBy', 'muVal', 'd0', 'd0By', 'd0Val', 'd4', 'd4By', 'd4Val', 'mc', 'mcBy', 'mcVal', 'pc', 'pcBy', 'muNote', 'd0Note', 'd4Note', 'mcNote',
@@ -13830,7 +13840,7 @@ function localStore() {
       };
       const old = rec.id && db.ctsim.find(x => x.id === rec.id);
       demoPtLock(old, set);   // HA1
-      if (old) { const prev = { ...old }; Object.assign(old, set, { updated: nowISO() }); demoDtNtf(prev, set, [['date', 'ct'], ['sim', 'sim']]); demoRmNtf(prev, old, 'ctsim'); persist(); return withVac(old); }
+      if (old) { const prev = { ...old }; Object.assign(old, set, { updated: nowISO() }); demoDtNtf(prev, set, [['date', 'ct'], ['sim', 'sim']]); demoRmNtf(prev, old, 'ctsim'); const rc = prev.date !== old.date ? db.cases.filter(c => (rpOf(c) || {}).ctn === old.id) : []; for (const c of rc) c.ct = old.date; persist(); return { ...withVac(old), reCases: clone(rc) }; }
       if (!set.hdr && !set.research && !yesV(set.img) && nurseGateOn()) {   // .95: เหมือน ctSave ใน Code.gs (API 162) · .7: ตัดดูภาพไม่ใช้
         const open = db.appt.filter(x => hnKey(x.hn) === hnKey(set.hn) && !x.took), sel = rec.apptFrom && rec.apptFrom !== '-' ? open.find(x => x.id === rec.apptFrom) : null;
         if (sel ? !apNurseOk(sel) : open.length > 0 && !open.some(apNurseOk)) throw new Error(ngateMsg(set.hn));   // 2026-12-09.7: Re-CT ไม่ต้องยืนยัน
@@ -13841,12 +13851,15 @@ function localStore() {
       db.ctsim.push(c);
       const ap = rec.apptFrom && db.appt.find(x => x.id === rec.apptFrom && hnKey(x.hn) === hnKey(c.hn) && !x.took);   // ลงจากนัด: นัดนี้ลง CT-SIM แล้ว (HN ตรงกันเท่านั้น)
       if (ap) Object.assign(ap, { took: c.id, tookBy: c.by, tookAt: nowStamp() });
+      let re = {};
+      if (rec.reCase && !yesV(set.img)) { try { re = { reCases: rec.reCase === '-' ? reRefuseIn(db.cases, c) : reLinkIn(db.cases, c, rec.reCase) }; } catch (e) { re = { reErr: errMsg(e) }; } }   // RC3
       persist();
-      return withVac(c);
+      return { ...withVac(c), ...re };
     },
     ctRemove: async (id, pin) => {
       demoCheckPin(pin);
-      const n = db.ctsim.length;
+      const n = db.ctsim.length, c0 = db.ctsim.find(x => x.id === id);
+      if (c0) reDropIn(db.cases, c0, false);   // RC3
       db.ctsim = db.ctsim.filter(x => x.id !== id);
       for (const a of db.appt) if (a.took === id) Object.assign(a, { took: '', tookBy: '', tookAt: '' });   // นัดกลับไปรอลง CT-SIM
       db.vac = db.vac.filter(x => !(x.ctId === id && x.src === 'ctsim'));   // Vac-Lok ที่เลือกในฟอร์มนั้นลบด้วย · ที่นำเข้า/บันทึกเองเหลือไว้
@@ -14361,6 +14374,7 @@ function localStore() {
           if (str(c.cdone)) throw lock('แพทย์กด Contour เสร็จแล้ว', c.cdBy, c.cdone, '{contour}');
           const o = !str(c.hdr) && (db.txo || []).find(x => x.id === id);
           if (o && str(o.rxAt)) throw lock('แพทย์ลงนาม Rx ใน Treatment Order แล้ว', o.rxBy, o.rxAt, '{contour}');
+          for (const x of reDropIn(db.cases, c, false)) put('cases', x);   // RC3
           kill('ctsim', c);
           db.vac = (db.vac || []).filter(x => !(x.ctId === id && x.src === 'ctsim'));
           for (const x of db.vac) if (x.ctId === id) x.ctId = '';
@@ -14616,11 +14630,14 @@ function localStore() {
       if (act === 'cancel' && !n) throw new Error('ใส่สาเหตุที่ Cancel Treatment');
       if (!c) throw new Error('ไม่พบรายการนี้ใน CT-SIM (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
       if (c.took) throw new Error('รายการนี้แจกงานฟิสิกส์ไปแล้ว หรือตั้งไม่ต้องแจกไว้แล้ว');
+      const lk = db.cases.some(x => (rpOf(x) || {}).ctn === c.id);   // RC3
+      if (lk && act === 'cancel') throw new Error('MP รับงาน Re-CT ของ CT นี้แล้ว · ใช้ ยกเลิก Course ที่แถบ Nurse / ห้องตรวจ');
+      const reCases = lk ? reDropIn(db.cases, c, true) : [];
       Object.assign(c, { took: 'skip', tookBy: `${str(state.user.name) || 'ผู้ใช้ตัวอย่าง'} · ${act === 'rect' ? 'Re-CT' : 'Cancel Treatment'}`, tookAt: nowStamp(), cnAct: act, cnNote: n });
       const ap = [];
       if (act === 'cancel') for (const a of db.appt || []) if (a.took === c.id && str(a.sim)) { a.sim = ''; ap.push(a.id); }   // ยกเลิกนัด Start RT
       persist();
-      return { ...clone(c), apSim: ap };
+      return { ...clone(c), apSim: ap, reCases };
     },
     ctDraft: async (id, rec) => {   // 23 พ.ย.: เหมือน Code.gs ctDraft
       const c = db.ctsim.find(x => x.id === id);
@@ -14633,6 +14650,17 @@ function localStore() {
       if ('sim' in rec) for (const a of db.appt || []) if (a.took === c.id && str(a.sim) !== str(rec.sim)) { a.sim = str(rec.sim); ap.push(a.id); }
       persist();
       return { ...clone(c), apSim: ap };
+    },
+    ctReLink: async (id, cid, pin) => {   // RC3: เหมือน Code.gs ctReLink
+      demoCheckPin(pin);
+      const c = db.ctsim.find(x => x.id === id);
+      if (!c) throw new Error('ไม่พบรายการนี้ใน CT-SIM (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+      const cs = db.cases.filter(x => (rpOf(x) || {}).ctn === id);
+      if (!cid && !cs.length) throw new Error('รายการนี้ไม่ได้ผูกกับงาน Re-CT (อาจเลิกผูกไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+      if (!cid && cs.some(x => x.fin || x.pc)) throw new Error('MP Finish งานที่ผูกแล้ว เลิกผูกไม่ได้');
+      const out = cid ? reLinkIn(db.cases, c, cid) : reDropIn(db.cases, c, true);
+      persist();
+      return out;
     },
     ctMark: async (id, mark) => {
       const c = db.ctsim.find(x => x.id === id);
@@ -16985,8 +17013,95 @@ const ctState = r => (r.took === 'skip' ? 'skip' : r.took ? 'took' : r.send ? 'w
 /* 2026-12-30.1 (RC2): งาน Re-CT ที่แจกฟิสิกส์ไว้ล่วงหน้า (ก่อนผู้ป่วยมาทำ CT ใหม่) แล้ว Finish หลังลง CT-SIM = ใช้ CT นี้ทำแผนแล้ว
  * เดิมเทียบแค่วันแจก รายการ CT ใหม่จึงค้างที่ Contouring / รอ MP แจก ทั้งที่ผู้ป่วยฉายแผนใหม่แล้ว · ยังไม่ Finish = ยังอยู่ให้แพทย์ contour · New part = งานคนละส่วน ไม่นับ */
 const ctFinAfter = (r, c) => { const f = str(c.fin) || str(c.pc), z = new Date(r.created || ''); if (!isDay(f.slice(0, 10)) || f.slice(0, 10) < r.date) return false; const t = f.length > 10 ? new Date(f.replace(' ', 'T')) : null; return !t || isNaN(t) || isNaN(z) || t >= z; };
-const ctReUsed = (r, c) => { const p = rpOf(c); return !!p && p.kind !== 'site' && p.kind !== '__move' && /re-?ct/i.test(`${str(p.label)} ${str(p.reason)}`) && !npRec(r) && ctFinAfter(r, c); };
-const ctAfterOk = (r, c) => !isSimple(c) && !preRow(c) && ((str(c.created) && str(c.created) >= str(r.created)) || (isDay(c.in) && c.in >= r.date) || ctReUsed(r, c));
+const ctReUsed = (r, c) => { const p = rpOf(c); return !!p && !p.ctn && !(p.noct || []).includes(r.id) && p.kind !== 'site' && p.kind !== '__move' && /re-?ct/i.test(`${str(p.label)} ${str(p.reason)}`) && !npRec(r) && ctFinAfter(r, c); };
+/* 2026-12-30.2 (RC3 · Code.gs API 238): ผูก CT ใหม่กับงาน Re-CT ที่แจกไว้ก่อนทำ CT · เก็บใน replan ของเคส: ctn = id CT-SIM · ct0 = วัน CT เดิม · noct = CT ที่บอกว่าไม่ใช่
+ * งานที่ยังไม่มี CT ใหม่ = ป้าย "รอ CT ใหม่" ใน Planning + เตือนก่อน Finish · ลง CT-SIM: มีงานเดียว = ผูกเอง · หลายงาน = ถาม · New part = ไม่ผูก
+ * took ของรายการ CT ว่างไว้ แพทย์จึงยังอยู่ใน Contouring ได้จนกด Contour เสร็จ / MP Finish */
+const RE_API = 238;
+const reOn = () => ctOn() && (store.mode !== 'sheet' || serverHas(RE_API));
+const reJob = c => { const m = rpOf(c); return m && m.kind !== 'site' && m.kind !== '__move' && /re-?ct/i.test(`${str(m.label)} ${str(m.reason)}`) && !/cbct\s*only/i.test(str(m.label)) && !noNewCt(m.reason) ? m : null; };
+const reCaseOf = r => (r ? byHn(state.cases, r.hn).find(c => { const m = rpOf(c); return !!m && m.ctn === r.id; }) || null : null);   // งานที่ผูกกับรายการ CT นี้
+const reRowOf = c => { const m = rpOf(c); return m && m.ctn ? state.ct.find(r => r.id === m.ctn) || null : null; };
+const reLive = c => !!c && !c.fin && !c.pc && !c.rt && !revisedBy(c);
+const reCt0 = c => (isDay(c.ct) ? c.ct : str((state.cases.find(x => x.id === (rpOf(c) || {}).of) || {}).ct) || c.in);   // วัน CT เดิม (งานไม่มีวันที่ = ของงานเดิม)
+// งาน Re-CT ที่ยังไม่มี CT ใหม่ · CT ใหม่กว่าวัน CT ของงาน และลงก่อนแจกงาน = แจกหลังทำ CT แล้ว (ไม่ใช่งานล่วงหน้า)
+function reWait(c) {
+  const m = reJob(c), at = localDay(c.created) || c.in;
+  if (!m || m.ctn || !reLive(c) || !isDay(at) || daysFrom(at) < -60 || (isDay(c.ct) && c.ct >= at)) return false;
+  return !byHn(state.ct, c.hn).some(r => r.took !== 'skip' && !yesV(r.img) && !npRec(r) && (splitList(r.took).includes(c.id) || (r.date > reCt0(c) && str(r.created) <= str(c.created))));
+}
+// งานที่รายการ CT นี้ผูกได้
+const reJobsFor = r => (!reOn() || !hnKey(r.hn) || r.took || !r.send || yesV(r.img) || str(r.hdr) || yesV(r.research) || npRec(r) || isNpNote(r.note) ? []
+  : byHn(state.cases, r.hn).filter(c => reWait(c) && r.date > reCt0(c) && r.date >= (localDay(c.created) || c.in)));
+const reFree = c => byHn(state.ct, c.hn).filter(r => ctWaitOpen(r) && !((reJob(c) || {}).noct || []).includes(r.id) && reJobsFor(r).some(x => x.id === c.id)).pop() || null;   // CT ใหม่ที่ลงแล้วแต่ยังไม่ผูก
+const reWaitTag = c => {
+  if (!reOn() || !c.replan || !reWait(c)) return '';
+  const r = reFree(c), a = r ? null : byHn(state.appt, c.hn).filter(x => !x.took && isDay(x.date) && x.date >= today()).sort((x, y) => x.date.localeCompare(y.date))[0];
+  return ` <span class="re-wait" title="${esc(`แจกงาน Re-CT ไว้ก่อนทำ CT ใหม่ · CT เดิม ${isDay(c.ct) ? fmtDay(c.ct) : '–'} · ${r ? 'กด ผูกงาน Re-CT ในแถบ CT-SIM' : 'ลง CT-SIM แล้วผูกกับงานนี้เอง'}`)}">${r ? `มี CT ใหม่ ${esc(fmtDay(r.date))} · ยังไม่ผูก` : `รอ CT ใหม่${a ? ` · นัด ${esc(fmtDay(a.date))}` : ''}`}</span>`;
+};
+const reFinOk = c => !reOn() || !reWait(c) || confirm(`HN ${c.hn} · งาน Re-CT นี้ยังไม่มี CT ใหม่ (CT ที่แสดงคือ ${isDay(c.ct) ? fmtDay(c.ct) : 'ไม่มีวันที่'})\n\nFinish ต่อ?`);
+function reApply(list) { for (const x of list || []) { const c = normCase(x), i = state.cases.findIndex(y => y.id === c.id); if (i >= 0) state.cases[i] = c; } if ((list || []).length) { hnIdxMemo.delete(state.cases); revMemo.at = 0; } }
+// ใช้ทั้งโหมดตัวอย่างและหน้าจอ (กติกาเดียวกับ reDrop_ / reLink_ / reRefuse_ ใน Code.gs)
+function reDropIn(cases, ct, no) {
+  return cases.filter(c => (rpOf(c) || {}).ctn === ct.id).map(c => {
+    const m = rpOf(c);
+    if (str(c.ct) === str(ct.date)) c.ct = str(m.ct0);
+    delete m.ctn; delete m.ct0;
+    if (no) m.noct = [...(m.noct || []).filter(v => v !== ct.id), ct.id].slice(-10);
+    c.replan = JSON.stringify(m);
+    return clone(c);
+  });
+}
+function reLinkIn(cases, ct, id) {
+  const c = cases.find(x => x.id === id), m = c ? reJob(c) : null;
+  if (!m || hnKey(c.hn) !== hnKey(ct.hn)) throw new Error('ไม่พบงาน Re-CT ที่รอ CT ของผู้ป่วยนี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+  if (m.ctn === ct.id) return [clone(c)];
+  if (m.ctn) throw new Error('งาน Re-CT นี้ผูกกับ CT รายการอื่นแล้ว');
+  if (c.fin || c.pc || c.rt) throw new Error('งาน Re-CT นี้ Finish หรือจบไปแล้ว ผูกกับ CT ใหม่ไม่ได้');
+  if (ct.took) throw new Error('รายการ CT-SIM นี้แจกงานหรือตั้งไม่ต้องแจกไปแล้ว');
+  if (cases.some(x => (rpOf(x) || {}).ctn === ct.id)) throw new Error('รายการ CT-SIM นี้ผูกกับงานอื่นแล้ว · กด เลิกผูก ก่อน');
+  Object.assign(m, { ctn: ct.id, ct0: str(c.ct) });
+  if (m.noct) { m.noct = m.noct.filter(v => v !== ct.id); if (!m.noct.length) delete m.noct; }
+  Object.assign(c, { ct: ct.date, replan: JSON.stringify(m) });
+  return [clone(c)];
+}
+const reRefuseIn = (cases, ct) => cases.filter(c => hnKey(c.hn) === hnKey(ct.hn) && reJob(c) && !reJob(c).ctn && !c.fin && !c.pc && !c.rt).map(c => { const m = rpOf(c); m.noct = [...(m.noct || []).filter(v => v !== ct.id), ct.id].slice(-10); c.replan = JSON.stringify(m); return clone(c); });
+// หน้าต่าง "CT นี้ใช้กับงานไหน" · done(id งาน หรือ '-')
+const reDlg = $('#re-dlg');
+let reDone = null;
+function reAsk(r, jobs, done) {
+  reDone = done;
+  $('#re-what').innerHTML = `<b>${esc(r.hn)}</b> มีงาน Re-CT ที่รอ CT ใหม่ ${jobs.length} งาน · CT ${esc(fmtDay(r.date))}`;
+  $('#re-list').innerHTML = jobs.map((c, i) => `<label class="re-opt"><input type="radio" name="repick" value="${esc(c.id)}"${i ? '' : ' checked'}><span><b>${esc(c.area || catOf(c.cat).label)}</b> · ${esc(catOf(c.cat).label)} · แจก ${esc(fmtDay(localDay(c.created) || c.in))} · MP ${esc(c.mp || '–')}</span></label>`).join('')
+    + '<label class="re-opt"><input type="radio" name="repick" value="-"><span>ไม่ใช่งานเหล่านี้ · ให้รอแจกงานตามปกติ</span></label>';
+  reDlg.showModal();
+}
+$('#re-form').addEventListener('submit', e => { e.preventDefault(); const v = str((e.target.elements.repick || {}).value), f = reDone; reDone = null; reDlg.close(); if (f && v) f(v); });
+// ปุ่มในตาราง CT-SIM
+function reBtn(r) {
+  if (!reOn() || !canEdit()) return '';
+  const c = reCaseOf(r);
+  if (c) return c.fin || c.pc ? '' : `<button type="button" class="btn ghost sm re-btn" data-reun="${esc(r.id)}" title="CT นี้ไม่ใช่ของงาน Re-CT นี้ · รายการกลับไปรอ MP แจก">เลิกผูก</button>`;
+  return ctWaitOpen(r) && reJobsFor(r).length ? `<button type="button" class="btn ghost sm re-btn" data-relk="${esc(r.id)}" title="ผูกกับงาน Re-CT ที่แจกไว้ก่อนทำ CT">ผูกงาน Re-CT</button>` : '';
+}
+function reClick(id, on) {
+  const r = state.ct.find(x => x.id === id), c = on ? null : reCaseOf(r), jobs = r && on ? reJobsFor(r) : [];
+  if (!r || (on ? !jobs.length : !c)) return toast('ข้อมูลเปลี่ยนไปแล้ว · โหลดหน้าใหม่แล้วลองอีกครั้ง', { err: true });
+  const go = cid => { if (cid !== '-') openRePin(r, cid); };
+  if (!on) return openRePin(r, '');
+  return jobs.length === 1 ? go(jobs[0].id) : reAsk(r, jobs, go);
+}
+function openRePin(r, cid) {
+  const c = cid ? state.cases.find(x => x.id === cid) : reCaseOf(r), m = rpOf(c) || {};
+  pinCtx = { mode: 'relink', id: r.id, cid, forgot: false, auto: false };
+  $('#pin-title').textContent = `${cid ? 'ผูกกับงาน Re-CT' : 'เลิกผูกกับงาน Re-CT'} · ${r.hn}`;
+  $('#pin-what').innerHTML = `CT ${esc(fmtDay(r.date))} · งาน ${esc(catOf(c.cat).label)} · MP ${esc(c.mp || '–')} · ${cid ? `วัน CT-Sim ของงาน ${esc(isDay(c.ct) ? fmtDay(c.ct) : '–')} → ${esc(fmtDay(r.date))}` : `วัน CT-Sim ของงานกลับเป็น ${esc(isDay(m.ct0) ? fmtDay(m.ct0) : '–')} · รายการนี้กลับไปรอ MP แจก`}`;
+  $('#pin-val-field').hidden = true; $('#pin-note-field').hidden = true; $('#pin-clear').hidden = true;
+  syncPinForm();
+  pinDlg.showModal();
+  const f = firstPinInput(); if (f) f.focus();
+}
+const ctAfterOk = (r, c) => (rpOf(c) || {}).ctn === r.id || (!((rpOf(c) || {}).noct || []).includes(r.id) &&  !isSimple(c) && !preRow(c) && ((str(c.created) && str(c.created) >= str(r.created)) || (isDay(c.in) && c.in >= r.date) || ctReUsed(r, c)));
 const ctCaseAfter = r => (ctState(r) === 'wait' ? byHn(state.cases, r.hn).find(c => ctAfterOk(r, c)) || null : null);
 const ctWaitOpen = r => ctState(r) === 'wait' && !ctCaseAfter(r);
 const ctCases = r => (ctState(r) === 'took' ? splitList(r.took).map(id => state.cases.find(c => c.id === id)).filter(Boolean) : []);
@@ -16995,6 +17110,8 @@ function ctStateChip(r) {
   const st = ctState(r), cs = ctCases(r);
   if (st === 'took') return `<span class="chip ok" title="${esc(`แจกเคสแล้ว${r.tookBy ? ` โดย ${r.tookBy}` : ''} ${fmtStamp(r.tookAt) || ''}`.trim())}">แจกแล้ว${cs.length ? ' · ' + esc([...new Set(cs.map(c => c.mp))].join(', ')) : ''}</span>`;
   if (st === 'skip') return `<span class="chip" title="${esc(`MP ตั้งว่าไม่ต้องแจก${r.tookBy ? ` (${r.tookBy})` : ''}`)}">ไม่ต้องแจก</span>`;
+  const lk = st === 'wait' ? reCaseOf(r) : null;   // RC3
+  if (lk) return `<span class="chip ok" title="${esc(`ผูกกับงาน Re-CT ที่แจกไว้ก่อนทำ CT · ${jobText(lk)}`)}">แจกแล้ว · ${esc(lk.mp || '')}</span> <span class="chip re-chip">ผูกกับงาน Re-CT</span>`;
   const after = st === 'wait' ? ctCaseAfter(r) : null;
   if (after) return `<span class="chip ok" title="${esc(`MP แจกเคสของ HN นี้แล้ว (กรอกเอง ไม่ได้ดึงจากรายการนี้) · ${catOf(after.cat).label} · In ${fmtDay(after.in)}`)}">แจกแล้ว · ${esc(after.mp || '')}</span>`;
   return st === 'wait' ? '<span class="chip warn">รอ MP แจก</span>' : '<span class="chip muted-chip">ไม่ส่ง</span>';
@@ -17034,7 +17151,7 @@ function renderCt() {
     const rows = list.filter(r => r.date === d), du = dutyOfRoom(d, 'CT:' + room), has = du.rtt.length || du.ra.length || du.qc.length;
     const duty = edit ? `<button type="button" class="link-btn" data-ctduty="${d}">${has ? esc(dutyText(du)) : '+ ผู้ปฏิบัติงาน (RTT, RA, QC)'}</button>` : esc(dutyText(du));
     return `<tr class="ct-day${d === td ? ' today' : ''}"><td colspan="${span}"><b>${esc(LONG_DAY_FMT.format(parseISO(d)))}</b><span class="muted"> · ${rows.length} คน</span>${duty ? `<span class="ct-duty"> · ${duty}</span>` : ''}</td></tr>`
-      + rows.map(r => `<tr class="ct-row click" data-ctedit="${esc(r.id)}" tabindex="0"${roTip(edit)}><td class="num">${no.get(r.id)}</td><td class="num">${nd.get(r.id)}</td>${cols.map(([k]) => cell(r, k)).join('')}<td>${ctStateChip(r)}${undoBtn('ct', r.id, r.date)}</td></tr>`).join('');
+      + rows.map(r => `<tr class="ct-row click" data-ctedit="${esc(r.id)}" tabindex="0"${roTip(edit)}><td class="num">${no.get(r.id)}</td><td class="num">${nd.get(r.id)}</td>${cols.map(([k]) => cell(r, k)).join('')}<td>${ctStateChip(r)}${reBtn(r)}${undoBtn('ct', r.id, r.date)}</td></tr>`).join('');
   }).join('');
   $('#ct-tbl').innerHTML = head + `<tbody>${body || `<tr><td colspan="${span}" class="empty-state">${words.length ? 'ไม่พบผู้ป่วยที่ตรงกับคำค้น' : `ยังไม่มีผู้ป่วยของ ${esc(ctLabel(room))} ในเดือนนี้`}</td></tr>`}</tbody>`;
 }
@@ -17099,6 +17216,8 @@ function openCtForm(id, ap) {
   $('#t-took').hidden = st !== 'took' && st !== 'skip';
   $('#t-took').innerHTML = st === 'took' ? `MP แจกเคสจากรายการนี้แล้ว${c.tookBy ? ` (${esc(c.tookBy)} ${esc(fmtStamp(c.tookAt) || '')})` : ''} · ${ctCases(c).map(x => `${esc(catOf(x.cat).label)} → ${esc(x.mp)}`).join(', ') || 'เคสถูกลบไปแล้ว'} · แก้ที่นี่ไม่เปลี่ยนเคสที่แจกไปแล้ว`
     : st === 'skip' ? 'MP ตั้งว่ารายการนี้ไม่ต้องแจกเคส' : '';
+  const rl = r && st === 'wait' ? reCaseOf(r) : null;   // RC3
+  if (rl) { $('#t-took').hidden = false; $('#t-took').textContent = `ผูกกับงาน Re-CT แล้ว · ${jobText(rl)} · แก้วันที่ทำ CT = วัน CT-Sim ของงานเปลี่ยนตาม`; }
   $('#ct-del').hidden = !r;
   $('#ct-hist').hidden = !r || !auditShown('ctsim');
   if (r) Object.assign($('#ct-hist').dataset, { hist: r.id, histTitle: `CT-SIM ${r.hn}` });
@@ -17197,6 +17316,11 @@ function submitCt(e) {
   const dup = ctDupOf(rec, state.ct, state.appt);   // CD3
   if (dup && dup.hard) return toast(ctDupApMsg(rec.hn, dup.hard), { err: true });
   if (dup) { if (!confirm(`${ctDupMsg(rec.hn, dup.ask)}\n\nลงซ้ำอีกรายการ?`)) return; rec.dupOk = '1'; }
+  if (!state.ct.some(x => x.id === rec.id)) {   // RC3: งาน Re-CT ที่แจกไว้ก่อน
+    const ap = rec.apptFrom && rec.apptFrom !== '-' ? state.appt.find(x => x.id === rec.apptFrom) : null, jobs = ap && !apReCt(ap) && apNewPart(ap) ? [] : reJobsFor(rec);
+    if (jobs.length === 1) rec.reCase = jobs[0].id;
+    else if (jobs.length) return reAsk(rec, jobs, v => { rec.reCase = v; openCtPin('ctsave', rec); });
+  }
   openCtPin('ctsave', rec);
 }
 /* CD3 (2026-12-28.2 · Code.gs API 234): กันลง CT-SIM ซ้ำ · นัดที่ลง CT-SIM แล้ว = ลงอีกไม่ได้ · HN + วันเดียวกันมีรายการอยู่แล้ว = ถามยืนยัน (dupOk)
@@ -17245,7 +17369,7 @@ function openCtPin(mode, rec) {
   $('#pin-title').textContent = `${mode === 'ctdel' ? 'ลบผู้ป่วย CT-SIM' : isNew ? 'เพิ่มผู้ป่วย CT-SIM' : 'บันทึกการแก้ไข CT-SIM'} · ${rec.hn || ''}`;
   $('#pin-what').innerHTML = mode === 'ctdel'
     ? `ลบรายการนี้ (${what}) ออกจากแถบ CT-SIM ${trashUndo()}${rec.took && rec.took !== 'skip' ? ' · เคสที่ MP แจกไปแล้วไม่ถูกลบ' : ''} · ${pinNeed(mode) ? 'ยืนยันด้วยรหัส PIN ของ' : 'กดลบเพื่อยืนยัน · บันทึกในชื่อ'} ${who}`
-    : `${what}${yesV(rec.img) ? ' · ตัดดูภาพ (นับคะแนน P4P เท่านั้น)' : rec.send && !rec.took ? ' · ส่งไปแถบงานให้ MP แจกเคส' : ''} · ยืนยันด้วยรหัส PIN ของ ${who}`;
+    : `${what}${yesV(rec.img) ? ' · ตัดดูภาพ (นับคะแนน P4P เท่านั้น)' : rec.send && !rec.took ? ' · ส่งไปแถบงานให้ MP แจกเคส' : ''}${rec.reCase && rec.reCase !== '-' ? ` · ผูกกับงาน Re-CT ของ MP ${esc((state.cases.find(c => c.id === rec.reCase) || {}).mp || '–')}` : ''} · ยืนยันด้วยรหัส PIN ของ ${who}`;
   $('#pin-val-field').hidden = true;
   $('#pin-note-field').hidden = true;
   $('#pin-clear').hidden = true;
@@ -17254,6 +17378,7 @@ function openCtPin(mode, rec) {
   pinDlg.showModal();
   firstPinInput().focus();
 }
+let ctReErr = '';   // RC3: ผูกงาน Re-CT ไม่ได้ (บันทึก CT แล้ว)
 function ctSaved(rec, isNew, apptFrom) {
   const i = state.ct.findIndex(x => x.id === rec.id), prev = i < 0 ? null : state.ct[i];
   if (i < 0) state.ct.push(rec); else state.ct[i] = rec;
@@ -17265,10 +17390,14 @@ function ctSaved(rec, isNew, apptFrom) {
   if (rec.date.slice(0, 7) !== state.month) state.month = rec.date.slice(0, 7);
   if (rec.ct !== ctRoomSel()) pref.set('ctRoom', rec.ct);
   render();
-  toast(`${isNew ? 'เพิ่ม' : 'บันทึก'} ${rec.hn} · ${ctLabel(rec.ct)} ${fmtDay(rec.date)}${yesV(rec.img) ? ' · ตัดดูภาพ (นับคะแนน P4P)' : rec.send && !rec.took ? ' · ส่งไปแถบงานแล้ว' : ''}${ctNoLink ? ` · ไม่ผูกกับนัดของ HN ${ctNoLink} (HN ไม่ตรงกัน)` : ''}`, ctNoLink ? { err: true } : undefined);
+  const rl = reCaseOf(rec), re = ctReErr; ctReErr = '';
+  if (re) toast(`บันทึก CT-SIM แล้ว แต่ผูกกับงาน Re-CT ไม่ได้: ${re}`, { err: true });
+  else toast(`${isNew ? 'เพิ่ม' : 'บันทึก'} ${rec.hn} · ${ctLabel(rec.ct)} ${fmtDay(rec.date)}${yesV(rec.img) ? ' · ตัดดูภาพ (นับคะแนน P4P)' : rl ? ` · ผูกกับงาน Re-CT ของ MP ${rl.mp || '–'}` : rec.send && !rec.took ? ' · ส่งไปแถบงานแล้ว' : ''}${ctNoLink ? ` · ไม่ผูกกับนัดของ HN ${ctNoLink} (HN ไม่ตรงกัน)` : ''}`, ctNoLink ? { err: true } : undefined);
   ctNoLink = '';
 }
 function ctDeleted(id) {
+  const r0 = state.ct.find(x => x.id === id);
+  if (r0 && reOn()) reApply(reDropIn(state.cases, r0, false));   // RC3: งาน Re-CT ที่ผูกกลับไปรอ CT ใหม่
   state.ct = state.ct.filter(x => x.id !== id);
   for (const a of state.appt) if (a.took === id) Object.assign(a, { took: '', tookBy: '', tookAt: '' });   // นัดกลับไปรอลง CT-SIM
   state.vac = state.vac.filter(x => !(x.ctId === id && x.src === 'ctsim'));   // เหมือน Code.gs (ctRemove)
@@ -17294,6 +17423,8 @@ ctForm.addEventListener('click', e => {
 // แถบงาน: ดึงผู้ป่วยจาก CT-SIM มาใส่ฟอร์มแจกเคส · แจกแล้วผูกรายการกับเคส (Code.gs บันทึกใน addCases) · ไม่ต้องแจก = ctMark
 let intakeCt = '';   // id ของรายการ CT ที่ดึงมาใส่ฟอร์มอยู่
 const ctPulled = () => state.ct.filter(ctWaitOpen).sort((a, b) => a.date.localeCompare(b.date) || a.created.localeCompare(b.created));
+// RC3: แถบ Contouring = รอแจก + ผูกกับงาน Re-CT แล้วแต่ MP ยังไม่ Finish
+const cnRows = () => [...ctPulled(), ...state.ct.filter(r => ctState(r) === 'wait' && reLive(reCaseOf(r)))].sort((a, b) => a.date.localeCompare(b.date) || a.created.localeCompare(b.created));
 const ctpullDlg = $('#ctpull-dlg');
 function renderCtPullBtn() {
   const n = ctPulled().length, b = $('#ct-pull');
@@ -18500,20 +18631,20 @@ document.addEventListener('input', e => {
 });
 function renderContour() {
   const can = accessOf('contour') === 'edit', words = str(tabQ.contour).toLowerCase().split(/\s+/).filter(Boolean);
-  const all = ctPulled(), list = all.filter(r => wordsIn(words, ctPullText(r)) && (!cnUi.st || (cnUi.st === 'done') === !!r.cdone));
+  const all = cnRows(), list = all.filter(r => wordsIn(words, ctPullText(r)) && (!cnUi.st || (cnUi.st === 'done') === !!r.cdone));
   const nDone = all.filter(r => r.cdone).length;
   const hAll = cnHdrList([]), hDone = hAll.filter(x => x.done).length, hList = cnHdrList(words).filter(x => !cnUi.st || (cnUi.st === 'done') === x.done);   // .72: กลุ่ม HDR
   $('#cn-flt').innerHTML = CN_ST.map(([k, l]) => `<label><input type="radio" name="cnflt" value="${k}"${cnUi.st === k ? ' checked' : ''}><span>${esc(l)} <small>${k === '' ? all.length + hAll.length : k === 'done' ? nDone + hDone : all.length - nDone + hAll.length - hDone}</small></span></label>`).join('');
-  $('#cn-help').textContent = `ผู้ป่วยที่ทำ CT-Sim แล้ว รอแพทย์ contour ก่อนแจกงานฟิสิกส์ · แพทย์เปิด Treatment Order กรอก Rx แล้วลงนาม จึงกด "Contour เสร็จแล้ว" ได้ (รายการ HDR ไม่ต้องมีใบสั่ง) · ${navLabel('work')} ยังดึงจาก CT-SIM ไปแจกงานได้ตามเดิม · แจกงานแล้วหายจากหน้านี้`;
+  $('#cn-help').textContent = `ผู้ป่วยที่ทำ CT-Sim แล้ว รอแพทย์ contour ก่อนแจกงานฟิสิกส์ · แพทย์เปิด Treatment Order กรอก Rx แล้วลงนาม จึงกด "Contour เสร็จแล้ว" ได้ (รายการ HDR ไม่ต้องมีใบสั่ง) · ${navLabel('work')} ยังดึงจาก CT-SIM ไปแจกงานได้ตามเดิม · แจกงานแล้วหายจากหน้านี้ · งาน Re-CT ที่แจก MP ไว้ก่อน อยู่จนกด Contour เสร็จ หรือ MP Finish`;
   if (!list.length && !hList.length) { $('#cn-body').innerHTML = `<p class="empty-state">${cnUi.st === 'wait' && !words.length ? 'ไม่มีผู้ป่วยรอ contour · ที่ contour แล้วดูที่ "Contour เสร็จ"' : all.length || hAll.length ? 'ไม่พบผู้ป่วยที่ตรงกับคำค้น / สถานะ' : 'ไม่มีผู้ป่วยรอ contour'}</p>`; return; }
   const me = myDoctor(), order = docCodes(), rank = d => (d === me ? -1 : order.includes(d) ? order.indexOf(d) : 999);
   const docs = [...new Set(list.map(r => r.doc || ''))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   const simKey = r => (isDay(r.sim) ? r.sim : r.sim === 'on call' ? '9998' : '9999');
-  const row = r => `<li class="cn-row${r.cdone ? ' done' : ''}" data-cnid="${esc(r.id)}"><span class="cn-who"><b class="hn">${esc(r.hn)}</b> ${r.doc ? docChip(r.doc) + ' ' : ''}${pnmH(r)}${npApTag(npRec(r))}${hnEmerTag(r.hn, r.date)}</span>
+  const row = r => `<li class="cn-row${r.cdone ? ' done' : ''}" data-cnid="${esc(r.id)}"><span class="cn-who"><b class="hn">${esc(r.hn)}</b> ${r.doc ? docChip(r.doc) + ' ' : ''}${pnmH(r)}${npApTag(npRec(r))}${hnEmerTag(r.hn, r.date)}${(c => (c ? ` <span class="rp-tag">Re-CT</span> <span class="cn-tag ok" title="${esc(jobText(c))}">MP ${esc(c.mp || '–')} ${r.cdone ? 'รับงานแล้ว' : 'รออยู่'}</span>` : ''))(reCaseOf(r))}</span>
       ${cnSimText(r)}<span class="cn-meta">CT ${esc(fmtDay(r.date))}${r.organ ? ' · ' + esc(r.organ) : ''}${ctCatLabels(r) ? ' · ' + esc(ctCatLabels(r)) : ''}</span>
       <span class="cn-acts">${txoBtn(r)}${r.cdone ? `<span class="cn-ok" title="${esc(whenText(r.cdone))}">✓ Contour เสร็จ · ${esc(r.cdBy)}</span>${can && undoOn() ? undoBtn('cn', r.id) : can ? `<button type="button" class="btn ghost sm" data-cnundo="${esc(r.id)}"${cnOn() ? '' : ` disabled title="${esc(CONTOUR_OLD)}"`}>ยกเลิก</button>` : ''}`
         : can ? `<button type="button" class="btn primary sm" data-cndone="${esc(r.id)}"${!cnOn() ? ` disabled title="${esc(CONTOUR_OLD)}"` : txoGate(r) ? ' disabled title="ลงนาม Rx ใน Treatment Order ก่อนกด Contour เสร็จ"' : ''}>✓ Contour เสร็จแล้ว</button>` : '<span class="cn-tag">กำลัง contour</span>'}`
-      + (can ? `<button type="button" class="btn ghost sm" data-cnact="rect" data-cnid2="${esc(r.id)}"${cnActOn() ? '' : ` disabled title="${esc(CNACT_OLD)}"`}>Re-CT</button><button type="button" class="btn ghost danger sm" data-cnact="cancel" data-cnid2="${esc(r.id)}"${cnActOn() ? '' : ` disabled title="${esc(CNACT_OLD)}"`}>Cancel Treatment</button>` : '')
+      + (can ? `<button type="button" class="btn ghost sm" data-cnact="rect" data-cnid2="${esc(r.id)}"${cnActOn() ? '' : ` disabled title="${esc(CNACT_OLD)}"`}>Re-CT</button>${reCaseOf(r) ? '' : `<button type="button" class="btn ghost danger sm" data-cnact="cancel" data-cnid2="${esc(r.id)}"${cnActOn() ? '' : ` disabled title="${esc(CNACT_OLD)}"`}>Cancel Treatment</button>`}` : '')
       + `</span>${can && cnAsk.id === r.id ? cnActForm(r) : ''}</li>`;
   $('#cn-body').innerHTML = cnHdrHtml(hList, can) + docs.map(d => {
     const xs = list.filter(r => (r.doc || '') === d).sort((a, b) => simKey(a).localeCompare(simKey(b)) || a.date.localeCompare(b.date));
@@ -18530,7 +18661,8 @@ async function cnMark(id, on, btn) {
     if (i >= 0) state.ct[i] = c; else state.ct.push(c);
     ntfFire('cn.done', { ref: c.id, hn: c.hn, name: c.name, date: c.date, doc: c.doc, off: !on });   // .40: ลิงก์ประกาศ
     render();
-    toast(on ? `${c.hn} · Contour เสร็จแล้ว · รอ${navLabel('work')}แจกงาน` : `${c.hn} · ยกเลิก Contour เสร็จ`);
+    const rl = reCaseOf(c);
+    toast(on ? `${c.hn} · Contour เสร็จแล้ว · ${rl ? `MP ${rl.mp || '–'} เริ่มแพลนได้` : `รอ${navLabel('work')}แจกงาน`}` : `${c.hn} · ยกเลิก Contour เสร็จ`);
   } catch (e) { btn.disabled = false; toast('บันทึกไม่สำเร็จ: ' + errMsg(e), { err: true }); }
 }
 // 23 พ.ย.: Re-CT / Cancel Treatment → รายการ CT-SIM ไม่ต้องแจก · Re-CT แล้วเปิดฟอร์ม CT Order (Re-CT#n) ถ้ามีสิทธิ์
@@ -18543,6 +18675,7 @@ async function cnActDo(id, btn) {
   try {
     const sim0 = r.sim, out = await store.ctContourAct(id, act, note), c = normCt(out), i = state.ct.findIndex(x => x.id === c.id);
     if (i >= 0) state.ct[i] = c; else state.ct.push(c);
+    reApply(out.reCases);   // RC3: งาน Re-CT ที่ผูกกลับไปรอ CT ใหม่
     for (const aid of out.apSim || []) { const a = state.appt.find(x => x.id === aid); if (a) a.sim = ''; }   // ยกเลิกนัด Start RT
     Object.assign(cnAsk, { id: '', act: '', note: '' });
     render();
@@ -19017,13 +19150,14 @@ const txoMe = () => str(state.user.role) || (state.user.isAdmin ? 'Admin' : '');
 function txoCases(o) {
   const r = state.ct.find(x => x.id === o.id), ids = r ? splitList(r.took) : [];
   let cs = state.cases.filter(c => ids.includes(c.id));
+  if (!cs.length && r) { const c = reCaseOf(r); if (c) cs = [c]; }   // RC3
   if (!cs.length && o.hn && isDay(o.ctDate)) cs = state.cases.filter(c => hnKey(c.hn) === hnKey(o.hn) && c.ct === o.ctDate && !c.replan);
   const all = [...cs, ...state.cases.filter(c => { const p = rpOf(c); return !!p && p.kind === 'revise' && cs.some(x => x.id === p.of); })].filter(c => !isSimple(c));
   return all.sort((a, b) => Number(!!revisedBy(a)) - Number(!!revisedBy(b)) || str(b.created).localeCompare(str(a.created)));
 }
 function txoForCase(c) {
   if (!c || !(state.txo || []).length) return null;
-  const p = rpOf(c), ids = [c.id, p && p.of].filter(Boolean), r = state.ct.find(x => splitList(x.took).some(t => ids.includes(t)));
+  const p = rpOf(c), ids = [c.id, p && p.of].filter(Boolean), r = reRowOf(c) || state.ct.find(x => splitList(x.took).some(t => ids.includes(t)));
   const o = r ? txoOf(r.id) : null;
   if (o) return o;
   const k = hnKey(c.hn);
@@ -19138,7 +19272,7 @@ function txoIcon(c) {
   return `<button type="button" class="hdro-ico txo-ico ${st}" data-txo="${esc(t ? t.o.id : r.id)}" title="${esc(t ? t.tip : `Treatment Order · ยังไม่มีใบสั่ง${re ? ` (${re} · ค่าเริ่มต้นจากใบเดิม)` : ''} · กดเพื่อเปิด / กรอก`)}" aria-label="${esc(`Treatment Order ${c.hn}`)}">${HDRO_ICO}${st === 'ok' ? '<i aria-hidden="true">✓</i>' : ''}</button>`;
 }
 // .89: รายการ CT-SIM ของเคส (ใบสั่งใหม่เปิดจากรายการนี้)
-const txoCtOf = c => { const p = rpOf(c), ids = [c.id, p && p.of].filter(Boolean); return state.ct.find(x => splitList(x.took).some(t => ids.includes(t))) || null; };
+const txoCtOf = c => { const p = rpOf(c), ids = [c.id, p && p.of].filter(Boolean); return reRowOf(c) || state.ct.find(x => splitList(x.took).some(t => ids.includes(t))) || null; };
 // .89: ปุ่ม Treatment Order ในแถบ Evaluation (ทุกแถว) · มีใบ = สถานะของใบ · ยังไม่มี = เปิดใบใหม่จาก CT-SIM · k = แผนที่เปิดมา (Approved ในหน้าต่างได้)
 function evTxoBtn(c, k) {
   if (!txoSee() || !c || isSimple(c)) return '';
@@ -22771,7 +22905,7 @@ const HIST_TABLE = { ptreq: 'คำขอแก้ทะเบียนประ
 const HIST_ACT = { add: 'เพิ่ม', edit: 'แก้ไข', del: 'ลบ', restore: 'กู้คืน', purge: 'ลบถาวร', view: 'เปิดดู' };   // view (.50) = เปิด Patient chart
 const HIST_FN = { ptreqSave: 'ทะเบียนประวัติผู้ป่วย: ส่งคำขอ', ptreqDecide: 'ทะเบียนประวัติผู้ป่วย: ตัดสินคำขอ', txsPub: 'ตรวจสอบและเผยแพร่ Treatment Summary', pcSeen: 'เปิด Patient chart', evalAct: 'Evaluation', fractionCase: 'สถานะ fraction', stampCase: 'ขั้นตอน', stampSteps: 'ขั้นตอน', stampCaseAt: 'ขั้นตอน', stampStepsAt: 'ขั้นตอน', stampBoost: 'ขั้นตอน (แผนอื่น)', editCase: 'แก้ไขเคส', addCases: 'แจกเคส',
   removeCase: 'ลบเคส', replanCase: 'งานวางแผนใหม่', moveCase: 'ย้ายห้อง', tagCase: 'รายละเอียดผู้ป่วย', timeCase: 'Mosaiq Time', planNameCase: 'ชื่อแผน', mpNoteCase: 'Note (MP)', dnoteSave: 'Doctor Note', addFxCase: 'เพิ่ม / ลบ fraction', courseCase: 'Complete course / Cancel RT',
-  courseAdd: 'ผู้ป่วยในตารางวันฉาย', courseRemove: 'ลบผู้ป่วยในตารางวันฉาย', ctSave: 'CT-SIM', ctRemove: 'ลบ CT-SIM', ctMark: 'CT-SIM (ไม่ต้องแจก)', ctDraft: 'CT-SIM (บันทึกไว้ก่อนจากแจกงานฟิสิกส์)', ctContour: 'Contour เสร็จ (แถบ Contouring)', ctContourAct: 'Re-CT / Cancel Treatment (แถบ Contouring)', apptSave: 'นัด / CT Order', apptRemove: 'ลบนัด', apptMark: 'นัด (ไม่มาทำ CT)',
+  courseAdd: 'ผู้ป่วยในตารางวันฉาย', courseRemove: 'ลบผู้ป่วยในตารางวันฉาย', ctSave: 'CT-SIM', ctRemove: 'ลบ CT-SIM', ctMark: 'CT-SIM (ไม่ต้องแจก)', ctReLink: 'ผูก CT ใหม่กับงาน Re-CT', ctDraft: 'CT-SIM (บันทึกไว้ก่อนจากแจกงานฟิสิกส์)', ctContour: 'Contour เสร็จ (แถบ Contouring)', ctContourAct: 'Re-CT / Cancel Treatment (แถบ Contouring)', apptSave: 'นัด / CT Order', apptRemove: 'ลบนัด', apptMark: 'นัด (ไม่มาทำ CT)',
   regSave: 'ลงทะเบียน', regRemove: 'ลบลงทะเบียน', dqAdd: 'แจกงานแพทย์', dqEdit: 'แก้การแจก', dqBack: 'รับคืนจากแพทย์', seeSave: 'พบแพทย์วันนี้', seeSaveMany: 'ตารางพบแพทย์', visitSave: 'พบแพทย์นอกตารางนัด', visitMark: 'พบแพทย์แล้ว (นอกตารางนัด)', visitRemove: 'ยกเลิกพบแพทย์นอกตารางนัด', rtdSave: 'คำสั่งแพทย์ระหว่างฉาย', exMove: 'เลื่อนนัด / ยกเลิก Course (ห้องตรวจ / Nurse)', courseBack: 'ยกเลิก Course → ส่งกลับงานเดิม (Nurse)', nurseMark: 'Nurse ยืนยัน', rtdNurse: 'รับคำสั่งแพทย์ (Nurse)', ncallAdd: 'เลื่อนนัดแจ้งพยาบาล', ncallMark: 'แจ้งผู้ป่วย (เลื่อนนัด)', ncallTell: 'แจ้งผู้ป่วยแล้ว นัดวันที่ / ไม่มา (เลื่อนนัด)', ncallNsTell: 'แจ้งผู้ป่วยแล้ว / ติดต่อไม่ได้ (ผู้ป่วยไม่มาตามนัด)', ncallAtt: 'นัดวันนี้ (มา / ไม่มา)', dqRemove: 'ลบการแจก', dqMark: 'สถานะ (Consult)', dqSoDl: 'ดาวน์โหลด Standing order', dqDocNote: 'รอเอกสาร (โน้ต / คำขอ)', soDoc: 'ความเห็นแพทย์ (Standing order)', soNurse: 'Standing order (Nurse กรอก)', dqLeaveSave: 'วันลาแพทย์', dqLeaveRemove: 'ยกเลิกวันลาแพทย์',
   dqDutySave: 'เวร S1', saveConfig: 'ตั้งค่า', cfgDecide: 'อนุมัติคำขอตั้งค่า', editLog: 'กิจกรรม', removeLog: 'ลบกิจกรรม', dutyDay: 'ผู้ปฏิบัติงาน', jobsSave: 'RTT/RA Jobs', roJobsSave: 'P4P แพทย์', vacSave: 'Vac-Lok', vacRemove: 'ลบ Vac-Lok', trashRestore: 'กู้คืนจากถังขยะ', trashPurge: 'ลบถาวรจากถังขยะ', evRemove: 'ลบกิจกรรมแผนก', removeLeave: 'ลบวันลา' };
 const histItem = x => (x && typeof x === 'object' ? [x.date && fmtDay(str(x.date).slice(0, 10)), x.label || x.type || x.room || x.kind, x.reason, x.note].filter(Boolean).join(' ') || '·' : str(x));
@@ -30459,7 +30593,7 @@ async function sjPrune(parent, was, del) {
   toast(`ลบงานของ ${done.map(c => (rpOf(c) || {}).label).join(', ')} แล้ว`);
 }
 const rpOnlyLbl = m => { const p = state.cases.find(x => x.id === m.of); return p ? fxSiteList(p, true).filter(x => m.only.split(',').includes(x.k)).map(x => x.lbl).join(' + ') || 'บางบริเวณ' : 'บางบริเวณ'; };
-const rpTag = c => npTag(c) + rpTag0(c);
+const rpTag = c => npTag(c) + rpTag0(c) + reWaitTag(c);
 const rpTag0 = c => { const m = rpOf(c); return m && m.kind === 'revise' ? `<span class="rp-tag" title="${esc(`ส่งแก้แผนจากงานเดิม${(o => (o ? ` (${catOf(o.cat).label} · MP ${o.mp || '–'} · In ${fmtDay(o.in)})` : ''))(state.cases.find(x => x.id === m.of))}${m.reason ? ` · ${m.reason}` : ''} · นับแต้มเป็นงานใหม่`)}">↻ ${esc(m.label)}${m.reason ? ` · ${esc(m.reason)}` : ''}</span>` : m && m.kind === 'site' ? (why => (why ? `<span class="rp-tag sj gone" title="${esc(`${why} · งาน${m.label} ยังนับแต้ม P4P และค้างในงานรอ · กด ลบงาน (หรือเปิดเคสแล้วกดลบ) ถ้าไม่ใช้แล้ว`)}">⚠ ${esc(m.label)}</span>` : `<span class="rp-tag sj" title="${esc(`งานวางแผนของ${m.label}${m.reason ? ` (${m.reason})` : ''} · บริเวณที่ฉายเพิ่มเติมคนละบริเวณ = อีกงาน ให้ MP คนเดิม (หักคิวเมื่อวนมาถึง) · วันฉายนับที่เคสเดิม`)}">＋ ${esc(m.label)}</span>`))(sjGoneWhy(c))
   : m ? `<span class="rp-tag" title="${esc(`งานวางแผนใหม่จาก ${m.label}${m.reason ? ` (${m.reason})` : ''}${m.only ? ` เฉพาะ${rpOnlyLbl(m)} (บริเวณอื่นใช้แผนเดิม)` : ''} วันที่ ${fmtDay(m.date)} · ระบบส่งให้ MP คนเดิม`)}">↻ ${esc(m.label)}${m.reason ? ` · ${esc(m.reason)}` : ''}${m.only ? ` · เฉพาะ${esc(rpOnlyLbl(m))}` : ''}</span>` : ''; };
 // PS1: only = เฉพาะบริเวณ ("1") · main = บริเวณหลักของงาน (sid · '0' = บริเวณที่ 1) ใช้ลิงก์ prescription กับเคสเดิม
@@ -30569,7 +30703,7 @@ function bhLinker() {
       add([c.tech, c.note, c.brth].map(str).join(' '), 'เคส');
       add(splitList(c.ptags).filter(t => !spOffOf(t)).join(', '), 'ห้องฉาย');   // SP3: รายละเอียดผู้ป่วยที่บันทึกในห้องฉาย ติดไปแถบอื่นด้วย
       add(c.apSp, 'CT Order');
-      const p = c.replan ? rpOf(c) : null, rec = (c.ctId ? ctById.get(c.ctId) : ctOf.get(c.id)) || (p && p.of ? ctOf.get(p.of) : null);
+      const p = c.replan ? rpOf(c) : null, rec = (c.ctId ? ctById.get(c.ctId) : ctOf.get(c.id)) || (p && p.ctn && ctById.get(p.ctn)) || (p && p.of ? ctOf.get(p.of) : null);
       if (rec) {
         add(rec.special, 'CT-SIM');
         const ex = exOf(rec);
@@ -30596,7 +30730,7 @@ function spLinks() {
   for (const a of state.appt) if (a.took && a.took !== 'skip') apOf.set(a.took, a);
   for (const r of state.ct) if (r.took && r.took !== 'skip') splitList(r.took).forEach(id => ctOf.set(id, r));
   return x => {
-    const rec = x.ctId ? ctById.get(x.ctId) : ctOf.get(x.id), a = rec && apOf.get(rec.id), pt = splitList(x.ptags), off = pt.map(spOffOf).filter(Boolean);   // SP3: ไม่ใช้ = ไม่นับ
+    const rec = x.ctId ? ctById.get(x.ctId) : ctOf.get(x.id) || (x.replan ? ctById.get((rpOf(x) || {}).ctn) : null), a = rec && apOf.get(rec.id), pt = splitList(x.ptags), off = pt.map(spOffOf).filter(Boolean);   // SP3: ไม่ใช้ = ไม่นับ
     return [...new Set([...spIn([x.tech, x.note, pt.filter(t => !spOffOf(t)).join(', ')].join(' ')), ...splitList(x.apSp), ...(rec ? splitList(rec.special) : []), ...(a ? splitList(a.special) : [])])].filter(t => !bhHas(off, t));
   };
 }
@@ -39616,7 +39750,7 @@ async function ctFreeGone(id, msg) {
 }
 async function stepCase(id, field) {
   const c = state.cases.find(x => x.id === id);
-  if (!c) return;
+  if (!c || (field === 'fin' && !reFinOk(c))) return;   // RC3
   const prev = clone(c);
   c[field] = nowStamp();
   if (field === 'eval' && !c.fin) c.fin = c[field];
@@ -40372,6 +40506,7 @@ function openStamp(id, key, sid = '') {
   const c = state.cases.find(x => x.id === id), x = STEPS.find(v => v.key === key), b = sid && c && subPlans(c).find(v => v.sid === sid);
   if (!c || !x || (sid && !b)) return;
   const r = sid ? boostStamps(c)[sid] || {} : c, at = r[key], val = x.value ? r[key + 'Val'] : '';
+  if (key === 'fin' && !at && !reFinOk(c)) return;   // RC3
   if (pcNeedsRc(c, key, at)) { rcThenPc = { id, sid }; return openLog(null, { kind: 'rc', caseId: id, need: 'pc' }); }
   pinCtx = { mode: 'stamp', id, sid, step: key, forgot: false, auto: !at };   // บันทึกแล้ว: ต้องเลือกเองว่าบันทึกใหม่หรือล้าง
   const uk = at && undo2On() && undoCan('st') ? `${id}|${key}|${sid}` : '', ulock = uk ? undoLock('st', c, uk) : '';   // UN1 รอบ 2: ล้าง = ↶ Undo (ย้อนทีละขั้นจากขั้นล่าสุด)
@@ -40563,9 +40698,10 @@ async function submitPin(e, clear) {
     if (ctx.mode === 'ptadd') { const was = new Set(ctx.isNew ? [] : sjKidsGone(state.cases.find(x => x.id === ctx.rec.id) || ctx.rec).map(c => c.id)); const rxPrev = ctx.isNew ? null : state.cases.find(x => x.id === ctx.rec.id), rec = normCase(await store.courseAdd(ctx.rec, pin)), lk = await rxLinkSave(rxPrev, rec, r => store.courseAdd(r, pin)), cc = await ccReopenDo(ctx.ccRe, ccOn, pin); patientSaved(cc.done && ctx.ccRe.ids.includes(rec.id) ? state.cases.find(x => x.id === rec.id) || rec : rec, ctx.isNew, lk.ok + cc.ok); if (lk.bad || cc.bad) toast([lk.bad, cc.bad].filter(Boolean).join(' · '), { err: true }); pinDlg.close(); if (ctx.isNew) caseMvn = []; else { ncNotify(caseMvn.splice(0)); await sjPrune(rec, was, id => store.removeCase(id, pin)); } return; }
     if (ctx.mode === 'ptdel') { await store.courseRemove(ctx.id, pin); caseDeleted(ctx.id, `ลบ ${ctx.rec.hn || 'ผู้ป่วย'} ออกจากตารางวันฉายแล้ว`); pinDlg.close(); return; }
     if (ctx.mode === 'duty') { await saveDuty(ctx, pin); pinDlg.close(); return; }
-    if (ctx.mode === 'ctsave') { const res = await store.ctSave(ctx.rec, pin, ctBase && ctBase.id === ctx.rec.id ? ctBase : null); if (res && Array.isArray(res.vacAll)) state.vac = res.vacAll.map(normVac).filter(x => x.no && x.hn); ctSaved(normCt(res), ctx.isNew, ctx.rec.apptFrom && ctx.rec.apptFrom !== '-' ? ctx.rec.apptFrom : str(res && res.apLinked)); pinDlg.close(); return; }
+    if (ctx.mode === 'ctsave') { const res = await store.ctSave(ctx.rec, pin, ctBase && ctBase.id === ctx.rec.id ? ctBase : null); if (res && Array.isArray(res.vacAll)) state.vac = res.vacAll.map(normVac).filter(x => x.no && x.hn); if (res) { reApply(res.reCases); ctReErr = str(res.reErr); } ctSaved(normCt(res), ctx.isNew, ctx.rec.apptFrom && ctx.rec.apptFrom !== '-' ? ctx.rec.apptFrom : str(res && res.apLinked)); pinDlg.close(); return; }
     if (ctx.mode === 'vacsave') { const rec = normVac(await store.vacSave(ctx.rec, pin)); vacSaved(rec, ctx.isNew); pinDlg.close(); return; }
     if (ctx.mode === 'vacdel') { await store.vacRemove(ctx.id, pin); vacDeleted(ctx.id); pinDlg.close(); return; }
+    if (ctx.mode === 'relink') { reApply(await store.ctReLink(ctx.id, ctx.cid, pin)); pinDlg.close(); render(); toast(ctx.cid ? 'ผูกกับงาน Re-CT แล้ว · วัน CT-Sim ของงานเปลี่ยนเป็นวันใหม่' : 'เลิกผูกแล้ว · รายการกลับไปรอ MP แจก'); return; }   // RC3
     if (ctx.mode === 'ctdel') { await store.ctRemove(ctx.id, pin); ctDeleted(ctx.id); pinDlg.close(); return; }
     if (ctx.mode === 'apsave') { ctx.rec.order = apRectStamp(ctx.rec); const rec = normAppt(await store.apptSave(ctx.rec, pin)); apSaved(rec, ctx.isNew); pinDlg.close(); ncNotify(apMvn.splice(0).map(m => ({ ...m, ref: rec.id, hn: rec.hn, name: rec.name, doc: rec.doc }))); return; }
     if (ctx.mode === 'apdel') { await store.apptRemove(ctx.id, pin); apDeleted(ctx.id); pinDlg.close(); return; }
@@ -43078,6 +43214,7 @@ document.addEventListener('click', e => {
   if (ds.cxback) return cxBackToggle(ds.cxback);   // 2026-12-09.2: ยกเลิก Course → แก้ไข · ส่งกลับงานเดิม
   if (ds.cxok) return cxBackDo(ds.cxok, t);
   if (ds.undo) return undoClick(ds.undo, ds.undoid);   // UN1
+  if (ds.reun || ds.relk) return reClick(ds.reun || ds.relk, !!ds.relk);   // RC3
   if (ds.apback) return openApBack(ds.apback);   // 2026-12-11.13: แอดมิน · นัด CT Sim → ส่งกลับแถบ Consult
   if (ds.cxdel) return openCxDel(ds.cxdel);   // 2026-12-11.12: แอดมินลบรายการยกเลิก Course ที่ลงผิด
   if (ds.nsfail) return nsActDo(ds.nsfail, 'fail', t);   // 2026-12-08.4: ผู้ป่วยไม่มาตามนัด · ติดต่อไม่ได้
@@ -46138,7 +46275,7 @@ function flowData(all, td = today()) {
     for (const r of state.ct) if (r.date === td) ctX(r, 'ทำ CT แล้ว', `CT-Sim ${fmtDay(td)} · ${ctLabel(r.ct) || '-'} · ทำแล้ว`, false);
     if (apptOn()) for (const a of state.appt) { const s = a.date === td ? apState(a) : ''; if (s === 'wait' || s === 'took') ctX(a, s === 'took' ? 'ทำ CT แล้ว' : td < today() ? 'เลยวันนัด' : `นัด ${fmtDay(td)}`, `นัด CT ${fmtDay(td)}${s === 'took' ? ' · ลง CT-SIM แล้ว' : td < today() ? ' · เลยวันนัด ยังไม่ได้ลง CT-SIM' : ''}`, s === 'wait' && td < today()); }
   }
-  for (const r of ctPulled()) add('contour', { hn: r.hn, name: r.name, doc: r.doc, tip: `CT-Sim ${fmtDay(r.date)} · ${ctLabel(r.ct)} · รอ MP แจกงาน`, meta: `CT ${fmtDay(r.date)}`, go: 'work' });
+  for (const r of cnRows().filter(x => !x.cdone || !reCaseOf(x))) add('contour', { hn: r.hn, name: r.name, doc: r.doc, tip: `CT-Sim ${fmtDay(r.date)} · ${ctLabel(r.ct)} · ${(c => (c ? `งาน Re-CT ของ MP ${c.mp || '–'}` : 'รอ MP แจกงาน'))(reCaseOf(r))}`, meta: `CT ${fmtDay(r.date)}`, go: 'work' });
   const job = (c, t) => ({ hn: c.hn, name: c.name, doc: c.doc, go: 'pend', mp: c.mp, late: !!urgency(c.sim), today: !cur && c.sim === td, meta: isDay(c.sim) ? `Start RT ${fmtDay(c.sim)}` : 'ยังไม่มี Start RT',   // ด่วน = Start RT ภายใน 2 วันทำการ (เหมือนงานรอ)
     tip: `${t} · MP ${c.mp || '—'} · ${catOf(c.cat).label}${isDay(c.sim) ? ` · Start RT ${fmtDay(c.sim)}` : ''}` });
   const live = c => !c.rt && !planReady(c);   // Plan complete แล้ว / จบการฉายแล้ว = อยู่คอลัมน์ห้องฉาย

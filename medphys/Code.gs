@@ -55,8 +55,8 @@ const PAGE_CACHE_SECONDS = 600;
 // หรือตั้ง Script property REPLAY_URL (ใช้ก่อนค่าในไฟล์ · ใส่ - = ปิด) · ว่างทั้งคู่ = ไม่บันทึก · ตรวจ: …/exec?ping=1 ต้องเห็น "replay": true
 const REPLAY_URL = '';
 // รุ่นของไฟล์นี้ (แสดงที่บรรทัดล่างสุดของหน้าเว็บ) และรุ่นของ API ที่หน้าเว็บใช้ตรวจว่า Code.gs ใหม่พอหรือไม่
-const CODE_VERSION = '2026-12-29.3';
-const API_LEVEL = 237;   // 237 (SB3): Standing order ของคอร์สใส่แร่ที่ไม่ผ่านแจกงานแพทย์ (bso_<id นัดแรก> · bq.sod + bq.soVer) · 236 (MD4): เครื่องกลับมาใช้ได้ / ใช้ได้บางส่วน หลังเสีย = ประกาศเข้า Telegram ทุกกลุ่ม · 235 (MD3): เครื่องเสีย / กำลังซ่อม = ประกาศเข้า Telegram ทุกกลุ่ม · 234 (CD3): ctSave กันลง CT-SIM ซ้ำ (นัดที่ลงแล้ว = ไม่รับ · HN + วันเดียวกัน = ต้องส่ง dupOk) · 233 (QM1): เลื่อนนัด (exMove / ncallNsTell) รับแพทย์ที่ให้ยืมโควตา qct / qrt เก็บในใบสั่งของนัด · 232 (RF1): ตำแหน่ง Refer ที่บันทึกแถบแจกงานแพทย์ได้ ยืนยัน / กรอก Standing order ของ Call center ได้เหมือน Nurse (soEdit_) · 231 (PR1): แถบทะเบียนประวัติผู้ป่วย · แอดมินขอแก้ข้อมูล แอดมินอีกคนอนุมัติ (ptreqSave / ptreqDecide · ชีต PatientRequests) · reg.alert = ข้อควรระวัง · 230 (SI1): Hold / ไม่ได้ฉาย / เลื่อน fraction เฉพาะบริเวณ (sites) · CP พักรอแผนใหม่ (wait) · 229 (PL1): จำนวนแผนแยกบริเวณ (cases.sites np / jn / br) · replanCase n / ext = เฉพาะแผนที่ทำใหม่ · 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
+const CODE_VERSION = '2026-12-30.1';
+const API_LEVEL = 238;   // 238 (RC3): CT ใหม่ผูกกับงาน Re-CT ที่แจกไว้ก่อน (ctSave reCase · ctReLink · replan.ctn / ct0 / noct) + Contour เสร็จ แจ้ง MP ของงานที่ผูก · 237 (SB3): Standing order ของคอร์สใส่แร่ที่ไม่ผ่านแจกงานแพทย์ (bso_<id นัดแรก> · bq.sod + bq.soVer) · 236 (MD4): เครื่องกลับมาใช้ได้ / ใช้ได้บางส่วน หลังเสีย = ประกาศเข้า Telegram ทุกกลุ่ม · 235 (MD3): เครื่องเสีย / กำลังซ่อม = ประกาศเข้า Telegram ทุกกลุ่ม · 234 (CD3): ctSave กันลง CT-SIM ซ้ำ (นัดที่ลงแล้ว = ไม่รับ · HN + วันเดียวกัน = ต้องส่ง dupOk) · 233 (QM1): เลื่อนนัด (exMove / ncallNsTell) รับแพทย์ที่ให้ยืมโควตา qct / qrt เก็บในใบสั่งของนัด · 232 (RF1): ตำแหน่ง Refer ที่บันทึกแถบแจกงานแพทย์ได้ ยืนยัน / กรอก Standing order ของ Call center ได้เหมือน Nurse (soEdit_) · 231 (PR1): แถบทะเบียนประวัติผู้ป่วย · แอดมินขอแก้ข้อมูล แอดมินอีกคนอนุมัติ (ptreqSave / ptreqDecide · ชีต PatientRequests) · reg.alert = ข้อควรระวัง · 230 (SI1): Hold / ไม่ได้ฉาย / เลื่อน fraction เฉพาะบริเวณ (sites) · CP พักรอแผนใหม่ (wait) · 229 (PL1): จำนวนแผนแยกบริเวณ (cases.sites np / jn / br) · replanCase n / ext = เฉพาะแผนที่ทำใหม่ · 228 (PS1): CP / Re-CT ระบุบริเวณ (fxlog sites) · งานวางแผนใหม่เฉพาะบริเวณ (replan only / main) · เพิ่ม / ลบ fraction รายบริเวณ (fxadd site) · 227 (NP1): Standing order ข้อ 2 งดน้ำและอาหาร (so.npo = mn | am6) · soNurse part.npo · 226 (SV2): ใบ Standing order แยกฉบับ (dq.soVer) · ขอเอกสาร (dqMark doc) / Nurse ยืนยัน (nurseMark) = เก็บสำเนาใบตอนนั้นเป็นฉบับที่ n · ยกเลิกการยืนยัน = ฉบับนั้นมีป้ายยกเลิก ไม่ลบ · soNurse part.re = แก้ใบที่ยืนยันแล้วเพื่อออกฉบับใหม่
 // 225 (LG2): ทุกประกาศของทุกอาชีพ + ข้อความส่วนตัว + ตารางเวร MP = สำเนาเข้ากลุ่ม Telegram log (tgLogNtf_ · tgLogDm_)
 // 224 (RN1): Re-CT ต้องรอ Nurse ยืนยัน CT Order เหมือนเคสใหม่ (rectFree_ ปิด)
 // 223: bqUncancel = Undo ยกเลิกนัดใส่แร่ (Fx นี้ / ทั้งชุดที่ยกเลิกพร้อมกันของคอร์ส) · สิทธิ์เดียวกับ bqCancel + ใส่ PIN · สถานะกลับเป็นค่าก่อนยกเลิก · เรียงเลข Fx ตามวันนัด · 222: dqEdit ย้ายแพทย์เจ้าของไข้ของรายการ Emergency (how emer) = ยังเป็น Emergency ไม่นับคิว (เดิมกลายเป็น เลือกเอง · ป้าย Emergency หาย · แพทย์ใหม่ถูกข้าม 1 ครั้ง) · apptBack (ส่งกลับ Consult) ลบ CT Order ที่ระบุ Emergency = เก็บ so.prio = Emergency ในการแจกงานแพทย์ · 221: เวร S1 (dqDutySave) บันทึกได้ทั้งคนที่บันทึกแถบแจกงานแพทย์ได้ และผู้จัดเวรทีมแพทย์ในโปรแกรมตารางเวร (ตรวจกับเว็บตารางเวร ?api=s1right) · อ่านอย่างเดียว (รายการว่าง) = ทุกคนที่เข้าระบบ · 220: ข้อความเวร MP ประจำวัน · MP ที่มีวันลาใน RT Hub วันนั้น (ชีต Leaves · ไม่นับวันไม่รับเคส) = รหัส เวร (ลา) · 219: ตารางเวร MP → กลุ่ม Telegram ของ MP ทุกวันที่มีเวร (ค่าเริ่มต้น 07:30 · config.tg.dmp = { on, at } · ตัวตั้งเวลา dmpTick · อ่านชีต LPCH ตารางเวร ตรง · dmpState / dmpSend / dmpSheet) · 218: 218: ชื่อผู้ใช้ (แสดง · ผู้บันทึก · AuditLog) = ชื่อในตั้งค่า → รายชื่อบุคลากร แถวที่เลือกบัญชี LPCH นี้ไว้ (ไม่มี = ชื่อบัญชีแบบเดิม · lpName = ชื่อบัญชี) · getData ส่ง nmAlias = ชื่อบัญชีเดิม → ชื่อในรายชื่อบุคลากร ให้หน้าเว็บแสดงชื่อผู้บันทึกในรายการเก่า // 217: ลิงก์ประกาศ rtd.hold (Hold RT) ส่งได้จาก Nurse → รับคำสั่งแพทย์ และห้องฉาย (สถานะ fraction Hold) ด้วย · สิทธิ์ = บันทึกได้ในห้องตรวจ / Nurse / ห้องฉาย // 216: undoStep ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกจุด · รอบ 2 = Planning ปุ่มขั้นตอน (st · ย้อนทีละขั้น) · Evaluation Approved (ev) · Nurse → นัดวันนี้ (att) · คำสั่งแพทย์ระหว่างฉาย (rtd) · Nurse ยืนยันคำสั่ง (nurt) · 215: undoStep = Undo ทีละจุดของลำดับงานผู้ป่วย (แจกงานแพทย์ · ห้องตรวจ ลงนัด CT+RT / สถานะ · Nurse ยืนยัน CT Order / Standing order · CT-SIM · Contour เสร็จ · แจกงานฟิสิกส์) ใส่ PIN ทุกครั้ง · จุดถัดไปกดแล้ว = Undo ไม่ได้ (UNDOLOCK|) · 214: แอดมินรองแบบทุกหมวด = เท่าแอดมินหลักทุกฟังก์ชัน (who_ ส่ง isAdmin + subFull · บันทึกการตั้งค่าได้ทันที ไม่ต้องขออนุมัติ) · รายชื่อแอดมินหลักแก้ได้เฉพาะแอดมินหลัก · ประวัติการตั้งค่า (ชีต ConfigHistory) + แอดมินหลักคืนค่าได้ (cfgHist · cfgRestore) · 213: HN / ชื่อ-สกุล / คำนำหน้า ของผู้ป่วยในรายการที่บันทึกแล้ว แก้ได้เฉพาะแอดมิน (แอดมินหลัก · แอดมินรอง) ทุกฟอร์ม (เคส · กิจกรรม · CT-SIM · นัด CT · ลงทะเบียน · Vac-Lok · แจกงานแพทย์ · พบแพทย์ · ผู้ป่วยในห้องฉาย) · คำขอแก้ตั้งค่าของแอดมินรอง = แอดมินคนอื่น (แอดมินหลัก หรือแอดมินรองที่ได้สิทธิ์ทุกหมวดของคำขอ · ไม่ใช่ผู้ขอ) อนุมัติได้ · cfgReqs ส่ง dec (ผู้ใช้นี้ตัดสินได้) · 212: วันลา Nurse (แถบ Nurse → วันลา) = แถวในตาราง Jobs แบบ kind ns (มีแต่วันลา) · บันทึกด้วยสิทธิ์บันทึกแถบ Nurse (ของตัวเอง · แอดมินแทนได้) · jobLeaves ส่ง kind · แถบ Nurse ได้ jobs / jobLeaves / lvack · 211: แถบลงทะเบียนเก็บ จังหวัด (prov) · ประเทศ / หมายเหตุของผู้ป่วยต่างชาติ (provNote) · หน้าเว็บรุ่นเก่าที่ไม่ส่งสองช่องนี้ = ไม่ทับค่าเดิม · 210: 210: QA ไม่ผ่าน = ประกาศถึงอาชีพใน config.machine.qaNtf ทุกรอบ (Daily QA · QA Weekly · QA Monthly · QA Annual · เดิมเฉพาะ Daily QA) · ข้อความขึ้นต้นด้วยชื่อรอบ
@@ -2368,6 +2368,7 @@ function replanCase(id, date, rp, pin, token) {
       if (moved && !['fin', 'eval', 'mu', 'd0', 'd4', 'mc', 'pc'].some(k => String(old[k] || ''))) redo = true;
       else ['only', 'main'].forEach(k => { if (om[k]) metaObj[k] = om[k]; else delete metaObj[k]; });
     }
+    if (old) { const om = metaOf(old) || {}; ['ctn', 'ct0', 'noct'].forEach(k => { if (om[k]) metaObj[k] = om[k]; }); }   // API 238: CT ใหม่ที่ผูกไว้คงอยู่
     const meta = JSON.stringify(metaObj), pl = {};   // API 229: แผนที่ทำใหม่
     if (rec.n !== undefined) pl.n = rec.n;
     Object.keys(rec.ext).forEach(k => { if (fields.some(f => f[0] === k)) pl[k] = rec.ext[k]; });
@@ -2657,9 +2658,76 @@ function ctSave(rec, pin, token) {
       writeFields_(a.sh, a.row, a.header, TABLES.appt.fields.filter(f => f[0] in mark), mark, a.vals);
       if (auto) out.apLinked = auto;
     }
+    // API 238 (RC3): ลงใหม่ = ผูกกับงาน Re-CT ที่เลือก ('-' = ไม่ใช่งานเหล่านั้น) · แก้วันที่ทำ CT / HN = งานที่ผูกเปลี่ยนตาม · ผูกไม่ได้ = บันทึก CT ตามปกติ แจ้งใน reErr
+    if (!row && !set.img && rec.reCase) {
+      try { out.reCases = rec.reCase === '-' ? reRefuse_(ss, out) : reLink_(ss, out, cut(rec.reCase, 80)); } catch (e) { out.reErr = String(e && e.message || e); }
+    } else if (row && (String(x.cur.date || '') !== set.date || hnKey_(x.cur.hn) !== hnKey_(set.hn) || set.img)) {
+      if (hnKey_(x.cur.hn) !== hnKey_(set.hn) || set.img) out.reCases = reDrop_(ss, x.cur, false);
+      else out.reCases = reOfCt_(ss, x.cur).map(c => { const y = openRow_(ss, 'cases', null, c.id); return y.row ? saveRow_(y, TABLES.cases.fields, { ct: set.date }) : null; }).filter(Boolean);
+    }
     // Vac-Lok ที่เลือกในฟอร์ม (API 48 · ไม่ส่ง vac = ไม่แตะ): ผูกการใช้ Vac-Lok กับรายการนี้ · ว่าง = ไม่ใช้ (ลบการใช้ที่ผูกไว้) · คืนการใช้ทั้งหมด
     if ('vac' in rec) { vacLink_(ss, out, cut(rec.vac, 20), u); out.vacAll = readTable_(ss, 'vac'); }
     return out;
+  });
+}
+
+/* ---------- API 238 (RC3 · 30 ธ.ค.): ผูก CT ใหม่กับงาน Re-CT ที่แจกฟิสิกส์ไว้ก่อนทำ CT ----------
+ * เก็บใน replan ของเคส: ctn = id รายการ CT-SIM ที่ใช้ · ct0 = วัน CT-Sim เดิม · noct = [id CT-SIM ที่ผู้ใช้บอกว่าไม่ใช่ของงานนี้] · cases.ct = วัน CT ใหม่
+ * ช่อง แจกเคสแล้ว (took) ของรายการ CT-SIM ว่างไว้ แพทย์จึงยัง contour / ลงนาม Rx / Undo ได้ตามเดิม · ลบเคส = รายการกลับไปรอแจกเอง */
+function reJob_(c) {
+  const m = jobMeta_(c);
+  return m && m.kind !== 'site' && m.kind !== '__move' && /re-?ct/i.test(String(m.label || '') + ' ' + String(m.reason || '')) && !/cbct\s*only/i.test(String(m.label || '')) && !/ไม่ทำ\s*CT/i.test(String(m.reason || '')) ? m : null;
+}
+function reOfCt_(ss, ct) { return rowsOfHn_(ss, 'cases', ct.hn).filter(c => { const m = jobMeta_(c); return !!m && m.ctn === ct.id; }); }
+// เลิกผูกทุกงานของรายการ CT นี้ (คืนวัน CT-Sim เดิม) · no = จำว่าไม่ใช่ CT ของงานนี้ · คืนเคสหลังบันทึก
+function reDrop_(ss, ct, no) {
+  return reOfCt_(ss, ct).map(c => {
+    const x = openRow_(ss, 'cases', null, c.id), m = jobMeta_(x.cur || {});
+    if (!x.row || !m || m.ctn !== ct.id) return null;
+    const set = {};
+    if (String(x.cur.ct || '') === String(ct.date || '')) set.ct = String(m.ct0 || '');
+    delete m.ctn; delete m.ct0;
+    if (no) m.noct = (Array.isArray(m.noct) ? m.noct : []).filter(v => v !== ct.id).concat(ct.id).slice(-10);
+    set.replan = JSON.stringify(m);
+    return saveRow_(x, TABLES.cases.fields, set);
+  }).filter(Boolean);
+}
+function reLink_(ss, ct, caseId) {
+  const x = openRow_(ss, 'cases', null, caseId), m = x.row ? reJob_(x.cur) : null;
+  if (!x.row || !m || hnKey_(x.cur.hn) !== hnKey_(ct.hn)) throw new Error('ไม่พบงาน Re-CT ที่รอ CT ของผู้ป่วยนี้ (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+  if (m.ctn === ct.id) return [x.cur];
+  if (m.ctn) throw new Error('งาน Re-CT นี้ผูกกับ CT รายการอื่นแล้ว');
+  if (has_(x.cur.fin) || has_(x.cur.pc) || has_(x.cur.rt)) throw new Error('งาน Re-CT นี้ Finish หรือจบไปแล้ว ผูกกับ CT ใหม่ไม่ได้');
+  if (String(ct.took || '').trim()) throw new Error('รายการ CT-SIM นี้แจกงานหรือตั้งไม่ต้องแจกไปแล้ว');
+  if (reOfCt_(ss, ct).length) throw new Error('รายการ CT-SIM นี้ผูกกับงานอื่นแล้ว · กด เลิกผูก ก่อน');
+  m.ctn = ct.id; m.ct0 = String(x.cur.ct || '');
+  if (Array.isArray(m.noct)) { m.noct = m.noct.filter(v => v !== ct.id); if (!m.noct.length) delete m.noct; }
+  return [saveRow_(x, TABLES.cases.fields, { ct: String(ct.date || ''), replan: JSON.stringify(m) })];
+}
+// ผู้ใช้เลือก "ไม่ใช่งานเหล่านี้" ตอนลง CT-SIM: จำไว้ที่งาน (Finish ทีหลังจะไม่นับว่าใช้ CT นี้)
+function reRefuse_(ss, ct) {
+  return rowsOfHn_(ss, 'cases', ct.hn).map(c => {
+    const m = reJob_(c);
+    if (!m || m.ctn || has_(c.fin) || has_(c.pc) || has_(c.rt)) return null;
+    const x = openRow_(ss, 'cases', null, c.id);
+    if (!x.row) return null;
+    m.noct = (Array.isArray(m.noct) ? m.noct : []).filter(v => v !== ct.id).concat(ct.id).slice(-10);
+    return saveRow_(x, TABLES.cases.fields, { replan: JSON.stringify(m) });
+  }).filter(Boolean);
+}
+// ปุ่ม ผูกงาน Re-CT / เลิกผูก ในตาราง CT-SIM · caseId ว่าง = เลิกผูก · คืนเคสที่เปลี่ยน
+function ctReLink(id, caseId, pin, token) {
+  const u = requireEdit_(token, EDIT_VIEWS.ctsim);
+  id = String(id == null ? '' : id).trim().slice(0, 80); caseId = String(caseId == null ? '' : caseId).trim().slice(0, 80);
+  return withLock_(() => {
+    pinChange_(u, pin, true);
+    const ss = ss_(), x = openRow_(ss, 'ctsim', null, id);
+    if (!x.row) throw new Error('ไม่พบรายการนี้ใน CT-SIM (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+    if (caseId) return reLink_(ss, x.cur, caseId);
+    const cs = reOfCt_(ss, x.cur);
+    if (!cs.length) throw new Error('รายการนี้ไม่ได้ผูกกับงาน Re-CT (อาจเลิกผูกไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
+    if (cs.some(c => has_(c.fin) || has_(c.pc))) throw new Error('MP Finish งานที่ผูกแล้ว เลิกผูกไม่ได้');
+    return reDrop_(ss, x.cur, true);
   });
 }
 
@@ -2669,6 +2737,7 @@ function ctRemove(id, pin, token) {
   pinChange_(u, pin, true);
   return withLock_(() => {
     const ss = ss_(), sh = tableSheet_(ss, 'ctsim'), ch = headerOf_(sh), row = findRow_(sh, ch.indexOf('id') + 1, id);
+    if (row && id) reDrop_(ss, openRow_(ss, 'ctsim', null, id).cur, false);   // API 238: งาน Re-CT ที่ผูกกลับไปรอ CT ใหม่
     if (row) delRow_(sh, row, ch);
     if (row && id) vacUnlink_(ss, id);
     if (row && id) {
@@ -2700,6 +2769,7 @@ function ctMark(id, mark, token) {
     const set = mark ? { took: 'skip', tookBy: String(u.name || u.username || u.me || ''), tookAt: Utilities.formatDate(new Date(), tz_(ss), 'yyyy-MM-dd HH:mm') } : { took: '', tookBy: '', tookAt: '', cnAct: '', cnNote: '' };   // API 121: คืนกลับรอแจก = ล้าง Re-CT / Cancel ของ Contouring
     const s0 = x.cur.sim, sim0 = s0 instanceof Date ? Utilities.formatDate(s0, tz_(ss), 'yyyy-MM-dd') : String(s0 || '').trim(), back = !mark && String(x.cur.cnAct || '') === 'cancel' && sim0;
     const out = saveRow_(x, TABLES.ctsim.fields, set);
+    if (mark) { const rc = reDrop_(ss, x.cur, true); if (rc.length) out.reCases = rc; }   // API 238
     if (back) out.apSim = ctApSim_(ss, out.id, sim0);   // คืนกลับรอแจกหลัง Cancel Treatment = คืนนัด Start RT
     return out;
   });
@@ -2743,7 +2813,8 @@ function ctDraft(id, rec, token) {
 // เฉพาะรายการที่ยังรอแจก (แจกแล้ว / ไม่ต้องแจก = หายจากแถบนี้) · ตอนนี้ไม่บังคับ: ฟิสิกส์ดึงไปแจกงานได้ตามเดิม
 function ctContour(id, on, token) {
   const u = requireEdit_(token, ['contour']);
-  return withLock_(() => {
+  let job = null, cfg = null;
+  const rec = withLock_(() => {
     const ss = ss_(), x = openRow_(ss, 'ctsim', null, String(id == null ? '' : id).trim().slice(0, 80));
     if (!x.row) throw new Error('ไม่พบรายการนี้ใน CT-SIM (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
     if (String(x.cur.took || '').trim()) throw new Error('รายการนี้แจกงานฟิสิกส์ไปแล้ว');
@@ -2752,8 +2823,20 @@ function ctContour(id, on, token) {
       if (!o.row || !String((o.cur || {}).rxAt || '')) throw new Error('ต้องลงนาม Rx ใน Treatment Order ก่อนกด Contour เสร็จ');
     }
     const set = on ? { cdone: new Date().toISOString(), cdBy: String(u.name || u.username || u.me || '') } : { cdone: '', cdBy: '' };
-    return saveRow_(x, TABLES.ctsim.fields, set);
+    const out = saveRow_(x, TABLES.ctsim.fields, set);
+    if (on) { job = reOfCt_(ss, x.cur).filter(c => !has_(c.fin) && !has_(c.rt))[0] || null; if (job) cfg = readConfig_(ss) || {}; }
+    return out;
   });
+  if (job) { try { rec.reMsg = reMsg_(cfg, String(u.name || u.username || u.me || ''), job); } catch (e) { console.log('reMsg ' + e); } }   // หลังปล่อยล็อก
+  return rec;
+}
+// API 238: แพทย์กด Contour เสร็จบน CT ใหม่ → ข้อความส่วนตัวถึง MP ของงาน Re-CT ที่ผูกไว้ (ไม่ใส่ชื่อผู้ป่วย เหมือน evalMsg_)
+function reMsg_(cfg, who, c) {
+  const s = (Array.isArray(cfg.staff) ? cfg.staff : []).filter(x => x && String(x.code || '').trim().toUpperCase() === String(c.mp || '').trim().toUpperCase())[0];
+  const acc = s ? String(s.user || '').trim().toLowerCase() : '';
+  if (!acc || !/^[a-z0-9._@+-]+$/.test(acc)) return '';
+  inboxPost_(cfg, { acc: '', name: 'Contouring · ' + who }, [{ acc: acc, name: String(s.name || s.code || acc) }], 'msg', 'Contour เสร็จแล้ว · เริ่มแพลน Re-CT ได้', 'HN ' + c.hn + ' · แพทย์ ' + (c.doc || '-') + ' contour บน CT ใหม่เสร็จแล้ว · CT ' + (c.ct || '-') + ' · ' + who, 're|' + c.id, (cfg.msg || {}).mail !== false, []);
+  return acc;
 }
 
 // API 121 (23 พ.ย.): แถบ Contouring · Re-CT / Cancel Treatment = รายการที่ยังรอแจกงานฟิสิกส์ → ไม่ต้องแจก (ออกจาก Contouring / ดึงจาก CT-SIM)
@@ -2835,9 +2918,11 @@ function ctContourAct(id, act, note, token) {
     const ss = ss_(), x = openRow_(ss, 'ctsim', null, String(id == null ? '' : id).trim().slice(0, 80));
     if (!x.row) throw new Error('ไม่พบรายการนี้ใน CT-SIM (อาจถูกลบไปแล้ว) โหลดหน้าใหม่แล้วลองอีกครั้ง');
     if (String(x.cur.took || '').trim()) throw new Error('รายการนี้แจกงานฟิสิกส์ไปแล้ว หรือตั้งไม่ต้องแจกไว้แล้ว');
-    const who = String(u.name || u.username || u.me || '');
+    const who = String(u.name || u.username || u.me || ''), re = reOfCt_(ss, x.cur);
+    if (re.length && act === 'cancel') throw new Error('MP รับงาน Re-CT ของ CT นี้แล้ว · ใช้ ยกเลิก Course ที่แถบ Nurse / ห้องตรวจ');   // API 238
     const set = { took: 'skip', tookBy: who + ' · ' + (act === 'rect' ? 'Re-CT' : 'Cancel Treatment'), tookAt: Utilities.formatDate(new Date(), tz_(ss), 'yyyy-MM-dd HH:mm'), cnAct: act, cnNote: note };
     const out = saveRow_(x, TABLES.ctsim.fields, set);
+    if (re.length) out.reCases = reDrop_(ss, x.cur, true);   // API 238: Re-CT อีกครั้ง = งานเดิมกลับไปรอ CT ใหม่
     if (act === 'cancel') out.apSim = ctApSim_(ss, out.id, '');   // ยกเลิกนัด: Start RT ของนัดที่ลง CT-SIM เป็นรายการนี้ = ว่าง
     return out;
   });
@@ -4627,6 +4712,7 @@ function undoStep(kind, id, extra, pin, token) {
       if (has_(r.cdone)) throw undoLock_('แพทย์กด Contour เสร็จแล้ว', r.cdBy, r.cdone, '{contour}');
       const o = String(r.hdr || '').trim() ? null : openRow_(ss, 'txo', cfg, id);
       if (o && o.row && has_((o.cur || {}).rxAt)) throw undoLock_('แพทย์ลงนาม Rx ใน Treatment Order แล้ว', (o.cur || {}).rxBy, (o.cur || {}).rxAt, '{contour}');
+      reDrop_(ss, r, false).forEach(c => put('cases', c));   // API 238
       delRow_(x.sh, x.row, x.header, x.vals);
       gone('ctsim', id);
       vacUnlink_(ss, id);
