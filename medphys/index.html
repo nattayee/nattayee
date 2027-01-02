@@ -1073,6 +1073,11 @@ dialog.txo-dlg{width:min(1180px,calc(100vw - 16px))}
 .appull-tbl td.acts{width:1%;text-align:right}
 .appull-tbl .acts .ct-pull-acts{justify-content:flex-end;margin:0;flex-wrap:nowrap}   /* 22 พ.ย.: ลบนัด · ไม่มาทำ CT · ลงข้อมูล CT-SIM บรรทัดเดียว */
 .appull-tbl td.ap-rx{min-width:170px;white-space:normal}   /* Prescription ยาวขึ้นบรรทัดใหม่ได้ แทนการบีบคอลัมน์ปุ่ม */
+/* CH2 (2027-01-02.1): หัวคอลัมน์ค้างตอนเลื่อนในหน้าต่าง · ตารางพอดีกว้าง = ค้างตามหน้าต่าง · กรอบตารางเลื่อนเอง (จอแคบ) = ค้างในกรอบ · ตารางล้นที่กรอบไม่เลื่อนลง = apThSync เลื่อนแถวหัว */
+#appull-dlg .dlg-body{grid-template-columns:minmax(0,1fr)}
+.appull-wrap.ap-pin{overflow:visible;overflow:clip}
+.appull-tbl>thead>tr>th{position:sticky;top:0;z-index:3}
+.ap-pin>.appull-tbl>thead>tr>th{top:-16px}
 #appull-dlg .ct-pull{grid-template-columns:minmax(0,1fr)}
 #appull-dlg .ct-pull li{min-width:0}
 #appull-dlg .ap-l1{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -12494,7 +12499,7 @@ function cleanDefaults(src, cfg) {
 const IN_SHEET = !!(window.google && google.script && google.script.run);
 // บัญชี LPCH RO Workspace: token เก็บในเบราว์เซอร์นี้ ส่งไปกับทุกคำขอ (ตัวท้ายสุด) เซิร์ฟเวอร์ตรวจกับ LPCH เอง
 // รุ่นของหน้าเว็บนี้ และรุ่นของ Code.gs ที่ต้องใช้ (API_LEVEL ใน Code.gs)
-const PAGE_VERSION = '2027-01-01.3';
+const PAGE_VERSION = '2027-01-02.1';
 const NEEDS_API = 5;
 const LPCH_HOME = 'https:\/\/script.google.com/macros/s/AKfycbwBVKgsqip8pavg0H-ibZFcR-9petxW12W3A8eNkO5CI8swiRIk347QMh42JryQJ_k/exec';
 const LPCH_KEY = 'medphys-dispatch:lpch';
@@ -30251,7 +30256,25 @@ function openApPull() {
   $('#appull-skip-n').textContent = skipped.length;
   $('#appull-skip').innerHTML = apPullHead() + `<tbody>${skipped.map(r => apPullRow(r, true)).join('')}</tbody>`;
   if (!appullDlg.open) appullDlg.showModal();
+  apThSync();
 }
+function apThSync() {   // CH2: หัวคอลัมน์ค้างที่ขอบบนของส่วนที่เลื่อน
+  if (!appullDlg.open) return;
+  const top = $('.dlg-body', appullDlg).getBoundingClientRect().top;
+  for (const t of $$('.appull-tbl', appullDlg)) {
+    if (!t.tHead || !t.offsetHeight) continue;
+    const w = t.parentElement, fits = t.offsetWidth <= w.clientWidth + 1;
+    w.style.minHeight = fits ? '' : `${Math.round(Math.min(innerHeight / 2, t.offsetHeight + 2))}px`;   // จอแคบ: เปิดกลุ่มด้านล่างแล้วรายการหลักไม่หดจนหาย
+    const dy = fits || w.scrollHeight > w.clientHeight + 2 ? 0 : Math.round(Math.max(0, Math.min(top - t.getBoundingClientRect().top, t.offsetHeight - t.tHead.offsetHeight - 2)));
+    w.classList.toggle('ap-pin', fits);
+    const tr = dy ? `translateY(${dy}px)` : '';
+    for (const c of t.tHead.rows[0].cells) if (c.style.transform !== tr) c.style.transform = tr;
+  }
+}
+$('.dlg-body', appullDlg).addEventListener('scroll', apThSync, { passive: true });
+$('#appull-skip-box').addEventListener('toggle', apThSync);
+$('#appull-dup-box').addEventListener('toggle', apThSync);
+if (typeof ResizeObserver === 'function') new ResizeObserver(apThSync).observe($('.dlg-body', appullDlg));
 // นัด → ค่าในฟอร์ม CT-SIM · เทคนิคพิเศษที่ตรงกับ Technique ใน ตั้งค่า เลือก Technique (และเทคนิคที่มี Technique) ให้ ที่เหลือต่อหน้า Note
 function apToCt(a) {
   const cfg = state.config, sp = splitList(a.special), low = x => str(x).toLowerCase(), o = parseOrder(a.order);
